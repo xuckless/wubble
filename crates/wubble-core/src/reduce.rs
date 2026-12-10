@@ -31,8 +31,9 @@ use crate::sleep::Liveness;
 use crate::split::{Split, even};
 use crate::state::{
     AGENT_SPACE, Ask, Asking, Closed, ContainerId, Folder, Holder, ItemId, MAX_CLOSED,
-    MAX_ESSENTIALS, MAX_FOLDER_DEPTH, NEW_TAB, Node, Page, Peek, Place, RequestId, SIDEBAR_MAX,
-    SIDEBAR_MIN, SidebarMode, Space, SpaceId, State, Tab, TabId, WindowId, default_space,
+    MAX_ESSENTIALS, MAX_FOLDER_DEPTH, NEW_TAB, Node, Page, Peek, Place, RequestId, SETUP,
+    SIDEBAR_MAX, SIDEBAR_MIN, SidebarMode, Space, SpaceId, State, Tab, TabId, WindowId,
+    default_space,
 };
 use crate::surface::{LAYERS, Phase, Surface, SurfaceEvent, transition};
 use crate::video::{
@@ -193,6 +194,18 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
                     return None;
                 }
                 None if opener == Some(Holder::LittleWindow) => Holder::LittleWindow,
+                // Helium opens its setup page at every launch until the setup is done, and session restore has
+                // already brought the one of the last run back: the page is one row.
+                None if page.url.starts_with(SETUP)
+                    && state
+                        .session
+                        .tabs
+                        .values()
+                        .any(|t| t.page.url.starts_with(SETUP)) =>
+                {
+                    fx.push(Effect::CloseTab { tab });
+                    return None;
+                }
                 None => {
                     // An agent session's tab is a row of the Agent space.
                     let agent = agent.then(|| agent_space(state));

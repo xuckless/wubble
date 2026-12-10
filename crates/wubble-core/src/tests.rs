@@ -1721,6 +1721,23 @@ fn a_restarted_window_shows_the_space_it_showed() {
 }
 
 #[test]
+fn the_setup_page_opened_at_every_launch_is_one_row() {
+    let (mut s, _) = world();
+    s.session.tabs.clear();
+    let setup = |s: &mut State, tab| opened(s, None, tab, "chrome://setup/", None);
+    // The first launch: a row like any page.
+    let rows = s.saved.rows.len();
+    assert!(!setup(&mut s, 20).contains(&E::CloseTab { tab: TabId(20) }));
+    assert_eq!(s.saved.rows.len(), rows + 1);
+    // The next launch: session restore brought it back, and Helium opens it again: that one closes.
+    assert_eq!(setup(&mut s, 21), [E::CloseTab { tab: TabId(21) }]);
+    assert_eq!(s.saved.rows.len(), rows + 1, "no second row");
+    // Once it is closed (setup done or the row closed), the next launch opens it as a row again.
+    s.session.tabs.remove(&TabId(20));
+    assert!(!setup(&mut s, 22).contains(&E::CloseTab { tab: TabId(22) }));
+}
+
+#[test]
 fn a_start_page_gives_way_to_the_selected_row() {
     let start = |s: &mut State, window, url: &str| {
         let action = A::StartPage {
