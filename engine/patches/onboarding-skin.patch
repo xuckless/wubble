@@ -1,0 +1,57 @@
+wubble's ground and accent on Helium's onboarding (wubble://setup), after onboarding-font.patch: always dark whatever the OS
+says (the design's abyss, deep, shell, rim, ink, mist, haze: Prism's variables set under html:root, which outranks its
+:root and its dark media), the one accent sky (the native UI's, skin.h kAccent) where Helium has its blue, the primary pill
+sky with abyss text, and the page's own title Wubble Setup. Copy stays Helium's (already Wubble's by brand.py) except
+where it names Helium's services, partners and servers.
+--- a/components/helium_onboarding/src/app.css
++++ b/components/helium_onboarding/src/app.css
+@@ -179,3 +179,38 @@
+         justify-content: center;
+     }
+ }
++
++/* wubble's ground and accent (the design: core/tokens.ts color): the page is always dark (abyss, deep, shell, rim; ink,
++   mist, haze) whatever the OS says, and the one accent is sky, as the native UI's (skin.h kAccent), where Helium has
++   its blue. html:root outranks Helium's :root and its dark @media :root. */
++html:root {
++    --primary: #f2f4fa;
++    --secondary: #a3a9b8;
++    --tertiary: #7e8496;
++    --white: #08090d;
++
++    --helium-blue: #7cc8ff;
++    --helium-blue-hover: #94d3ff;
++    --helium-blue-press: #62b6f0;
++
++    --bg-surface: #11131a;
++    --bg-gradient-start: #11131a;
++    --bg-gradient-end: #2a2f3b;
++    --intro-gradient-start: #11131a;
++    --intro-gradient-end: #2a2f3b;
++
++    --tooltip-bg: #1a1d26;
++    --tooltip-shadow: color-mix(in srgb, #08090d 40%, transparent);
++
++    --helium-elevated: #a3a9b8;
++    --glass-filter: blur(12px);
++
++    color-scheme: dark;
++}
++
++/* The primary pill: sky with abyss text (Helium's has white on blue). */
++html:root button.primary,
++html:root .button.primary {
++    color: #08090d;
++    font-weight: 600;
++}
+--- a/components/helium_onboarding/index.html
++++ b/components/helium_onboarding/index.html
+@@ -5,7 +5,7 @@
+     <meta charset="UTF-8" />
+     <link rel="icon" type="image/png" href="/favicon.png" />
+     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+-    <title>Helium Setup</title>
++    <title>Wubble Setup</title>
+ </head>
+ 
+ <body>
