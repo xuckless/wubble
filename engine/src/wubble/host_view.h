@@ -91,10 +91,12 @@ class WubbleHostView : public views::View,
   WubbleHostView& operator=(const WubbleHostView&) = delete;
   ~WubbleHostView() override;
 
-  // Whether wubble draws `browser`: the normal windows of a regular profile, and the little windows it opens.
+  // Whether wubble draws `browser`: the normal windows of a regular profile, and its little windows (every popup of a
+  // regular profile: the ones wubble opens and the ones a page makes with window.open).
   static bool Hosted(const BrowserWindowInterface* browser);
   // Puts a host on `browser` when wubble draws it and it has none yet (its BrowserView must be in its widget).
-  static void Attach(BrowserWindowInterface* browser);
+  // `fit_page`: a popup a page made is grown around its page (the size window.open asked is the page's, as in 0.6.6).
+  static void Attach(BrowserWindowInterface* browser, bool fit_page = true);
   // A new little window of `near`'s profile, hosted and not shown yet, centred on `near`'s display at the design's
   // size (Effect::OpenTab's LittleWindow host).
   static BrowserWindowInterface* OpenLittle(WubbleHostView& near);

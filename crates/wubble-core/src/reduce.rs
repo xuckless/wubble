@@ -172,6 +172,7 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
             active,
             now,
             agent,
+            little,
         } => {
             if state.session.tabs.contains_key(&tab) {
                 return None;
@@ -193,7 +194,7 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
                     fx.push(Effect::CloseTab { tab });
                     return None;
                 }
-                None if opener == Some(Holder::LittleWindow) => Holder::LittleWindow,
+                None if little || opener == Some(Holder::LittleWindow) => Holder::LittleWindow,
                 // Helium opens its setup page at every launch until the setup is done, and session restore has
                 // already brought the one of the last run back: the page is one row.
                 None if page.url.starts_with(SETUP)
@@ -314,6 +315,7 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
                         active: true,
                         now,
                         agent: false,
+                        little: false,
                     };
                     apply(state, opened, fx)?
                 }

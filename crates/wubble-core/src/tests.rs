@@ -144,6 +144,7 @@ fn opened(
         active: true,
         now: 0,
         agent: false,
+        little: false,
     };
     reduce(s, action)
 }
@@ -986,6 +987,7 @@ fn tabs_chrome_opens() {
         active: true,
         now: 0,
         agent: false,
+        little: false,
     };
     reduce(&mut s, action);
     assert_eq!(tabs_of(&s, S3), [Node::Row(newest_row(&s))]);
@@ -1033,6 +1035,7 @@ fn agent_tabs_open_in_the_agent_space() {
         active: false,
         now: 0,
         agent: true,
+        little: false,
     };
     // The first makes the Agent space, after the others; the window still shows its own.
     let fx = reduce(&mut s, agent(1, "https://mail.test/", None));
@@ -1388,6 +1391,7 @@ fn background_tabs_start_hidden() {
         active,
         now: 1_000,
         agent: false,
+        little: false,
     };
     reduce(&mut s, action(1, false));
     reduce(&mut s, action(2, true));
@@ -2794,6 +2798,21 @@ fn little_windows() {
         "a link in it stays in it"
     );
     assert_eq!(s.session.tabs[&TabId(71)].holder, Holder::LittleWindow);
+    // a popup a page made (window.open) opens in a little window of its own, a row's page opened it
+    let popup = A::TabOpened {
+        request: None,
+        tab: TabId(73),
+        window: WindowId(9),
+        page: page("https://auth.test/"),
+        container: ContainerId::default(),
+        opener: None,
+        active: true,
+        now: 0,
+        agent: false,
+        little: true,
+    };
+    assert_eq!(reduce(&mut s, popup), []);
+    assert_eq!(s.session.tabs[&TabId(73)].holder, Holder::LittleWindow);
     let fx = reduce(
         &mut s,
         A::LittleToSpace {
@@ -3445,6 +3464,7 @@ fn an_agent_tabs_pages_are_the_agents() {
         active: false,
         now: 0,
         agent,
+        little: false,
     };
     // (name, tab, its opener, opened by an agent session, an agent's)
     let cases = [
