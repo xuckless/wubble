@@ -168,6 +168,8 @@ source_set("wubble") {
     "import.h",
     "media.cc",
     "media.h",
+    "media_folder.cc",
+    "media_folder.h",
     "motion.h",
     "extensions.cc",
     "extensions.h",

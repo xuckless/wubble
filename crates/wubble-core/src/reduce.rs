@@ -1782,11 +1782,26 @@ fn video_input(
     let (overlay, effects) = video::transition(std::mem::take(&mut entry.overlay), input);
     entry.overlay = overlay;
     let site = entry.site.clone();
+    let frame = match &entry.overlay {
+        video::Overlay::Video { video, .. } => video.rect,
+        video::Overlay::NoVideo { .. } => Default::default(),
+    };
     for effect in effects {
         let prefs = &mut state.saved.video;
         match effect {
             VideoEffect::Page(cmd) => fx.push(Effect::PlayerCommand { tab, cmd }),
             VideoEffect::Pip => fx.push(Effect::Pip { tab }),
+            // the video's box as a region of the view, through the window's screenshot
+            VideoEffect::Frame => {
+                let rect = crate::shot::RectF {
+                    x: frame.x,
+                    y: frame.y,
+                    w: frame.w,
+                    h: frame.h,
+                };
+                let request = crate::shot::ShotEvent::Request(crate::shot::ShotRequest::Rect(rect));
+                crate::pagetools::shot_event(state, window, tab, request, now, fx)
+            }
             VideoEffect::RememberRate(rate) => {
                 prefs.rates = video::with_rate(std::mem::take(&mut prefs.rates), &site, rate)
             }

@@ -71,6 +71,11 @@ namespace wubble {
 
 namespace {
 
+// The page's zoom factor: its view's DIPs are CSS px times this (CopyFromSurface then takes the device scale).
+double ZoomOf(content::WebContents* contents) {
+  return blink::ZoomLevelToZoomFactor(content::HostZoomMap::GetZoomLevel(contents));
+}
+
 // The scripts (page_script.h), by path under scripts/.
 constexpr std::string_view kReaderable = "reader/Readability-readerable.js";
 constexpr std::string_view kReadability = "reader/Readability.js";
@@ -391,7 +396,7 @@ void PageTools::Script(std::string_view effect, content::WebContents* contents, 
 void PageTools::Click(content::WebContents* contents, double x, double y) {
   content::RenderWidgetHost* widget = contents->GetPrimaryMainFrame()->GetRenderWidgetHost();
   // CSS px of the page; its view's DIPs are CSS px times the page's zoom (as video.cc's Pip)
-  const double zoom = blink::ZoomLevelToZoomFactor(content::HostZoomMap::GetZoomLevel(contents));
+  const double zoom = ZoomOf(contents);
   const gfx::PointF at(x * zoom, y * zoom);
   struct Press {
     blink::WebInputEvent::Type type;
@@ -437,12 +442,21 @@ void PageTools::Capture(content::WebContents* contents, int window, int tab, con
     FullPage::Take(contents, std::move(done));
     return;
   }
-  // What the view shows (an empty rect), or the region of it, DIPs (shot.rs RectF)
-  const base::DictValue* rect = name == "Region" && value ? value->GetIfDict() : nullptr;
-  const auto at = [rect](std::string_view key) { return static_cast<float>(rect->FindDouble(key).value_or(0)); };
-  const gfx::Rect region = rect ? gfx::ToEnclosingRect(gfx::RectF(at("x"), at("y"), at("w"), at("h"))) : gfx::Rect();
+  // What the view shows (an empty rect), or the region of it: DIPs (shot.rs RectF), or for a Frame CSS px of the page,
+  // scaled into DIPs by its zoom
+  const bool frame = name == "Frame";
+  const base::DictValue* rect = (name == "Region" || frame) && value ? value->GetIfDict() : nullptr;
+  const double scale = frame ? ZoomOf(contents) : 1.0;
+  const auto at = [rect, scale](std::string_view key) {
+    return static_cast<float>(rect->FindDouble(key).value_or(0) * scale);
+  };
+  gfx::Rect region = rect ? gfx::ToEnclosingRect(gfx::RectF(at("x"), at("y"), at("w"), at("h"))) : gfx::Rect();
   content::RenderWidgetHostView* view = contents->GetRenderWidgetHostView();
-  if (!view || !view->IsSurfaceAvailableForCopy() || (name == "Region" && region.IsEmpty())) {
+  // a video's box (the strip's frame) can reach past the view: only what is in it is copied
+  if (view && rect) {
+    region.Intersect(gfx::Rect(view->GetViewBounds().size()));
+  }
+  if (!view || !view->IsSurfaceAvailableForCopy() || (rect && region.IsEmpty())) {
     std::move(done).Run(SkBitmap());
     return;
   }
@@ -624,7 +638,7 @@ void PageTools::OnInputEvent(const content::RenderWidgetHost&,
     // the press. A window or download the page opens before the answer is back is judged without it (it opens).
     case blink::WebInputEvent::Type::kMouseDown: {
       content::WebContents* contents = web_contents();
-      const double zoom = blink::ZoomLevelToZoomFactor(content::HostZoomMap::GetZoomLevel(contents));
+      const double zoom = ZoomOf(contents);
       const gfx::PointF at = static_cast<const blink::WebMouseEvent&>(event).PositionInWidget();
       RunPageScript(contents, kClickSources, "wubbleClick.measure",
                     base::ListValue().Append(at.x() / zoom).Append(at.y() / zoom),

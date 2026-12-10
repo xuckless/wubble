@@ -3996,6 +3996,46 @@ fn actions_and_effects_are_tagged_json() {
 }
 
 #[test]
+fn the_strip_s_frame_is_a_screenshot_of_the_video_s_box() {
+    use crate::shot::{Capture, RectF};
+    use crate::video::{Over, VideoCmd};
+    let (mut s, [a, ..]) = world();
+    let ta = tab(a);
+    let clip =
+        serde_json::json!({"x": 10, "y": 20, "w": 640, "h": 360, "t": 1, "dur": 10, "doc": 1});
+    reduce(
+        &mut s,
+        A::VideoSnapshot {
+            tab: ta,
+            site: "a.test".into(),
+            video: Some(clip),
+            now: 0,
+        },
+    );
+    let fx = reduce(
+        &mut s,
+        A::VideoCommand {
+            window: W,
+            tab: ta,
+            cmd: VideoCmd::Frame,
+            over: Over::Strip,
+            now: 1,
+        },
+    );
+    let box_ = RectF {
+        x: 10.0,
+        y: 20.0,
+        w: 640.0,
+        h: 360.0,
+    };
+    assert!(fx.contains(&E::Capture {
+        window: W,
+        tab: ta,
+        capture: Capture::Frame(box_)
+    }));
+}
+
+#[test]
 fn video_controls_follow_the_pointer_through_the_window_s_slot() {
     use crate::video::{Over, PageCmd, STILL_MS, Slot, VideoCmd};
     let (mut s, [a, b, ..]) = world();

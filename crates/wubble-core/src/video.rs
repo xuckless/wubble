@@ -15,8 +15,8 @@
 //!
 // Ported from wubble 0.6.6 (tag v0.6.6, crates/wubble-core/src/video.rs and the video slot of
 // overlay.rs / overlay/store.rs: `Cue`, `Life::Hover(VIDEO)`), the owner's own. Changed: the
-// media downloader's save control and the frame screenshot are not ported (their own roadmap
-// items); play and pause are separate page commands (Chrome's media session runs them); the
+// media downloader's save control is the strip's own (media/downloader.rs); the frame is a screenshot of the video's
+// box (shot.rs ShotRequest::Rect), not the element's pixels; play and pause are separate page commands (Chrome's media session runs them); the
 // slot is a value here instead of a row of 0.6.6's overlay store.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -285,6 +285,8 @@ pub enum VideoCmd {
     /// Seek by this many seconds.
     SeekBy(f64),
     Pip,
+    /// Save the frame shown now (a screenshot of the video's box).
+    Frame,
     /// Tuck the strip into its tab (remembered).
     Collapse,
     /// Open the strip from its tab, by a click (a hover never does).
@@ -331,6 +333,8 @@ pub enum VideoEffect {
     /// Remember this speed for the site (1 forgets it).
     RememberRate(f64),
     Pip,
+    /// Screenshot the video's box.
+    Frame,
     /// Remember the strip folded (true) or open (false).
     RememberCollapsed(bool),
     /// Hide the controls on this tab's site from now on.
@@ -507,6 +511,7 @@ pub fn transition(state: Overlay, input: VideoInput) -> (Overlay, Vec<VideoEffec
                 }
                 VideoCmd::Seek(_) | VideoCmd::SeekBy(_) => {}
                 VideoCmd::Pip => effects.push(VideoEffect::Pip),
+                VideoCmd::Frame => effects.push(VideoEffect::Frame),
             }
             // A control used shows the controls for a while (a key, with nothing shown); the
             // menu opening holds them, closing it starts the clock again; a dismissal ends them.
@@ -1092,8 +1097,10 @@ mod tests {
             );
             s = next;
         }
-        let (_, e) = cmd(s, VideoCmd::Pip, 6);
+        let (s, e) = cmd(s, VideoCmd::Pip, 6);
         assert_eq!(e[0], VideoEffect::Pip);
+        let (_, e) = cmd(s, VideoCmd::Frame, 6);
+        assert_eq!(e[0], VideoEffect::Frame);
         // A live stream cannot be sought.
         let live = VideoState {
             duration: f64::INFINITY,
