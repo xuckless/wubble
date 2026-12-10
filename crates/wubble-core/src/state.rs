@@ -468,6 +468,10 @@ pub enum Asking {
 pub struct State {
     pub saved: Saved,
     pub session: Session,
+    /// A private window's store (an off-the-record profile's, `private.rs`): nothing of it is saved,
+    /// and its windows show the private tint.
+    #[serde(default)]
+    pub private: bool,
 }
 
 impl State {
@@ -490,6 +494,7 @@ impl State {
         Ok(State {
             saved,
             session: Session::default(),
+            private: false,
         })
     }
 

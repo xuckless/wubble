@@ -726,6 +726,17 @@ pub enum Action {
         at: u64,
         arc: Option<Imported>,
     },
+    // ----- private windows (`private.rs`)
+    /// The store is a private window's (an off-the-record profile's), with `parent`'s settings: the
+    /// profile's saved document, sent first and again whenever it changes.
+    Private {
+        parent: Box<crate::state::Saved>,
+    },
+    /// Chrome opened `request`'s page in another profile's window (a page a private window does
+    /// not show, such as Settings): its row goes, unrecorded.
+    OpenedElsewhere {
+        request: RequestId,
+    },
 }
 
 /// What an `Action::Import` added from Arc's sidebar, for the import's report.
