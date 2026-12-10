@@ -70,3 +70,5 @@ win-layer.patch win
 win-branding.patch win
 win-borderless-frame.patch win
 native-font-win.patch win
+mac-keys.patch mac
+mac-main-menu.patch mac

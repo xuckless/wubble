@@ -1,0 +1,42 @@
+macOS's menu bar in the windows wubble draws. Its commands already run through //wubble's command hook
+(g_wubble_command, browser-commands.patch) as keys do: a menu item with commandDispatch: reaches
+BrowserNativeWidgetMac::ExecuteCommand and chrome::ExecuteCommandWithDisposition. Two items did not:
+- Settings (Command+,) went to AppController's showPreferences:, Chrome's settings page in any window. It is now the
+  command IDC_OPTIONS, which a hosted window opens as wubble's Settings (host_view.cc Command) and a stock one as
+  Chrome's; with no window open, AppController's commandDispatch: still shows Chrome's.
+- Warn Before Quitting (Chrome's hold-to-quit pref) would be a second switch beside wubble's Settings > Warn before
+  quitting, whose store takes Command+Q (IDC_EXIT, QuitPressed): the item goes.
+macOS only (series target `mac`). Part of wubble, GPL-3.0-only.
+
+--- a/chrome/browser/ui/cocoa/main_menu_builder.mm
++++ b/chrome/browser/ui/cocoa/main_menu_builder.mm
+@@ -57,10 +57,12 @@
+                   .target(app_delegate)
+                   .action(@selector(orderFrontStandardAboutPanel:)),
+               Item().is_separator(),
++              // wubble: a command, as a window's keys and menus run them
++              // (BrowserNativeWidgetMac::ExecuteCommand), so a window wubble
++              // draws opens its own Settings; with no window, AppController's
++              // commandDispatch: shows Chrome's (showPreferences:).
+               Item(IDS_PREFERENCES)
+-                  .tag(IDC_OPTIONS)
+-                  .target(app_delegate)
+-                  .action(@selector(showPreferences:))
++                  .command_id(IDC_OPTIONS)
+                   .remove_if(is_pwa),
+               Item(IDS_PREFERENCES)
+                   .command_id(IDC_WEB_APP_SETTINGS)
+@@ -88,10 +90,12 @@
+               Item(IDS_SHOW_ALL_MAC)
+                   .action(@selector(unhideAllApplications:)),
+               Item().is_separator(),
++              // wubble: Settings > Warn before quitting is the one switch
++              // (the store's QuitPressed takes Command+Q).
+               Item(IDS_CONFIRM_TO_QUIT_OPTION)
+                   .target(app_delegate)
+                   .action(@selector(toggleConfirmToQuit:))
+-                  .remove_if(is_pwa),
++                  .remove_if(true),
+               Item().is_separator(),
+               Item(IDS_EXIT_MAC)
+                   .string_format_1(product_name)
