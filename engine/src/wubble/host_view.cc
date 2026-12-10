@@ -123,6 +123,7 @@
 #include "wubble/omnibox.h"
 #include "wubble/sites.h"
 #include "wubble/page_tools.h"
+#include "wubble/shell_view.h"
 #include "wubble/store.h"
 #include "wubble/video.h"
 #include "wubble/webui.h"
@@ -1111,7 +1112,17 @@ views::WebView* WubbleHostView::AddSurface(SkColor background, const char* url) 
   params.privileged_params = content::WebContents::PrivilegedParams{.feature_id = kShellRendererFeature};
   std::unique_ptr<content::WebContents> contents = content::WebContents::Create(params);
   views::WebContentsSetBackgroundColor::CreateForWebContentsWithColor(contents.get(), background);
-  views::WebView* view = AddChildView(std::make_unique<views::WebView>());
+  // A link or a file dropped on the shell opens as a new row, as if typed: the user put it there (Opens takes a local
+  // file from nothing else).
+  auto dropped = base::BindRepeating(
+      [](WubbleHostView* host, const GURL& url) {
+        AutocompleteMatch match;
+        match.destination_url = url;
+        match.transition = ui::PAGE_TRANSITION_TYPED;
+        std::ignore = host->Open(match, "NewTab");
+      },
+      base::Unretained(this));
+  views::WebView* view = AddChildView(std::make_unique<ShellView>(std::move(dropped)));
   view->SetOwnedWebContents(std::move(contents));
   view->SetAcceleratorHandling(views::WebContentsAcceleratorHandling::kEnabled);
   view->SetBoundsRect(GetLocalBounds());

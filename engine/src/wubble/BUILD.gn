@@ -188,6 +188,8 @@ source_set("wubble") {
     "pages_passwords.cc",
     "pages_tasks.cc",
     "script_host.h",
+    "shell_view.cc",
+    "shell_view.h",
     "skin.h",
     "sites.cc",
     "sites.h",
