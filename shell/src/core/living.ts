@@ -10,7 +10,7 @@
 import { Scene } from './gl/scene';
 import { Minis } from './minis';
 import { SoftBody } from './softbody';
-import { resting } from './idle';
+import { IDLE, resting } from './idle';
 import { reducedMotion } from './physics';
 
 export interface LivingOptions {
@@ -127,7 +127,7 @@ export function mountLiving(target: HTMLElement, o: LivingOptions = {}) {
 
   return {
     scene, body, minis, poke,
-    setPalette: (p: string[]) => { scene.setPalette(p); wake(); },
+    setPalette: (p: string[]) => { scene.setPalette(p); wake(IDLE.open); },
     /** wubble: a Space's strength and grain (Scene.setTint) */
     setTint: (strength: number, grain: number) => { scene.setTint(strength, grain); wake(); },
     /** pause when the page is covered */
