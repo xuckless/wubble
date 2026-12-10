@@ -28,6 +28,7 @@
 #include "base/task/sequenced_task_runner.h"
 #include "base/task/thread_pool.h"
 #include "brave/components/containers/content/browser/storage_partition_utils.h"
+#include "build/build_config.h"
 #include "chrome/browser/download/download_prefs.h"
 #include "chrome/browser/platform_util.h"
 #include "chrome/browser/profiles/profile.h"
@@ -77,7 +78,18 @@ constexpr size_t kMaxKey = 64;
 constexpr int kResolveRounds = 8;
 // The ffmpeg wubble ships beside its binary, then any on PATH and the usual places (0.6.6 save.rs find_ffmpeg).
 constexpr char kBundledFfmpeg[] = "wubble-ffmpeg";
-constexpr const char* kFfmpegDirs[] = {"/usr/local/bin", "/usr/bin"};
+// What differs by platform in that search: an executable's suffix, PATH's separator and the usual places.
+#if BUILDFLAG(IS_WIN)
+constexpr char kExeSuffix[] = ".exe", kPathSeparator[] = ";";
+constexpr std::string_view kFfmpegDirs[] = {};
+#else
+constexpr char kExeSuffix[] = "", kPathSeparator[] = ":";
+constexpr std::string_view kFfmpegDirs[] = {"/usr/local/bin", "/usr/bin"};
+#endif
+// A program's file name in `dir` (UTF-8).
+base::FilePath Program(std::string_view dir, std::string_view name) {
+  return base::FilePath::FromUTF8Unsafe(dir).AppendASCII(base::StrCat({name, kExeSuffix}));
+}
 constexpr char kProtected[] = "Protected, cannot be saved";
 
 constexpr net::NetworkTrafficAnnotationTag kAnnotation = net::DefineNetworkTrafficAnnotation("wubble_media", R"(
@@ -555,19 +567,20 @@ class MediaWriter {
   static base::FilePath FindFfmpeg() {
     std::unique_ptr<base::Environment> env = base::Environment::Create();
     if (std::optional<std::string> chosen = env->GetVar("WUBBLE_FFMPEG")) {
-      const base::FilePath path(*chosen);
+      const base::FilePath path = base::FilePath::FromUTF8Unsafe(*chosen);
       return base::PathExists(path) && !base::DirectoryExists(path) ? path : base::FilePath();
     }
     std::vector<base::FilePath> candidates;
     if (base::FilePath exe; base::PathService::Get(base::DIR_EXE, &exe)) {
-      candidates.push_back(exe.Append(kBundledFfmpeg));
+      candidates.push_back(exe.AppendASCII(base::StrCat({kBundledFfmpeg, kExeSuffix})));
     }
-    for (std::string_view dir : base::SplitStringPiece(env->GetVar("PATH").value_or(""), ":", base::TRIM_WHITESPACE,
+    const std::string path_var = env->GetVar("PATH").value_or("");
+    for (std::string_view dir : base::SplitStringPiece(path_var, kPathSeparator, base::TRIM_WHITESPACE,
                                                        base::SPLIT_WANT_NONEMPTY)) {
-      candidates.push_back(base::FilePath(dir).Append("ffmpeg"));
+      candidates.push_back(Program(dir, "ffmpeg"));
     }
-    for (const char* dir : kFfmpegDirs) {
-      candidates.push_back(base::FilePath(dir).Append("ffmpeg"));
+    for (std::string_view dir : kFfmpegDirs) {
+      candidates.push_back(Program(dir, "ffmpeg"));
     }
     const auto found = std::ranges::find_if(
         candidates, [](const base::FilePath& p) { return base::PathExists(p) && !base::DirectoryExists(p); });
