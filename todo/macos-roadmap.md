@@ -47,12 +47,45 @@ The Preact shell, the store (`wubble-core`), the agent relay (`wubble-mcp`, alre
 
 - [ ] **[L]** Keys: Cmd for Ctrl through the existing accelerator table (one table, a platform column), and macOS's app
   menu bar (Chrome's `MainMenuBuilder`, its commands routed to the store as the host routes keys).
+  Written, unbuilt (lane mac-input): `kToolKeys`' `Modifiers {ctrl, command}` with 0.6.6's Mac rows, `mac-keys.patch`,
+  `mac-main-menu.patch`; the menu's commands already reach `g_wubble_command` (`BrowserNativeWidgetMac::ExecuteCommand`).
+  Check first: Command+Option+arrows switch Spaces (not tabs), Control+1-9 Spaces (macOS's Mission Control may bind
+  Control+digits to Desktops: System Settings > Keyboard > Shortcuts), Option+F hints off a field and `ƒ` in one,
+  Command+Z undoes in a field, Command+Q gives the store's warning (and only it), the menu's Settings opens wubble's,
+  Save Page As saves, Developer > Inspect Elements inspects, Bookmark All Tabs (pins the row: decide), keys while the
+  command bar opens (`Hold`, below).
 - [ ] **[L]** Trackpad: swipe back/forward, pinch zoom and elastic scroll stay Chromium's (`RenderWidgetHostViewMac`);
   the host's layers must not swallow them.
+  Not written: it hangs on the host's input layer, which is Aura only (`host_view.cc`: `TopTargeter`, an
+  `aura::WindowTargeter` that lets the page under TOP have what TOP does not take; `rewriter_`, a `ui::EventRewriter`
+  on the window's `WindowTreeHost` for held keys, hint letters and the no-focus surfaces' presses; `aura::Env`'s mouse
+  state; `autoscroll.cc`'s cursor client). macOS needs the same through AppKit: TOP's `NSView` `hitTest:` returning nil
+  outside `TopTakes` (a content hook in `web_contents_view_cocoa.mm` or `render_widget_host_view_cocoa.mm`), and an
+  `NSEvent` local monitor for the rewriter's keys; one seam (an `input.h` with `_aura` and `_mac` bodies) beside
+  `frame.h`. Without it TOP's view covers the page and takes every click, scroll and gesture. Then check, over the page
+  with TOP closed and with a TOP surface open elsewhere: two-finger swipe back and forward (Chromium's `HistorySwiper`,
+  its arrow; wubble's `gesture.rs`, unwired, must stay off on macOS), pinch zoom and smart zoom (two-finger double
+  tap), elastic overscroll at each edge inside the page's rounded clip, momentum scroll, force click (Look Up), the
+  sidebar's two-finger Space swipe (`SidebarScroll`) over BOTTOM only, and that none of them reach the page through a
+  TOP panel.
 - [ ] **[L]** System: full screen in its own Space, light/dark from the system (with the themes lane's
   System/Light/Dark), notifications, file dialogs, print, default-browser registration, file drag in and out.
+  Light/dark written (lane mac-input, every platform): `scheme.h` reports Chrome's native theme (NSApp's effective
+  appearance on macOS) as `Action::SystemScheme`; the System choice reads `session.system_dark`. The rest is Chrome's
+  and needs no code: notifications go through Chrome's `UNUserNotificationCenter` path (the helper app's bundle id and
+  its alert style come with branding: mac-seams), the default-browser registration is Chrome's
+  (`shell_integration_mac.mm`, LaunchServices for http, https and .html: Settings' button runs it), file dialogs and
+  print are Chrome's sheets on the window (check they sit on wubble's borderless window), file drag in lands on the page
+  (TOP must pass drags as it passes clicks, above) and drag out from the page is Chrome's.
 - [ ] **[L]** Imports and logins: Safari import; passkeys and Touch ID (request the restricted entitlement early on
   the owner's Apple developer account).
+  Safari written (lane mac-input): Chrome's Safari importer (`ImporterList`, bookmarks only, listed where
+  `~/Library/Safari/Bookmarks.plist` is readable, so wubble needs Full Disk Access; Settings could say so), and
+  Helium's macOS folder. Chromium's newer Safari export importer (the ZIP Safari's File > Export Browsing Data writes:
+  history and passwords too, `components/user_data_importer`) is a later item. Passkeys: Chrome's iCloud Keychain
+  passkeys need `com.apple.developer.web-browser.public-key-credential` (restricted: request it on the owner's account
+  now) in the app's entitlements (mac-release's plist, M2) and the provisioning profile that grants it; Touch ID for
+  saved passwords is Chrome's (`LocalAuthentication`), no entitlement.
 - [ ] **[M]** A check harness on the Mac: `scripts/shot.py` drives DevTools, so it runs as is; real input via macOS's
   own event posting (needs the Accessibility grant on pixl-mac, once, by the owner). Windows open on pixl-mac's screen.
 - [ ] **[M]** The Linux round-4 check list, re-run on the Mac.
