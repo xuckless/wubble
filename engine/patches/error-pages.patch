@@ -1,0 +1,127 @@
+The error and certificate pages in 0.6.6's error panel (error-panel.slint, a-error-panel.slint). Chrome draws these in
+the page's renderer (components/neterror, components/security_interstitials), so the look is CSS on their shared
+stylesheet: the settings page's ground, a column 440 wide a third down, the title in the title role, the summary and the
+detail in mist, a 40 px icon (the globe in mist; a refused certificate's lock in coral, the SSL interstitial's icon),
+the primary in the accent on abyss, the secondary ghost, buttons radius 12 at 600 in Geist Plus Rounded. Always dark,
+as the shell is. Other interstitials (Safe Browsing, captive portal) take the same ground and buttons and keep
+their own icons.
+--- a/components/security_interstitials/core/common/resources/interstitial_common.css
++++ b/components/security_interstitials/core/common/resources/interstitial_common.css
+@@ -508,3 +508,117 @@
+     padding-inline-start: 0;
+   }
+ }
++
++/* wubble: the error and certificate pages in 0.6.6's error panel (error-panel.slint): the settings page's ground, a
++ * column 440 wide a third down, the title in the title role (24, 600), the summary and detail in mist, a 40 px icon
++ * (the globe in mist, a refused certificate's lock in coral), the primary in the accent on abyss, the secondary
++ * ghost. Always dark, as the shell is; the colors are core/tokens.ts's. */
++body {
++  --background-color: #0e1016;
++  --error-code-color: #a3a9b8;
++  --heading-color: #f2f4fa;
++  --link-color: #7cc8ff;
++  --primary-button-fill-color: #7cc8ff;
++  --primary-button-fill-color-active: #7cc8ff;
++  --primary-button-text-color: #08090d;
++  --quiet-background-color: #0e1016;
++  --secondary-button-border-color: transparent;
++  --secondary-button-fill-color: transparent;
++  --secondary-button-hover-border-color: transparent;
++  --secondary-button-hover-fill-color: rgb(255 255 255 / .07);
++  --secondary-button-text-color: #a3a9b8;
++  --small-link-color: #a3a9b8;
++  --text-color: #a3a9b8;
++  color-scheme: dark;
++}
++
++body .interstitial-wrapper {
++  font-size: 14px;
++  line-height: 1.45;
++  margin: max(24px, 33vh) auto 0;
++  max-width: 440px;
++  padding: 0 24px;
++}
++
++body h1 {
++  color: var(--heading-color);
++  font-size: 24px;
++  font-weight: 600;
++  line-height: 1.2;
++  margin-bottom: 12px;
++}
++
++body h1 span {
++  font-weight: 600;
++}
++
++body .error-code,
++body #error-debugging-info,
++body .debugging-content-fixed-width {
++  font-family: 'Geist Mono', monospace;
++  font-size: 13px;
++  text-transform: none;
++}
++
++body .icon {
++  filter: none;
++  height: 40px;
++  margin: 0 0 12px;
++  width: 40px;
++}
++
++body.neterror .icon-generic {
++  content: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a3a9b8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cpath d='M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20'/%3E%3Cpath d='M2 12h20'/%3E%3C/svg%3E");
++}
++
++body.neterror .icon-offline,
++body.neterror .icon-disabled {
++  filter: invert(1);
++}
++
++body.ssl .icon {
++  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ff8f7f' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect width='18' height='11' x='3' y='11' rx='2' ry='2'/%3E%3Cpath d='M7 11V7a5 5 0 0 1 10 0v4'/%3E%3C/svg%3E");
++}
++
++body .nav-wrapper,
++body #buttons {
++  align-items: center;
++  display: flex;
++  flex-wrap: wrap;
++  gap: 8px;
++  margin-top: 24px;
++}
++
++body #buttons #control-buttons {
++  order: -1;
++}
++
++body button,
++body .nav-wrapper .secondary-button {
++  border: 0;
++  border-radius: 12px;
++  float: none;
++  font-family: 'Geist Plus Rounded', sans-serif;
++  font-size: 14px;
++  font-weight: 600;
++  margin: 0;
++  padding: 12px 16px;
++  transition: background-color .15s, color .15s;
++}
++
++body .secondary-button,
++body button.small-link {
++  background: var(--secondary-button-fill-color);
++  border: 0;
++  color: var(--secondary-button-text-color);
++}
++
++body .secondary-button:hover,
++body button.small-link:hover {
++  background: var(--secondary-button-hover-fill-color);
++  color: #f2f4fa;
++}
++
++body .small-link {
++  font-size: 14px;
++}
