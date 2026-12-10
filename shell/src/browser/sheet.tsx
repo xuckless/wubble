@@ -20,12 +20,13 @@
 // through the host (sheet.answer, with the login picked, the text typed, the switch), which tells the store
 // (SheetAnswered); Escape is the host's (it cancels). Enter accepts only a question that says so (a page's own dialog,
 // a sign-in): never an agent's, another app's, a download's or an extension's (the sheet may appear while the user
-// types: keyjacking), and those focus the panel, not a button. No button takes a click before the sheet is in (as
-// Chrome's dialogs ignore input at first).
+// types: keyjacking), and those focus the panel, not a button. Accept takes no click before the sheet is in and
+// Chrome's input protection has passed (useArmed, as the permission prompt's).
 import type { ComponentChildren, RefObject } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { request } from '../bridge';
 import { Segmented, Toggle } from '../pages/touch-kit';
+import { useArmed } from './notices';
 import '../pages/touch.css';
 import '../pages/list.css';
 
@@ -58,7 +59,8 @@ export function Sheet({ ask, leaving, panel, onDone }: {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [remember, setRemember] = useState(false);
-  const [entered, setEntered] = useState(false);
+  // no click on Accept before the sheet is in and ARM_MS have passed, counted again for each ask (./notices.tsx)
+  const armed = useArmed(panel, !leaving, ask.ask);
   const first = useRef<HTMLInputElement>(null), second = useRef<HTMLInputElement>(null);
   // the first field takes the keys, its text selected; else the panel
   useEffect(() => { first.current ? first.current.select() : panel.current?.focus(); }, []);
@@ -71,7 +73,7 @@ export function Sheet({ ask, leaving, panel, onDone }: {
     <div class={`wb-scrim${leaving ? ' wb-scrim-out' : ''}`} />
     <div ref={panel} tabIndex={-1} role="alertdialog" aria-modal="true" aria-labelledby="wb-sheet-title" aria-describedby="wb-sheet-msg"
       class={`wb-sheet wb-thick wb-glass${leaving ? ' wb-sheet-out' : ''}`}
-      onAnimationEnd={e => { if (e.target === e.currentTarget) { setEntered(!leaving); onDone(); } }}
+      onAnimationEnd={e => { if (e.target === e.currentTarget) onDone(); }}
       onKeyDown={e => {
         if (e.key !== 'Enter' || !face.enter || leaving || e.target instanceof HTMLButtonElement) return;
         e.preventDefault();
@@ -92,7 +94,7 @@ export function Sheet({ ask, leaving, panel, onDone }: {
       {page?.note && <p class="wb-sheet-note">{page.note}</p>}
       <div class="wb-sheet-btns">
         {face.cancel && <button class="tp-btn wb-press" disabled={leaving} onClick={() => answer(false)}><span class="tp-btn-body ghost">{face.cancel}</span></button>}
-        <button class="tp-btn wb-press" disabled={leaving || !entered} onClick={() => answer(true)}><span class="tp-btn-body pri">{face.accept}</span></button>
+        <button class="tp-btn wb-press" disabled={leaving || !armed} onClick={() => answer(true)}><span class="tp-btn-body pri">{face.accept}</span></button>
       </div>
     </div>
   </div>;
