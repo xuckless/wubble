@@ -67,10 +67,18 @@ function Address({ s, onOpen }: { s: State; onOpen: (from: { x: number; y: numbe
     if (first.current) { first.current = false; return; }
     return lapBeam(surface, () => layer?.wake());
   }, [was.sig]);
+  // the text ends where the chips (badges, star, reader) begin: their width is the pill's end padding
+  const wrap = useRef<HTMLDivElement>(null), end = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    if (!wrap.current || !end.current) return;
+    const ro = new ResizeObserver(() => wrap.current?.style.setProperty('--wb-end-w', `${end.current?.offsetWidth ?? 0}px`));
+    ro.observe(end.current);
+    return () => ro.disconnect();
+  }, []);
   const a = addressOf(s);
   const secure = tab?.url.startsWith('https:');
   // wubble: reader mode's book at the pill's end while the page reads as an article or the reader is on (0.6.6's)
-  return <div class="wb-address-wrap">
+  return <div class="wb-address-wrap" ref={wrap}>
     <button ref={ref} class="wb-address" data-squeeze="" aria-label={`Address: ${a.host}${a.path}. Search or type an address`}
       onPointerEnter={() => { surface.film = 1; layer?.wake(); }} onPointerLeave={() => { surface.film = 0; layer?.wake(); }}
       onClick={e => {
@@ -82,7 +90,7 @@ function Address({ s, onOpen }: { s: State; onOpen: (from: { x: number; y: numbe
       <span class="wb-address-text">{a.host}<span>{a.path}</span></span>
     </button>
     {/* wubble: the permission and content badges (./prompt.tsx), the star, then the reader's book */}
-    <span class="wb-address-end">
+    <span class="wb-address-end" ref={end}>
       <Badges s={s} />
       {tab && /^https?:/.test(tab.url) && <button class={`wb-ib wb-press wb-address-star${tab.bookmarked ? ' on' : ''}`}
         aria-label={tab.bookmarked ? 'Edit bookmark' : 'Bookmark this page'} title={tab.bookmarked ? 'Edit bookmark' : 'Bookmark this page'}

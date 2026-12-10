@@ -54,7 +54,7 @@
 .wb-rail-addr { width: var(--wb-rail-tile); height: var(--wb-rail-tile); }
 
 /* address: a row high, radius 8 */
-.wb-address { position: relative; display: flex; align-items: center; gap: var(--wb-s-4); width: 100%; height: var(--wb-row); padding: 0 var(--wb-s-4); border: 0; border-radius: var(--wb-r-md);
+.wb-address { position: relative; display: flex; align-items: center; gap: var(--wb-s-4); width: 100%; height: var(--wb-row); padding: 0 calc(var(--wb-s-4) + var(--wb-end-w, 0px)) 0 var(--wb-s-4); border: 0; border-radius: var(--wb-r-md);
   background: transparent; text-align: left; cursor: text; }
 .wb-address-icon { flex: none; color: var(--wb-mint); }
 /* wubble: the site button beside the address (browser/boosts.tsx) */
