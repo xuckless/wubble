@@ -26,3 +26,4 @@ password-saving.patch
 click-guard.patch
 page-theme.patch
 media-hook.patch
+hosted-anchors.patch

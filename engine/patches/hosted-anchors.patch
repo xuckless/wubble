@@ -1,0 +1,224 @@
+Chrome's bubbles, sad tab and tab-modal dialogs in the windows wubble draws. wubble's host hides Chrome's toolbar,
+location bar and contents view under its own views (//wubble/host_view.h), so Chrome UI placed by them lands on hidden
+views. Four of them need the host instead (//wubble/hooks.h):
+- Page info and permission prompts hang from Chrome's location icon (GetPageInfoAnchorConfiguration's location-bar
+  anchor): g_wubble_site_anchor gives the view the host keeps on the site icon of the shell's address field, and the
+  arrow that suits it. The zoom bubble hangs from there too (ZoomBubbleManagerViews, its arrow in
+  ZoomBubbleCoordinator::Show).
+- Helium shows the zoom as text in its location bar and never shows the zoom bubble; in a hosted window, whose location
+  bar is hidden, the bubble shows on a zoom change as in stock Chrome (the code Helium's page-zoom-indicator.patch took
+  out of ZoomViewController::UpdateBubbleVisibility), while Helium's zoom indicator setting is on.
+- The sad tab is put in the view showing the crashed page (SadTabController's FindContentsWebView):
+  g_wubble_page_view gives the host's.
+- Tab-modal dialogs (JS dialogs, HTTP auth) sit centred at the top of the page's box (g_wubble_page_box, the find
+  bar's hook) instead of Chrome's hidden contents container.
+The hooks are null outside the host, and Chrome is stock.
+--- a/chrome/browser/ui/sad_tab_controller.cc
++++ b/chrome/browser/ui/sad_tab_controller.cc
+@@ -12,10 +12,20 @@
+ #include "content/public/browser/web_contents.h"
+ #include "ui/views/view.h"
+ #include "ui/views/view_utils.h"
++#include "wubble/hooks.h"  // nogncheck
++
++views::WebView* (*g_wubble_page_view)(const content::WebContents* contents) =
++    nullptr;
+ 
+ namespace {
+ 
+-ContentsWebView* FindContentsWebView(content::WebContents* web_contents) {
++views::WebView* FindContentsWebView(content::WebContents* web_contents) {
++  // wubble: the view wubble's host shows the page in, in a window it draws.
++  if (views::WebView* const wubble_view =
++          g_wubble_page_view ? g_wubble_page_view(web_contents) : nullptr) {
++    return wubble_view;
++  }
++
+   tabs::TabInterface* tab =
+       tabs::TabInterface::MaybeGetFromContents(web_contents);
+   if (!tab) {
+@@ -49,7 +59,7 @@
+ }
+ 
+ SadTabController::~SadTabController() {
+-  ContentsWebView* contents_view = FindContentsWebView(web_contents());
++  views::WebView* contents_view = FindContentsWebView(web_contents());
+   if (!contents_view) {
+     return;
+   }
+@@ -73,7 +83,7 @@
+     CHECK(sad_tab_view);
+   }
+ 
+-  ContentsWebView* contents_view = FindContentsWebView(web_contents());
++  views::WebView* contents_view = FindContentsWebView(web_contents());
+   if (!contents_view) {
+     owned_sad_tab_view_ = std::move(sad_tab_view);
+     return;
+@@ -87,7 +97,11 @@
+     view_tracker_.SetView(sad_tab_view.get());
+   }
+   CHECK_EQ(view_tracker_.view(), sad_tab_view.get());
+-  sad_tab_view->SetBackgroundRadii(contents_view->GetBackgroundRadii());
++  // wubble: the host's view clips its page (and so this) to its own corners.
++  if (auto* const chrome_view =
++          views::AsViewClass<ContentsWebView>(contents_view)) {
++    sad_tab_view->SetBackgroundRadii(chrome_view->GetBackgroundRadii());
++  }
+   contents_view->TakeCrashedOverlayView(
+       std::move(sad_tab_view),
+       base::BindOnce(
+--- a/chrome/browser/ui/views/bubble_anchor_util_views.cc
++++ b/chrome/browser/ui/views/bubble_anchor_util_views.cc
+@@ -35,6 +35,11 @@
+ #include "ui/gfx/geometry/rect.h"
+ #include "ui/views/bubble/bubble_border.h"
+ #include "ui/views/interaction/element_tracker_views.h"
++#include "wubble/hooks.h"  // nogncheck
++
++views::View* (*g_wubble_site_anchor)(const BrowserWindowInterface* browser,
++                                     views::BubbleBorder::Arrow* arrow) =
++    nullptr;
+ 
+ // This file contains the bubble_anchor_util implementation for a Views
+ // browser window (BrowserView).
+@@ -98,6 +103,16 @@
+ AnchorConfiguration GetPageInfoAnchorConfiguration(
+     BrowserWindowInterface* browser,
+     Anchor anchor) {
++  // wubble: the site icon of the shell's address field, where wubble's host
++  // draws the window (its location bar is hidden under the host).
++  views::BubbleBorder::Arrow wubble_arrow = views::BubbleBorder::TOP_LEFT;
++  if (views::View* const wubble_anchor =
++          anchor == Anchor::kLocationBar && g_wubble_site_anchor
++              ? g_wubble_site_anchor(browser, &wubble_arrow)
++              : nullptr) {
++    return {views::BubbleAnchor(wubble_anchor), std::nullopt, wubble_arrow};
++  }
++
+   BrowserView* browser_view = BrowserView::GetBrowserViewForBrowser(browser);
+   auto* location_bar_view =
+       browser_view ? browser_view->GetLocationBarView() : nullptr;
+--- a/chrome/browser/ui/views/frame/tab_modal_dialog_host.cc
++++ b/chrome/browser/ui/views/frame/tab_modal_dialog_host.cc
+@@ -22,6 +22,7 @@
+ #include "ui/gfx/geometry/size.h"
+ #include "ui/views/view.h"
+ #include "ui/views/widget/widget.h"
++#include "wubble/hooks.h"  // nogncheck
+ 
+ namespace {
+ // The number of pixels the constrained window should overlap the bottom
+@@ -48,6 +49,13 @@
+ }
+ 
+ gfx::Point TabModalDialogHost::GetDialogPosition(const gfx::Size& dialog_size) {
++  // wubble: centred at the top of the page, where wubble's host shows it.
++  if (const std::optional<gfx::Rect> page =
++          g_wubble_page_box ? g_wubble_page_box(browser_view_) : std::nullopt) {
++    const int x = std::max(page->CenterPoint().x() - dialog_size.width() / 2, 0);
++    return gfx::Point(std::min(x, browser_view_->width() - dialog_size.width()),
++                      page->y());
++  }
+   gfx::Rect contents_container_view_coordinates_in_browser =
+       contents_container_view_->ConvertRectToWidget(
+           contents_container_view_->GetLocalBounds());
+@@ -92,6 +100,11 @@
+   // crbug.com/364463378, crbug.com/369739216, crbug.com/363205507.
+   // TODO(crbug.com/334413759, crbug.com/346974105): use desktop widgets
+   // universally.
++  // wubble: from the top of the page wubble's host shows down to its bottom.
++  if (const std::optional<gfx::Rect> page =
++          g_wubble_page_box ? g_wubble_page_box(browser_view_) : std::nullopt) {
++    return gfx::Size(browser_view_->width(), page->height());
++  }
+   views::View* contents_container = browser_view_->contents_container();
+   gfx::Rect contents_container_area = contents_container->ConvertRectToWidget(
+       contents_container->GetLocalBounds());
+--- a/chrome/browser/ui/views/location_bar/zoom_bubble_coordinator.cc
++++ b/chrome/browser/ui/views/location_bar/zoom_bubble_coordinator.cc
+@@ -28,6 +28,7 @@
+ #include "ui/base/base_window.h"
+ #include "ui/views/bubble/bubble_dialog_delegate_view.h"
+ #include "ui/views/widget/widget.h"
++#include "wubble/hooks.h"  // nogncheck
+ 
+ namespace {
+ 
+@@ -144,6 +145,12 @@
+   auto anchor = manager_->GetZoomBubbleAnchor();
+   auto bubble_view = std::make_unique<ZoomBubbleView>(
+       base::to_address(browser_), manager_, anchor, contents, reason);
++  // wubble: hanging from the shell's address field, it opens as the host says.
++  views::BubbleBorder::Arrow wubble_arrow;
++  if (g_wubble_site_anchor &&
++      g_wubble_site_anchor(base::to_address(browser_), &wubble_arrow)) {
++    bubble_view->SetArrow(wubble_arrow);
++  }
+ 
+   if (const auto* client = GetExtensionZoomRequestClient(contents)) {
+     bubble_view->SetExtensionInfo(client->extension());
+--- a/chrome/browser/ui/views/location_bar/zoom_bubble_manager_views.cc
++++ b/chrome/browser/ui/views/location_bar/zoom_bubble_manager_views.cc
+@@ -13,6 +13,7 @@
+ #include "chrome/browser/ui/views/frame/toolbar_button_provider.h"
+ #include "chrome/browser/ui/views/page_action/page_action_view_interface.h"
+ #include "ui/views/widget/widget.h"
++#include "wubble/hooks.h"  // nogncheck
+ 
+ #if BUILDFLAG(IS_MAC)
+ #include "chrome/browser/ui/fullscreen_util_mac.h"
+@@ -26,6 +27,15 @@
+ views::BubbleAnchor ZoomBubbleManagerViews::GetZoomBubbleAnchor() {
+   CHECK(browser_view_);
+ 
++  // wubble: the shell's address field, where wubble's host draws the window.
++  views::BubbleBorder::Arrow wubble_arrow;
++  if (views::View* const wubble_anchor =
++          g_wubble_site_anchor
++              ? g_wubble_site_anchor(browser_view_->browser(), &wubble_arrow)
++              : nullptr) {
++    return views::BubbleAnchor(wubble_anchor);
++  }
++
+ #if BUILDFLAG(IS_MAC)
+   if (fullscreen_utils::IsInContentFullscreen(browser_view_->browser())) {
+     return views::BubbleAnchor();
+--- a/chrome/browser/ui/views/zoom/zoom_view_controller.cc
++++ b/chrome/browser/ui/views/zoom/zoom_view_controller.cc
+@@ -28,6 +28,7 @@
+ #include "ui/actions/actions.h"
+ #include "ui/base/l10n/l10n_util.h"
+ #include "ui/base/ui_base_features.h"
++#include "wubble/hooks.h"  // nogncheck
+ 
+ namespace zoom {
+ 
+@@ -106,8 +107,25 @@
+ }
+ 
+ void ZoomViewController::UpdateBubbleVisibility(
+-    bool /*prefer_to_show_bubble*/,
+-    bool /*from_user_gesture*/) {
++    bool prefer_to_show_bubble,
++    bool from_user_gesture) {
++  // wubble: a window wubble draws hides the location bar Helium shows the zoom
++  // in, so Chrome's zoom bubble shows it there instead, as stock Chrome does
++  // (at the shell's address field, g_wubble_site_anchor), while Helium's zoom
++  // indicator is on.
++  if (g_wubble_hosted &&
++      g_wubble_hosted(tab_interface_->GetBrowserWindowInterface()) &&
++      show_zoom_indicator_.GetValue()) {
++    if (prefer_to_show_bubble) {
++      GetBubbleCoordinator()->Show(GetWebContents(),
++                                   from_user_gesture
++                                       ? ZoomBubbleView::USER_GESTURE
++                                       : ZoomBubbleView::AUTOMATIC);
++    } else {
++      GetBubbleCoordinator()->RefreshIfShowing(GetWebContents());
++    }
++    return;
++  }
+   if (IsBubbleVisible()) {
+     GetBubbleCoordinator()->Hide();
+   }

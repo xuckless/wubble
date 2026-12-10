@@ -51,6 +51,7 @@ class Event;
 
 namespace views {
 class View;
+class WebView;
 }  // namespace views
 
 // The borderless frame //wubble draws a browser view in: its top corner radius in DIPs, or nullopt for Chrome's own
@@ -75,7 +76,8 @@ extern void (*g_wubble_tab_restored)(content::WebContents* contents,
 extern bool (*g_wubble_command)(BrowserWindowInterface* browser, int id);
 
 // Chrome's UI around the page (engine/patches/hosted-chrome-ui.patch). The page's box in `browser_view`'s widget where
-// //wubble shows it, or nullopt for Chrome's own: the find bar hangs from its top. Defined in
+// //wubble shows it, or nullopt for Chrome's own: the find bar hangs from its top, and tab-modal dialogs sit centred at
+// its top (engine/patches/hosted-anchors.patch). Defined in
 // chrome/browser/ui/views/frame/find_bar_owner_views.cc.
 extern std::optional<gfx::Rect> (*g_wubble_page_box)(const BrowserView* browser_view);
 // Whether //wubble draws `browser`. Its pages are in //wubble's views, never in Chrome's contents view: BrowserView
@@ -89,6 +91,15 @@ extern bool (*g_wubble_hosted)(const BrowserWindowInterface* browser);
 // view follows the action's place in the shell. Defined in
 // chrome/browser/ui/views/extensions/extension_action_delegate_desktop.cc.
 extern views::View* (*g_wubble_popup_anchor)(BrowserWindowInterface* browser, views::BubbleBorder::Arrow* arrow);
+
+// Chrome's UI placed by its hidden location bar and contents view (engine/patches/hosted-anchors.patch). The view on the
+// site icon of the shell's address field in `browser`'s window, where Chrome's location-icon bubbles hang from (page
+// info, permission prompts, the zoom bubble), and their arrow (written to `arrow`), or null for Chrome's own anchor (no
+// host, no address field on screen). Defined in chrome/browser/ui/views/bubble_anchor_util_views.cc.
+extern views::View* (*g_wubble_site_anchor)(const BrowserWindowInterface* browser, views::BubbleBorder::Arrow* arrow);
+// The host's view showing `contents`, where Chrome puts its sad tab when the page's renderer dies, or null. Defined in
+// chrome/browser/ui/sad_tab_controller.cc.
+extern views::WebView* (*g_wubble_page_view)(const content::WebContents* contents);
 
 // Links (engine/patches/link-peek.patch). A page in `browser` (`source`) asks to open `params` elsewhere than in itself,
 // and Chrome's popup blocker let it. A value when //wubble shows it as a peek (a Shift+click): Chrome then opens it as
