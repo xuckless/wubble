@@ -41,6 +41,7 @@ import { SpaceSwitcher, TabList } from './tabs';
 import { Seam, SEAM } from './seam';
 import { SPLIT, Split, paneEdges, stringLine, stringRect, type Bow, type PaneRect } from './split';
 import { edgeAt } from './bow';
+import { ExtPanel } from './ext-panel';
 import { Extensions, follow } from './extensions';
 import { SITE, followSite, pageInfo } from './site';
 import { PipCard } from './pip-card';
@@ -240,6 +241,8 @@ export function Chrome({ store }: { store: Store }) {
   const view = useRef({ shown, focus: sp.active });
   view.current = { shown, focus: sp.active };
   const [heldSeam, setHeldSeam] = useState(-1);
+  // the extension panel's body: the host puts the extension's page here
+  const extBody = useRef<HTMLDivElement>(null);
 
   const loop = useMemo(() => new Loop(dt => {
     const r = root.current, m = main.current, p = page.current;
@@ -315,8 +318,9 @@ export function Chrome({ store }: { store: Store }) {
       path.style.fill = grounds.current[i] ?? '';
     });
     const content = box(p);
+    const panelBody = extBody.current;
     const report = {
-      ...content, ...sideEdges,
+      ...content, ...sideEdges, ...(panelBody ? { panel: box(panelBody) } : {}),
       panes: panes.map((q, i) => ({ row: q.id, rect: { ...content.rect, x: content.rect.x + q.x0, width: q.x1 - q.x0 }, radii: content.radii, ...edges[i] })),
     };
     const key = JSON.stringify(report);
@@ -336,7 +340,7 @@ export function Chrome({ store }: { store: Store }) {
     if (spaceRef.current !== s.space) { spaceRef.current = s.space; split.reset(); }
     split.sync(sp.split?.ids ?? [], sp.split?.stops ?? []); loop.kick();
   }, [JSON.stringify(sp.split), s.space]);
-  useEffect(() => { loop.kick(); }, [sp.active, shown]);
+  useEffect(() => { loop.kick(); }, [sp.active, shown, s.panel?.id]);
   useEffect(() => {
     const ro = new ResizeObserver(() => loop.kick());
     ro.observe(root.current!);
@@ -390,7 +394,7 @@ export function Chrome({ store }: { store: Store }) {
       <SideBody store={store} compact={compact} />
     </aside>
 
-    <div class="wb-main" ref={main}>
+    <div class={`wb-main${s.panel ? ' wb-has-panel' : ''}`} ref={main}>
       <svg class="wb-bulge" ref={bulge} aria-hidden="true">{Array.from({ length: SPLIT.maxPanes }, (_, i) => <path key={i} />)}</svg>
       <div class={`wb-main-in${shown ? ' wb-split' : ''}${heldSeam >= 0 ? ' wb-split-held' : ''}`} ref={page}
         onPointerMove={e => { if (split.held >= 0) { const q = at(e); split.drag(q.x, q.y); } }} onPointerUp={letGo} onPointerCancel={letGo}>
@@ -404,6 +408,7 @@ export function Chrome({ store }: { store: Store }) {
             onKeyDown={e => { if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return; e.preventDefault(); split.nudge(j, e.key === 'ArrowRight' ? 1 : -1); loop.kick(); }} />
         </Fragment>)}
       </div>
+      {s.panel && <ExtPanel panel={s.panel} body={extBody} onClose={() => act.closePanel(store.get())} />}
     </div>
 
     <svg class="wb-seam" aria-hidden="true" style={{ ['--wb-accent' as string]: sp.accent }}>

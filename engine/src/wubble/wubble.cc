@@ -45,6 +45,9 @@
 #include "wubble/notices.h"
 #include "wubble/busy.h"
 #include "wubble/media.h"
+#include "extensions/common/extension.h"
+#include "ui/views/view.h"
+#include "wubble/extpanel.h"
 #include "wubble/hooks.h"
 #include "wubble/host_view.h"
 #include "wubble/page_tools.h"
@@ -177,6 +180,20 @@ void Start() {
   g_wubble_popup_anchor = [](BrowserWindowInterface* browser, views::BubbleBorder::Arrow* arrow) -> views::View* {
     WubbleHostView* host = WubbleHostView::ForBrowser(browser);
     return host ? host->Anchor(arrow) : nullptr;
+  };
+  // An extension's side panel is a pane of a normal window's split; a little window has none (Chrome's stays hidden).
+  g_wubble_panel_view = [](BrowserWindowInterface* browser, const extensions::Extension& extension,
+                           std::unique_ptr<views::View> view) {
+    WubbleHostView* host = WubbleHostView::ForBrowser(browser);
+    return host && host->kind() == WubbleHostView::Kind::kWindow
+               ? host->ExtensionPanes().Take(extension, std::move(view))
+               : std::move(view);
+  };
+  g_wubble_panel_shown = [](BrowserWindowInterface* browser, const extensions::Extension& extension, bool shown) {
+    WubbleHostView* host = WubbleHostView::ForBrowser(browser);
+    if (host && host->kind() == WubbleHostView::Kind::kWindow) {
+      host->ExtensionPanes().Shown(extension, shown);
+    }
   };
   g_wubble_site_anchor = [](const BrowserWindowInterface* browser, views::BubbleBorder::Arrow* arrow) -> views::View* {
     WubbleHostView* host = WubbleHostView::ForBrowser(browser);

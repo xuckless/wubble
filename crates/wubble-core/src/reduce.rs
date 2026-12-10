@@ -23,6 +23,7 @@ use crate::arc::{Bookmark, ImportedSpace};
 use crate::archive::{Archived, MAX_ARCHIVED};
 use crate::autoscroll;
 use crate::boosting;
+use crate::extpanel;
 use crate::media::downloader;
 use crate::notices;
 use crate::routing::Route;
@@ -471,6 +472,7 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
             state.session.strips.remove(&window);
             state.session.notices.remove(&window);
             state.session.autoscroll.remove(&window);
+            state.session.panels.remove(&window);
             state.session.swipes.remove(&window);
             let tabs = &state.session.tabs;
             state.session.videos.retain(|t, _| tabs.contains_key(t));
@@ -926,6 +928,14 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
             at,
             zoom,
         } => autoscroll::apply(state, window, input, at, zoom, fx)?,
+
+        Action::ExtPanel { window, event } => extpanel::apply(state, window, event, fx)?,
+        Action::SetExtPanelWidth { window, width } => {
+            extpanel::apply(state, window, extpanel::Event::Width(width), fx)?
+        }
+        Action::CloseExtPanel { window } => {
+            extpanel::apply(state, window, extpanel::Event::Close, fx)?
+        }
 
         Action::SetArchive { after } => state.saved.archive.after = after,
         Action::Unarchive { window, row } => tabs::unarchive(state, window, row, fx)?,
