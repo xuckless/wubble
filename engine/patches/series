@@ -79,3 +79,5 @@ mac-hooks.patch mac
 mac-frame.patch mac
 mac-keys.patch mac
 mac-main-menu.patch mac
+mac-layer.patch mac
+mac-context-menu.patch mac

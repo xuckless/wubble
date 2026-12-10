@@ -1,0 +1,30 @@
+context-menu.patch on macOS: there a page's right-click menu goes through ChromeWebContentsViewDelegateViewsMac (a
+Cocoa menu), not the Views delegate context-menu.patch changes, so g_wubble_context_menu (//wubble/hooks.h) is defined
+and asked here, as there: //wubble takes a menu in a window it draws and hands back the others, which Chrome shows.
+macOS-only (the series' `mac` target): the first macOS link with //wubble missed the hook's definition.
+--- a/chrome/browser/ui/views/tab_contents/chrome_web_contents_view_delegate_views_mac.mm
++++ b/chrome/browser/ui/views/tab_contents/chrome_web_contents_view_delegate_views_mac.mm
+@@ -32,6 +32,11 @@
+ #include "ui/base/clipboard/clipboard.h"
+ #include "ui/base/data_transfer_policy/data_transfer_endpoint.h"
+ #include "ui/views/widget/widget.h"
++#include "wubble/hooks.h"  // nogncheck
++
++std::unique_ptr<RenderViewContextMenuBase> (*g_wubble_context_menu)(
++    content::WebContents* contents,
++    std::unique_ptr<RenderViewContextMenuBase> menu) = nullptr;
+ 
+ ChromeWebContentsViewDelegateViewsMac::ChromeWebContentsViewDelegateViewsMac(
+     content::WebContents* web_contents)
+@@ -216,6 +221,11 @@
+ 
+ void ChromeWebContentsViewDelegateViewsMac::ShowMenu(
+     std::unique_ptr<RenderViewContextMenuBase> menu) {
++  // wubble: a window wubble draws shows the menu as its own, and keeps it
++  // until the menu is answered; Chrome's is left with none to show.
++  if (g_wubble_context_menu && menu) {
++    menu = g_wubble_context_menu(web_contents_, std::move(menu));
++  }
+   context_menu_ = std::move(menu);
+   if (!context_menu_.get()) {
+     return;

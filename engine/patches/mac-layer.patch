@@ -1,0 +1,36 @@
+The wubble layer on macOS: wubble-layer.patch links //wubble into chrome_initial, the browser on Linux; on macOS the
+browser is the framework's library (chrome_dll, inside chrome_framework), so //wubble goes there, and the start call in
+ChromeBrowserMainParts::PreBrowserStart is on for macOS too. As win-layer.patch is for Windows. macOS-only (the series'
+`mac` target): the first macOS build linked without //wubble.
+--- a/chrome/browser/chrome_browser_main.cc
++++ b/chrome/browser/chrome_browser_main.cc
+@@ -31,7 +31,7 @@
+ #include "build/branding_buildflags.h"
+ #include "build/build_config.h"
+ 
+-#if BUILDFLAG(IS_LINUX)
++#if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_MAC)
+ #include "wubble/wubble.h"  // nogncheck
+ #endif
+ #include "chrome/browser/active_use_util.h"
+@@ -1739,7 +1739,7 @@
+ 
+ void ChromeBrowserMainParts::PreBrowserStart() {
+   TRACE_EVENT0("startup", "ChromeBrowserMainParts::PreBrowserStart");
+-#if BUILDFLAG(IS_LINUX)
++#if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_MAC)
+   wubble::Start();
+ #endif
+   for (auto& chrome_extra_part : chrome_extra_parts_) {
+--- a/chrome/BUILD.gn
++++ b/chrome/BUILD.gn
+@@ -1353,6 +1353,9 @@
+       deps += [ "//chrome/browser/chrome_for_testing:browser" ]
+     }
+ 
++    # the browser, and so //wubble, is in the framework's library on macOS
++    deps += [ "//wubble" ]
++
+     if (is_component_build) {
+       frameworks = [ "Carbon.framework" ]
+ 
