@@ -17,6 +17,7 @@
 
 #include "base/memory/raw_ptr.h"
 #include "base/memory/weak_ptr.h"
+#include "wubble/edge_mask.h"
 #include "wubble/glass.h"
 
 class BrowserWindowInterface;
@@ -54,6 +55,8 @@ class ExtPanes {
     raw_ptr<views::View> view;
     // Tells a stand-in's view from a newer one of the same extension.
     int serial;
+    // The mask of its edges while a seam bows them.
+    std::unique_ptr<EdgeMask> mask;
   };
   // Chrome let go of `id`'s stand-in number `serial`.
   void Drop(const std::string& id, int serial);

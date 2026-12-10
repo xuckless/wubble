@@ -65,7 +65,7 @@ std::unique_ptr<views::View> ExtPanes::Take(const extensions::Extension& extensi
   view->SetVisible(false);
   views::View* kept = parent_->AddChildViewAt(std::move(view), *parent_->GetIndexOf(before_));
   const int serial = ++serial_;
-  kept_[id] = {kept, serial};
+  kept_[id] = {.view = kept, .serial = serial};
   return std::make_unique<StandIn>(base::BindOnce(&ExtPanes::Drop, weak_factory_.GetWeakPtr(), id, serial));
 }
 
@@ -88,7 +88,7 @@ void ExtPanes::Shown(const extensions::Extension& extension, bool shown) {
 }
 
 void ExtPanes::Place(const std::string& id, const Pane& pane) {
-  for (const auto& [kept_id, kept] : kept_) {
+  for (auto& [kept_id, kept] : kept_) {
     const bool shown = kept_id == id && !pane.rect.IsEmpty();
     kept.view->SetVisible(shown);
     if (shown) {
@@ -96,6 +96,7 @@ void ExtPanes::Place(const std::string& id, const Pane& pane) {
       kept.view->layer()->SetMasksToBounds(true);
       kept.view->layer()->SetRoundedCornerRadius(pane.radii);
       kept.view->layer()->SetIsFastRoundedCorner(true);
+      SetEdges(*kept.view, kept.mask, pane);
     }
   }
 }
