@@ -412,8 +412,8 @@ void RunAutofill(Profile* profile, const base::DictValue& effect) {
   if (const std::string* name = command->GetIfString()) {
     named = *name;
   } else if (const base::DictValue* call = command->GetIfDict(); call && call->size() == 1) {
-    const auto [name, argument] = *call->begin();
-    named = name;
+    const auto [key, argument] = *call->begin();
+    named = key;
     row = argument.GetIfInt();
   }
   const auto* run = std::ranges::find(kCommands, named, &CommandRow::name);
@@ -478,8 +478,9 @@ void ShowLogins(content::WebContents* contents) {
                                                 : parsed->password_element_renderer_id;
     // Chrome shows suggestions only in a focused page
     contents->Focus();
-    driver->RendererShouldTriggerSuggestions({driver->GetFrameToken(), field},
-                                             autofill::AutofillSuggestionTriggerSource::kFormControlElementClicked);
+    // ContentAutofillDriver keeps its override private: the call goes through AutofillDriver's, which is public
+    static_cast<autofill::AutofillDriver*>(driver)->RendererShouldTriggerSuggestions(
+        {driver->GetFrameToken(), field}, autofill::AutofillSuggestionTriggerSource::kFormControlElementClicked);
     return;
   }
 }
