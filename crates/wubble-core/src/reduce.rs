@@ -473,6 +473,7 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
             state.session.notices.remove(&window);
             state.session.autoscroll.remove(&window);
             state.session.swipes.remove(&window);
+            state.session.menus.remove(&window);
             let tabs = &state.session.tabs;
             state.session.videos.retain(|t, _| tabs.contains_key(t));
             if state.session.peek.is_some_and(|p| p.window == window) {

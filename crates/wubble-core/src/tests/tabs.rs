@@ -670,6 +670,10 @@ fn chromes_menu_is_answered_when_it_closes_or_gives_way() {
     reduce(&mut s, chrome(4, chrome_entries()));
     let fx = reduce(&mut s, surface(Surface::Spaces, SurfaceEvent::Open));
     assert!(fx.contains(&done(4, None)), "{fx:?}");
+    // its window closing takes it along, quietly: the host's menu goes with its page
+    reduce(&mut s, chrome(5, chrome_entries()));
+    assert_eq!(reduce(&mut s, A::WindowClosed { window: W }), []);
+    assert!(s.session.menus.is_empty());
 }
 
 #[test]
