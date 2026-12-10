@@ -2975,21 +2975,25 @@ fn surfaces_of_a_layer_show_one_at_a_time() {
         "the command bar opens over a peek"
     );
     let fx = reduce(&mut s, surface(Surface::Menu, SurfaceEvent::Open));
-    let want = [
-        overlay(Surface::Menu, Step::Show),
-        overlay(Surface::CommandBar, Step::ClearGlass),
-    ];
-    assert_eq!(fx, want, "a menu closes the command bar, not the peek");
+    assert_eq!(
+        fx,
+        [overlay(Surface::Menu, Step::Show)],
+        "a context menu opens over the command bar (a field's menu)"
+    );
     assert_eq!(
         phases(&s, W).to_vec(),
-        with([Closing, Opening, Closed, Closed, Open, Closed, Closed])
+        with([Open, Opening, Closed, Closed, Open, Closed, Closed])
     );
     let fx = reduce(&mut s, surface(Surface::Spaces, SurfaceEvent::Open));
     let want = [
         overlay(Surface::Spaces, Step::Show),
+        overlay(Surface::CommandBar, Step::ClearGlass),
         overlay(Surface::Menu, Step::Hide),
     ];
-    assert_eq!(fx, want, "the Spaces popup closes a menu, not the peek");
+    assert_eq!(
+        fx, want,
+        "the Spaces popup closes the command bar and a menu, not the peek"
+    );
     assert_eq!(
         phases(&s, W).to_vec(),
         with([Closing, Closed, Opening, Closed, Open, Closed, Closed])
@@ -3041,14 +3045,14 @@ fn each_window_has_its_own_command_bar() {
             event(window, Surface::CommandBar, SurfaceEvent::Presented),
         );
     }
-    // A menu in one window leaves the other's command bar open.
-    let fx = reduce(&mut s, event(W, Surface::Menu, SurfaceEvent::Open));
+    // A popup in one window leaves the other's command bar open.
+    let fx = reduce(&mut s, event(W, Surface::Spaces, SurfaceEvent::Open));
     let closes = E::Overlay {
         window: W,
         surface: Surface::CommandBar,
         step: Step::ClearGlass,
     };
-    assert_eq!(fx, [show(W, Surface::Menu), closes]);
+    assert_eq!(fx, [show(W, Surface::Spaces), closes]);
     let bar = |s: &State, window| {
         s.session.surfaces[&window]
             .get(&Surface::CommandBar)

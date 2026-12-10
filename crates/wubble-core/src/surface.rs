@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub enum Surface {
     CommandBar,
-    /// A popover or context menu (a tab's, a space's).
+    /// A context menu: a tab's, a folder's, Chrome's (a page's, a field's in wubble's own UI).
     Menu,
     /// The Spaces popup over the sidebar's switcher: every Space, and New Space.
     Spaces,
@@ -51,8 +51,12 @@ pub enum Surface {
 /// Surfaces of one layer show one at a time.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Layer {
-    /// The command bar, menus and the Spaces popup: gone at the next gesture.
+    /// The command bar and the popovers (the Spaces popup, the extensions popover): gone at the
+    /// next gesture.
     Transient,
+    /// A context menu: over the transient surfaces, so a field of the command bar has its menu
+    /// without the bar closing; gone at the next gesture, and when a transient surface opens.
+    Context,
     /// A peeked page, under the transient surfaces.
     Peek,
     /// A question only the user answers, over everything; a gesture elsewhere leaves it.
@@ -76,17 +80,26 @@ pub enum Layer {
     Pointer,
 }
 
+/// Layers a surface opening closes besides the others of its own (`Layer::exclusive`). Add a
+/// pair here, not a branch where surfaces open.
+const ALSO_CLOSES: [(Layer, Layer); 1] = [(Layer::Transient, Layer::Context)];
+
 impl Layer {
     /// Whether opening a surface of this layer closes the others of it.
     pub fn exclusive(self) -> bool {
         self != Layer::Notice
+    }
+
+    /// Whether opening a surface of this layer closes the open surfaces of `other`.
+    pub fn closes(self, other: Layer) -> bool {
+        self.exclusive() && (other == self || ALSO_CLOSES.contains(&(self, other)))
     }
 }
 
 /// Each surface's layer. Add a surface as a row; a new layer is a new [`Layer`].
 pub const LAYERS: [(Surface, Layer); 18] = [
     (Surface::CommandBar, Layer::Transient),
-    (Surface::Menu, Layer::Transient),
+    (Surface::Menu, Layer::Context),
     (Surface::Spaces, Layer::Transient),
     (Surface::Extensions, Layer::Transient),
     (Surface::Peek, Layer::Peek),
@@ -211,6 +224,22 @@ mod tests {
     use super::*;
     use Phase::*;
     use SurfaceEvent as E;
+
+    #[test]
+    fn which_layers_an_opening_closes() {
+        use Layer::*;
+        for (layer, other, closes) in [
+            (Transient, Transient, true),
+            (Transient, Context, true),
+            (Context, Context, true),
+            (Context, Transient, false),
+            (Peek, Context, false),
+            (Notice, Notice, false),
+            (Modal, Transient, false),
+        ] {
+            assert_eq!(layer.closes(other), closes, "{layer:?} → {other:?}");
+        }
+    }
 
     #[test]
     fn every_phase_and_event() {
