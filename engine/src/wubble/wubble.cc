@@ -177,6 +177,11 @@ void Start() {
     WubbleHostView* host = WubbleHostView::ForBrowser(browser);
     return host ? host->Anchor(arrow) : nullptr;
   };
+  g_wubble_site_anchor = [](const BrowserWindowInterface* browser, views::BubbleBorder::Arrow* arrow) -> views::View* {
+    WubbleHostView* host = WubbleHostView::ForBrowser(browser);
+    return host ? host->SiteAnchor(arrow) : nullptr;
+  };
+  g_wubble_page_view = &WubbleHostView::PageViewOf;
   g_wubble_tab_row = &RowOf;
   g_wubble_tab_restored = [](content::WebContents* contents, const std::map<std::string, std::string>& extra_data) {
     if (const auto row = extra_data.find(kWubbleRowKey); row != extra_data.end()) {

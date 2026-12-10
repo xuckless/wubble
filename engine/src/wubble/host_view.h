@@ -113,6 +113,9 @@ class WubbleHostView : public views::View,
   static WubbleHostView* ForWindow(int window);
   // The hosts of a profile's windows.
   static std::vector<WubbleHostView*> ForProfile(const Profile* profile);
+  // The view of any host showing `contents` (MIDDLE or the peek's card), where Chrome puts its sad tab
+  // (g_wubble_page_view).
+  static views::WebView* PageViewOf(const content::WebContents* contents);
 
   // Null once the browser closes.
   BrowserWindowInterface* browser() const { return browser_; }
@@ -150,6 +153,11 @@ class WubbleHostView : public views::View,
   // The pointer moved over the page the status bubble shows a link of (`near`: by the bubble's corner) or left it: the
   // bubble moves to the page's other corner out of its way, and back (notices.cc).
   void AvoidPointer(bool near);
+
+  // Where Chrome's bubbles of its location icon hang from (page info, permission prompts, the zoom bubble: the site icon
+  // of the shell's address field, as the shell last gave it), and their arrow; null while the address field is not on
+  // screen (the sidebar hidden, a page fullscreen) or in a window without one.
+  views::View* SiteAnchor(views::BubbleBorder::Arrow* arrow) const;
   // The `state` event: {window, state}, the store's state and which window this is.
   base::Value StateEvent() const;
   void Emit(std::string_view topic, const base::Value& payload);
@@ -260,6 +268,8 @@ class WubbleHostView : public views::View,
   raw_ptr<GlassView> glass_ = nullptr;
   // Under BOTTOM, where Chrome's bubbles for the shell's buttons anchor (the extensions menu).
   raw_ptr<views::View> anchor_ = nullptr;
+  // Under BOTTOM, on the address field's site icon (anchor.site): Chrome's location-icon bubbles anchor here.
+  raw_ptr<views::View> site_ = nullptr;
   // The page's rect and corners as the shell reports them (layout.content), and the split's panes in it, by row
   // (empty without a split).
   Pane content_;

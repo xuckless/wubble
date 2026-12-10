@@ -19,6 +19,7 @@
 
 #include "base/auto_reset.h"
 #include "base/functional/bind.h"
+#include "base/functional/callback_helpers.h"
 #include "base/json/json_reader.h"
 #include "base/logging.h"
 #include "base/memory/raw_ref.h"
@@ -36,6 +37,9 @@
 #include "chrome/browser/ui/recently_audible_helper.h"
 #include "chrome/browser/tab_list/tab_removed_reason.h"
 #include "chrome/browser/ui/browser_commands.h"
+#include "chrome/browser/ui/bubble_anchor_util.h"
+#include "chrome/browser/ui/page_info/page_info_dialog.h"
+#include "chrome/browser/ui/sad_tab_helper.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface_iterator.h"
 #include "chrome/browser/ui/browser_window/public/create_browser_window.h"
@@ -54,6 +58,7 @@
 #include "components/omnibox/browser/autocomplete_classifier.h"
 #include "components/omnibox/browser/autocomplete_match.h"
 #include "components/tabs/public/tab_interface.h"
+#include "components/web_modal/web_contents_modal_dialog_host.h"
 #include "chrome/browser/ui/view_ids.h"
 #include "chrome/browser/ui/views/frame/browser_frame_view.h"
 #include "chrome/browser/ui/views/frame/browser_view.h"
@@ -134,9 +139,21 @@ constexpr int32_t kShellRendererFeature = 0x57756262;
 // The shell's buttons that Chrome's bubbles hang from (the extensions strip, Settings) sit in the sidebar's bottom bar,
 // at the window's left edge: the bubbles open up and to the right.
 constexpr views::BubbleBorder::Arrow kAnchorArrow = views::BubbleBorder::BOTTOM_LEFT;
+// The address field sits at the sidebar's top, at the window's left edge: its bubbles open down and to the right (as
+// Chrome's location icon's do).
+constexpr views::BubbleBorder::Arrow kSiteArrow = views::BubbleBorder::TOP_LEFT;
 
 // tokens.ts color.abyss: what BOTTOM shows before its first paint.
 constexpr SkColor kAbyss = SkColorSetRGB(0x08, 0x09, 0x0D);
+
+// A view of the host took `contents`: Chrome's sad tab follows a crashed page there (SadTabController finds the view
+// through g_wubble_page_view), as BrowserView reinstalls it when it shows a tab.
+void SadTabFollows(content::WebContents* contents) {
+  tabs::TabInterface* tab = contents ? tabs::TabInterface::MaybeGetFromContents(contents) : nullptr;
+  if (SadTabHelper* sad_tab = tab ? SadTabHelper::From(tab) : nullptr) {
+    sad_tab->ReinstallInWebView();
+  }
+}
 
 std::vector<WubbleHostView*>& Hosts() {
   static base::NoDestructor<std::vector<WubbleHostView*>> hosts;
@@ -491,6 +508,8 @@ WubbleHostView::WubbleHostView(BrowserWindowInterface* browser, BrowserView* bro
   layer()->SetFillsBoundsOpaquely(false);
   anchor_ = AddChildView(std::make_unique<views::View>());
   anchor_->SetCanProcessEventsWithinSubtree(false);
+  site_ = AddChildView(std::make_unique<views::View>());
+  site_->SetCanProcessEventsWithinSubtree(false);
   surfaces_[kBottom] = AddSurface(kAbyss, kind_ == Kind::kLittle ? kLittleUrl : kShellUrl);
   viewports_.push_back(AddChildView(std::make_unique<ViewportView>()));
   glass_ = AddChildView(std::make_unique<GlassView>());
@@ -665,6 +684,12 @@ Result WubbleHostView::Call(std::string_view op, const base::DictValue& args) {
            }
          }
          host.Place();
+         // Chrome's tab-modal dialogs sit over the page (hosted-anchors.patch): they follow it
+         content::WebContents* active = host.browser_ ? host.browser_->GetTabStripModel()->GetActiveWebContents() : nullptr;
+         if (web_modal::WebContentsModalDialogHost* dialogs =
+                 active ? host.browser_view_->GetWebContentsModalDialogHostFor(active) : nullptr) {
+           dialogs->NotifyPositionRequiresUpdate();
+         }
          // TOP lays the command bar, the peek and the Boost editor over the page: they follow its rect while shown
          if (host.Phase() != "closed" || host.Phase("Peek") != "closed" || host.Phase("Boost") != "closed") {
            host.Emit("overlay", host.OverlayState());
@@ -927,6 +952,21 @@ Result WubbleHostView::Call(std::string_view op, const base::DictValue& args) {
          host.anchor_->SetBoundsRect(ParsePane(args).rect);
          return base::Value();
        }},
+      // {rect}: the address field's site icon moved, or (no rect) is not on screen.
+      {"anchor.site",
+       [](WubbleHostView& host, const base::DictValue& args) -> Result {
+         host.site_->SetBoundsRect(ParsePane(args).rect);
+         return base::Value();
+       }},
+      // Chrome's page info for the active page (its location icon's bubble), from the site icon or the command bar.
+      {"page.info",
+       [](WubbleHostView& host, const base::DictValue&) -> Result {
+         content::WebContents* page = host.browser_ ? host.browser_->GetTabStripModel()->GetActiveWebContents() : nullptr;
+         if (!ShowPageInfoDialog(page, base::DoNothing(), bubble_anchor_util::Anchor::kLocationBar)) {
+           return base::unexpected("no page info for this page");
+         }
+         return base::Value();
+       }},
       // {id, pinned}: the extensions popover's pin: the action joins the strip, or leaves it.
       {"extensions.pin",
        [](WubbleHostView& host, const base::DictValue& args) -> Result {
@@ -1165,7 +1205,11 @@ void WubbleHostView::Place() {
       view->SetBoundsRect(shown[i].second.rect);
       view->SetCornerRadii(shown[i].second.radii);
       view->SetEdges(shown[i].second);
+      const bool taken = view->web_contents() != want(i);
       view->SetWebContents(want(i));
+      if (taken) {
+        SadTabFollows(want(i));
+      }
     }
   }
   if (peeked && !peek_) {
@@ -1175,7 +1219,11 @@ void WubbleHostView::Place() {
     peek_->SetVisible(peeked != nullptr);
     peek_->SetBoundsRect(card_.rect);
     peek_->SetCornerRadii(card_.radii);
+    const bool taken = peek_->web_contents() != peeked;
     peek_->SetWebContents(peeked);
+    if (taken) {
+      SadTabFollows(peeked);
+    }
     // Over TOP, which draws around it; under the glass and TOP while a transient surface is open over it.
     const bool over = !AnyOpen(kTransient);
     if (over ? GetIndexOf(peek_) != children().size() - 1 : GetIndexOf(peek_) > GetIndexOf(glass_)) {
@@ -1238,6 +1286,24 @@ void WubbleHostView::Pressed(int tab) {
 views::View* WubbleHostView::Anchor(views::BubbleBorder::Arrow* arrow) const {
   *arrow = kAnchorArrow;
   return anchor_;
+}
+
+views::View* WubbleHostView::SiteAnchor(views::BubbleBorder::Arrow* arrow) const {
+  *arrow = kSiteArrow;
+  return !site_->bounds().IsEmpty() && surfaces_[kBottom]->GetVisible() ? site_.get() : nullptr;
+}
+
+// static
+views::WebView* WubbleHostView::PageViewOf(const content::WebContents* contents) {
+  for (WubbleHostView* host : Hosts()) {
+    if (ViewportView* view = host->ViewOf(contents)) {
+      return view;
+    }
+    if (contents && host->peek_ && host->peek_->web_contents() == contents) {
+      return host->peek_.get();
+    }
+  }
+  return nullptr;
 }
 
 gfx::Rect WubbleHostView::PageBox() const {
