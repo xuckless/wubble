@@ -1,0 +1,225 @@
+wubble's borderless frame on Windows, the twin of linux-borderless-frame.patch, window-corners.patch,
+caption-buttons.patch and little-window-frame.patch. Chrome's Windows frame (BrowserFrameViewWin, used for normal windows
+and popups alike) keeps its native frame: no non-client area on top, Windows' own resize borders (invisible, outside the
+window) on the left, right and bottom, the maximized window's insets past the screen edge, the auto-hidden taskbar's gap
+and DWM's shadow, all Chrome's own (BrowserDesktopWindowTreeHostWin::GetClientAreaInsets, HWNDMessageHandler). For a
+window g_wubble_frame (//wubble/hooks.h) names:
+- The client is the whole window: no top inset, no titlebar painted, no icon or title (a little window is a popup), no
+  caption buttons (the shell draws its traffic lights), and a client size is the window's size.
+- NonClientHitTest: the shell's maximize light (g_wubble_maximize_button, which //wubble keeps from the shell's layout
+  report) answers HTMAXBUTTON, as owner asked (2026-12-10), so that Windows 11 opens its Snap Layouts flyout on hover
+  (the shell's legacy HWND passes HTMAXBUTTON through: LegacyRenderWidgetHostHWND::OnNCHitTest); a 4 DIP band inside
+  the top edge (16 DIP corners) resizes, as on Linux; HTCLIENT everywhere else, so that a press on the shell or the
+  page stays theirs (the shell moves the window through the window.drag op: SC_MOVE, as a title bar would).
+- A press on the maximize light is a non-client press, which the shell's page never sees (RenderWidgetHostViewEventHandler
+  drops WM_NC*): PreHandleMSG takes it, a click maximizes or restores, and DefWindowProc never draws a classic button.
+- Corners: DWM's own on Windows 11 (~8 px, with its shadow; owner, 2026-12-10), asked for with DWMWCP_ROUND;
+  GetWindowRoundedCorners is empty so the host rounds nothing on top; Windows 10 stays square.
+- What Windows draws of the window is dark (DWMWA_USE_IMMERSIVE_DARK_MODE) and its 1 px Windows 11 border is wubble's
+  rim colour (DWMWA_BORDER_COLOR, wubble/skin.h kRim).
+g_wubble_frame is defined here on Windows (browser_frame_view_layout_linux.cc defines it on Linux); its radius is unused
+on Windows. Both files exist in every checkout, so the patch applies on Linux too, where neither is built.
+Part of wubble, GPL-3.0-only.
+--- a/chrome/browser/ui/views/frame/browser_frame_view_win.cc
++++ b/chrome/browser/ui/views/frame/browser_frame_view_win.cc
+@@ -61,6 +61,11 @@
+ #include "ui/views/widget/widget_observer.h"
+ #include "ui/views/win/hwnd_util.h"
+ #include "ui/views/window/client_view.h"
++#include "wubble/hooks.h"  // nogncheck
++
++std::optional<float> (*g_wubble_frame)(const BrowserView* browser_view) = nullptr;
++gfx::Rect (*g_wubble_maximize_button)(const BrowserView* browser_view) =
++    nullptr;
+ 
+ std::array<HICON, BrowserFrameViewWin::kThrobberIconCount>
+     BrowserFrameViewWin::throbber_icons_;
+@@ -78,6 +83,12 @@
+ 
+ constexpr int kIconTitleSpacing = 5;
+ 
++// wubble's borderless frame: the resize band inside its top edge (Windows' own
++// borders lie outside the other three) and its corners' width, in DIPs, as
++// on Linux (linux-borderless-frame.patch).
++constexpr int kWubbleResizeTop = 4;
++constexpr int kWubbleResizeCorner = 16;
++
+ }  // namespace
+ 
+ 
+@@ -167,6 +178,10 @@
+ }
+ 
+ int BrowserFrameViewWin::GetTopInset(bool restored) const {
++  // wubble: the client is the whole window, with no titlebar above it.
++  if (WubbleFramed(GetBrowserView())) {
++    return 0;
++  }
+   if (GetBrowserView()->GetTabStripVisible()) {
+     return TopAreaHeight(restored);
+   }
+@@ -260,7 +275,8 @@
+ gfx::Rect BrowserFrameViewWin::GetWindowBoundsForClientBounds(
+     const gfx::Rect& client_bounds) const {
+   HWND hwnd = views::HWNDForWidget(browser_widget());
+-  if (!GetBrowserView()->GetTabStripVisible() && hwnd) {
++  if (!GetBrowserView()->GetTabStripVisible() && hwnd &&
++      !WubbleFramed(GetBrowserView())) {
+     // If we don't have a tabstrip, we're either a popup or an app window, in
+     // which case we have a standard size non-client area and can just use
+     // AdjustWindowRectEx to obtain it. We check for a non-null window handle in
+@@ -278,6 +294,26 @@
+ }
+ 
+ int BrowserFrameViewWin::NonClientHitTest(const gfx::Point& point) {
++  if (WubbleFramed(GetBrowserView())) {
++    // wubble draws the whole window: the shell's maximize button answers as
++    // Windows' own (its Snap Layouts flyout on hover), a band inside the top
++    // edge resizes (Windows' borders lie outside the other three), and the
++    // client (the shell or the page) has every other point: the shell moves
++    // the window itself (the window.drag op).
++    const bool fullscreen = browser_widget()->IsFullscreen();
++    if (!fullscreen && g_wubble_maximize_button &&
++        g_wubble_maximize_button(GetBrowserView()).Contains(point)) {
++      return HTMAXBUTTON;
++    }
++    const int edge =
++        !fullscreen && !IsMaximized() &&
++                browser_widget()->widget_delegate()->CanResize()
++            ? GetHTComponentForFrame(
++                  point, gfx::Insets::TLBR(kWubbleResizeTop, 0, 0, 0),
++                  kWubbleResizeTop, kWubbleResizeCorner, true)
++            : HTNOWHERE;
++    return edge == HTNOWHERE ? HTCLIENT : edge;
++  }
+   int super_component = BrowserFrameView::NonClientHitTest(point);
+   if (super_component != HTNOWHERE) {
+     return super_component;
+@@ -424,6 +460,11 @@
+ }
+ 
+ gfx::RoundedCornersF BrowserFrameViewWin::GetWindowRoundedCorners() const {
++  // wubble: DWM rounds the window on Windows 11 (its own ~8 px and shadow);
++  // nothing rounds on top of it, and Windows 10 stays square.
++  if (WubbleFramed(GetBrowserView())) {
++    return gfx::RoundedCornersF();
++  }
+   const auto* const widget = GetWidget();
+   if (widget && !widget->IsMaximized() && !widget->IsFullscreen() &&
+       !IsWindowArranged(views::HWNDForWidget(widget))) {
+@@ -471,6 +512,10 @@
+ 
+ void BrowserFrameViewWin::OnPaint(gfx::Canvas* canvas) {
+   TRACE_EVENT0("views.frame", "BrowserFrameViewWin::OnPaint");
++  // wubble: no titlebar; the client covers the window.
++  if (WubbleFramed(GetBrowserView())) {
++    return;
++  }
+   PaintTitlebar(canvas);
+ }
+ 
+@@ -598,7 +643,8 @@
+ }
+ 
+ bool BrowserFrameViewWin::ShouldShowWindowIcon(TitlebarType type) const {
+-  if (type == TitlebarType::kSystem) {
++  // wubble: no title row, a little window's (a popup's) included.
++  if (type == TitlebarType::kSystem || WubbleFramed(GetBrowserView())) {
+     return false;
+   }
+   if (browser_widget()->IsFullscreen()) {
+@@ -608,7 +654,7 @@
+ }
+ 
+ bool BrowserFrameViewWin::ShouldShowWindowTitle(TitlebarType type) const {
+-  if (type == TitlebarType::kSystem) {
++  if (type == TitlebarType::kSystem || WubbleFramed(GetBrowserView())) {
+     return false;
+   }
+   if (browser_widget()->IsFullscreen()) {
+@@ -738,8 +784,11 @@
+ void BrowserFrameViewWin::LayoutCaptionButtons() {
+   TRACE_EVENT0("views.frame", "BrowserFrameViewWin::LayoutCaptionButtons");
+ 
++  // wubble: the shell draws the window's buttons (its traffic lights).
+   const bool hide_window_buttons =
+-      base::CommandLine::ForCurrentProcess()->HasSwitch("hide-window-buttons");
++      base::CommandLine::ForCurrentProcess()->HasSwitch(
++          "hide-window-buttons") ||
++      WubbleFramed(GetBrowserView());
+   caption_button_container_->SetVisible(
+       !hide_window_buttons &&
+       (!browser_widget()->IsFullscreen() ||
+--- a/chrome/browser/ui/views/frame/browser_desktop_window_tree_host_win.cc
++++ b/chrome/browser/ui/views/frame/browser_desktop_window_tree_host_win.cc
+@@ -6,6 +6,8 @@
+ 
+ #include <windows.h>
+ 
++#include <dwmapi.h>
++
+ #include <memory>
+ #include <utility>
+ 
+@@ -40,6 +42,7 @@
+ #include "components/policy/core/common/policy_pref_names.h"
+ #include "components/prefs/pref_service.h"
+ #include "content/public/browser/browser_thread.h"
++#include "skia/ext/skia_utils_win.h"
+ #include "ui/base/mojom/menu_source_type.mojom-shared.h"
+ #include "ui/base/mojom/window_show_state.mojom.h"
+ #include "ui/base/theme_provider.h"
+@@ -51,6 +54,8 @@
+ #include "ui/gfx/win/icon_util.h"
+ #include "ui/gfx/win/msg_util.h"
+ #include "ui/views/controls/menu/native_menu_win.h"
++#include "wubble/hooks.h"  // nogncheck
++#include "wubble/skin.h"  // nogncheck
+ 
+ class VirtualDesktopHelper
+     : public base::RefCountedDeleteOnSequence<VirtualDesktopHelper> {
+@@ -398,6 +403,21 @@
+       BrowserWindowPropertyManager::CreateBrowserWindowPropertyManager(
+           browser_view_, GetHWND());
+ 
++  // wubble: its window is dark, edged in its rim colour (Windows 11 draws a
++  // 1 px border round every window) and rounded by DWM (~8 px, with its
++  // shadow; square on Windows 10, where these attributes fail harmlessly).
++  if (WubbleFramed(browser_view_)) {
++    const BOOL dark = TRUE;
++    DwmSetWindowAttribute(GetHWND(), DWMWA_USE_IMMERSIVE_DARK_MODE, &dark,
++                          sizeof(dark));
++    const COLORREF border = skia::SkColorToCOLORREF(wubble::skin::kRim);
++    DwmSetWindowAttribute(GetHWND(), DWMWA_BORDER_COLOR, &border,
++                          sizeof(border));
++    const DWM_WINDOW_CORNER_PREFERENCE corners = DWMWCP_ROUND;
++    DwmSetWindowAttribute(GetHWND(), DWMWA_WINDOW_CORNER_PREFERENCE, &corners,
++                          sizeof(corners));
++  }
++
+   // Use the profile icon as the browser window icon, if there is more
+   // than one profile. This makes alt-tab preview tabs show the profile-specific
+   // icon in the multi-profile case.
+@@ -446,6 +466,22 @@
+         *result = 0;
+         return true;
+       }
++      break;
++    // wubble: the shell's maximize button is HTMAXBUTTON (Snap Layouts), so its
++    // presses arrive here as non-client ones, which the shell's page never
++    // sees: a click maximizes or restores the window, and DefWindowProc never
++    // draws a button of its own there.
++    case WM_NCLBUTTONDOWN:
++    case WM_NCLBUTTONDBLCLK:
++    case WM_NCLBUTTONUP:
++      if (w_param == HTMAXBUTTON && WubbleFramed(browser_view_)) {
++        if (message == WM_NCLBUTTONUP) {
++          GetWidget()->IsMaximized() ? GetWidget()->Restore()
++                                     : GetWidget()->Maximize();
++        }
++        *result = 0;
++        return true;
++      }
+       break;
+   }
+   return DesktopWindowTreeHostWin::PreHandleMSG(message, w_param, l_param,
