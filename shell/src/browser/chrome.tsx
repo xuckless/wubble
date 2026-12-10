@@ -33,7 +33,7 @@ import { Fragment } from 'preact';
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { box, request } from '../bridge';
 import { Loop, clamp, reducedMotion } from '../core/physics';
-import { chrome } from '../core/tokens';
+import { chrome, radius } from '../core/tokens';
 import { act, addressOf, current, dispatch, splitShown, type Command, type State, type Store, type Tab } from './model';
 import { hoverOn, tipOf } from './notices';
 import { Favicon, Icon } from './icons';
@@ -51,7 +51,7 @@ import { DesktopLayer, useGlass } from './layer';
 /** The address bar: thin glass with a border beam that laps it while a page loads. */
 function Address({ s, onOpen }: { s: State; onOpen: (from: { x: number; y: number }) => void }) {
   const ref = useRef<HTMLButtonElement>(null);
-  const { surface, layer } = useGlass(ref, { tier: 0, r: 12, shadow: 0 });
+  const { surface, layer } = useGlass(ref, { tier: 0, r: radius.md, shadow: 0 });
   const { tab } = current(s);
   // the design's sig (tab, history position, reloads): here a count of the tab or its address changing and of loads
   // starting, so a load ending never restarts (or cuts) the beam
@@ -102,7 +102,7 @@ function Address({ s, onOpen }: { s: State; onOpen: (from: { x: number; y: numbe
 /** An essential: the design's favourite, a row of the Space's container shown as its icon. */
 function Fav({ tab, on, onOpen }: { tab: Tab; on: boolean; onOpen(): void }) {
   const ref = useRef<HTMLButtonElement>(null);
-  const { surface, layer } = useGlass(ref, { tier: 0, r: 12, shadow: 0.3 });
+  const { surface, layer } = useGlass(ref, { tier: 0, r: radius.md, shadow: 0.3 });
   const [hit, setHit] = useState<'a' | 'b' | ''>('');
   return <button ref={ref} class={`wb-fav wb-press${on ? ' wb-fav-on' : ''} ${hit ? `wb-wob-${hit}` : ''}`} aria-label={tab.title || tab.url}
     onPointerEnter={() => { surface.film = 1; layer?.wake(); }} onPointerLeave={() => { surface.film = 0; layer?.wake(); }}
@@ -144,7 +144,7 @@ const RING = 1.5;
 /** How far the seam's light runs along the page's top and bottom edges before it fades out, px. */
 const SEAM_TAIL = 72;
 /** The page's corner radius (.wb-main-in), px. */
-const RADIUS = 14;
+const RADIUS = radius.lg;
 
 const openCommand = (mode: Command['mode']) => (from: { x: number; y: number }) => request('overlay.open', { command: { mode, from } });
 

@@ -1,7 +1,7 @@
 // Ported 1:1 from the design: xuckless/the-wallpaper-project, branch pixl-playroom, commit d0dada2, src/wubble/core/tokens.ts.
 /**
  * Wubble design tokens. The single source of truth: CSS custom properties are generated from this at
- * runtime (`tokenCss()`), and slint/tokens.slint mirrors it one-to-one.
+ * runtime (`tokenCss()`); the host's native skin (engine/src/wubble/skin.h) mirrors its sizes.
  */
 // @source colour
 export const color = {
@@ -23,22 +23,58 @@ export const spaces = [
   { id: 'study', name: 'Study', accent: color.mint, dye: ['#1F8A72', '#2F5FC4', '#5E8F3A'] },
 ] as const;
 
+/** φ, the golden ratio. Every length in the shell is on one scale built from it (docs/decisions.md, "The φ scale"):
+ *  13 px, the body text, times a power of φ. */
+export const PHI = (1 + Math.sqrt(5)) / 2;
+/** A length: 13·φ^(n/2), rounded down so it never grows past what it replaces. n = -2…13 gives
+ *  8 10 13 16 21 26 34 43 55 70 89 113 144 183 233 296: the even steps are Fibonacci numbers, the odd ones sit √φ
+ *  between them. */
+const phi = (n: number) => Math.floor(13 * PHI ** (n / 2));
+/** A type size: 13·φ^(k/4), to the half px. */
+const phiType = (k: number) => Math.round(13 * PHI ** (k / 4) * 2) / 2;
+
 // @source radius
-export const radius = { xs: 6, sm: 10, md: 14, lg: 20, xl: 28, window: 22, pill: 999 } as const;
-export const space = { 1: 4, 2: 8, 3: 12, 4: 16, 6: 24, 8: 32, 12: 48 } as const;
+/** Radii, Fibonacci steps; nested tiles are concentric (outer − the inset between them). */
+export const radius = { xs: 3, sm: 5, md: 8, lg: 13, xl: 21, window: 21, pill: 999 } as const;
+/** Spacing, the Fibonacci steps. */
+export const space = { 1: 2, 2: 3, 3: 5, 4: 8, 5: 13, 6: 21, 7: 34 } as const;
+
+/** Sizes of things, px: icons, controls and rows, the popover frame, the wide panels. */
+export const size = {
+  iconXs: phi(-2),      // 8: a badge's glyph
+  iconSm: phi(0),       // 13: a glyph inside a row's small control, the address's lock
+  icon: phi(1),         // 16: every other icon
+  controlSm: phi(2),    // 21: a row's close and sound buttons, keys, the status bubble
+  control: phi(3),      // 26: icon buttons, menu rows, small buttons, the tooltip
+  row: phi(4),          // 34: sidebar rows, the address, essentials, command rows, fields, buttons
+  rowTall: phi(5),      // 43: touch rows, the command bar's field, the toast, two-line rows
+  panelTop: phi(7),     // 70: the command bar's and a sheet's distance below the page's top
+  panel: phi(13),       // 296: a side panel's width (the Boost editor)
+  sheet: phi(14),       // 377: a sheet's width
+  command: phi(15),     // 479: the command bar's width
+} as const;
+/** Icon strokes: one width for every icon (lucide's 24 grid). */
+export const stroke = 1.75;
+
+/** The one popover frame (browser/popover.tsx, touch.css .tp-menu): its width, padding, row and the cap on its height
+ *  (width × φ). */
+export const popover = {
+  width: phi(12),                       // 233
+  pad: space[3],                        // 5
+  row: size.control,                    // 26
+  gap: space[4],                        // 8 between its button and it
+  maxHeight: Math.round(phi(12) * PHI), // 377
+} as const;
 
 /** Layout of the browser chrome, in px. */
 // @source layout
 export const chrome = {
-  inset: 8,            // gap between the window edge, the glass and the web view
-  sidebarMin: 200, sidebarMax: 340, sidebarDefault: 252,
-  rail: 56,            // icon-only sidebar
-  row: 36, rowGap: 4,  // tab rows (44 on touch)
-  rowTouch: 44,
-  controls: 30,
-  address: 36,
-  favourite: 44,
-  peekEdge: 10,        // hidden sidebar peeks when the pointer is this close to the left edge
+  inset: space[4],     // 8: gap between the window edge, the glass and the web view
+  sidebarMin: phi(10), sidebarMax: phi(13), sidebarDefault: phi(11), // 144, 296, 183 (wubble-core state.rs SIDEBAR_*)
+  rail: phi(6),        // 55: icon-only sidebar
+  row: size.row, rowGap: space[2],  // tab rows 34, 3 apart
+  rowTouch: size.rowTall,           // 43 on touch
+  peekEdge: space[4],  // hidden sidebar peeks when the pointer is this close to the left edge
   windowMin: { w: 560, h: 380 },
 } as const;
 
@@ -65,8 +101,10 @@ export const font = {
 
 /** Type scale: [size px, weight, line-height]. */
 // @source type
+/** Type scale: [size px, weight, line-height], 13·φ^(k/4) around the 13 px body. */
 export const type = {
-  display: [44, 700, 1], title: [24, 650, 1.2], heading: [15, 600, 1.3], body: [14, 400, 1.45], label: [12, 500, 1.3], address: [13, 450, 1],
+  display: [phiType(8), 700, 1], title: [phiType(4), 650, 1.2], lead: [phiType(2), 500, 1.3], heading: [phiType(1), 600, 1.3],
+  body: [phiType(0), 400, 1.45], label: [phiType(-1), 500, 1.3], tiny: [phiType(-2), 600, 1.2],
 } as const;
 
 // @source motion
@@ -83,6 +121,10 @@ export function tokenCss() {
   for (const [k, c] of Object.entries(color)) v.push(`--wb-${k}:${c}`);
   for (const [k, r] of Object.entries(radius)) v.push(`--wb-r-${k}:${r}px`);
   for (const [k, s] of Object.entries(space)) v.push(`--wb-s-${k}:${s}px`);
+  for (const [k, s] of Object.entries(size)) v.push(`--wb-${k}:${s}px`);
+  for (const [k, s] of Object.entries(popover)) v.push(`--wb-pop-${k}:${s}px`);
+  for (const [k, [px]] of Object.entries(type)) v.push(`--wb-t-${k}:${px}px`);
+  v.push(`--wb-inset:${chrome.inset}px`, `--wb-rail:${chrome.rail}px`, `--wb-sidebar:${chrome.sidebarDefault}px`, `--wb-stroke:${stroke}`);
   for (const [k, e] of Object.entries(motion.ease)) v.push(`--wb-ease-${k}:cubic-bezier(${e.join(',')})`);
   v.push(`--wb-font-display:${font.display}`, `--wb-font-ui:${font.ui}`);
   return v.join(';');

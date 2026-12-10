@@ -15,7 +15,7 @@
 import type { RefObject } from 'preact';
 import { useLayoutEffect, useState } from 'preact/hooks';
 import { request } from '../bridge';
-import { space as gaps } from '../core/tokens';
+import { size, space as gaps } from '../core/tokens';
 import { Icon } from './icons';
 import type { Rect } from './spaces-menu';
 
@@ -49,8 +49,8 @@ const JOB_CMDS: Record<JobCmd, { label: string; icon: string }> = {
   Retry: { label: 'Try again', icon: 'reload' }, Reveal: { label: 'Show in folder', icon: 'folderOpen' },
 };
 
-/** The collapsed strip's tab, and the strip's height (.wb-ib, 30, in 4 of padding). */
-const TAB = 22, STRIP = 38;
+/** The collapsed strip's tab, and the strip's height (.wb-ib, 26, in 3 of padding). */
+const TAB = size.controlSm, STRIP = size.control + 2 * gaps[2];
 
 const dispatch = (action: object) => request('store.dispatch', { action });
 
@@ -74,8 +74,8 @@ export function VideoStrip({ v, leaving, strip, tab, speeds, onDone }: {
     const r = bar.getBoundingClientRect();
     cmd({ Seek: Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) });
   };
-  const right = innerWidth - (box.x + box.width) + gaps[2];
-  const top = box.y + gaps[2];
+  const right = innerWidth - (box.x + box.width) + gaps[4];
+  const top = box.y + gaps[4];
   const done = (e: TransitionEvent) => { if (e.target === e.currentTarget && e.propertyName === 'opacity') onDone(); };
   const pointer = { onPointerEnter: () => over(true), onPointerLeave: () => over(false) };
 
@@ -94,7 +94,7 @@ export function VideoStrip({ v, leaving, strip, tab, speeds, onDone }: {
     <button class={`wb-ib wb-press${on ? ' wb-ib-on' : ''}`} aria-label={label} title={label} aria-pressed={on || undefined} onClick={() => cmd(c)}><Icon name={icon} size={16} /></button>;
   return <>
     <div ref={strip} class={`wb-vstrip${shown ? ' shown' : ''}`} role="toolbar" aria-label="Video" {...pointer}
-      style={{ right, top, maxWidth: Math.max(0, box.width - 2 * gaps[2]) }} onTransitionEnd={done}>
+      style={{ right, top, maxWidth: Math.max(0, box.width - 2 * gaps[4]) }} onTransitionEnd={done}>
       {btn(video.paused ? 'Play' : 'Pause', video.paused ? 'play' : 'pause', 'PlayPause')}
       <div class={`wb-vbar${live ? ' live' : ''}`} role="slider" aria-label="Seek" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress * 100)}
         onPointerDown={e => { if (live) return; e.currentTarget.setPointerCapture(e.pointerId); seek(e, e.currentTarget); }}
@@ -120,13 +120,13 @@ export function VideoStrip({ v, leaving, strip, tab, speeds, onDone }: {
         onContextMenu={e => { e.preventDefault(); cmd('HideSite'); }}><Icon name="close" size={16} /></button>
     </div>
     {menu && <div ref={speeds} role="menu" aria-label="Speed" class="tp-menu wb-thick wb-vspeeds shown" {...pointer}
-      style={{ right, top: top + STRIP + gaps[1], maxHeight: Math.max(0, box.page.y + box.page.height - top - STRIP - gaps[1] - gaps[2]) }}>
+      style={{ right, top: top + STRIP + gaps[2], maxHeight: Math.max(0, box.page.y + box.page.height - top - STRIP - gaps[2] - gaps[4]) }}>
       {rates.map(r => <button key={r} role="menuitemradio" aria-checked={r === nearest} class="tp-mrow" onClick={() => cmd({ Rate: r })}>
         <span class="st-mcheck">{r === nearest && <Icon name="check" size={15} />}</span><span class="wb-num">{r}×</span>
       </button>)}
     </div>}
     {open === 'Save' && save && <div ref={speeds} role="menu" aria-label="Save" class="tp-menu wb-thick wb-vspeeds wb-vsave-menu shown" {...pointer}
-      style={{ right, top: top + STRIP + gaps[1], maxHeight: Math.max(0, box.page.y + box.page.height - top - STRIP - gaps[1] - gaps[2]) }}>
+      style={{ right, top: top + STRIP + gaps[2], maxHeight: Math.max(0, box.page.y + box.page.height - top - STRIP - gaps[2] - gaps[4]) }}>
       {save.rows.map((r, i) => {
         switch (r.kind) {
           case 'Separator': return <div key={i} class="wb-mrule" aria-hidden="true" />;

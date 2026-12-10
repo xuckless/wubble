@@ -19,6 +19,7 @@ import type { RefObject } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { box, request } from '../bridge';
 import { K, Loop, Stretch, clamp, spring, squashOf, step } from '../core/physics';
+import { size, space } from '../core/tokens';
 import { Favicon, Icon } from './icons';
 import { address, dispatch, type Rect4, type State, type Tab } from './model';
 import { titleOf } from './tabs';
@@ -97,7 +98,7 @@ type Phase = 'Opening' | 'Open' | 'Closing' | undefined;
 
 // @source tab-peek
 export const PEEK = {
-  gap: 14,        // px between the sidebar's edge and the card
+  gap: space[5],  // px between the sidebar's edge and the card
   stretch: 0.135, // at most 13.5% longer along its travel (a card is heavier than an indicator)
 } as const;
 
@@ -132,8 +133,8 @@ export function TabPeek({ s, phase, thumb }: { s: State; phase: Phase; thumb: { 
   const shown = phase === 'Opening' || phase === 'Open';
   useLayoutEffect(() => {
     if (!n || !shown) return;
-    const h = withThumb ? 206 : 66;
-    want.current = { x: n.at.x + n.at.w + PEEK.gap, y: clamp(n.at.y + n.at.h / 2, h / 2 + 12, innerHeight - h / 2 - 12) };
+    const h = card.current?.offsetHeight ?? 0, edge = space[5];
+    want.current = { x: n.at.x + n.at.w + PEEK.gap, y: clamp(n.at.y + n.at.h / 2, h / 2 + edge, innerHeight - h / 2 - edge) };
     if (fresh.current) { y.current.x = want.current.y; y.current.v = 0; fresh.current = false; }
     loop.current!.kick();
   }, [n?.key, n?.at.y, shown]);
@@ -145,20 +146,20 @@ export function TabPeek({ s, phase, thumb }: { s: State; phase: Phase; thumb: { 
   return <div class="wb-peek-pos" ref={card} aria-hidden="true">
     <div class={cls('wb-peek wb-thick wb-glass', phase === 'Closing' && 'wb-peek-out')}>
       {withThumb && <div key={`t${n.key}`} class="wb-peek-thumb wb-in" style={src ? { backgroundImage: `url(${src})` } : undefined}>
-        {!src && <Favicon tab={tab} size={34} />}
+        {!src && <Favicon tab={tab} size={size.row} />}
       </div>}
       <div key={n.key} class="wb-peek-text wb-in">
-        <span class="wb-peek-title wb-round"><Favicon tab={tab} size={14} />{titleOf(tab)}</span>
+        <span class="wb-peek-title wb-round"><Favicon tab={tab} size={size.iconSm} />{titleOf(tab)}</span>
         <span class="wb-peek-addr">{host}{path}</span>
       </div>
     </div>
   </div>;
 }
 
-/** The window's one tooltip, hanging centred under its button (it flips above without room below) and staying 4 px
+/** The window's one tooltip, hanging centred under its button (it flips above without room below) and staying 3 px
  *  inside the window. The first one appears in place; while warm the next glides and resizes. */
 export function Tooltip({ s, phase }: { s: State; phase: Phase }) {
-  const GAP = 8, EDGE = 4, HEIGHT = 30, PAD = 11;
+  const GAP = space[4], EDGE = space[2], HEIGHT = size.control, PAD = space[4];
   const n = s.notices?.tip.of;
   const tip = n ? TIPS[n.key] : undefined;
   const el = useRef<HTMLSpanElement>(null), meas = useRef<HTMLSpanElement>(null);

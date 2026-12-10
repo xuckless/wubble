@@ -35,7 +35,7 @@ import type { ComponentChildren } from 'preact';
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { request, watch } from '../bridge';
 import { K, Stretch, appearance, clamp, reducedMotion, spring, squashOf } from '../core/physics';
-import { motion, spaces } from '../core/tokens';
+import { motion, size, space, spaces } from '../core/tokens';
 import { Icon, Mark, PAGE_ICON } from '../browser/icons';
 import { PAGE_LINKS, PAGE_TITLES, PAGE_URLS, type Appearance, type PageToolPrefs } from '../browser/model';
 import { ScrollCtx } from '../browser/scroller';
@@ -357,7 +357,7 @@ function Row({ def, q, on, onFlip, lead, note = def.note, children }: { def: Row
  * indicator. The whole column (search + list) is pinned by transform from the scroll position, so at the
  * page's ends it rubber-bands with the page instead of sticking rigidly.
  */
-const NAV = { pitch: 38, stretchMax: 0.3 }; // 0.35 × LIST_CALM: lists are 15% calmer
+const NAV = { pitch: size.control + space[1], stretchMax: 0.3 }; // 0.35 × LIST_CALM: lists are 15% calmer
 function Nav({ active, open, onPick }: { active: SecId; open: Record<string, boolean>; onPick(id: SecId): void }) {
   const ind = useRef<HTMLSpanElement>(null);
   const i = SECTIONS.findIndex(s => s.id === active);
@@ -635,7 +635,7 @@ export function SettingsPage() {
         return { ctl: cur && seg(r.id, r.title, DELAYS[k], delayId(SETTINGS[k].get(cur)), x => set(k, delayOf(x))) };
       }
       case 'archive': return { ctl: cur && seg(r.id, r.title, ARCHIVE, cur.archive.after, x => set('archive', x as ArchiveAfter)) };
-      case 'version': return { lead: <span class="st-mark"><Mark size={40} /></span>, ctl: st.version && <span class="st-quiet wb-num">Chromium {st.version}</span> };
+      case 'version': return { lead: <span class="st-mark"><Mark size={size.row} /></span>, ctl: st.version && <span class="st-quiet wb-num">Chromium {st.version}</span> };
       case 'import-found': {
         const detecting = st.import?.detection === 'detecting', none = st.import?.detection === 'ready' && !st.import.sources.some(s => !s.picked);
         return { ctl: <>

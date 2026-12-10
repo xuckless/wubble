@@ -8,7 +8,7 @@
 // (onMenu: the store's Menu surface); a row's marks (model.ts Marks) as 0.6.6 drew them (tab-marks.css), a press on
 // its sound mark mutes or unmutes it (onMute); a folder the store renames (`renaming`) shows its name in a field.
 // The tab peek (onHover) reports the pointer to the store (notices.tsx hoverOn), which decides when the peek shows.
-// Touch-sized (`touch`, the store's) rows are 44 high.
+// Touch-sized (`touch`, the store's) rows are 43 high.
 /**
  * The tab list. Every row sits on its own spring at slot·pitch, so closing, opening and reordering
  * all settle the same way. The active indicator follows on the follow spring and stretches along
@@ -16,7 +16,7 @@
  */
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { K, LIST_CALM, Loop, Stretch, clamp, spring, squashOf, step, type Spring } from '../core/physics';
-import { chrome } from '../core/tokens';
+import { chrome, space } from '../core/tokens';
 import { Favicon, Icon, SPACE_ICONS } from './icons';
 import { PAGE_TITLES, pageOf, type Item, type Space, type Tab } from './model';
 import '../pages/touch.css';
@@ -30,8 +30,8 @@ export const titleOf = (tab: Tab | undefined) => {
 
 // @source tabs
 const TABS = {
-  pitch: chrome.row + chrome.rowGap, // 40: row 36 + gap 4
-  touchPitch: chrome.rowTouch + chrome.rowGap, // 48
+  pitch: chrome.row + chrome.rowGap, // 37: row 34 + gap 3
+  touchPitch: chrome.rowTouch + chrome.rowGap, // 46
   lift: 1.025,          // a dragged row grows a little and casts a shadow
   dragStart: 6,         // px before a press becomes a drag
   exitMs: 190,          // closing row leaves 20% faster than rows enter (240)
@@ -158,7 +158,7 @@ export function TabList({ items, active, rail, touch, onPick, onClose, onDrop, o
     {pinned > 0 && pinned < visible.length && <div class="wb-tabs-rule" aria-hidden="true" style={{ transform: `translateY(${pinned * pitchRef.current - chrome.rowGap / 2 - 1}px)` }} />}
     {items.map((item, i) => {
       const key = keyOf(item), on = key === activeKey, title = item.kind === 'row' ? titleOf(item.tab) : item.name;
-      const indent = rail ? undefined : { paddingLeft: `${10 + item.depth * 14}px` };
+      const indent = rail ? undefined : { paddingLeft: `${space[4] + item.depth * space[5]}px` };
       const row = item.kind === 'row' ? item.tab : null, marks = row?.marks;
       const sound = marks?.sound === 'Muted' ? 'muted' : marks?.sound === 'Playing' ? 'speaker' : null;
       return <div key={key} ref={el => { let a = anim.current.get(key); if (!a) { a = { y: spring(i * pitchRef.current), s: spring(1), el: null }; anim.current.set(key, a); } a.el = el; if (el) el.style.transform = `translate3d(0, ${a.y.x.toFixed(2)}px, 0)`; }}

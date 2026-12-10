@@ -7,6 +7,7 @@
 // SpaceIcon (the Spaces popup draws each Space with tabs.tsx SpaceGlyph).
 /** Icons: one stroke family (24 grid, 1.7 stroke, round caps), the Space icons, and the tabs' favicons. */
 import type { JSX } from 'preact';
+import { radius } from '../core/tokens';
 import { pageOf, type PageId, type Tab } from './model';
 
 const P: Record<string, string> = {
@@ -106,5 +107,5 @@ export function Favicon({ tab, size = 16 }: { tab: Pick<Tab, 'favicon'> & { url?
   const page = tab?.url ? pageOf(tab.url) : undefined;
   if (page) return page === 'start' ? <Mark size={size + 2} /> : <Icon name={PAGE_ICON[page]} size={size} />;
   if (!tab?.favicon) return <Icon name="globe" size={size} />;
-  return <img src={tab.favicon} width={size} height={size} alt="" style={{ borderRadius: 3, display: 'block' }} />;
+  return <img src={tab.favicon} width={size} height={size} alt="" style={{ borderRadius: radius.xs, display: 'block' }} />;
 }

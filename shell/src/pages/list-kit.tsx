@@ -11,7 +11,7 @@ import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { request, watch } from '../bridge';
 import { clamp, spring, squashOf } from '../core/physics';
-import { spaces } from '../core/tokens';
+import { space, spaces } from '../core/tokens';
 import { Icon } from '../browser/icons';
 import { Swap, pageVars, spr, useLoop } from './touch-kit';
 import '../browser/browser.css';
@@ -136,7 +136,7 @@ export function Row({ lead, title, note, href, onOpen, progress, indent = 0, chi
   const open = href && linkable(href) ? <a class="lp-open" href={href}>{body}</a>
     : onOpen ? <button class="lp-open" onClick={onOpen}>{body}</button>
     : <span class="lp-open lp-still">{body}</span>;
-  return <div class={`st-row lp-row ${href || onOpen ? 'tap' : ''}`} style={indent ? { paddingLeft: 14 + indent * 24 } : undefined}>
+  return <div class={`st-row lp-row ${href || onOpen ? 'tap' : ''}`} style={indent ? { paddingLeft: space[5] + indent * space[6] } : undefined}>
     {open}
     {children && <span class="st-row-ctl">{children}</span>}
   </div>;

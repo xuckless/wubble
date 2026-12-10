@@ -13,7 +13,7 @@
 import { createContext, type ComponentChildren } from 'preact';
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { K, Loop, Stretch, Velocity, appearance, bandClamp, clamp, reducedMotion, spring, squashOf, step, type Spring } from '../core/physics';
-import { motion, spaces } from '../core/tokens';
+import { PHI, motion, popover, size, space, spaces } from '../core/tokens';
 import { Icon } from '../browser/icons';
 import './touch.css';
 
@@ -252,7 +252,9 @@ export function Segmented({ items, value, onChange, label, class: cls = '' }: { 
  * Hold to widen the knob; drag it 1:1 (rubber band past the ends); a fling decides the side.
  */
 /** Two sizes: the specimen (92×52) and the settings row (50×30). travel = w − 2·pad − knob. */
-export const TOGGLE_SIZE = { lg: { w: 92, h: 52, pad: 5, knob: 42 }, sm: { w: 50, h: 30, pad: 3, knob: 24 } } as const;
+/** A toggle `h` high is φ times as wide, its knob `pad` inside: lg 69 × 43, sm 42 × 26. */
+const toggle = (h: number, pad: number) => ({ w: Math.floor(h * PHI), h, pad, knob: h - 2 * pad });
+export const TOGGLE_SIZE = { lg: toggle(size.rowTall, space[3]), sm: toggle(size.control, space[2]) } as const;
 const TOGGLE = {
   follow: K.follow,           // k300 c15
   band: 26,                   // dragging past either end
@@ -316,6 +318,7 @@ export function Toggle({ on: prop, onChange, label, size = 'lg' }: { on: boolean
     else set(!s.on);
   };
   return <button ref={btn} class={`tp-tg tp-tg-${size} wb-thin wb-press ${on ? 'on' : ''}`} role="switch" aria-checked={on} aria-label={label}
+      style={{ '--tg-w': `${G.w}px`, '--tg-h': `${G.h}px`, '--tg-pad': `${G.pad}px`, '--tg-knob': `${G.knob}px` }}
       onClick={e => { if (e.detail === 0) set(!s.on); }}
       onPointerDown={e => {
         if (e.button !== 0) return;
@@ -348,7 +351,7 @@ export const MENU = {
   blur: 4,
   stagger: motion.overlap.stagger, // 30 ms between rows
   first: 40,                    // ms: the first row lands just behind the body
-  gap: 8,                       // px between trigger and menu
+  gap: popover.gap,             // px between trigger and menu
 };
 
 /* ───────────────────────────── page (touch.tsx) ───────────────────────────── */

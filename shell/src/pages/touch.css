@@ -18,30 +18,27 @@
 .tp-sw-down > .tp-sw-i[data-s=pre] { transform: translateY(-80%); }
 .tp-sw-down > .tp-sw-i[data-s=out] { transform: translateY(80%); }
 
-/* ── toggle ────────────────────────────────────────────────────────── */
-.wb .tp-tg { position: relative; width: 92px; height: 52px; padding: 0; border: 0; border-radius: 26px; cursor: pointer; touch-action: none; }
-.tp-tg-fill { position: absolute; inset: 0; border-radius: 26px; background: var(--tp-accent); }
-.tp-tg-knob { position: absolute; left: 5px; top: 5px; width: 42px; height: 42px; border-radius: 50%; background: var(--wb-mist); transform-origin: 0 50%;
+/* ── toggle: its sizes are TOGGLE_SIZE's (touch-kit.tsx), set on it as --tg-w, --tg-h, --tg-pad, --tg-knob ─── */
+.wb .tp-tg { position: relative; flex: none; width: var(--tg-w); height: var(--tg-h); padding: 0; border: 0; border-radius: calc(var(--tg-h) / 2); cursor: pointer; touch-action: none; }
+.tp-tg-fill { position: absolute; inset: 0; border-radius: inherit; background: var(--tp-accent); }
+.tp-tg-knob { position: absolute; left: var(--tg-pad); top: var(--tg-pad); width: var(--tg-knob); height: var(--tg-knob); border-radius: 50%; background: var(--wb-mist); transform-origin: 0 50%;
   box-shadow: var(--wb-shadow-1), inset 0 1px 0 rgb(255 255 255 / .4); transition: background-color .25s var(--wb-ease-out); }
 .tp-tg.on .tp-tg-knob { background: var(--wb-ink); }
-/* the settings-row size: 50×30, padding 3, knob 24 (TOGGLE_SIZE.sm) */
-.wb .tp-tg-sm { width: 50px; height: 30px; border-radius: 15px; flex: none; }
-.tp-tg-sm .tp-tg-fill { border-radius: 15px; }
-.tp-tg-sm .tp-tg-knob { left: 3px; top: 3px; width: 24px; height: 24px; box-shadow: 0 1px 2px rgb(0 0 0 / .2), 0 3px 6px -2px rgb(0 0 0 / .3), inset 0 1px 0 rgb(255 255 255 / .4); }
+.tp-tg-sm .tp-tg-knob { box-shadow: 0 1px 2px rgb(0 0 0 / .2), 0 3px 6px -2px rgb(0 0 0 / .3), inset 0 1px 0 rgb(255 255 255 / .4); }
 
 /* @source touch-space-css */
 /* ── Space switcher ────────────────────────────────────────────────── */
-.tp-seg { position: relative; display: flex; padding: 4px; border-radius: 14px; touch-action: none; user-select: none; -webkit-user-select: none; }
-.wb .tp-seg-btn { position: relative; z-index: 1; display: flex; align-items: center; justify-content: center; gap: 7px; width: 104px; height: 38px; padding: 0; border: 0; border-radius: 10px; background: transparent; color: var(--wb-mist); font-size: 14px; font-weight: 500; cursor: pointer; transition: color .2s; }
+.tp-seg { position: relative; display: flex; padding: var(--wb-s-2); border-radius: calc(var(--wb-r-md) + var(--wb-s-2)); touch-action: none; user-select: none; -webkit-user-select: none; }
+.wb .tp-seg-btn { position: relative; z-index: 1; display: flex; align-items: center; justify-content: center; gap: var(--wb-s-3); width: calc(var(--wb-rowTall) * 2); height: var(--wb-row); padding: 0; border: 0; border-radius: var(--wb-r-md); background: transparent; color: var(--wb-mist); font-size: var(--wb-t-body); font-weight: 500; cursor: pointer; transition: color .2s; }
 button.tp-seg-btn:hover { color: var(--wb-ink); }
-.tp-seg-ind { position: absolute; top: 4px; left: 0; height: 38px; border-radius: 10px; background: var(--tp-seg-on, var(--wb-ink)); box-shadow: var(--wb-shadow-1); pointer-events: none; z-index: 1; transition: background-color .24s var(--wb-ease-out); }
-.tp-seg-top { position: absolute; inset: 0; display: flex; padding: 4px; pointer-events: none; z-index: 2; }
+.tp-seg-ind { position: absolute; top: var(--wb-s-2); left: 0; height: var(--wb-row); border-radius: var(--wb-r-md); background: var(--tp-seg-on, var(--wb-ink)); box-shadow: var(--wb-shadow-1); pointer-events: none; z-index: 1; transition: background-color .24s var(--wb-ease-out); }
+.tp-seg-top { position: absolute; inset: 0; display: flex; padding: var(--wb-s-2); pointer-events: none; z-index: 2; }
 .tp-seg-top .tp-seg-btn { color: var(--wb-abyss); transition: none; }
-@container (max-width: 340px) { .tp-seg-btn { width: 84px; gap: 5px; font-size: 13px; } .tp-seg-btn svg { display: none; } }
+@container (max-width: 340px) { .tp-seg-btn { width: var(--wb-rail); gap: var(--wb-s-3); font-size: var(--wb-t-label); } .tp-seg-btn svg { display: none; } }
 
 /* ── buttons ───────────────────────────────────────────────────────── */
-.wb .tp-btn { padding: 0; border: 0; border-radius: 12px; background: transparent; cursor: pointer; }
-.wb .tp-btn-body { position: relative; display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 16px; border: 0; border-radius: 12px; font-size: 14px; font-weight: 600; color: var(--wb-ink); white-space: nowrap; transition: background-color .15s, color .15s; }
+.wb .tp-btn { padding: 0; border: 0; border-radius: var(--wb-r-md); background: transparent; cursor: pointer; }
+.wb .tp-btn-body { position: relative; display: inline-flex; align-items: center; gap: var(--wb-s-4); height: var(--wb-row); padding: 0 var(--wb-s-5); border: 0; border-radius: var(--wb-r-md); font-size: var(--wb-t-body); font-weight: 600; color: var(--wb-ink); white-space: nowrap; transition: background-color .15s, color .15s; }
 .tp-btn-body.pri { background: var(--tp-accent); color: var(--wb-abyss); }
 .tp-btn-body.ghost { color: var(--wb-mist); }
 .tp-btn:hover .tp-btn-body.ghost { color: var(--wb-ink); background: rgb(255 255 255 / .07); }
@@ -73,7 +70,7 @@ button.tp-seg-btn:hover { color: var(--wb-ink); }
 .tp-menu-hl.jump { transition: opacity .12s; }
 .tp-menu-hl.danger { background: rgb(255 143 127 / .12); }
 /* settings.css: the Select's check column, the chosen row's check in the accent */
-.st-mcheck { flex: none; width: 16px; display: grid; place-items: center; }
+.st-mcheck { flex: none; width: var(--wb-icon); display: grid; place-items: center; }
 .tp-mrow .st-mcheck svg { color: var(--tp-accent); }
 
 /* ── pulse (download) ──────────────────────────────────────────────── */

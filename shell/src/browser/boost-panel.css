@@ -1,22 +1,22 @@
 /* The Boost editor: a side panel at the page's right edge (0.6.6 BSidePanel). */
-.wb-boost { position: absolute; right: 8px; top: 8px; bottom: 8px; width: 340px; display: flex; flex-direction: column; gap: 12px; padding: 14px; overflow-y: auto; border-radius: 22px; z-index: 3; color: #F2F4FA; }
+.wb-boost { position: absolute; right: var(--wb-inset); top: var(--wb-inset); bottom: var(--wb-inset); width: var(--wb-panel); display: flex; flex-direction: column; gap: var(--wb-s-4); padding: var(--wb-s-5); overflow-y: auto; border-radius: var(--wb-r-xl); z-index: 3; color: #F2F4FA; }
 .wb-boost-top { display: flex; align-items: center; justify-content: space-between; }
-.wb-boost-top h2 { margin: 0; font-size: 15px; }
-.wb-boost-card { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-radius: 14px; background: rgba(255, 255, 255, .06); }
-.wb-boost-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; }
-.wb-boost-group { display: flex; flex-direction: column; gap: 6px; }
-.wb-boost-group h3 { margin: 0; font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: #A3A9B8; }
-.wb-boost-field { width: 100%; box-sizing: border-box; padding: 8px 10px; border: 0; border-radius: 10px; background: rgba(255, 255, 255, .08); color: inherit; font: inherit; font-size: 13px; }
-.wb-boost-code { min-height: 110px; resize: vertical; font-family: ui-monospace, monospace; font-size: 12px; white-space: pre; }
-.wb-boost-note { margin: 0; font-size: 12px; color: #7E8496; }
+.wb-boost-top h2 { margin: 0; font-size: var(--wb-t-heading); }
+.wb-boost-card { display: flex; flex-direction: column; gap: var(--wb-s-4); padding: var(--wb-s-4); border-radius: var(--wb-r-lg); background: rgba(255, 255, 255, .06); }
+.wb-boost-row { display: flex; align-items: center; justify-content: space-between; gap: var(--wb-s-4); font-size: var(--wb-t-body); }
+.wb-boost-group { display: flex; flex-direction: column; gap: var(--wb-s-3); }
+.wb-boost-group h3 { margin: 0; font-size: var(--wb-t-tiny); font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: #A3A9B8; }
+.wb-boost-field { width: 100%; box-sizing: border-box; padding: var(--wb-s-4); border: 0; border-radius: var(--wb-r-md); background: rgba(255, 255, 255, .08); color: inherit; font: inherit; font-size: var(--wb-t-body); }
+.wb-boost-code { min-height: calc(var(--wb-row) * 3); resize: vertical; font-family: ui-monospace, monospace; font-size: var(--wb-t-label); white-space: pre; }
+.wb-boost-note { margin: 0; font-size: var(--wb-t-label); color: #7E8496; }
 .wb-boost-note.danger { color: #FF8F7F; }
-.wb-boost-swatches { display: flex; gap: 8px; }
-.wb-boost-swatch { width: 28px; height: 28px; border-radius: 999px; border: 2px solid transparent; }
+.wb-boost-swatches { display: flex; gap: var(--wb-s-4); }
+.wb-boost-swatch { width: var(--wb-control); height: var(--wb-control); border-radius: 999px; border: 2px solid transparent; }
 .wb-boost-swatch[aria-checked=true] { border-color: #F2F4FA; }
-.wb-boost-strength { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.wb-boost-strength { display: flex; align-items: center; gap: var(--wb-s-4); font-size: var(--wb-t-body); }
 .wb-boost-strength input { flex: 1; }
-.wb-boost-btns { display: flex; justify-content: flex-end; gap: 8px; margin-top: auto; }
+.wb-boost-btns { display: flex; justify-content: flex-end; gap: var(--wb-s-4); margin-top: auto; }
 /* wubble: its dock at the page's right edge in TOP (browser/boosts.tsx) */
-.wb-boost-dock { position: fixed; z-index: 6; opacity: 0; transform: translateX(24px); transition: transform .24s var(--wb-ease-out), opacity .24s; }
+.wb-boost-dock { position: fixed; z-index: 6; opacity: 0; transform: translateX(var(--wb-s-6)); transition: transform .24s var(--wb-ease-out), opacity .24s; }
 .wb-boost-dock.shown { opacity: 1; transform: none; }
-.wb-site-head { font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: #A3A9B8; }
+.wb-site-head { font-size: var(--wb-t-tiny); font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: #A3A9B8; }

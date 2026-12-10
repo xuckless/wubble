@@ -13,7 +13,7 @@ import { useEffect, useLayoutEffect, useState } from 'preact/hooks';
 import { box, request } from '../bridge';
 import { useEntered } from './notices';
 import { clamp } from '../core/physics';
-import { space as gaps } from '../core/tokens';
+import { chrome, size, space as gaps } from '../core/tokens';
 import { MENU } from '../pages/touch-kit';
 import { BoostPanel, type BoostDraft } from './boost-panel';
 import { Icon } from './icons';
@@ -77,7 +77,7 @@ const TEXT = { name: 'Name', site: 'Site', css: 'Css', js: 'Js', font: 'Font' } 
 const ACT = { enabled: 'Enabled', zap: 'Zap', done: 'Done', delete: 'Delete', close: 'Close' } as const;
 
 /** The editor's dock: `.wb-boost`'s width and its margins. */
-const DOCK = 356;
+const DOCK = size.panel + 2 * chrome.inset;
 
 /** TOP: the Boost editor at the page's right edge (`content`: the page's rect); the dock is its panel. */
 export function BoostEditor({ store, draft, content, leaving, panel, onDone }: {
