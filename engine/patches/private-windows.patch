@@ -11,10 +11,10 @@ Part of wubble, GPL-3.0-only.
 
 --- a/chrome/browser/chrome_content_browser_client.cc
 +++ b/chrome/browser/chrome_content_browser_client.cc
-@@ -847,6 +847,7 @@
-                                const url::Origin& request_initiator,
+@@ -848,6 +848,7 @@
                                 network::URLLoaderFactoryBuilder& factory_builder) =
      nullptr;
+ bool (*g_wubble_take_over)(GURL* url, content::BrowserContext* context) = nullptr;
 +const char* (*g_wubble_private_new_tab)(Profile* profile) = nullptr;
  
  using blink::mojom::EffectiveConnectionType;
