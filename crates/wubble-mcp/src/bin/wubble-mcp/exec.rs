@@ -211,7 +211,7 @@ impl Exec {
             return Ok(());
         }
         let path = self.socket.clone().ok_or(
-            "cannot tell where Wubble's user-data directory is (no HOME): pass --profile DIR",
+            "cannot tell where Wubble's user-data directory is (no HOME or LOCALAPPDATA): pass --profile DIR",
         )?;
         let beats = &mut self.beats;
         let connected = Cdp::connect(&path, self.client.as_deref(), &mut |m| beats.beat(m));

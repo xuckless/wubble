@@ -26,7 +26,8 @@ const USAGE: &str = "wubble-mcp: Wubble's agent sessions, for an agent app (MCP 
 usage: wubble-mcp [--profile DIR]
 
   --profile DIR  the browser's user-data directory, when not the default
-                 ($WUBBLE_CONFIG_HOME/wubble, $XDG_CONFIG_HOME/wubble or ~/.config/wubble)
+                 ($WUBBLE_CONFIG_HOME/wubble, $XDG_CONFIG_HOME/wubble or ~/.config/wubble;
+                 Windows: %LOCALAPPDATA%\\Wubble\\User Data)
 
 The running Wubble must host agent sessions: Settings > Agents (MCP) > Host Wubble's MCP server.
 Each connection waits for its owner to allow it in the browser.";

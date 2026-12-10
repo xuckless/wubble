@@ -245,8 +245,18 @@ pub fn allowed(sites: &[String], url: &str) -> Result<(), String> {
 
 /// Where the browser listens: in `profile` (the user-data directory) when given, else in
 /// wubble's default one (`$WUBBLE_CONFIG_HOME/wubble`, `$XDG_CONFIG_HOME/wubble`,
-/// `~/.config/wubble`: chrome_paths_linux.cc as engine/patches/branding.patch makes it).
+/// `~/.config/wubble`: chrome_paths_linux.cc as engine/patches/branding.patch makes it; on Windows `%LOCALAPPDATA%\Wubble\User Data`,
+/// Chrome's own layout with the product name branding makes it).
 pub fn socket_path(
+    profile: Option<&Path>,
+    env: impl Fn(&str) -> Option<String>,
+) -> Option<PathBuf> {
+    socket_path_on(cfg!(windows), profile, env)
+}
+
+/// [`socket_path`] for Windows or not.
+fn socket_path_on(
+    windows: bool,
     profile: Option<&Path>,
     env: impl Fn(&str) -> Option<String>,
 ) -> Option<PathBuf> {
@@ -254,6 +264,14 @@ pub fn socket_path(
         return Some(p.join(SOCKET));
     }
     let set = |k: &str| env(k).filter(|v| !v.is_empty()).map(PathBuf::from);
+    if windows {
+        return Some(
+            set("LOCALAPPDATA")?
+                .join("Wubble")
+                .join("User Data")
+                .join(SOCKET),
+        );
+    }
     let config = set("WUBBLE_CONFIG_HOME")
         .or_else(|| set("XDG_CONFIG_HOME"))
         .or_else(|| set("HOME").map(|h| h.join(".config")))?;
@@ -460,5 +478,10 @@ mod tests {
             at("/h/.config/wubble/mcp.sock")
         );
         assert_eq!(socket_path(None, env(&[])), None);
+        assert_eq!(
+            socket_path_on(true, None, env(&[("LOCALAPPDATA", "C:/L"), ("HOME", "/h")])),
+            at("C:/L/Wubble/User Data/mcp.sock")
+        );
+        assert_eq!(socket_path_on(true, None, env(&[("HOME", "/h")])), None);
     }
 }
