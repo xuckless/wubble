@@ -244,6 +244,8 @@ pub struct Saved {
     pub page_themes: ThemeTable,
     /// The media downloader's settings (`media::downloader`).
     pub media: MediaPrefs,
+    /// Peek, full URLs, tabs kept awake, history kept, video controls, pages' motion and contrast (`prefs.rs`).
+    pub browse: crate::prefs::BrowsePrefs,
 }
 
 /// The design's spaces (`tokens.ts` `spaces`): name, icon id, accent, dyes.
@@ -307,6 +309,7 @@ impl Default for Saved {
             pagetools: PageToolPrefs::default(),
             page_themes: ThemeTable::new(),
             media: MediaPrefs::default(),
+            browse: crate::prefs::BrowsePrefs::default(),
         }
     }
 }
@@ -513,12 +516,15 @@ impl State {
             {
                 return None;
             }
-            let space = match t.holder {
-                Holder::Row(r) => saved
-                    .locate(Node::Row(r))
-                    .and_then(|(place, _)| saved.space_of(&place)),
+            let place = match t.holder {
+                Holder::Row(r) => saved.locate(Node::Row(r)).map(|(place, _)| place),
                 Holder::Peek | Holder::LittleWindow => None,
             };
+            let pinned = place.as_ref().is_some_and(|p| saved.is_pinned(p));
+            if saved.browse.keeps_awake(&t.page.url, pinned) {
+                return None;
+            }
+            let space = place.and_then(|p| saved.space_of(&p));
             let policy = space
                 .and_then(|s| saved.space(s)?.sleep)
                 .unwrap_or(saved.sleep);
@@ -685,6 +691,17 @@ impl Saved {
     }
 
     /// The space a place belongs to; essentials belong to none.
+    /// Whether a place is a pinned one: a space's pinned tree, essentials, or a folder in either.
+    pub fn is_pinned(&self, place: &Place) -> bool {
+        match place {
+            Place::Pinned(_) | Place::Essentials(_) => true,
+            Place::Tabs(_) => false,
+            Place::Folder(f) => self
+                .locate(Node::Folder(*f))
+                .is_some_and(|(p, _)| self.is_pinned(&p)),
+        }
+    }
+
     pub fn space_of(&self, place: &Place) -> Option<SpaceId> {
         match place {
             Place::Pinned(s) | Place::Tabs(s) => Some(*s),

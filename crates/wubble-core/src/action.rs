@@ -235,6 +235,15 @@ pub enum Action {
     SetSleep {
         sleep: SleepPolicy,
     },
+    /// Settings: peek, full URLs, tabs kept awake, history kept, video controls, pages' motion and contrast
+    /// (`prefs.rs`).
+    SetBrowse {
+        browse: crate::prefs::BrowsePrefs,
+    },
+    /// Settings: the video controls show on `site` again (it was hidden from its strip).
+    ShowVideoSite {
+        site: String,
+    },
 
     // ----- rows and the sidebar tree
     /// Select a row in the window; one without a tab opens its page.
@@ -920,6 +929,11 @@ pub enum Effect {
     },
     /// The saved document changed: write `State::save` (atomically, debounced: the host's call).
     Persist,
+    /// Delete the profile's history older than `days` days (`prefs.rs` `history_days`): asked when the setting
+    /// changes and as each window opens.
+    ExpireHistory {
+        days: u32,
+    },
     /// The answer to `Action::Import`: what it added of Arc's sidebar (none without one).
     Imported {
         source: String,

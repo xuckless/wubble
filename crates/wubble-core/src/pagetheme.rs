@@ -77,11 +77,13 @@ impl PageTheme {
 
 /// `prefers-reduced-motion` for pages. `Auto` leaves it to Chromium, which reads the OS
 /// (GTK's `gtk-enable-animations` on Linux, the macOS and Windows accessibility settings).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Motion {
     #[default]
     Auto,
     Reduce,
+    #[serde(rename = "allow")]
     NoPreference,
 }
 
@@ -107,7 +109,8 @@ impl Motion {
 /// Contrast for pages. `More` is `prefers-contrast: more`; `Forced` is `forced-colors: active`
 /// (Blink's forced colours, as DevTools' rendering emulation turns them on) with
 /// `prefers-contrast: more`. `Auto` leaves both to Chromium and the OS.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Contrast {
     #[default]
     Auto,
