@@ -1,0 +1,1599 @@
+// Copyright 2026 The wubble Authors. Licensed under GPL-3.0-only.
+//
+// Ported from Ardia v0.2.50, engine/ardiacore-linux/src/ardia/linux/ac_linux_host.cc (ViewportView,
+// CreateShellContents, ShellHostView::{ShellHostView, LayoutOverlay, RoundWindowCorners, ApplyWindowCorners,
+// HideCaptionButtons, Trusted, ReattachViewports}) and ac_linux_window_caption.cc (StartCaptionMove), Copyright 2026
+// Mantra Patel, Apache-2.0.
+
+#include "wubble/host_view.h"
+
+#include <algorithm>
+#include <cmath>
+#include <initializer_list>
+#include <iterator>
+#include <memory>
+#include <set>
+#include <tuple>
+#include <utility>
+#include <vector>
+
+#include "base/auto_reset.h"
+#include "base/functional/bind.h"
+#include "base/json/json_reader.h"
+#include "base/logging.h"
+#include "base/memory/raw_ref.h"
+#include "base/no_destructor.h"
+#include "base/strings/string_number_conversions.h"
+#include "base/strings/string_util.h"
+#include "base/strings/strcat.h"
+#include "base/strings/utf_string_conversions.h"
+#include "base/task/sequenced_task_runner.h"
+#include "base/types/expected_macros.h"
+#include "chrome/app/chrome_command_ids.h"
+#include "chrome/browser/autocomplete/autocomplete_classifier_factory.h"
+#include "chrome/browser/picture_in_picture/picture_in_picture_window_manager.h"
+#include "chrome/browser/profiles/profile.h"
+#include "chrome/browser/ui/recently_audible_helper.h"
+#include "chrome/browser/tab_list/tab_removed_reason.h"
+#include "chrome/browser/ui/browser_commands.h"
+#include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
+#include "chrome/browser/ui/browser_window/public/browser_window_interface_iterator.h"
+#include "chrome/browser/ui/browser_window/public/create_browser_window.h"
+#include "chrome/browser/ui/exclusive_access/exclusive_access_manager.h"
+#include "chrome/browser/ui/exclusive_access/fullscreen_controller.h"
+#include "chrome/browser/ui/navigator/browser_navigator.h"
+#include "chrome/browser/ui/navigator/browser_navigator_params.h"
+#include "chrome/browser/ui/tabs/tab_change_type.h"
+#include "chrome/browser/ui/tabs/tab_enums.h"
+#include "chrome/browser/ui/tabs/tab_strip_model.h"
+#include "chrome/browser/ui/ui_features.h"
+#include "chrome/browser/ui/views/extensions/extensions_menu_view.h"
+#include "chrome/browser/ui/views/extensions/extensions_toolbar_desktop.h"
+#include "chrome/browser/ui/views/frame/toolbar_button_provider.h"
+#include "components/favicon/content/content_favicon_driver.h"
+#include "components/omnibox/browser/autocomplete_classifier.h"
+#include "components/omnibox/browser/autocomplete_match.h"
+#include "components/tabs/public/tab_interface.h"
+#include "chrome/browser/ui/view_ids.h"
+#include "chrome/browser/ui/views/frame/browser_frame_view.h"
+#include "chrome/browser/ui/views/frame/browser_view.h"
+#include "chrome/browser/ui/views/frame/browser_widget.h"
+#include "content/public/browser/devtools_agent_host.h"
+#include "content/public/browser/host_zoom_map.h"
+#include "content/public/browser/navigation_controller.h"
+#include "content/public/browser/render_frame_host.h"
+#include "content/public/browser/visibility.h"
+#include "content/public/browser/web_contents.h"
+#include "content/public/browser/web_contents_observer.h"
+#include "content/public/browser/web_ui.h"
+#include "content/public/common/url_constants.h"
+#include "third_party/blink/public/common/input/web_input_event.h"
+#include "third_party/blink/public/common/page/page_zoom.h"
+#include "ui/aura/window_targeter.h"
+#include "ui/aura/client/screen_position_client.h"
+#include "ui/aura/env.h"
+#include "ui/aura/window.h"
+#include "ui/aura/window_tree_host.h"
+#include "ui/events/event.h"
+#include "ui/base/accelerators/accelerator.h"
+#include "ui/base/base_window.h"
+#include "ui/base/hit_test.h"
+#include "ui/base/metadata/metadata_impl_macros.h"
+#include "ui/base/page_transition_types.h"
+#include "ui/base/webui/web_ui_util.h"
+#include "ui/base/window_open_disposition.h"
+#include "ui/compositor/layer.h"
+#include "ui/display/display.h"
+#include "ui/display/screen.h"
+#include "ui/events/event.h"
+#include "ui/events/keycodes/keyboard_codes.h"
+#include "ui/gfx/geometry/rect_conversions.h"
+#include "ui/gfx/geometry/rect_f.h"
+#include "ui/gfx/geometry/size_conversions.h"
+#include "third_party/skia/include/core/SkBitmap.h"
+#include "ui/gfx/image/image.h"
+#include "ui/gfx/scrollbar_size.h"
+#include "ui/platform_window/platform_window.h"
+#include "ui/platform_window/wm/wm_move_resize_handler.h"
+#include "ui/views/accessibility/view_accessibility.h"
+#include "ui/views/bubble/bubble_dialog_delegate_view.h"
+#include "ui/views/controls/native/native_view_host.h"
+#include "ui/views/controls/webview/web_contents_set_background_color.h"
+#include "ui/views/controls/webview/webview.h"
+#include "ui/views/widget/desktop_aura/desktop_window_tree_host_platform.h"
+#include "ui/views/widget/widget.h"
+#include "url/gurl.h"
+#include "url/origin.h"
+#include "wubble/agents.h"
+#include "wubble/extensions.h"
+#include "wubble/omnibox.h"
+#include "wubble/store.h"
+#include "wubble/video.h"
+#include "wubble/webui.h"
+
+namespace wubble {
+
+namespace {
+
+// BOTTOM and TOP of every window share one privileged renderer per profile (Ardia's kSharedShellRendererFeature;
+// ours spells "Wubb").
+constexpr int32_t kShellRendererFeature = 0x57756262;
+
+// The shell's buttons that Chrome's bubbles hang from (the extensions strip, Settings) sit in the sidebar's bottom bar,
+// at the window's left edge: the bubbles open up and to the right.
+constexpr views::BubbleBorder::Arrow kAnchorArrow = views::BubbleBorder::BOTTOM_LEFT;
+
+// tokens.ts color.abyss: what BOTTOM shows before its first paint.
+constexpr SkColor kAbyss = SkColorSetRGB(0x08, 0x09, 0x0D);
+
+std::vector<WubbleHostView*>& Hosts() {
+  static base::NoDestructor<std::vector<WubbleHostView*>> hosts;
+  return *hosts;
+}
+
+// The little windows wubble opened (OpenLittle), by session id, while they live.
+std::set<int>& LittleWindows() {
+  static base::NoDestructor<std::set<int>> windows;
+  return *windows;
+}
+// Set while OpenLittle makes one: the popup Chrome builds then is it (its frame is decided before its id is known).
+bool g_making_little = false;
+// The launch's activation token the next little window takes (SetLaunchToken).
+std::string& LaunchToken() {
+  static base::NoDestructor<std::string> token;
+  return *token;
+}
+
+// A little window's size: Zen's (src/zen/little-window/ZenLittleWindow.sys.mjs, LITTLE_WINDOW_WIDTH and _HEIGHT,
+// MPL-2.0), as the design has no little window; within this share of the display's work area, so it stays little
+// beside the window it comes from.
+constexpr gfx::Size kLittleSize(1200, 800);
+constexpr float kLittleShare = 2.f / 3;
+
+// The surfaces of TOP the shell may name (overlay.open, overlay.close): surface.rs Surface, as serde writes it. The
+// video controls are last: the others take all of TOP's pointer (kTakeAll).
+constexpr std::string_view kSurfaceNames[] = {"CommandBar", "Peek", "AgentSheet", "Spaces", "Extensions", "VideoStrip"};
+static_assert(kSurfaceNames[std::size(kSurfaceNames) - 1] == "VideoStrip");
+constexpr auto kTakeAll = base::span(kSurfaceNames).first<std::size(kSurfaceNames) - 1>();
+// Those of the transient layer (surface.rs LAYERS), in the order Escape closes them: they take TOP's focus and lie over
+// the peek.
+constexpr std::string_view kTransient[] = {"CommandBar", "Spaces", "Extensions"};
+// How long keys wait for a command bar's field (WubbleHostView::Hold) before they go where the focus is: longer than
+// TOP's first load, which a bar's field reports within (overlay.focused).
+constexpr base::TimeDelta kHoldLimit = base::Seconds(2);
+
+// Tabs on their way from a hosted strip into another (TabRemovedReason::kInsertedIntoOtherTabStrip), by handle: a
+// hosted window they arrive in reports TabMoved; the store hears TabClosed for one that is not hosted (a popup, an
+// app) once the move is done.
+std::set<int32_t>& InTransit() {
+  static base::NoDestructor<std::set<int32_t>> tabs;
+  return *tabs;
+}
+
+// A rect from a page, in DIPs: {rect: {x, y, width, height}, radii: {upperLeft, upperRight, lowerRight, lowerLeft},
+// blur}. Missing or non-finite numbers read as 0.
+Pane ParsePane(const base::DictValue& value) {
+  const auto number = [](const base::DictValue* dict, std::string_view key) {
+    const std::optional<double> found = dict ? dict->FindDouble(key) : std::nullopt;
+    return found && std::isfinite(*found) ? static_cast<float>(*found) : 0.f;
+  };
+  const base::DictValue* rect = value.FindDict("rect");
+  const base::DictValue* radii = value.FindDict("radii");
+  const auto radius = [&](std::string_view key) { return std::max(number(radii, key), 0.f); };
+  return {.rect = gfx::ToEnclosingRect(
+              gfx::RectF(number(rect, "x"), number(rect, "y"), number(rect, "width"), number(rect, "height"))),
+          .radii = gfx::RoundedCornersF(radius("upperLeft"), radius("upperRight"), radius("lowerRight"),
+                                        radius("lowerLeft")),
+          .blur = std::max(number(&value, "blur"), 0.f)};
+}
+
+using Result = base::expected<base::Value, std::string>;
+
+// The window's extensions toolbar (hidden under the host): its model drives the shell's strip and Chrome's extensions
+// menu. Null with the WebUI container (a flag, off), which has neither here yet.
+ExtensionsToolbarDesktop* ToolbarOf(BrowserWindowInterface* browser) {
+  return features::IsWebUIExtensionsContainerEnabled()
+             ? nullptr
+             : static_cast<ExtensionsToolbarDesktop*>(
+                   ToolbarButtonProvider::From(browser)->GetExtensionsContainerViews());
+}
+
+// A tab's page as the store has it (state::Page).
+base::DictValue PageOf(content::WebContents* contents) {
+  return base::DictValue().Set("url", contents->GetVisibleURL().spec()).Set("title", contents->GetTitle());
+}
+
+}  // namespace
+
+// What a tab's page does that the store's sleep policy reads: shown or hidden, and the reasons to stay awake Chrome
+// tells per page (TabBusy: Loading, Audible, PictureInPicture; Capture is the store's, from the capture indicator).
+class TabWatch : public content::WebContentsObserver {
+ public:
+  // `pressed` hears a press in the page (WubbleHostView::Pressed); `media` that it started or stopped playing, or went
+  // into picture in picture or out (the `tabs` event says so). `window`: the store's window the tab is in.
+  TabWatch(tabs::TabInterface* tab,
+           int window,
+           Store& store,
+           base::RepeatingCallback<void(int)> pressed,
+           base::RepeatingClosure media)
+      : content::WebContentsObserver(tab->GetContents()),
+        tab_(tab->GetHandle().raw_value()),
+        store_(store),
+        pressed_(std::move(pressed)),
+        media_(std::move(media)),
+        video_(tab->GetContents(), tab_, window, store) {
+    // Chrome's own grace period: a page between two sounds stays audible.
+    if (RecentlyAudibleHelper* audible = RecentlyAudibleHelper::FromWebContents(tab->GetContents())) {
+      audible_ = audible->RegisterRecentlyAudibleChangedCallback(
+          base::BindRepeating(&TabWatch::Busy, base::Unretained(this), "Audible"));
+    }
+  }
+
+  // The favicon Chrome shows for the tab, as a PNG data: URL (empty while it has none): encoded again only when it
+  // changes, since every change of any tab (a ticking title) sends the window's list.
+  // Whether any of its media plays (muted too: Chrome's media session leaves a muted video out).
+  bool Playing() const { return !playing_.empty(); }
+
+  const std::string& Favicon() {
+    const favicon::ContentFaviconDriver* driver =
+        web_contents() ? favicon::ContentFaviconDriver::FromWebContents(web_contents()) : nullptr;
+    const gfx::Image image = driver && driver->FaviconIsValid() ? driver->GetFavicon() : gfx::Image();
+    const uint32_t generation = image.IsEmpty() ? 0 : image.ToSkBitmap()->getGenerationID();
+    if (generation != favicon_generation_) {
+      favicon_generation_ = generation;
+      favicon_ = image.IsEmpty() ? std::string() : webui::GetPngDataUrl(base::span(*image.As1xPNGBytes()));
+    }
+    return favicon_;
+  }
+
+ private:
+  void Busy(const char* reason, bool on) {
+    store_->Dispatch(Action("TabBusy").Set("tab", tab_).Set("reason", reason).Set("on", on));
+  }
+
+  // content::WebContentsObserver:
+  void OnVisibilityChanged(content::Visibility visibility) override {
+    store_->Dispatch(visibility == content::Visibility::VISIBLE
+                         ? Action("TabShown").Set("tab", tab_)
+                         : Action("TabHidden").Set("tab", tab_).Set("now", NowMs()));
+  }
+  void DidStartLoading() override { Busy("Loading", true); }
+  void DidStopLoading() override { Busy("Loading", false); }
+  void MediaPictureInPictureChanged(bool is_picture_in_picture) override {
+    Busy("PictureInPicture", is_picture_in_picture);
+    media_.Run();
+  }
+  void MediaStartedPlaying(const MediaPlayerInfo&, const content::MediaPlayerId& id) override {
+    playing_.insert(id);
+    media_.Run();
+  }
+  void MediaStoppedPlaying(const MediaPlayerInfo&, const content::MediaPlayerId& id, MediaStoppedReason) override {
+    playing_.erase(id);
+    media_.Run();
+  }
+  void MediaDestroyed(const content::MediaPlayerId& id) override {
+    if (playing_.erase(id)) {
+      media_.Run();
+    }
+  }
+  // A press, not a wheel or a key: scrolling a pane beside the focused one leaves the focus where it is.
+  void DidGetUserInteraction(const blink::WebInputEvent& event) override {
+    if (event.GetType() == blink::WebInputEvent::Type::kMouseDown ||
+        event.GetType() == blink::WebInputEvent::Type::kTouchStart) {
+      pressed_.Run(tab_);
+    }
+  }
+
+  const int tab_;
+  raw_ref<Store> store_;
+  base::RepeatingCallback<void(int)> pressed_;
+  base::RepeatingClosure media_;
+  std::set<content::MediaPlayerId> playing_;
+  PageVideo video_;
+  base::CallbackListSubscription audible_;
+  // The favicon's bitmap (its generation; 0: none) and its data: URL.
+  uint32_t favicon_generation_ = 0;
+  std::string favicon_;
+};
+
+// A page in the MIDDLE layer (the active tab, a pane of the split) or the peek's card, clipped to rounded corners.
+// Ported from Ardia's ViewportView
+// (ApplyCornerRadii); the page fills the view, so Ardia's pane and content rects are one here.
+class ViewportView : public views::WebView {
+  METADATA_HEADER(ViewportView, views::WebView)
+
+ public:
+  ViewportView() {
+    SetPaintToLayer(ui::LAYER_NOT_DRAWN);
+    layer()->SetFillsBoundsOpaquely(false);
+  }
+  ~ViewportView() override { SetWebContents(nullptr); }
+
+  // Ardia also handles a holder whose layer views doesn't manage; that is ChromeOS-only, so on Linux the clip is
+  // always this view's layer.
+  void SetCornerRadii(const gfx::RoundedCornersF& radii) {
+    layer()->SetMasksToBounds(true);
+    layer()->SetRoundedCornerRadius(radii);
+    layer()->SetIsFastRoundedCorner(true);
+  }
+};
+
+BEGIN_METADATA(ViewportView)
+END_METADATA
+
+// On TOP's native view: an event TOP does not take (WubbleHostView::TopTakes) goes to the page under it. As Ardia's
+// BrowserView::ShouldDescendIntoChildForEventHandling did with its shell's input regions.
+class TopTargeter : public aura::WindowTargeter {
+ public:
+  explicit TopTargeter(WubbleHostView& host) : host_(host) {}
+
+  bool SubtreeShouldBeExploredForEvent(aura::Window* window, const ui::LocatedEvent& event) override {
+    return aura::WindowTargeter::SubtreeShouldBeExploredForEvent(window, event) &&
+           host_->TopTakes(ConvertEventLocationToWindowCoordinates(window, event));
+  }
+
+ private:
+  raw_ref<WubbleHostView> host_;
+};
+
+WubbleHostView::WubbleHostView(BrowserWindowInterface* browser, BrowserView* browser_view)
+    : browser_(browser),
+      browser_view_(browser_view),
+      profile_(browser->GetProfile()),
+      window_(browser->GetSessionID().id()),
+      kind_(LittleWindows().contains(window_) ? Kind::kLittle : Kind::kWindow) {
+  SetPaintToLayer(ui::LAYER_NOT_DRAWN);
+  layer()->SetFillsBoundsOpaquely(false);
+  anchor_ = AddChildView(std::make_unique<views::View>());
+  anchor_->SetCanProcessEventsWithinSubtree(false);
+  surfaces_[kBottom] = AddSurface(kAbyss, kind_ == Kind::kLittle ? kLittleUrl : kShellUrl);
+  viewports_.push_back(AddChildView(std::make_unique<ViewportView>()));
+  glass_ = AddChildView(std::make_unique<GlassView>());
+  Hosts().push_back(this);
+  browser_view_observation_.Observe(browser_view);
+  browser->GetTabStripModel()->AddObserver(this);
+  fullscreen_ = ExclusiveAccessManager::From(browser)->fullscreen_controller()->RegisterOnFullscreenStateChanged(
+      base::BindRepeating(&WubbleHostView::Place, base::Unretained(this)));
+}
+
+WubbleHostView::~WubbleHostView() {
+  std::erase(Hosts(), this);
+}
+
+// static
+bool WubbleHostView::Hosted(const BrowserWindowInterface* browser) {
+  return (browser->GetType() == BrowserWindowInterface::TYPE_NORMAL && !browser->GetProfile()->IsOffTheRecord()) ||
+         LittleWindows().contains(browser->GetSessionID().id()) ||
+         (g_making_little && browser->GetType() == BrowserWindowInterface::TYPE_POPUP);
+}
+
+// static
+void WubbleHostView::Attach(BrowserWindowInterface* browser) {
+  if (!Hosted(browser) || ForBrowser(browser)) {
+    return;
+  }
+  BrowserView* view = BrowserView::GetBrowserViewForBrowser(browser);
+  if (view && view->GetWidget()) {
+    view->AddChildView(std::make_unique<WubbleHostView>(browser, view));
+  }
+}
+
+// static
+BrowserWindowInterface* WubbleHostView::OpenLittle(WubbleHostView& near) {
+  // A popup: no tab strip of its own, and as Zen's, never part of the session.
+  BrowserWindowCreateParams params(BrowserWindowInterface::TYPE_POPUP, near.profile_.get(), /*from_user_gesture=*/true);
+  const gfx::Rect area =
+      display::Screen::Get()->GetDisplayNearestWindow(near.GetWidget()->GetNativeWindow()).work_area();
+  const float scale = std::min({1.f, kLittleShare * area.width() / kLittleSize.width(),
+                                kLittleShare * area.height() / kLittleSize.height()});
+  gfx::Rect bounds = area;
+  bounds.ClampToCenteredSize(gfx::ScaleToFlooredSize(kLittleSize, scale));
+  params.initial_bounds = bounds;
+  params.initial_origin_specified = BrowserWindowCreateParams::ValueSpecified::kSpecified;
+  params.omit_from_session_restore = true;
+  params.startup_id = std::exchange(LaunchToken(), std::string());
+  BrowserWindowInterface* little = [&params] {
+    base::AutoReset<bool> making(&g_making_little, true);
+    return CreateBrowserWindow(std::move(params));
+  }();
+  // Its size even where --window-size sets every new window's.
+  little->GetWindow()->SetBounds(bounds);
+  LittleWindows().insert(little->GetSessionID().id());
+  Attach(little);
+  return little;
+}
+
+// static
+void WubbleHostView::SetLaunchToken(std::string token) {
+  LaunchToken() = std::move(token);
+}
+
+// static
+WubbleHostView* WubbleHostView::LastWindow(const Profile* profile) {
+  WubbleHostView* found = nullptr;
+  ForEachCurrentBrowserWindowInterfaceOrderedByActivation([&found, profile](BrowserWindowInterface* browser) {
+    WubbleHostView* host = ForBrowser(browser);
+    found = host && host->kind_ == Kind::kWindow && host->profile_.get() == profile ? host : nullptr;
+    return !found;
+  });
+  return found;
+}
+
+// static
+WubbleHostView* WubbleHostView::ForContents(const content::WebContents* contents) {
+  const auto found =
+      std::ranges::find_if(Hosts(), [contents](WubbleHostView* host) { return host->SurfaceOf(contents).has_value(); });
+  return found == Hosts().end() ? nullptr : *found;
+}
+
+// static
+WubbleHostView* WubbleHostView::ForBrowser(const BrowserWindowInterface* browser) {
+  const auto found = std::ranges::find_if(Hosts(), [browser](WubbleHostView* host) { return host->browser_ == browser; });
+  return found == Hosts().end() ? nullptr : *found;
+}
+
+// static
+WubbleHostView* WubbleHostView::ForWindow(int window) {
+  const auto found = std::ranges::find_if(
+      Hosts(), [window](WubbleHostView* host) { return host->browser_ && host->window_ == window; });
+  return found == Hosts().end() ? nullptr : *found;
+}
+
+// static
+std::vector<WubbleHostView*> WubbleHostView::ForProfile(const Profile* profile) {
+  std::vector<WubbleHostView*> hosts;
+  std::ranges::copy_if(Hosts(), std::back_inserter(hosts),
+                       [profile](WubbleHostView* host) { return host->browser_ && host->profile_ == profile; });
+  return hosts;
+}
+
+void WubbleHostView::DetachBrowser() {
+  Report(Action("WindowClosed").Set("window", window_));
+  omnibox_.reset();
+  extensions_.reset();
+  TabStripModelObserver::StopObservingAll(this);
+  fullscreen_ = {};
+  watches_.clear();
+  for (ViewportView* view : viewports_) {
+    view->SetWebContents(nullptr);
+  }
+  if (peek_) {
+    peek_->SetWebContents(nullptr);
+  }
+  LittleWindows().erase(window_);
+  browser_ = nullptr;
+}
+
+bool WubbleHostView::Trusted(content::WebUI* web_ui) const {
+  content::WebContents* contents = web_ui->GetWebContents();
+  content::RenderFrameHost* frame = contents->GetPrimaryMainFrame();
+  return browser_ && SurfaceOf(contents).has_value() && frame->IsRenderFrameLive() &&
+         web_ui->GetRenderFrameHost() == frame && frame->GetWebUI() == web_ui &&
+         frame->GetLastCommittedOrigin() == url::Origin::Create(GURL(kShellUrl));
+}
+
+void WubbleHostView::Listen(const content::WebContents* contents, base::WeakPtr<WubbleHandler> handler) {
+  if (const std::optional<Surface> surface = SurfaceOf(contents)) {
+    handlers_[*surface] = std::move(handler);
+  }
+}
+
+Result WubbleHostView::Call(std::string_view op, const base::DictValue& args) {
+  // Chrome's own commands on the active tab, run as its toolbar runs them (a disabled one does nothing).
+  static constexpr std::pair<std::string_view, int> kChromeCommands[] = {
+      {"tab.back", IDC_BACK},
+      {"tab.forward", IDC_FORWARD},
+      {"tab.reload", IDC_RELOAD},
+  };
+  for (const auto& [name, command] : kChromeCommands) {
+    if (name == op) {
+      chrome::ExecuteCommand(browser_, command);
+      return base::Value();
+    }
+  }
+  // Every other op is a row here; add new ones as rows, not branches.
+  struct Op {
+    std::string_view name;
+    Result (*run)(WubbleHostView& host, const base::DictValue& args);
+  };
+  static constexpr Op kOps[] = {
+      // {rect, radii, panes: [{row, rect, radii}]}: where the page goes, and in a split each pane's row and box (the
+      // seams' springs are the shell's), from BOTTOM on load and whenever they move.
+      {"layout.content",
+       [](WubbleHostView& host, const base::DictValue& args) -> Result {
+         host.content_ = ParsePane(args);
+         host.panes_.clear();
+         if (const base::ListValue* panes = args.FindList("panes")) {
+           for (const base::Value& pane : *panes) {
+             const std::optional<double> row = pane.is_dict() ? pane.GetDict().FindDouble("row") : std::nullopt;
+             if (row) {
+               host.panes_.emplace_back(static_cast<int64_t>(*row), ParsePane(pane.GetDict()));
+             }
+           }
+         }
+         host.Place();
+         // TOP lays the command bar and the peek over the page: they follow its rect while they are shown
+         if (host.Phase() != "closed" || host.Phase("Peek") != "closed") {
+           host.Emit("overlay", host.OverlayState());
+         }
+         return base::Value();
+       }},
+      // From BOTTOM, without panels: open a surface the shell opens (kOpeners). From TOP with
+      // {surface, panels: [{rect, radii, blur}]}: the surface's panels are on screen: blur under the command bar's and
+      // the Spaces popup's; the peek's one panel is its card, where its page goes. `surface` is CommandBar when missing.
+      {"overlay.open",
+       [](WubbleHostView& host, const base::DictValue& args) -> Result {
+         const std::string* named = args.FindString("surface");
+         const std::string_view surface = named ? std::string_view(*named) : kSurfaceNames[0];
+         if (std::ranges::find(kSurfaceNames, surface) == std::end(kSurfaceNames)) {
+           return base::unexpected("no such surface");
+         }
+         const base::ListValue* panels = args.FindList("panels");
+         if (!panels) {
+           // The surfaces BOTTOM opens, a row each; the others open from the store (the peek, the sheet).
+           struct Opener {
+             std::string_view surface;
+             void (*open)(WubbleHostView& host, const base::DictValue& args);
+           };
+           static constexpr Opener kOpeners[] = {
+               // {command: {mode, from}}: what opened the bar, for TOP
+               {"CommandBar",
+                [](WubbleHostView& opener, const base::DictValue& given) {
+                  const base::DictValue* command = given.FindDict("command");
+                  opener.OpenCommand(command ? command->Clone() : base::DictValue());
+                }},
+               // {anchor: {x, y, width, height}}: the switcher's box in the window (TOP's page), where the popup opens
+               // above
+               {"Spaces",
+                [](WubbleHostView& opener, const base::DictValue& given) {
+                  const base::DictValue* anchor = given.FindDict("anchor");
+                  opener.popup_anchor_ = anchor ? anchor->Clone() : base::DictValue();
+                  opener.SurfaceEvent("Spaces", "Open");
+                }},
+               // {anchor}: the extensions button's box, where the extensions popover opens beside
+               {"Extensions",
+                [](WubbleHostView& opener, const base::DictValue& given) {
+                  const base::DictValue* anchor = given.FindDict("anchor");
+                  opener.popup_anchor_ = anchor ? anchor->Clone() : base::DictValue();
+                  opener.SurfaceEvent("Extensions", "Open");
+                }},
+           };
+           const auto* opener = std::ranges::find(kOpeners, surface, &Opener::surface);
+           if (opener == std::end(kOpeners)) {
+             return base::unexpected("opens from the store");
+           }
+           opener->open(host, args);
+           return host.OverlayState();
+         }
+         std::vector<Pane> parsed;
+         for (const base::Value& panel : *panels) {
+           if (const base::DictValue* dict = panel.GetIfDict()) {
+             parsed.push_back(ParsePane(*dict));
+           }
+         }
+         if (surface == "Peek") {
+           host.card_ = parsed.empty() ? Pane() : parsed.front();
+         } else if (surface == "VideoStrip") {
+           host.strip_panels_ = std::move(parsed);
+         } else {
+           host.panels_ = std::move(parsed);
+         }
+         host.SurfaceEvent(surface, "Presented");
+         return host.OverlayState();
+       }},
+      // {surface}: close it (CommandBar when missing); {done: true} from TOP once its close animation has ended.
+      {"overlay.close",
+       [](WubbleHostView& host, const base::DictValue& args) -> Result {
+         const std::string* named = args.FindString("surface");
+         const std::string_view surface = named ? std::string_view(*named) : kSurfaceNames[0];
+         if (std::ranges::find(kSurfaceNames, surface) == std::end(kSurfaceNames)) {
+           return base::unexpected("no such surface");
+         }
+         const bool done = args.FindBool("done").value_or(false);
+         // the sheet goes with its answer (AgentAnswered), never by itself
+         if (surface == "AgentSheet" && !done) {
+           return base::unexpected("answer it");
+         }
+         host.SurfaceEvent(surface, done ? "Closed" : "Close");
+         return host.OverlayState();
+       }},
+      // {}: from TOP, the command bar's field has the focus: the keys typed since the bar was asked for follow (Hold).
+      {"overlay.focused",
+       [](WubbleHostView& host, const base::DictValue&) -> Result {
+         host.Release();
+         return base::Value();
+       }},
+      // {state, command, content, glass}: TOP reads it when it first loads (it hears `overlay` events after its first
+      // request).
+      {"overlay.state", [](WubbleHostView& host, const base::DictValue&) -> Result { return host.OverlayState(); }},
+      // {action}: a shell request into the store (an Action, serde-tagged by `type`), one of kShellActions; its window
+      // is this one, whatever the page says. What follows comes back as `state` events.
+      {"store.dispatch",
+       [](WubbleHostView& host, const base::DictValue& args) -> Result {
+         // What the shell asks the store for (model.ts `act`): its rows, spaces and sidebar. Never Chrome's events,
+         // which only the host reports, nor an action that carries a URL: the shell opens pages through the host
+         // (tab.navigate, omnibox.open). A request the shell gains is a row here.
+         static constexpr std::string_view kShellActions[] = {
+             "Activate",       "ActivateSpace", "AgentAnswered", "Close",     "CreateFolder", "CreateSpace",
+             "ExpandPeek",     "Move",          "SetSidebarMode", "SetSplitStops", "SplitNext",   "SplitWith",
+             "ToggleFolder",   "Unsplit",       "VideoCommand",   "VideoPointer",
+         };
+         ASSIGN_OR_RETURN(base::DictValue action, ActionOf(args, kShellActions));
+         // the time is the store's clock, whatever the page says (the video controls' hold)
+         host.Report(std::move(action).Set("window", host.window_).Set("now", NowMs()));
+         return base::Value();
+       }},
+      // A little window's page into a space: the window last active takes it (Action::LittleToSpace, then the move,
+      // Effect::MoveTab).
+      {"little.adopt",
+       [](WubbleHostView& host, const base::DictValue&) -> Result {
+         WubbleHostView* to = LastWindow(host.profile_);
+         tabs::TabInterface* tab = host.browser_->GetTabStripModel()->GetActiveTab();
+         if (host.kind_ != Kind::kLittle || !to || !tab) {
+           return base::unexpected("no window to open it in");
+         }
+         host.Report(Action("LittleToSpace").Set("tab", tab->GetHandle().raw_value()).Set("window", to->window_));
+         return base::Value();
+       }},
+      // {window, state}: what the `state` event carries, for a page that just loaded.
+      {"store.state", [](WubbleHostView& host, const base::DictValue&) -> Result { return host.StateEvent(); }},
+      {"tabs.list", [](WubbleHostView& host, const base::DictValue&) -> Result { return host.Tabs(); }},
+      // {url, mode: Here | NewTab | Beside}: typed text, read as Chrome reads it when Enter is pressed in the omnibox
+      // (AutocompleteClassifier: an address, or a search with the default engine), opened by the store (Open).
+      {"tab.navigate",
+       [](WubbleHostView& host, const base::DictValue& args) -> Result {
+         const std::string* text = args.FindString("url");
+         const std::string* mode = args.FindString("mode");
+         AutocompleteMatch match;
+         if (text) {
+           AutocompleteClassifierFactory::GetForProfile(host.profile_)
+               ->Classify(base::UTF8ToUTF16(*text), false, false, metrics::OmniboxEventProto::OTHER, &match, nullptr);
+         }
+         return host.Open(match, mode ? *mode : "Here");
+       }},
+      // {text, mode: Here | NewTab | Beside}: the command bar's text; Chrome's suggestions for it come as `suggestions`
+      // events ({id, text, matches}), as they arrive. Over the page in Here, as on a new tab page otherwise.
+      {"omnibox.query",
+       [](WubbleHostView& host, const base::DictValue& args) -> Result {
+         const std::string* text = args.FindString("text");
+         const std::string* mode = args.FindString("mode");
+         if (!host.omnibox_) {
+           host.omnibox_ = std::make_unique<Omnibox>(
+               host.profile_, base::BindRepeating(
+                                  [](WubbleHostView* host, base::Value list) { host->Emit("suggestions", list); },
+                                  base::Unretained(&host)));
+         }
+         content::WebContents* page = host.browser_->GetTabStripModel()->GetActiveWebContents();
+         host.omnibox_->Query(base::UTF8ToUTF16(text ? *text : ""),
+                              mode && *mode == "Here" && page ? page->GetVisibleURL() : GURL());
+         return base::Value();
+       }},
+      // {id, index, mode}: opens match `index` of suggestions `id` (the last sent) in `mode`.
+      {"omnibox.open",
+       [](WubbleHostView& host, const base::DictValue& args) -> Result {
+         const std::optional<int> id = args.FindInt("id");
+         const std::optional<int> index = args.FindInt("index");
+         const std::string* mode = args.FindString("mode");
+         const AutocompleteMatch* match =
+             host.omnibox_ && id && index && *index >= 0 ? host.omnibox_->Find(*id, *index) : nullptr;
+         if (!match) {
+           return base::unexpected("no such suggestion");
+         }
+         host.omnibox_->Learn(*match);
+         return host.Open(*match, mode ? *mode : "Here");
+       }},
+      // The window's extension actions (ExtensionsStrip::List); changes come as `extensions` events.
+      {"extensions.list",
+       [](WubbleHostView& host, const base::DictValue&) -> Result {
+         ExtensionsToolbarDesktop* toolbar = ToolbarOf(host.browser_);
+         if (!toolbar) {
+           return base::unexpected("no extensions container");
+         }
+         if (!host.extensions_) {
+           host.extensions_ = std::make_unique<ExtensionsStrip>(
+               host.browser_, toolbar,
+               base::BindRepeating([](WubbleHostView* host) { return host->layer()->device_scale_factor(); },
+                                   base::Unretained(&host)),
+               base::BindRepeating([](WubbleHostView* host, base::Value list) { host->Emit("extensions", list); },
+                                   base::Unretained(&host)));
+         }
+         return host.extensions_->List();
+       }},
+      // {id, rect}: a click on action `id`, whose button is at `rect`: its popup hangs from there.
+      {"extensions.run",
+       [](WubbleHostView& host, const base::DictValue& args) -> Result {
+         const std::string* id = args.FindString("id");
+         host.anchor_->SetBoundsRect(ParsePane(args).rect);
+         if (!host.extensions_ || !id || !host.extensions_->Run(*id)) {
+           return base::unexpected("no such action");
+         }
+         return base::Value();
+       }},
+      // {rect}: the button a popup or the menu hangs from moved (the sidebar moved, the window resized).
+      {"extensions.anchor",
+       [](WubbleHostView& host, const base::DictValue& args) -> Result {
+         host.anchor_->SetBoundsRect(ParsePane(args).rect);
+         return base::Value();
+       }},
+      // {id, pinned}: the extensions popover's pin: the action joins the strip, or leaves it.
+      {"extensions.pin",
+       [](WubbleHostView& host, const base::DictValue& args) -> Result {
+         const std::string* id = args.FindString("id");
+         if (!host.extensions_ || !id || !host.extensions_->Pin(*id, args.FindBool("pinned").value_or(false))) {
+           return base::unexpected("no such action");
+         }
+         return base::Value();
+       }},
+      // {tab, command: play | pause | close}: the sidebar's card of a tab's video in Chrome's picture in picture.
+      {"media.pip",
+       [](WubbleHostView& host, const base::DictValue& args) -> Result {
+         // Each command is a row: the video controls' play and pause (PageVideo), Chrome's window manager closes it.
+         struct Command {
+           std::string_view name;
+           void (*run)(content::WebContents* contents);
+         };
+         static constexpr Command kCommands[] = {
+             {"play", [](content::WebContents* contents) { PageVideo::Command(contents, base::Value("Play")); }},
+             {"pause", [](content::WebContents* contents) { PageVideo::Command(contents, base::Value("Pause")); }},
+             {"close", [](content::WebContents*) { PictureInPictureWindowManager::GetInstance()->ExitPictureInPicture(); }},
+         };
+         const std::optional<int> id = args.FindInt("tab");
+         const std::string* name = args.FindString("command");
+         tabs::TabInterface* tab = id ? tabs::TabHandle(*id).Get() : nullptr;
+         const auto* row = name ? std::ranges::find(kCommands, *name, &Command::name) : std::end(kCommands);
+         if (!tab || tab->GetBrowserWindowInterface() != host.browser_ || !tab->GetContents()->HasPictureInPictureVideo() ||
+             row == std::end(kCommands)) {
+           return base::unexpected("no such video in picture in picture");
+         }
+         row->run(tab->GetContents());
+         return base::Value();
+       }},
+      // {rect}: Chrome's extensions menu (the toolbar's is hidden), above the shell's button at `rect`.
+      {"extensions.menu",
+       [](WubbleHostView& host, const base::DictValue& args) -> Result {
+         ExtensionsToolbarDesktop* toolbar = ToolbarOf(host.browser_);
+         if (!toolbar) {
+           return base::unexpected("no extensions container");
+         }
+         ExtensionsMenuView::Hide();
+         host.anchor_->SetBoundsRect(ParsePane(args).rect);
+         views::Widget* menu = ExtensionsMenuView::ShowBubble(views::BubbleAnchor(host.anchor_.get()), host.browser_,
+                                                              toolbar->GetToolbarViewModel(), toolbar);
+         if (views::BubbleDialogDelegate* bubble = menu ? menu->widget_delegate()->AsBubbleDialogDelegate() : nullptr) {
+           bubble->SetArrow(kAnchorArrow);
+         }
+         return base::Value();
+       }},
+      // On a pointer press in the shell's drag area: the window manager moves the window while the button is held.
+      {"window.drag",
+       [](WubbleHostView& host, const base::DictValue&) -> Result {
+         views::Widget* widget = host.GetWidget();
+         aura::Window* root = widget ? widget->GetNativeWindow()->GetRootWindow() : nullptr;
+         views::DesktopWindowTreeHostPlatform* desktop =
+             root ? views::DesktopWindowTreeHostPlatform::GetHostForWidget(root->GetHost()->GetAcceleratedWidget())
+                  : nullptr;
+         ui::PlatformWindow* platform = desktop ? desktop->platform_window() : nullptr;
+         ui::WmMoveResizeHandler* mover = platform ? ui::GetWmMoveResizeHandler(*platform) : nullptr;
+         if (!mover || widget->IsFullscreen() || !aura::Env::GetInstance()->IsMouseButtonDown()) {
+           return base::unexpected("the window can't be dragged now");
+         }
+         gfx::Point location = aura::Env::GetInstance()->last_mouse_location();
+         if (aura::client::ScreenPositionClient* screen = aura::client::GetScreenPositionClient(root)) {
+           screen->ConvertPointFromScreen(root, &location);
+         }
+         desktop->ConvertDIPToScreenInPixels(&location);
+         mover->DispatchHostWindowDragMovement(HTCAPTION, location);
+         return base::Value();
+       }},
+      // {command: close | minimize | maximize}: the shell's window controls (Chrome's caption buttons are hidden).
+      {"window.command",
+       [](WubbleHostView& host, const base::DictValue& args) -> Result {
+         struct Command {
+           std::string_view name;
+           void (*run)(views::Widget* widget);
+         };
+         static constexpr Command kCommands[] = {
+             {"close", [](views::Widget* widget) { widget->Close(); }},
+             {"minimize", [](views::Widget* widget) { widget->Minimize(); }},
+             {"maximize",
+              [](views::Widget* widget) { widget->IsMaximized() ? widget->Restore() : widget->Maximize(); }},
+         };
+         const std::string* command = args.FindString("command");
+         for (const Command& entry : kCommands) {
+           if (command && entry.name == *command && host.GetWidget()) {
+             entry.run(host.GetWidget());
+             return base::Value();
+           }
+         }
+         return base::unexpected("unknown window command");
+       }},
+  };
+  for (const Op& entry : kOps) {
+    if (entry.name == op) {
+      return entry.run(*this, args);
+    }
+  }
+  return base::unexpected("unknown op " + std::string(op));
+}
+
+std::optional<WubbleHostView::Surface> WubbleHostView::SurfaceOf(const content::WebContents* contents) const {
+  for (Surface surface : {kBottom, kTop}) {
+    if (surfaces_[surface] && surfaces_[surface]->web_contents() == contents) {
+      return surface;
+    }
+  }
+  return std::nullopt;
+}
+
+views::WebView* WubbleHostView::AddSurface(SkColor background, const char* url) {
+  content::WebContents::CreateParams params(browser_->GetProfile());
+  params.privileged_params = content::WebContents::PrivilegedParams{.feature_id = kShellRendererFeature};
+  std::unique_ptr<content::WebContents> contents = content::WebContents::Create(params);
+  views::WebContentsSetBackgroundColor::CreateForWebContentsWithColor(contents.get(), background);
+  views::WebView* view = AddChildView(std::make_unique<views::WebView>());
+  view->SetOwnedWebContents(std::move(contents));
+  view->SetAcceleratorHandling(views::WebContentsAcceleratorHandling::kEnabled);
+  view->SetBoundsRect(GetLocalBounds());
+  view->LoadInitialURL(GURL(url));
+  return view;
+}
+
+void WubbleHostView::Fit() {
+  SetBoundsRect(browser_view_->GetLocalBounds());
+  for (views::View* layer : std::initializer_list<views::View*>{surfaces_[kBottom], glass_, surfaces_[kTop]}) {
+    if (layer) {
+      layer->SetBoundsRect(GetLocalBounds());
+    }
+  }
+  Place();
+  browser_view_->GetActiveContentsWebView()->SetVisible(false);
+
+  // Round the window as its frame says: wubble's borderless frame gives the top radius, and none when maximized,
+  // tiled, fullscreen or without a compositing window manager.
+  BrowserFrameView* frame = browser_view_->browser_widget()->GetFrameView();
+  if (!frame) {
+    return;
+  }
+  const gfx::RoundedCornersF corners = frame->GetWindowRoundedCorners();
+  if (!browser_view_->layer() && !corners.IsEmpty()) {
+    browser_view_->SetPaintToLayer();
+    browser_view_->layer()->SetFillsBoundsOpaquely(false);
+  }
+  if (browser_view_->layer()) {
+    browser_view_->layer()->SetRoundedCornerRadius(corners);
+    browser_view_->layer()->SetIsFastRoundedCorner(true);
+  }
+  surfaces_[kBottom]->holder()->SetNativeViewCornerRadii(corners);
+
+  // The shell draws the window's controls; Chrome's stay laid out under it, invisible and out of the a11y tree.
+  frame->SetCaptionButtonsOpacity(0);
+  for (int id : {VIEW_ID_MINIMIZE_BUTTON, VIEW_ID_MAXIMIZE_BUTTON, VIEW_ID_RESTORE_BUTTON, VIEW_ID_CLOSE_BUTTON}) {
+    if (views::View* button = frame->GetViewByID(id)) {
+      button->GetViewAccessibility().SetIsIgnored(true);
+    }
+  }
+}
+
+void WubbleHostView::Place() {
+  TabStripModel* strip = browser_ ? browser_->GetTabStripModel() : nullptr;
+  content::WebContents* active = strip ? strip->GetActiveWebContents() : nullptr;
+  // An HTML5 fullscreen page covers the window, the shell hidden; Esc gives the shell's rect back. A browser fullscreen
+  // (F11) keeps the shell.
+  const bool fullscreen =
+      browser_ && ExclusiveAccessManager::From(browser_)->fullscreen_controller()->IsWindowFullscreenForTabOrPending();
+  // The split's panes while the focused one is the active tab (the store selects a pane's row; a row outside the split
+  // shows alone), else the active tab alone.
+  std::vector<std::pair<content::WebContents*, Pane>> shown;
+  for (const auto& [row, pane] : panes_) {
+    shown.emplace_back(RowContents(row), pane);
+  }
+  if (fullscreen || !active || std::ranges::find(shown, active, &std::pair<content::WebContents*, Pane>::first) ==
+                                    shown.end()) {
+    shown = {{active, fullscreen ? Pane{.rect = GetLocalBounds()} : content_}};
+  }
+  // The peek's page is in its card only: a native view has one parent, and a second view would take it from the first
+  // (Chrome made the peek its active tab; the store expands it into a row next).
+  content::WebContents* peeked = PeekContents();
+  std::erase_if(shown, [peeked](const auto& page) { return peeked && page.first == peeked; });
+  while (viewports_.size() < shown.size()) {
+    viewports_.push_back(AddChildViewAt(std::make_unique<ViewportView>(), *GetIndexOf(viewports_.back()) + 1));
+  }
+  // The other pages a DevTools client is attached to (an agent's background tab) stay in the window, under BOTTOM at
+  // the page's rect, out of sight and out of the pointer's reach: a page taken out of the window stops giving
+  // screenshots and taking clicks and the wheel after a while (an agent's tab, about a minute after it was last shown).
+  std::vector<content::WebContents*> kept;
+  if (strip) {
+    for (tabs::TabInterface* tab : *strip) {
+      content::WebContents* contents = tab->GetContents();
+      if (contents != peeked &&
+          !std::ranges::contains(shown, contents, &std::pair<content::WebContents*, Pane>::first) &&
+          content::DevToolsAgentHost::IsDebuggerAttached(contents)) {
+        kept.push_back(contents);
+      }
+    }
+  }
+  while (kept_.size() < kept.size()) {
+    kept_.push_back(AddChildViewAt(std::make_unique<ViewportView>(), 0));
+  }
+  // Each view lets go of what it should not show before any takes its page: a page may move between them (a peek
+  // expanded into the window, a kept page shown).
+  const auto want = [&shown](size_t i) { return i < shown.size() ? shown[i].first : nullptr; };
+  const auto keep = [&kept](size_t i) { return i < kept.size() ? kept[i] : nullptr; };
+  for (size_t i = 0; i < viewports_.size(); ++i) {
+    if (viewports_[i]->web_contents() != want(i)) {
+      viewports_[i]->SetWebContents(nullptr);
+    }
+  }
+  for (size_t i = 0; i < kept_.size(); ++i) {
+    if (kept_[i]->web_contents() != keep(i)) {
+      kept_[i]->SetWebContents(nullptr);
+    }
+  }
+  if (peek_ && peek_->web_contents() != peeked) {
+    peek_->SetWebContents(nullptr);
+  }
+  for (size_t i = 0; i < kept_.size(); ++i) {
+    kept_[i]->SetVisible(keep(i) != nullptr);
+    if (keep(i)) {
+      kept_[i]->SetBoundsRect(content_.rect);
+      kept_[i]->SetWebContents(keep(i));
+    }
+  }
+  for (size_t i = 0; i < viewports_.size(); ++i) {
+    ViewportView* view = viewports_[i];
+    view->SetVisible(want(i) != nullptr);
+    if (want(i)) {
+      view->SetBoundsRect(shown[i].second.rect);
+      view->SetCornerRadii(shown[i].second.radii);
+      view->SetWebContents(want(i));
+    }
+  }
+  if (peeked && !peek_) {
+    peek_ = AddChildView(std::make_unique<ViewportView>());
+  }
+  if (peek_) {
+    peek_->SetVisible(peeked != nullptr);
+    peek_->SetBoundsRect(card_.rect);
+    peek_->SetCornerRadii(card_.radii);
+    peek_->SetWebContents(peeked);
+    // Over TOP, which draws around it; under the glass and TOP while a transient surface is open over it.
+    const bool over = !AnyOpen(kTransient);
+    if (over ? GetIndexOf(peek_) != children().size() - 1 : GetIndexOf(peek_) > GetIndexOf(glass_)) {
+      ReorderChildView(peek_, over ? children().size() - 1 : *GetIndexOf(glass_));
+    }
+  }
+  surfaces_[kBottom]->SetVisible(!fullscreen);
+}
+
+content::WebContents* WubbleHostView::RowContents(int64_t row) const {
+  const std::string id = base::NumberToString(row);
+  if (browser_) {
+    for (tabs::TabInterface* tab : *browser_->GetTabStripModel()) {
+      if (RowOf(tab->GetContents()) == id) {
+        return tab->GetContents();
+      }
+    }
+  }
+  return nullptr;
+}
+
+content::WebContents* WubbleHostView::PeekContents() const {
+  // The store's peek (session.peek, session.tabs: the tab whose holder is "Peek"), on screen once it is open.
+  const base::Value& state = Store::Of(profile_).state();
+  const base::DictValue* session = state.is_dict() ? state.GetDict().FindDict("session") : nullptr;
+  const base::DictValue* peek = session ? session->FindDict("peek") : nullptr;
+  const base::DictValue* held = session ? session->FindDict("tabs") : nullptr;
+  if (!browser_ || !peek || !held || peek->FindInt("window") != window_ || Phase("Peek") != "open") {
+    return nullptr;
+  }
+  for (const auto [id, tab] : *held) {
+    const std::string* holder = tab.is_dict() ? tab.GetDict().FindString("holder") : nullptr;
+    int handle = 0;
+    tabs::TabInterface* found =
+        holder && *holder == "Peek" && base::StringToInt(id, &handle) ? tabs::TabHandle(handle).Get() : nullptr;
+    if (found && found->GetBrowserWindowInterface() == browser_) {
+      return found->GetContents();
+    }
+  }
+  return nullptr;
+}
+
+ViewportView* WubbleHostView::ViewOf(const content::WebContents* contents) const {
+  const auto found = std::ranges::find_if(
+      viewports_, [contents](ViewportView* view) { return contents && view->web_contents() == contents; });
+  return found == viewports_.end() ? nullptr : found->get();
+}
+
+void WubbleHostView::Pressed(int tab) {
+  tabs::TabInterface* pressed = tabs::TabHandle(tab).Get();
+  const std::optional<std::string> row = pressed ? RowOf(pressed->GetContents()) : std::nullopt;
+  int64_t id = 0;
+  if (!browser_ || !pressed || browser_->GetTabStripModel()->GetActiveTab() == pressed ||
+      !ViewOf(pressed->GetContents()) || !row || !base::StringToInt64(*row, &id)) {
+    return;
+  }
+  Report(Action("Activate").Set("window", window_).Set("row", static_cast<double>(id)));
+}
+
+views::View* WubbleHostView::Anchor(views::BubbleBorder::Arrow* arrow) const {
+  *arrow = kAnchorArrow;
+  return anchor_;
+}
+
+gfx::Rect WubbleHostView::PageBox() const {
+  ViewportView* page = browser_ ? ViewOf(browser_->GetTabStripModel()->GetActiveWebContents()) : nullptr;
+  page = page ? page : viewports_.front().get();
+  gfx::Rect box = page->ConvertRectToWidget(page->GetLocalBounds());
+  box.Inset(gfx::Insets::TLBR(0, 0, 0, gfx::scrollbar_size()));
+  return box;
+}
+
+void WubbleHostView::Report(base::DictValue action) {
+  Store::Of(profile_).Dispatch(std::move(action));
+}
+
+void WubbleHostView::Announce(bool fresh) {
+  // A little window shows no space.
+  if (kind_ == Kind::kWindow) {
+    Report(Action("WindowOpened").Set("window", window_));
+  }
+  TabStripModel* strip = browser_->GetTabStripModel();
+  // Reporting a tab may change the strip (a start page gives way to a row's tab).
+  const std::vector<tabs::TabInterface*> tabs(strip->begin(), strip->end());
+  for (tabs::TabInterface* tab : tabs) {
+    Opened(tab, fresh && tabs.size() == 1);
+  }
+  if (tabs::TabInterface* active = strip->GetActiveTab()) {
+    Report(Action("TabActivated").Set("tab", active->GetHandle().raw_value()));
+  }
+}
+
+void WubbleHostView::Opened(tabs::TabInterface* tab, bool start) {
+  TabStripModel* strip = browser_->GetTabStripModel();
+  const int id = tab->GetHandle().raw_value();
+  Store& store = Store::Of(profile_);
+  const std::optional<std::string> stamp = RowOf(tab->GetContents());
+  int64_t row = 0;
+  const bool moved = InTransit().erase(id) > 0;
+  const bool peek = std::exchange(peeking_, false);
+  const bool restored = stamp && base::StringToInt64(*stamp, &row);
+  // A peek's tab is stamped as one: if the browser quits with it open, it comes back stamped and closes.
+  if (peek) {
+    StampRow(profile_, tab, kPeekStamp);
+  }
+  const char* type = moved                 ? "TabMoved"
+                     : peek                ? "OpenPeek"
+                     : stamp == kPeekStamp ? "PeekRestored"
+                     : restored            ? "TabRestored"
+                     : start               ? "StartPage"
+                                           : "TabOpened";
+  // Each action reads the fields it has.
+  base::DictValue action = Action(type)
+                               .Set("tab", id)
+                               .Set("window", window_)
+                               .Set("page", PageOf(tab->GetContents()))
+                               .Set("container", "")
+                               .Set("row", static_cast<double>(row))
+                               .Set("active", strip->GetActiveTab() == tab)
+                               .Set("now", NowMs())
+                               .Set("agent", agents::Opening());
+  // The page that opened it (its original opener: window.opener may be cut, `noopener`), else the strip's opener,
+  // which Chrome takes to be the active tab: a background tab's link (an agent's) would join the shown space.
+  content::WebContents* original = tab->GetContents()->GetFirstWebContentsInLiveOriginalOpenerChain();
+  tabs::TabInterface* opener = original ? tabs::TabInterface::MaybeGetFromContents(original) : nullptr;
+  if (!opener) {
+    opener = strip->GetOpenerOfTabAt(strip->GetIndexOfTab(tab));
+  }
+  if (opener) {
+    action.Set("opener", opener->GetHandle().raw_value());
+  }
+  if (const std::optional<double> request = store.opening()) {
+    action.Set("request", *request);
+  }
+  // Watched first: the store may close the tab while it hears of it (a start page, a request nobody waits for).
+  watches_[id] = Watch(tab);
+  store.Dispatch(std::move(action));
+}
+
+Result WubbleHostView::Open(const AutocompleteMatch& match, std::string_view mode) {
+  const std::string_view transition = TransitionName(match.transition);
+  // wubble:// (typed, or Chrome's suggestion as the scheme is typed) is how a chrome:// page shows: it opens as one, as
+  // Helium's browser_navigator.cc opens it.
+  GURL url = match.destination_url;
+  if (url.SchemeIs(content::kHeliumUIScheme)) {
+    GURL::Replacements chrome;
+    chrome.SetSchemeStr(content::kChromeUIScheme);
+    url = url.ReplaceComponents(chrome);
+  }
+  if (!Opens(url, TransitionOf(transition))) {
+    return base::unexpected("nothing wubble opens");
+  }
+  Report(Action("Open")
+             .Set("window", window_)
+             .Set("url", url.spec())
+             .Set("mode", mode)
+             .Set("transition", transition));
+  return base::Value();
+}
+
+void WubbleHostView::OpenCommand(base::DictValue command, const content::WebContents* page) {
+  const base::DictValue* from = command.FindDict("from");
+  if (ViewportView* view = ViewOf(page); view && from) {
+    const gfx::PointF at = ConvertRectToTarget(
+        view, this, gfx::RectF(from->FindDouble("x").value_or(0), from->FindDouble("y").value_or(0), 0, 0)).origin();
+    command.Set("from", base::DictValue().Set("x", at.x()).Set("y", at.y()));
+  }
+  command_ = std::move(command);
+  Hold();
+  SurfaceEvent("CommandBar", "Open");
+  // A bar already opening takes what was typed since (the start page hands every key over until the bar has the focus).
+  Emit("overlay", OverlayState());
+}
+
+void WubbleHostView::SurfaceEvent(std::string_view surface, std::string_view event) {
+  Report(Action("Surface").Set("window", window_).Set("surface", surface).Set("event", event));
+}
+
+std::string WubbleHostView::Phase(std::string_view surface) const {
+  const base::Value& state = Store::Of(profile_).state();
+  const std::string path = base::StrCat({"session.surfaces.", base::NumberToString(window_), ".", surface});
+  const std::string* phase = state.is_dict() ? state.GetDict().FindStringByDottedPath(path) : nullptr;
+  return base::ToLowerASCII(phase ? *phase : "Closed");
+}
+
+void WubbleHostView::Escape() {
+  // Escape denies the agent app the sheet asks about, over all else.
+  if (const base::DictValue* ask = Ask()) {
+    Report(Action("AgentAnswered")
+               .Set("ask", ask->FindDouble("ask").value_or(0))
+               .Set("window", window_)
+               .Set("allow", false));
+    return;
+  }
+  // then the topmost surface open: a transient one (the command bar, the Spaces popup), else the peek
+  const auto* open =
+      std::ranges::find_if(kTransient, [this](std::string_view surface) { return Phase(surface) != "closed"; });
+  SurfaceEvent(open != std::end(kTransient) ? *open : std::string_view("Peek"), "Close");
+}
+
+bool WubbleHostView::AnyOpen(base::span<const std::string_view> surfaces) const {
+  return std::ranges::any_of(surfaces, [this](std::string_view surface) { return Phase(surface) != "closed"; });
+}
+
+const base::DictValue* WubbleHostView::Ask() const {
+  const base::Value& state = Store::Of(profile_).state();
+  const base::ListValue* asks = state.is_dict() ? state.GetDict().FindListByDottedPath("session.asks") : nullptr;
+  if (!asks) {
+    return nullptr;
+  }
+  for (const base::Value& ask : *asks) {
+    if (ask.is_dict() && ask.GetDict().FindInt("window") == window_) {
+      return &ask.GetDict();
+    }
+  }
+  return nullptr;
+}
+
+void WubbleHostView::Overlay(std::string_view surface, std::string_view step) {
+  // Every step of TOP is a row here (surface::Step in wubble-core), for one surface or (empty) any.
+  struct Step {
+    std::string_view surface;
+    std::string_view name;
+    void (*run)(WubbleHostView& host);
+  };
+  // The page under TOP takes the focus back: the peek's while it is on screen, else the active tab's.
+  static constexpr auto kFocusPage = [](WubbleHostView& host) {
+    views::View* page = host.peek_ && host.peek_->GetVisible() ? host.peek_.get() : nullptr;
+    page = page ? page : host.ViewOf(host.browser_ ? host.browser_->GetTabStripModel()->GetActiveWebContents() : nullptr);
+    (page ? page : host.surfaces_[kBottom].get())->RequestFocus();
+  };
+  // TOP goes once no surface of it is open (the peek under a command bar that closes stays); it keeps the focus while
+  // a transient surface is still open (the Spaces popup opened as the command bar left).
+  static constexpr auto kHide = [](WubbleHostView& host) {
+    if (host.surfaces_[kTop] && !host.AnyOpen(kSurfaceNames)) {
+      host.surfaces_[kTop]->SetVisible(false);
+    }
+    host.Place();
+    if (!host.AnyOpen(kTransient)) {
+      kFocusPage(host);
+    }
+  };
+  // Native blur under a transient surface's panels (TOP reported them: overlay.open {panels}), and none.
+  static constexpr auto kGlass = [](WubbleHostView& host) { host.glass_->Set(host.panels_); };
+  static constexpr auto kClearGlass = [](WubbleHostView& host) {
+    host.panels_.clear();
+    host.glass_->Set({});
+  };
+  // Show the overlay page (made on first use), its pointer decided by the host (TopTargeter).
+  static constexpr auto kShowTop = [](WubbleHostView& host) {
+    raw_ptr<views::WebView>& top = host.surfaces_[kTop];
+    if (top) {
+      top->SetVisible(true);
+    } else {
+      top = host.AddSurface(SK_ColorTRANSPARENT, kOverlayUrl);
+      top->SetOnEscCallback(base::BindRepeating(
+          [](WubbleHostView* host) {
+            host->Escape();
+            return true;
+          },
+          base::Unretained(&host)));
+    }
+    // its native view is made as it shows, and again with a new renderer
+    if (aura::Window* window = top->holder()->GetNativeViewContainer()) {
+      window->SetEventTargeter(std::make_unique<TopTargeter>(host));
+    }
+  };
+  static constexpr Step kSteps[] = {
+      // The video controls show over the page and leave the focus where it is; they give it back to the page when a
+      // click on them took it.
+      {"VideoStrip", "Show", kShowTop},
+      {"VideoStrip", "Hide",
+       [](WubbleHostView& host) {
+         const bool focused = host.surfaces_[kTop] && host.surfaces_[kTop]->HasFocus();
+         if (host.surfaces_[kTop] && !host.AnyOpen(kSurfaceNames)) {
+           host.surfaces_[kTop]->SetVisible(false);
+         }
+         host.Place();
+         if (focused && !host.AnyOpen(kTransient)) {
+           kFocusPage(host);
+         }
+       }},
+      // Show it and focus it.
+      {{}, "Show",
+       [](WubbleHostView& host) {
+         kShowTop(host);
+         host.surfaces_[kTop]->RequestFocus();
+       }},
+      // The transient layer shows one surface at a time, so its surfaces share `panels_`. The sheet has none: it is
+      // modal over them, and its steps would take their blur away.
+      {"CommandBar", "Glass", kGlass},
+      {"CommandBar", "ClearGlass", kClearGlass},
+      {"Spaces", "Glass", kGlass},
+      {"Spaces", "ClearGlass", kClearGlass},
+      {"Extensions", "Glass", kGlass},
+      {"Extensions", "ClearGlass", kClearGlass},
+      // The video controls have no blur: TOP draws their backdrop; what they no longer cover goes back to the page.
+      {"VideoStrip", "ClearGlass", [](WubbleHostView& host) { host.strip_panels_.clear(); }},
+      // The peek's page in its card (Place reads the phase), focused.
+      {"Peek", "Glass",
+       [](WubbleHostView& host) {
+         host.Place();
+         kFocusPage(host);
+       }},
+      {"Peek", "ClearGlass", [](WubbleHostView& host) { host.Place(); }},
+      // Hide the overlay page (kept warm), focus the page.
+      {{}, "Hide", kHide},
+  };
+  const auto* row = std::ranges::find_if(
+      kSteps, [&](const Step& entry) { return (entry.surface.empty() || entry.surface == surface) && entry.name == step; });
+  if (row != std::end(kSteps)) {
+    row->run(*this);
+  }
+  // Escape closes the peek wherever the focus is (as Zen's glance does), while it is open.
+  const bool peek = Phase("Peek") != "closed";
+  if (peek != escape_) {
+    escape_ = peek;
+    const ui::Accelerator escape(ui::VKEY_ESCAPE, ui::EF_NONE);
+    peek ? AddAccelerator(escape) : RemoveAccelerator(escape);
+  }
+  Emit("overlay", OverlayState());
+}
+
+void WubbleHostView::StateChanged() {
+  Emit("state", StateEvent());
+  Place();
+  // the sheet's ask changes without a step when the next one shows; the video under the controls with each snapshot
+  if (Phase("AgentSheet") != "closed" || Phase("VideoStrip") != "closed") {
+    Emit("overlay", OverlayState());
+  }
+}
+
+base::Value WubbleHostView::StateEvent() const {
+  return base::Value(base::DictValue().Set("window", window_).Set("state", Store::Of(profile_).state().Clone()));
+}
+
+base::Value WubbleHostView::OverlayState() const {
+  return base::Value(base::DictValue()
+                         .Set("state", Phase())
+                         .Set("peek", Phase("Peek"))
+                         .Set("sheet", Phase("AgentSheet"))
+                         .Set("spaces", Phase("Spaces"))
+                         .Set("extensions", Phase("Extensions"))
+                         .Set("strip", Phase("VideoStrip"))
+                         .Set("video", StripVideo())
+                         .Set("anchor", popup_anchor_.Clone())
+                         .Set("ask", Ask() ? base::Value(Ask()->Clone()) : base::Value())
+                         .Set("command", command_.Clone())
+                         .Set("content", base::DictValue()
+                                             .Set("x", content_.rect.x())
+                                             .Set("y", content_.rect.y())
+                                             .Set("width", content_.rect.width())
+                                             .Set("height", content_.rect.height()))
+                         .Set("glass", GlassView::Supported()));
+}
+
+base::Value WubbleHostView::StripVideo() const {
+  const base::DictValue* state = Store::Of(profile_).state().GetIfDict();
+  const base::DictValue* session = state ? state->FindDict("session") : nullptr;
+  const std::optional<int> tab =
+      session ? session->FindIntByDottedPath(base::StrCat({"strips.", base::NumberToString(window_), ".tab"}))
+              : std::nullopt;
+  // video.rs Overlay::Video, as serde writes it: {Video: {video, rate_set, ui}}
+  const base::DictValue* shown =
+      tab ? session->FindDictByDottedPath(base::StrCat({"videos.", base::NumberToString(*tab), ".overlay.Video"}))
+          : nullptr;
+  tabs::TabInterface* contents = tab ? tabs::TabHandle(*tab).Get() : nullptr;
+  const views::View* view = contents ? ViewOf(contents->GetContents()) : nullptr;
+  const base::DictValue* video = shown ? shown->FindDict("video") : nullptr;
+  const base::DictValue* rect = video ? video->FindDict("rect") : nullptr;
+  if (!view || !rect) {
+    return base::Value();
+  }
+  // the speed menu's rows (video.rs RATES)
+  static const base::NoDestructor<base::Value> kRates(
+      base::JSONReader::Read(std::string(core::video_rates_json()), base::JSON_PARSE_RFC).value_or(base::Value()));
+  // The video's box is in CSS px of its page; its page is in `view`, at the page's zoom.
+  const double zoom = blink::ZoomLevelToZoomFactor(content::HostZoomMap::GetZoomLevel(contents->GetContents()));
+  const auto at = [&](std::string_view key) { return rect->FindDouble(key).value_or(0) * zoom; };
+  const gfx::Rect bounds = view->bounds();
+  return base::Value(
+      base::DictValue()
+          .Set("tab", *tab)
+          .Set("box", base::DictValue()
+                          .Set("x", bounds.x() + at("x"))
+                          .Set("y", bounds.y() + at("y"))
+                          .Set("width", at("w"))
+                          .Set("height", at("h"))
+                          .Set("page", base::DictValue()
+                                           .Set("x", bounds.x())
+                                           .Set("y", bounds.y())
+                                           .Set("width", bounds.width())
+                                           .Set("height", bounds.height())))
+          .Set("video", video->Clone())
+          .Set("ui", shown->Find("ui") ? shown->Find("ui")->Clone() : base::Value())
+          .Set("rates", kRates->Clone()));
+}
+
+bool WubbleHostView::TopTakes(const gfx::Point& point) const {
+  return AnyOpen(kTakeAll) ||
+         std::ranges::any_of(strip_panels_, [&point](const Pane& panel) { return panel.rect.Contains(point); });
+}
+
+std::unique_ptr<TabWatch> WubbleHostView::Watch(tabs::TabInterface* tab) {
+  return std::make_unique<TabWatch>(
+      tab, window_, Store::Of(profile_), base::BindRepeating(&WubbleHostView::Pressed, base::Unretained(this)),
+      base::BindRepeating([](WubbleHostView* host) { host->Emit("tabs", host->Tabs()); }, base::Unretained(this)));
+}
+
+base::Value WubbleHostView::Tabs() const {
+  base::ListValue tabs;
+  if (browser_) {
+    const TabStripModel* model = browser_->GetTabStripModel();
+    for (int index = 0; index < model->count(); ++index) {
+      tabs::TabInterface* tab = model->GetTabAtIndex(index);
+      content::WebContents* contents = tab->GetContents();
+      content::NavigationController& history = contents->GetController();
+      const auto watch = watches_.find(tab->GetHandle().raw_value());
+      tabs.Append(base::DictValue()
+                      .Set("id", tab->GetHandle().raw_value())
+                      .Set("loading", contents->IsLoading())
+                      .Set("audible", contents->IsCurrentlyAudible())
+                      // what the sidebar's picture-in-picture card shows: the video in it, and whether it plays
+                      .Set("pip", contents->HasPictureInPictureVideo())
+                      .Set("playing", watch != watches_.end() && watch->second->Playing())
+                      .Set("favicon", watch == watches_.end() ? std::string() : watch->second->Favicon())
+                      .Set("back", history.CanGoBack())
+                      .Set("forward", history.CanGoForward()));
+    }
+  }
+  return base::Value(std::move(tabs));
+}
+
+void WubbleHostView::Emit(std::string_view topic, const base::Value& payload) {
+  for (const base::WeakPtr<WubbleHandler>& handler : handlers_) {
+    if (handler) {
+      handler->Emit(topic, payload);
+    }
+  }
+}
+
+void WubbleHostView::AddedToWidget() {
+  rewriter_.Observe(GetWidget()->GetNativeWindow()->GetHost());
+  Fit();
+  Announce(/*fresh=*/true);
+}
+
+void WubbleHostView::RemovedFromWidget() {
+  rewriter_.Reset();
+  held_.reset();
+  hold_limit_.Stop();
+}
+
+void WubbleHostView::Hold() {
+  const std::string phase = Phase();
+  if (held_ || phase == "opening" || phase == "open") {
+    return;
+  }
+  held_.emplace();
+  hold_limit_.Start(FROM_HERE, kHoldLimit, this, &WubbleHostView::Release);
+}
+
+void WubbleHostView::Release() {
+  if (!held_) {
+    return;
+  }
+  const std::vector<std::unique_ptr<ui::Event>> held = std::move(*held_);
+  held_.reset();
+  hold_limit_.Stop();
+  const base::WeakPtr<WubbleHostView> alive = weak_factory_.GetWeakPtr();
+  // Through the window's rewriters again, as if typed now: a key that opens a bar anew holds the ones after it.
+  for (const std::unique_ptr<ui::Event>& event : held) {
+    if (!alive || !rewriter_.IsObserving()) {
+      return;
+    }
+    std::ignore = rewriter_.GetSource()->SendEventToSink(event.get());
+  }
+}
+
+ui::EventDispatchDetails WubbleHostView::RewriteEvent(const ui::Event& event, const Continuation continuation) {
+  if (!held_ || !event.IsKeyEvent()) {
+    return SendEvent(continuation, &event);
+  }
+  held_->push_back(event.Clone());
+  return DiscardEvent(continuation);
+}
+
+bool WubbleHostView::AcceleratorPressed(const ui::Accelerator& accelerator) {
+  Escape();
+  return true;
+}
+
+bool WubbleHostView::Command(int id) {
+  // Chrome's commands a hosted window runs its own way: the command bar in a mode (the design's command.tsx: "new"
+  // opens the pick in a new row, "here" in this one; the same key again closes it), or the store's Action::Shortcut
+  // (`shortcut`, as serde writes it). `fullscreen`: taken while the window is fullscreen too. In fullscreen (F11, a
+  // page's) Chrome hands the page every key first and disables the location bar, so the command bar stays shut and
+  // Chrome runs those commands as stock does; the tab keys still go through the store, as Chrome's run there. A command
+  // not here stays Chrome's (Ctrl+N, Ctrl+Shift+N, Ctrl+F, F12, ...); take another as a row.
+  struct Taken {
+    int command;
+    bool fullscreen;
+    std::string_view bar;
+    std::string_view shortcut;
+  };
+  static constexpr Taken kTaken[] = {
+      {IDC_NEW_TAB, false, "new"},
+      {IDC_FOCUS_LOCATION, false, "here"},
+      {IDC_FOCUS_SEARCH, false, "here"},
+      {IDC_CLOSE_TAB, true, {}, R"("Close")"},
+      {IDC_RESTORE_TAB, true, {}, R"("Reopen")"},
+      {IDC_CYCLE_TO_NEXT_TAB, true, {}, R"("Next")"},
+      {IDC_CYCLE_TO_PREV_TAB, true, {}, R"("Previous")"},
+      {IDC_SELECT_NEXT_TAB, true, {}, R"("Next")"},
+      {IDC_SELECT_PREVIOUS_TAB, true, {}, R"("Previous")"},
+      {IDC_SELECT_TAB_0, true, {}, R"({"Index":0})"},
+      {IDC_SELECT_TAB_1, true, {}, R"({"Index":1})"},
+      {IDC_SELECT_TAB_2, true, {}, R"({"Index":2})"},
+      {IDC_SELECT_TAB_3, true, {}, R"({"Index":3})"},
+      {IDC_SELECT_TAB_4, true, {}, R"({"Index":4})"},
+      {IDC_SELECT_TAB_5, true, {}, R"({"Index":5})"},
+      {IDC_SELECT_TAB_6, true, {}, R"({"Index":6})"},
+      {IDC_SELECT_TAB_7, true, {}, R"({"Index":7})"},
+      {IDC_SELECT_LAST_TAB, true, {}, R"("Last")"},
+  };
+  const auto* row = std::ranges::find(kTaken, id, &Taken::command);
+  const bool fullscreen = GetWidget() && GetWidget()->IsFullscreen();
+  // A little window has no sidebar or command bar: Chrome runs its commands.
+  if (row == std::end(kTaken) || !browser_ || kind_ == Kind::kLittle || (fullscreen && !row->fullscreen)) {
+    return false;
+  }
+  if (!row->shortcut.empty()) {
+    Report(Action("Shortcut").Set("window", window_).Set("shortcut", base::JSONReader::Read(row->shortcut, base::JSON_PARSE_RFC).value()));
+    return true;
+  }
+  const std::string phase = Phase();
+  const std::string* mode = command_.FindString("mode");
+  if ((phase == "opening" || phase == "open") && mode && *mode == row->bar) {
+    SurfaceEvent("CommandBar", "Close");
+    return true;
+  }
+  command_ = base::DictValue().Set("mode", row->bar);
+  Hold();
+  SurfaceEvent("CommandBar", "Open");
+  // A bar already open takes the new mode.
+  Emit("overlay", OverlayState());
+  return true;
+}
+
+void WubbleHostView::OnViewBoundsChanged(views::View* observed_view) {
+  Fit();
+}
+
+void WubbleHostView::OnViewIsDeleting(views::View* observed_view) {
+  browser_view_observation_.Reset();
+}
+
+void WubbleHostView::OnTabStripModelChanged(TabStripModel* tab_strip_model,
+                                            const TabStripModelChange& change,
+                                            const TabStripSelectionChange& selection) {
+  switch (change.type()) {
+    case TabStripModelChange::kInserted:
+      for (const TabStripModelChange::ContentsWithIndex& inserted : change.GetInsert()->contents) {
+        Opened(inserted.tab, /*start=*/false);
+      }
+      break;
+    case TabStripModelChange::kRemoved:
+      for (const TabStripModelChange::RemovedTab& removed : change.GetRemove()->contents) {
+        const int id = removed.tab->GetHandle().raw_value();
+        watches_.erase(id);
+        // A tab going with its window is not closed: WindowClosed came first (WillCloseAllTabs), and its row stays.
+        if (tab_strip_model->closing_all()) {
+          continue;
+        }
+        if (removed.remove_reason != TabRemovedReason::kInsertedIntoOtherTabStrip) {
+          Report(Action("TabClosed").Set("tab", id));
+          continue;
+        }
+        // Into another strip, in this same call: once it is done, a tab no hosted window took (Opened) is gone for the
+        // store.
+        InTransit().insert(id);
+        base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
+            FROM_HERE, base::BindOnce(
+                           [](int id, base::WeakPtr<Profile> profile) {
+                             if (InTransit().erase(id) && profile) {
+                               Store::Of(profile.get()).Dispatch(Action("TabClosed").Set("tab", id));
+                             }
+                           },
+                           id, profile_->GetWeakPtr()));
+      }
+      break;
+    case TabStripModelChange::kReplaced: {
+      // A discard (TabStripModel::DiscardWebContents) gives the tab new contents: the row's stamp and its session data
+      // go with it, or a restart would bring the tab back as a new row.
+      const TabStripModelChange::Replace* replaced = change.GetReplace();
+      if (const std::optional<std::string> row = RowOf(replaced->old_contents)) {
+        StampRow(profile_, replaced->tab, *row);
+      }
+      watches_[replaced->tab->GetHandle().raw_value()] = Watch(replaced->tab);
+      break;
+    }
+    case TabStripModelChange::kMoved:
+    case TabStripModelChange::kSelectionOnly:
+      break;
+  }
+  // Chrome's pick of the next tab after a close too: the store follows it, then activates its own heir when the tab
+  // was its selection (TabClosed came first), so the two never disagree.
+  const bool activated = selection.active_tab_changed() && selection.new_tab && !tab_strip_model->closing_all();
+  if (activated) {
+    Report(Action("TabActivated").Set("tab", selection.new_tab->GetHandle().raw_value()));
+  }
+  Place();
+  // Chrome leaves the focus among the pages to the host (g_wubble_hosted): the page it activates takes it, as stock
+  // restores it, unless the command bar has it; a press in a pane focused that pane already.
+  ViewportView* page = activated ? ViewOf(selection.new_contents) : nullptr;
+  if (page && GetWidget() && GetWidget()->IsActive() && Phase() == "closed") {
+    page->RequestFocus();
+  }
+  Emit("tabs", Tabs());
+}
+
+// Title, address, loading, favicon and audible changes all arrive here.
+void WubbleHostView::OnTabChangedAt(tabs::TabInterface* tab, TabChangeType change_type) {
+  Report(Action("TabUpdated").Set("tab", tab->GetHandle().raw_value()).Set("page", PageOf(tab->GetContents())));
+  Emit("tabs", Tabs());
+}
+
+void WubbleHostView::WillCloseAllTabs(TabStripModel* tab_strip_model) {
+  Report(Action("WindowClosed").Set("window", window_));
+}
+
+void WubbleHostView::CloseAllTabsStopped(TabStripModel* tab_strip_model, CloseAllStoppedReason reason) {
+  if (reason == kCloseAllCanceled) {
+    Announce(/*fresh=*/false);
+  }
+}
+
+BEGIN_METADATA(WubbleHostView)
+END_METADATA
+
+}  // namespace wubble

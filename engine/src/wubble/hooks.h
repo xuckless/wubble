@@ -1,0 +1,108 @@
+// Copyright 2026 The wubble Authors. Licensed under GPL-3.0-only.
+//
+// Hooks Chromium calls into //wubble. Each is a function pointer defined in the Chrome file that calls it, declared
+// here once and included on both sides with `// nogncheck`, so a signature drift is a compile error. Unset (the
+// default, and always under --wubble-stock) means stock Chrome behaviour.
+//
+// The pattern is ported from Ardia v0.2.50 (engine/ardiacore/src/ardia/core/ac_hooks.h, docs/engine-build.md),
+// Copyright 2026 Mantra Patel, Apache-2.0.
+
+#ifndef WUBBLE_HOOKS_H_
+#define WUBBLE_HOOKS_H_
+
+#include <map>
+#include <optional>
+#include <string>
+#include <vector>
+
+#include "base/auto_reset.h"
+#include "content/public/browser/devtools_manager_delegate.h"
+#include "ui/gfx/geometry/rect.h"
+#include "ui/views/bubble/bubble_border.h"
+
+class BrowserView;
+class BrowserWindowInterface;
+class Profile;
+struct StartupTab;
+
+namespace base {
+class CommandLine;
+}  // namespace base
+
+namespace content {
+struct OpenURLParams;
+class WebContents;
+}  // namespace content
+
+namespace views {
+class View;
+}  // namespace views
+
+// The borderless frame //wubble draws a browser view in: its top corner radius in DIPs, or nullopt for Chrome's own
+// frame. Borderless: no border, shadow or frame painting, and a thin resize band; the client gets every other point.
+// Defined in chrome/browser/ui/views/frame/browser_frame_view_layout_linux.cc.
+extern std::optional<float> (*g_wubble_frame)(const BrowserView* browser_view);
+
+// Session restore (engine/patches/session-row.patch). The sidebar row a tab shows is kept in its session data under
+// this key (SessionService::AddTabExtraData), so Chrome's session restore brings the tab back as that row.
+inline constexpr char kWubbleRowKey[] = "wubble.row";
+// The row stamped on `contents`, if any: written again when Chrome rebuilds its session file, which drops extra data
+// otherwise. Defined in chrome/browser/sessions/session_service_base.cc.
+extern std::optional<std::string> (*g_wubble_tab_row)(content::WebContents* contents);
+// A tab Chrome restores (its last session, a closed tab or window) with its extra data, before it joins a strip.
+// Defined in chrome/browser/ui/browser_tabrestore.cc.
+extern void (*g_wubble_tab_restored)(content::WebContents* contents,
+                                     const std::map<std::string, std::string>& extra_data);
+
+// Chrome's commands (engine/patches/browser-commands.patch): Chrome is about to run command `id` (an IDC_*) in
+// `browser`, from a key, a menu or a call; true when //wubble ran its own instead. Defined in
+// chrome/browser/ui/browser_command_controller.cc.
+extern bool (*g_wubble_command)(BrowserWindowInterface* browser, int id);
+
+// Chrome's UI around the page (engine/patches/hosted-chrome-ui.patch). The page's box in `browser_view`'s widget where
+// //wubble shows it, or nullopt for Chrome's own: the find bar hangs from its top. Defined in
+// chrome/browser/ui/views/frame/find_bar_owner_views.cc.
+extern std::optional<gfx::Rect> (*g_wubble_page_box)(const BrowserView* browser_view);
+// Whether //wubble draws `browser`. Its pages are in //wubble's views, never in Chrome's contents view: BrowserView
+// attaches none there (nor a split of Chrome's) and leaves the focus among them to //wubble; DevTools opens in a window
+// of its own (docked, it would sit in that contents view); the page's menu has no "Open link in split view" (the split
+// is //wubble's). Defined in chrome/browser/devtools/devtools_window.cc.
+extern bool (*g_wubble_hosted)(const BrowserWindowInterface* browser);
+
+// Extension popups (engine/patches/extension-popup.patch). The view an action's popup in `browser` hangs from where
+// //wubble shows the window's actions, and its arrow (written to `arrow`), or null for Chrome's toolbar button. The
+// view follows the action's place in the shell. Defined in
+// chrome/browser/ui/views/extensions/extension_action_delegate_desktop.cc.
+extern views::View* (*g_wubble_popup_anchor)(BrowserWindowInterface* browser, views::BubbleBorder::Arrow* arrow);
+
+// Links (engine/patches/link-peek.patch). A page in `browser` (`source`) asks to open `params` elsewhere than in itself,
+// and Chrome's popup blocker let it. A value when //wubble shows it as a peek (a Shift+click): Chrome then opens it as
+// a background tab, with all of `params` (Navigate), while the value lives, and //wubble takes the tab it inserts.
+// Defined in chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc.
+extern std::optional<base::AutoReset<bool>> (*g_wubble_open_url)(BrowserWindowInterface* browser,
+                                                                 content::WebContents* source,
+                                                                 const content::OpenURLParams& params);
+
+// Links from other apps (engine/patches/external-links.patch). The running browser was asked by `command_line` to open
+// `tabs` (its URLs) in `profile`: another app opened a link with it. True when //wubble opened them (little windows).
+// Defined in chrome/browser/ui/startup/startup_browser_creator_impl.cc.
+extern bool (*g_wubble_external_urls)(Profile* profile,
+                                      const base::CommandLine& command_line,
+                                      const std::vector<StartupTab>& tabs);
+
+// Agent sessions (engine/patches/agent-hosting.patch). DevTools' Target.createTarget is about to open a tab: a value
+// while //wubble hosts agent sessions, and the tab Chrome inserts while it lives is an agent's. Defined in
+// chrome/browser/devtools/protocol/target_handler.cc.
+extern std::optional<base::AutoReset<bool>> (*g_wubble_agent_tab)();
+// The page "Turn off in settings" opens from Chrome's remote-debugging dialog and infobar: wubble's setting while
+// //wubble hosts, else null (chrome://inspect, Chrome's own server). Defined in
+// chrome/browser/devtools/devtools_connection_dialog.cc.
+extern const char* (*g_wubble_debugging_settings)();
+// An agent app's connection asks for DevTools' browser target (approval mode; engine/patches/agent-sheet.patch), its
+// request path naming the app: //wubble keeps `callback` and asks in its own sheet (an empty callback back), or hands
+// it back for Chrome's dialog. Defined in content/browser/devtools/devtools_http_handler.cc.
+extern content::DevToolsManagerDelegate::AcceptCallback (*g_wubble_accept_debugging)(
+    const std::string& path,
+    content::DevToolsManagerDelegate::AcceptCallback callback);
+
+#endif  // WUBBLE_HOOKS_H_

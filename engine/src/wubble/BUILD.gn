@@ -1,0 +1,169 @@
+# Copyright 2026 The wubble Authors. Licensed under GPL-3.0-only.
+#
+# //wubble: the window host (see host_view.h). Linked into chrome by the one
+# deps line engine/patches/wubble-layer.patch adds to chrome/BUILD.gn.
+
+import("//build/rust/rust_static_library.gni")
+
+assert(is_linux)
+
+# The store: crates/wubble-core, which engine/apply.sh copies to core/ here, built with Chromium's own Rust
+# toolchain and its vendored serde (Cargo runs its tests: cargo test --workspace).
+rust_static_library("wubble_core") {
+  crate_root = "core/src/lib.rs"
+  sources = [
+    "core/src/action.rs",
+    "core/src/arc.rs",
+    "core/src/archive.rs",
+    "core/src/boost.rs",
+    "core/src/click_guard.rs",
+    "core/src/gesture.rs",
+    "core/src/hints.rs",
+    "core/src/hovercard.rs",
+    "core/src/lib.rs",
+    "core/src/media.rs",
+    "core/src/media/dash.rs",
+    "core/src/media/detect.rs",
+    "core/src/media/hls.rs",
+    "core/src/media/job.rs",
+    "core/src/media/name.rs",
+    "core/src/media/select.rs",
+    "core/src/media/subtitle.rs",
+    "core/src/media/youtube.rs",
+    "core/src/pagetheme.rs",
+    "core/src/reader.rs",
+    "core/src/reduce.rs",
+    "core/src/routing.rs",
+    "core/src/secret.rs",
+    "core/src/shot.rs",
+    "core/src/sitesound.rs",
+    "core/src/sleep.rs",
+    "core/src/split.rs",
+    "core/src/sponsor.rs",
+    "core/src/state.rs",
+    "core/src/surface.rs",
+    "core/src/tabmarks.rs",
+    "core/src/tabmenu.rs",
+    "core/src/tests.rs",
+    "core/src/tidy.rs",
+    "core/src/touch.rs",
+    "core/src/url.rs",
+    "core/src/video.rs",
+  ]
+  deps = [
+    "//third_party/rust/serde/v1:lib",
+    "//third_party/rust/serde_json/v1:lib",
+  ]
+}
+
+# The store across the C++ line (cxx, JSON in and out): wubble/bridge.rs.h.
+rust_static_library("bridge") {
+  crate_root = "bridge.rs"
+  sources = [ "bridge.rs" ]
+  cxx_bindings = [ "bridge.rs" ]
+  allow_unsafe = true
+  deps = [
+    ":wubble_core",
+    "//third_party/rust/serde_json/v1:lib",
+  ]
+}
+
+# The shell pages, served from the binary by chrome://wubble and wubble's pages in tabs (chrome://wubble-start,
+# chrome://wubble-settings): the build of the shell package (shell/ at the repo root,
+# Preact), which engine/build-linux.sh runs and engine/apply.sh copies to shell/ here with files.json, the list of
+# every file the build wrote.
+_shell = read_file("shell/files.json", "json")
+
+action("shell_assets") {
+  script = "embed.py"
+  sources = []
+  foreach(file, _shell) {
+    sources += [ "shell/$file" ]
+  }
+  outputs = [ "$target_gen_dir/shell_assets.h" ]
+  args = [
+           rebase_path(outputs[0], root_build_dir),
+           rebase_path("shell", root_build_dir),
+         ] + _shell
+}
+
+source_set("wubble") {
+  sources = [
+    "agents.cc",
+    "agents.h",
+    "glass.cc",
+    "glass.h",
+    "hooks.h",
+    "import.cc",
+    "import.h",
+    "extensions.cc",
+    "extensions.h",
+    "host_view.cc",
+    "host_view.h",
+    "omnibox.cc",
+    "omnibox.h",
+    "pages.cc",
+    "pages.h",
+    "store.cc",
+    "store.h",
+    "video.cc",
+    "video.h",
+    "webui.cc",
+    "webui.h",
+    "wubble.cc",
+    "wubble.h",
+  ]
+  sources += get_target_outputs(":shell_assets")
+  deps = [
+    ":bridge",
+    ":shell_assets",
+    "//base",
+    "//chrome/app:command_ids",
+    "//chrome/browser",
+    "//chrome/browser/importer",
+    "//chrome/browser/password_manager/factories",
+    "//chrome/browser/profiles:profile",
+    "//chrome/browser/resource_coordinator:mojo_bindings",
+    "//chrome/browser/ui:recently_audible_helper",
+    "//chrome/browser/ui/browser_window",
+    "//chrome/browser/ui/select_file_policy",
+    "//chrome/browser/ui/tabs:tab_strip",
+    "//components/favicon/content",
+    "//components/history/core/browser",
+    "//components/keyed_service/core",
+    "//components/password_manager/core/browser:password_form",
+    "//components/password_manager/core/browser/password_store:password_store_interface",
+    "//components/omnibox/browser",
+    "//components/prefs",
+    "//components/search_engines",
+    "//components/sessions",
+    "//components/tabs:public",
+    "//components/url_formatter",
+    "//components/user_data_importer/common",
+    "//components/version_info",
+    "//content/public/browser",
+    "//content/public/common",
+    "//crypto",
+    "//dbus",
+    "//gpu/config",
+    "//net",
+    "//services/media_session/public/mojom",
+    "//services/network/public/mojom",
+    "//skia",
+    "//sql",
+    "//third_party/boringssl",
+    "//third_party/blink/public/common",
+    "//ui/aura",
+    "//ui/base",
+    "//ui/compositor",
+    "//ui/display",
+    "//ui/events",
+    "//ui/gfx",
+    "//ui/platform_window",
+    "//ui/platform_window/wm",
+    "//ui/shell_dialogs",
+    "//ui/views",
+    "//ui/views/controls/webview",
+    "//url",
+  ]
+}
