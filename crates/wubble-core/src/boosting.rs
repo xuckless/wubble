@@ -17,6 +17,7 @@ use serde::{Deserialize, Serialize};
 use crate::action::{Action, Effect};
 use crate::boost::{self, At, Boost, Pattern, Tint};
 use crate::notices::{self, ToastButton};
+use crate::pagetheme::PageTheme;
 use crate::reduce::step;
 use crate::sponsor::{self, Plan, Segment, Skips};
 use crate::state::{Holder, Saved, State, TabId, WindowId};
@@ -76,6 +77,9 @@ pub enum Edit {
 pub struct SiteRows {
     pub boosts: Vec<i64>,
     pub boostable: bool,
+    /// The page's theme (`pagetools::theme_of`), when it is a web page (the site menu's theme rows).
+    #[serde(default)]
+    pub theme: Option<PageTheme>,
 }
 
 /// What SponsorBlock has of a tab's video: asked, the segments, or no answer (asked again only for another video).
@@ -258,9 +262,11 @@ fn site_rows(state: &State, window: WindowId) -> SiteRows {
         .filter(|b| Pattern::parse(&b.site).is_some_and(|p| p.matches(url)))
         .collect();
     mine.sort_by(|a, b| boost::by_order(a, b));
+    let site = is_web(url) && host_of(url).is_some();
     SiteRows {
         boosts: mine.iter().map(|b| b.id).collect(),
-        boostable: is_web(url) && host_of(url).is_some(),
+        boostable: site,
+        theme: site.then(|| crate::pagetools::theme_of(state, url)),
     }
 }
 
@@ -859,7 +865,8 @@ mod tests {
             s.session.site[&W],
             SiteRows {
                 boosts: vec![4, 3],
-                boostable: true
+                boostable: true,
+                theme: Some(PageTheme::Auto),
             }
         );
         let close = |event| A::Surface {
