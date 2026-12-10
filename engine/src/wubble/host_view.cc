@@ -687,6 +687,18 @@ Result WubbleHostView::Call(std::string_view op, const base::DictValue& args) {
       {"cmd.translate", IDC_SHOW_TRANSLATE},
       {"cmd.view-source", IDC_VIEW_SOURCE},
   };
+  // {op: shortcut text}: Chrome's own accelerator for each of those commands, as its menus write it (the table the
+  // keys run through, so a rebinding shows), for the hints on the command bar's rows; a command without one is left out
+  if (op == "cmd.accelerators") {
+    base::DictValue shown;
+    for (const auto& [name, command] : kChromeCommands) {
+      ui::Accelerator accelerator;
+      if (browser_view_ && browser_view_->GetAccelerator(command, &accelerator)) {
+        shown.Set(name, base::UTF16ToUTF8(accelerator.GetShortcutText()));
+      }
+    }
+    return base::Value(std::move(shown));
+  }
   for (const auto& [name, command] : kChromeCommands) {
     if (name == op) {
       chrome::ExecuteCommand(browser_, command);
@@ -876,8 +888,8 @@ Result WubbleHostView::Call(std::string_view op, const base::DictValue& args) {
              "PageTool",       "SetPageTools",
              // the video controls' save button and menu (media/downloader.rs)
              "MediaPress",     "MediaSave",     "MediaSaveSubtitle", "MediaCommand",
-             // the command bar's recently closed rows and "Stop all agents" (hosting off)
-             "ReopenClosed",   "SetAgents",
+             // the command bar's recently closed rows and "Stop all agents" (hosting off only)
+             "ReopenClosed",   "StopAgents",
          };
          ASSIGN_OR_RETURN(base::DictValue action, ActionOf(args, kShellActions));
          // the time is the store's clock, whatever the page says (the video controls' hold)

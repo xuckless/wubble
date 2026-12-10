@@ -62,30 +62,30 @@ const COMMANDS: [string, string, (s: State) => unknown, boolean?][] = [
 
 /** Chrome's own commands the bar offers, as the host's `cmd.*` ops run them (host_view.cc kChromeCommands), each once the
  *  bar has gone (a bubble or dialog it opens would close as the bar's going gives the focus back to the page): [label,
- *  icon, op, Chrome's accelerator for it, what else finds it]. */
-const CHROME: [string, string, string, string, string][] = [
-  ['Reload', 'reload', 'tab.reload', 'Ctrl+R', 'refresh'],
-  ['Empty cache and hard reload', 'reload', 'cmd.hard-reload', 'Ctrl+Shift+R', 'refresh clear cache'],
-  ['Duplicate tab', 'duplicate', 'cmd.duplicate', '', 'clone copy'],
-  ['New private window', 'shield', 'cmd.private', 'Ctrl+Shift+N', 'incognito private browsing'],
-  ['Home', 'home', 'cmd.home', 'Alt+Home', 'start page'],
-  ['Bookmark this page', 'star', 'cmd.bookmark', 'Ctrl+D', 'favourite save'],
-  ['Save page as', 'download', 'cmd.save', '', 'download html file keep offline'],
-  ['Open file', 'open', 'cmd.open-file', 'Ctrl+O', 'local disk html pdf image browse'],
-  ['Print', 'book', 'cmd.print', 'Ctrl+P', 'pdf paper'],
-  ['Find in page', 'search', 'cmd.find', 'Ctrl+F', 'search text'],
-  ['View page source', 'code', 'cmd.view-source', 'Ctrl+U', 'html'],
-  ['Console in developer tools', 'code', 'cmd.console', 'Ctrl+Shift+J', 'devtools log errors inspect'],
-  ['Clear browsing data', 'shield', 'cmd.clear-data', 'Ctrl+Shift+Del', 'cookies cache history forget privacy delete'],
-  ['Caret browsing', 'keyboard', 'cmd.caret', 'F7', 'cursor keyboard select text accessibility'],
-  ['Minimize window', 'minus', 'cmd.minimize', '', 'hide taskbar'],
+ *  icon, op, what else finds it]; the accelerator shown is Chrome's own (the host's cmd.accelerators). */
+const CHROME: [string, string, string, string][] = [
+  ['Reload', 'reload', 'tab.reload', 'refresh'],
+  ['Empty cache and hard reload', 'reload', 'cmd.hard-reload', 'refresh clear cache'],
+  ['Duplicate tab', 'duplicate', 'cmd.duplicate', 'clone copy'],
+  ['New private window', 'shield', 'cmd.private', 'incognito private browsing'],
+  ['Home', 'home', 'cmd.home', 'start page'],
+  ['Bookmark this page', 'star', 'cmd.bookmark', 'favourite save'],
+  ['Save page as', 'download', 'cmd.save', 'download html file keep offline'],
+  ['Open file', 'open', 'cmd.open-file', 'local disk html pdf image browse'],
+  ['Print', 'book', 'cmd.print', 'pdf paper'],
+  ['Find in page', 'search', 'cmd.find', 'search text'],
+  ['View page source', 'code', 'cmd.view-source', 'html'],
+  ['Console in developer tools', 'code', 'cmd.console', 'devtools log errors inspect'],
+  ['Clear browsing data', 'shield', 'cmd.clear-data', 'cookies cache history forget privacy delete'],
+  ['Caret browsing', 'keyboard', 'cmd.caret', 'cursor keyboard select text accessibility'],
+  ['Minimize window', 'minus', 'cmd.minimize', 'hide taskbar'],
   // the hidden app menu's
-  ['Translate this page', 'globe', 'cmd.translate', '', 'language'],
-  ['Cast…', 'play', 'cmd.cast', '', 'chromecast screen tv'],
-  ['QR code for this page', 'link', 'cmd.qr', '', 'share'],
-  ['Install app', 'puzzle', 'cmd.install', '', 'pwa web app'],
-  ['Create shortcut…', 'pin', 'cmd.shortcut', '', 'desktop launcher app'],
-  ['Help', 'sparkle', 'cmd.help', 'F1', 'support'],
+  ['Translate this page', 'globe', 'cmd.translate', 'language'],
+  ['Cast…', 'play', 'cmd.cast', 'chromecast screen tv'],
+  ['QR code for this page', 'link', 'cmd.qr', 'share'],
+  ['Install app', 'puzzle', 'cmd.install', 'pwa web app'],
+  ['Create shortcut…', 'pin', 'cmd.shortcut', 'desktop launcher app'],
+  ['Help', 'sparkle', 'cmd.help', 'support'],
 ];
 
 /** Chrome's suggestions (the host's `suggestions` event): list `id`, for `text`. Kept here, across bars: a list is the
@@ -118,6 +118,9 @@ export function CommandBar({ store, command, leaving, bar, onDone }: {
   const [beside, setBeside] = useState(false);
   const mode: Command['mode'] = beside ? 'split' : command.mode ?? 'here';
   const found = suggestions.value;
+  // Chrome's accelerator for each of its commands here, as the host reads them (the keys may be rebound)
+  const [keys, setKeys] = useState<Record<string, string>>({});
+  useEffect(() => { request<Record<string, string>>('cmd.accelerators').then(setKeys, () => {}); }, []);
   // a calculation or a unit conversion, computed by the host (no request leaves the browser)
   const [answer, setAnswer] = useState<{ text: string; kind: string; title: string; copy: string } | null>(null);
 
@@ -164,12 +167,12 @@ export function CommandBar({ store, command, leaving, bar, onDone }: {
       out.push(...split.filter(it => !t || it.label.toLowerCase().includes(t)));
     }
     COMMANDS.forEach(([label, icon, run, after]) => { if (!t || label.toLowerCase().includes(t)) out.push({ key: label, label, hint: '', icon: <Icon name={icon} />, run: () => run(s), after }); });
-    CHROME.forEach(([label, icon, op, keys, words]) => { if (!t || `${label} ${words}`.toLowerCase().includes(t)) out.push({ key: op, label, hint: keys, icon: <Icon name={icon} />, run: () => request(op), after: true }); });
+    CHROME.forEach(([label, icon, op, words]) => { if (!t || `${label} ${words}`.toLowerCase().includes(t)) out.push({ key: op, label, hint: keys[op] ?? '', icon: <Icon name={icon} />, run: () => request(op), after: true }); });
     // the conversion: under the first row (Chrome's search or address), as 0.6.6 ranked it
     const unit = answer && answer.text === q && answer.kind === 'Unit' ? answer : null;
     if (unit) out.splice(Math.min(1, out.length), 0, { key: 'answer', label: unit.title, hint: 'Copy the answer', icon: <Icon name="arrow" />, run: () => navigator.clipboard.writeText(unit.copy).catch(() => {}) });
     return out.slice(0, CMD.rows);
-  }, [q, s, found, mode, beside, answer]);
+  }, [q, s, found, mode, beside, answer, keys]);
   const later = useRef<Item>();
   const run = (it: Item) => { if (it.after) later.current = it; else it.run(); if (!it.stay) close(); };
 
