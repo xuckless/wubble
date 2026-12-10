@@ -43,7 +43,9 @@ pub enum OpenMode {
 
 /// How Chrome's history counts a page the store opens (`ui::PageTransition`): an address typed
 /// or picked in the command bar (`Typed`), a search made there (`Generated`), or a page Chrome
-/// opens by itself, such as a row's own page when it opens lazily (`Auto`). Chrome's omnibox
+/// opens by itself, such as a row's own page when it opens lazily (`Auto`), or a link or a file
+/// dropped on the window's shell (`Dropped`: a link to Chrome's history, as its tab strip opens
+/// drops; the host lets drops open fewer schemes, kOpenable in store.cc). Chrome's omnibox
 /// learns from the first two (typed counts, shortcuts).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum Transition {
@@ -51,6 +53,7 @@ pub enum Transition {
     Typed,
     Generated,
     Auto,
+    Dropped,
 }
 
 /// A keyboard shortcut of Chrome's on the window's rows: the host takes Chrome's tab commands
