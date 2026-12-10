@@ -42,4 +42,11 @@ bool MoveWithPointer(views::Widget& widget) {
   return ::PostMessage(hwnd, WM_SYSCOMMAND, SC_MOVE | HTCAPTION, MAKELPARAM(cursor.x, cursor.y));
 }
 
+// Windows has no launch activation token and no startup id.
+std::optional<std::string> LaunchTokenOf(const base::CommandLine&) {
+  return std::nullopt;
+}
+
+void SetStartupId(BrowserWindowCreateParams&, std::string) {}
+
 }  // namespace wubble

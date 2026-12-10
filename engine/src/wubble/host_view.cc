@@ -78,9 +78,9 @@
 #include "content/public/common/url_constants.h"
 #include "third_party/blink/public/common/input/web_input_event.h"
 #include "third_party/blink/public/common/page/page_zoom.h"
-#include "ui/aura/window_targeter.h"
 #include "ui/aura/env.h"
 #include "ui/aura/window.h"
+#include "ui/aura/window_targeter.h"
 #include "ui/aura/window_tree_host.h"
 #include "ui/events/event.h"
 #include "ui/base/accelerators/accelerator.h"
@@ -139,7 +139,6 @@
 #include "wubble/store.h"
 #include "wubble/video.h"
 #include "wubble/webui.h"
-#include "wubble/window_platform.h"
 
 namespace wubble {
 

@@ -6,6 +6,10 @@
 
 #include "wubble/frame.h"
 
+#include <utility>
+
+#include "base/nix/xdg_util.h"
+#include "chrome/browser/ui/browser_window/public/create_browser_window.h"
 #include "chrome/browser/ui/views/frame/browser_view.h"
 #include "chrome/browser/ui/views/frame/browser_widget.h"
 #include "ui/aura/client/screen_position_client.h"
@@ -47,6 +51,20 @@ bool MoveWithPointer(views::Widget& widget) {
   desktop->ConvertDIPToScreenInPixels(&location);
   mover->DispatchHostWindowDragMovement(HTCAPTION, location);
   return true;
+}
+
+std::optional<std::string> LaunchTokenOf(const base::CommandLine& command_line) {
+  // As stock: the token the launch handed over, unless its command line gives one.
+  std::optional<std::string> token = base::nix::TakeXdgActivationToken();
+  if (std::optional<std::string> given = base::nix::GetXdgActivationTokenFromCommandLine(command_line)) {
+    token = std::move(given);
+  }
+  return token;
+}
+
+// The startup_id field exists only on Linux in BrowserWindowCreateParams.
+void SetStartupId(BrowserWindowCreateParams& params, std::string token) {
+  params.startup_id = std::move(token);
 }
 
 }  // namespace wubble

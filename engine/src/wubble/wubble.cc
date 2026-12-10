@@ -58,7 +58,6 @@
 #include "wubble/sheets.h"
 #include "wubble/store.h"
 #include "wubble/webui.h"
-#include "wubble/window_platform.h"
 
 namespace wubble {
 

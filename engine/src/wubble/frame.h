@@ -3,12 +3,19 @@
 // The window's frame, one file per platform (frame_linux.cc, frame_win.cc): wubble draws the whole window
 // (g_wubble_frame, hooks.h) and the system keeps moving, snapping and resizing it. Linux rounds the window itself
 // (linux-borderless-frame.patch, window-corners.patch); Windows leaves the corners and shadow to DWM and answers for the
-// shell's maximize light, so that Windows 11 opens its Snap Layouts flyout there (win-borderless-frame.patch).
+// shell's maximize light, so that Windows 11 opens its Snap Layouts flyout there (win-borderless-frame.patch). It also
+// holds the launch's activation token, the other thing the window takes from the platform's window system.
 
 #ifndef WUBBLE_FRAME_H_
 #define WUBBLE_FRAME_H_
 
+#include <optional>
+#include <string>
+
+#include "base/command_line.h"
+
 class BrowserView;
+struct BrowserWindowCreateParams;
 
 namespace views {
 class Widget;
@@ -26,6 +33,13 @@ float WindowRadius(const BrowserView& view, float design);
 // Starts the system's move of `widget` with the pointer, whose button is held: the window follows it and snaps as from
 // a title bar. False when this window can't be moved so.
 bool MoveWithPointer(views::Widget& widget);
+
+// The activation token of this launch (Linux: XDG activation, from the environment or the command line), none where
+// the platform has none.
+std::optional<std::string> LaunchTokenOf(const base::CommandLine& command_line);
+
+// `params`' window takes `token` so the desktop lets it have the focus; nothing where the platform has no such thing.
+void SetStartupId(BrowserWindowCreateParams& params, std::string token);
 
 }  // namespace wubble
 
