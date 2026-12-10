@@ -313,6 +313,8 @@ export function SpaceSwitcher({ space, open, vertical, onToggle }: { space: Spac
 
 /** A Space's icon: the design's by id; anything else (an emoji from Arc) as itself. */
 export function SpaceGlyph({ icon }: { icon: string }) {
-  if (!SPACE_ICONS[icon]) return <span class="wb-icon" aria-hidden="true">{icon}</span>;
-  return <Icon name={SPACE_ICONS[icon]} class="wb-icon" />;
+  // the Agent space's icon is lucide's bot (an earlier build saved it as the robot emoji)
+  const glyph = SPACE_ICONS[icon] ?? (icon === 'agent' || icon === '\u{1F916}' ? 'agent' : undefined);
+  if (!glyph) return <span class="wb-icon" aria-hidden="true">{icon}</span>;
+  return <Icon name={glyph} class="wb-icon" />;
 }
