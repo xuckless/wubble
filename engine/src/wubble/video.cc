@@ -331,11 +331,15 @@ void PageVideo::OnInputEvent(const content::RenderWidgetHost&,
         break;
       }
       pointer_ = at;
-      Snap();
+      // While the controls show, the poll's next snapshot takes the pointer: each move asking the page on its own
+      // re-published the store (VideoSnapshot, VideoPointer) at the pointer's rate.
+      if (!poll_.IsRunning()) {
+        Snap();
+      }
       break;
     }
-    // The pointer stays where it was (`last_`): aura sends a leave and a move at the same place as TOP shows and hides
-    // over the page, which would show the controls again each time they went.
+    // The pointer stays where it was (`last_`): a leave and a move back to the same place (a window over the page
+    // coming and going) would show the controls again each time they went.
     case blink::WebInputEvent::Type::kMouseLeave:
       pointer_.reset();
       store_->Dispatch(Action("VideoPointer")
