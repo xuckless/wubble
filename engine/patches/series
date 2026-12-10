@@ -3,3 +3,4 @@
 # One concern per patch, with a header saying why. Modelled on Ardia v0.2.50 engine/patches/series (Apache-2.0).
 
 wubble-layer.patch
+linux-borderless-frame.patch

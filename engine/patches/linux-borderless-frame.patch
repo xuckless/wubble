@@ -1,0 +1,158 @@
+wubble's borderless frame. wubble's window host (//wubble/host_view.h) draws the whole window, so for the windows it
+hosts the Linux frame views and their layouts report no border or input insets, draw no frame or shadow, and take
+their top corner radius from the host (none when tiled or without a compositing window manager). NonClientHitTest
+keeps a 4 DIP resize band with 16 DIP corners and answers HTCLIENT everywhere else: Chrome's tab strip and toolbar
+stay laid out under the host, and their caption areas must not turn clicks on the shell or the page into window
+drags (the shell moves the window itself through the window.drag op).
+g_wubble_frame (//wubble/hooks.h) names those windows; it is null outside the host, and Chrome's frame is stock.
+Ported from Ardia v0.2.50 engine/patches/chromium-linux-borderless-frame.patch (Copyright 2026 Mantra Patel,
+Apache-2.0), without its Wayland xdg-decoration, X11 _GTK_FRAME_EXTENTS and window-sizer parts: wubble is borderless
+from the window's creation (the hook is set before the first window), so the insets the window manager is told are
+already zero.
+--- a/chrome/browser/ui/views/frame/browser_frame_view_layout_linux.h
++++ b/chrome/browser/ui/views/frame/browser_frame_view_layout_linux.h
+@@ -5,6 +5,8 @@
+ #ifndef CHROME_BROWSER_UI_VIEWS_FRAME_BROWSER_FRAME_VIEW_LAYOUT_LINUX_H_
+ #define CHROME_BROWSER_UI_VIEWS_FRAME_BROWSER_FRAME_VIEW_LAYOUT_LINUX_H_
+ 
++#include <optional>
++
+ #include "base/memory/raw_ptr.h"
+ #include "chrome/browser/ui/views/frame/opaque_browser_frame_view_layout.h"
+ 
+@@ -28,6 +30,9 @@
+ 
+   void set_view(BrowserFrameViewLinux* view) { view_ = view; }
+ 
++  // wubble's borderless frame: its top corner radius, or nullopt for Chrome's.
++  std::optional<float> WubbleFrame() const;
++
+  protected:
+   // OpaqueBrowserFrameViewLayout:
+   int CaptionButtonY(views::FrameButton button_id,
+--- a/chrome/browser/ui/views/frame/browser_frame_view_layout_linux.cc
++++ b/chrome/browser/ui/views/frame/browser_frame_view_layout_linux.cc
+@@ -9,6 +9,9 @@
+ #include "chrome/browser/ui/views/frame/opaque_browser_frame_view_layout.h"
+ #include "ui/gfx/geometry/insets.h"
+ #include "ui/views/window/frame_view_utils_linux.h"
++#include "wubble/hooks.h"  // nogncheck
++
++std::optional<float> (*g_wubble_frame)(const BrowserView* browser_view) = nullptr;
+ 
+ namespace {
+ 
+@@ -35,6 +38,9 @@
+ }
+ 
+ gfx::Insets BrowserFrameViewLayoutLinux::GetInputInsets() const {
++  if (WubbleFrame()) {
++    return gfx::Insets();
++  }
+   bool showing_shadow = delegate_->ShouldDrawRestoredFrameShadow() &&
+                         !delegate_->IsFrameCondensed();
+   return gfx::Insets(showing_shadow ? kResizeBorder : 0);
+@@ -46,6 +52,9 @@
+ }
+ 
+ gfx::Insets BrowserFrameViewLayoutLinux::RestoredFrameBorderInsets() const {
++  if (WubbleFrame()) {
++    return gfx::Insets();
++  }
+   // Unframed mode only has a minimal frame so it is resizable from the borders.
+   if (delegate_->GetUnframedModeEnabled()) {
+     return gfx::Insets(
+@@ -74,3 +83,8 @@
+ int BrowserFrameViewLayoutLinux::NonClientExtraTopThickness() const {
+   return delegate_->IsTabStripVisible() ? 0 : kExtraTopBorder;
+ }
++
++std::optional<float> BrowserFrameViewLayoutLinux::WubbleFrame() const {
++  return g_wubble_frame && view_ ? g_wubble_frame(view_->GetBrowserView())
++                                 : std::nullopt;
++}
+--- a/chrome/browser/ui/views/frame/browser_frame_view_layout_linux_native.cc
++++ b/chrome/browser/ui/views/frame/browser_frame_view_layout_linux_native.cc
+@@ -39,6 +39,9 @@
+ 
+ gfx::Insets BrowserFrameViewLayoutLinuxNative::RestoredFrameBorderInsets()
+     const {
++  if (WubbleFrame()) {
++    return gfx::Insets();
++  }
+   // Unframed mode only has a minimal frame to be able to resize it from the
+   // borders.
+   if (delegate_->GetUnframedModeEnabled()) {
+--- a/chrome/browser/ui/views/frame/browser_frame_view_linux.cc
++++ b/chrome/browser/ui/views/frame/browser_frame_view_linux.cc
+@@ -70,6 +70,9 @@
+ 
+ void BrowserFrameViewLinux::PaintRestoredFrameBorder(
+     gfx::Canvas* canvas) const {
++  if (layout_->WubbleFrame()) {
++    return;
++  }
+ #if BUILDFLAG(IS_LINUX)
+   const bool tiled = browser_widget()->tiled();
+ #else
+@@ -90,6 +93,9 @@
+ }
+ 
+ bool BrowserFrameViewLinux::ShouldDrawRestoredFrameShadow() const {
++  if (layout_->WubbleFrame()) {
++    return false;
++  }
+   return static_cast<BrowserNativeWidgetAuraLinux*>(
+              browser_widget()->browser_native_widget())
+       ->ShouldDrawRestoredFrameShadow();
+@@ -114,6 +120,20 @@
+ }
+ 
+ int BrowserFrameViewLinux::NonClientHitTest(const gfx::Point& point) {
++  if (layout_->WubbleFrame()) {
++    // wubble draws the whole window: a resize band along the edges, and the
++    // client (its shell or the page) everywhere else, Chrome's hidden tab
++    // strip and toolbar included.
++    constexpr int kResizeCornerSize = 16;
++    const int edge =
++        !IsFrameCondensed() && GetBrowserView()->CanResize()
++            ? GetHTComponentForFrame(point,
++                                     gfx::Insets(kResizeTopBorderThickness),
++                                     kResizeCornerSize, kResizeCornerSize,
++                                     true)
++            : HTNOWHERE;
++    return edge == HTNOWHERE ? HTCLIENT : edge;
++  }
+   int frame_component = OpaqueBrowserFrameView::NonClientHitTest(point);
+   // Allow resizing at the top of the caption area. This is only done when
+   // shadows are not drawn, since the resize area is on the shadows otherwise.
+@@ -125,6 +145,9 @@
+ }
+ 
+ float BrowserFrameViewLinux::GetRestoredCornerRadiusDip() const {
++  if (const std::optional<float> radius = layout_->WubbleFrame()) {
++    return *radius;
++  }
+ #if BUILDFLAG(IS_LINUX)
+   const bool tiled = browser_widget()->tiled();
+ #else
+--- a/chrome/browser/ui/views/frame/browser_frame_view_linux_native.cc
++++ b/chrome/browser/ui/views/frame/browser_frame_view_linux_native.cc
+@@ -62,11 +62,17 @@
+ }
+ 
+ float BrowserFrameViewLinuxNative::GetRestoredCornerRadiusDip() const {
++  if (const std::optional<float> radius = layout_->WubbleFrame()) {
++    return *radius;
++  }
+   return layout_->GetFrameProvider()->GetTopCornerRadiusDip();
+ }
+ 
+ void BrowserFrameViewLinuxNative::PaintRestoredFrameBorder(
+     gfx::Canvas* canvas) const {
++  if (layout_->WubbleFrame()) {
++    return;
++  }
+   layout_->GetFrameProvider()->PaintWindowFrame(
+       canvas, GetLocalBounds(), GetTopAreaHeight(), ShouldPaintAsActive(),
+       GetInputInsets());
