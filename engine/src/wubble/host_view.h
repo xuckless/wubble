@@ -209,6 +209,8 @@ class WubbleHostView : public views::View,
   // Whether TOP takes a pointer event at `point` (in TOP): anywhere while a surface other than those over the page (the
   // video controls, the notices) is open, else only over their panels.
   bool TopTakes(const gfx::Point& point) const;
+  // Draws TOP over the open panels alone while only surfaces over panels are open and at rest (ClipTop in .cc).
+  void ClipTop();
   // A TabWatch for `tab`, a tab of this window's strip.
   std::unique_ptr<TabWatch> Watch(tabs::TabInterface* tab);
   // What only Chrome knows of each tab, by the store's tab id (the tab's handle): favicon, loading, audible, history.
@@ -265,13 +267,16 @@ class WubbleHostView : public views::View,
   // the window, overlay.open {anchor}).
   base::DictValue popup_anchor_;
   std::vector<Pane> panels_;
-  // The panels on screen of each surface over the page (the video controls', a toast's), by surface: TOP takes the
-  // pointer over them alone while they are all it shows.
+  // The panels on screen of each surface over the page (the video controls', a toast's, the hidden sidebar's button
+  // and peek), by surface: TOP takes the pointer over them alone while they are all it shows, and draws only them
+  // (ClipTop).
   std::map<std::string, std::vector<Pane>, std::less<>> over_panels_;
   // The status bubble keeps to the page's right corner while the pointer is by its left one (AvoidPointer).
   bool status_mirrored_ = false;
   // The picture of the row the tab peek shows (notices.h).
   std::unique_ptr<PeekThumb> thumb_;
+  // The shown pages' background colours as CSS, in BOTTOM's order (Place; layout.content's reply).
+  base::ListValue grounds_;
   // The command bar's suggestions and the extensions strip, made on the shell's first request.
   std::unique_ptr<Omnibox> omnibox_;
   std::unique_ptr<ExtensionsStrip> extensions_;

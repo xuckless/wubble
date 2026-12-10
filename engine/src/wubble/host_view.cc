@@ -83,6 +83,10 @@
 #include "ui/base/webui/web_ui_util.h"
 #include "ui/base/window_open_disposition.h"
 #include "ui/compositor/layer.h"
+#include "ui/compositor/layer_delegate.h"
+#include "ui/compositor/layer_textured.h"
+#include "ui/compositor/paint_context.h"
+#include "ui/compositor/paint_recorder.h"
 #include "ui/display/display.h"
 #include "ui/display/screen.h"
 #include "ui/events/event.h"
@@ -90,7 +94,12 @@
 #include "ui/gfx/geometry/rect_conversions.h"
 #include "ui/gfx/geometry/rect_f.h"
 #include "ui/gfx/geometry/size_conversions.h"
+#include "cc/paint/paint_flags.h"
 #include "third_party/skia/include/core/SkBitmap.h"
+#include "third_party/skia/include/core/SkPath.h"
+#include "third_party/skia/include/core/SkPathBuilder.h"
+#include "ui/gfx/canvas.h"
+#include "ui/gfx/color_utils.h"
 #include "ui/gfx/image/image.h"
 #include "ui/gfx/scrollbar_size.h"
 #include "ui/platform_window/platform_window.h"
@@ -153,10 +162,11 @@ constexpr gfx::Size kLittleSize(1200, 800);
 constexpr float kLittleShare = 2.f / 3;
 
 // The surfaces of TOP the shell may name (overlay.open, overlay.close): surface.rs Surface, as serde writes it. Those
-// over the page come last, from the video controls on (kOverPage: they take TOP's pointer only over their panels); the
-// others take all of it (kTakeAll).
-constexpr std::string_view kSurfaceNames[] = {"CommandBar", "Peek",    "AgentSheet", "Spaces",       "Extensions", "Menu",
-                                              "VideoStrip", "TabCard", "Tooltip",    "StatusBubble", "Toast"};
+// over the page come last, from the video controls on (kOverPage: the video controls, the notices, the hidden
+// sidebar's button and peek take TOP's pointer only over their panels); the others take all of it (kTakeAll).
+constexpr std::string_view kSurfaceNames[] = {"CommandBar", "Peek",         "AgentSheet", "Spaces",        "Extensions",
+                                              "Menu",       "VideoStrip",   "TabCard",    "Tooltip",       "StatusBubble",
+                                              "Toast",      "SidebarButton", "SidebarPeek"};
 constexpr size_t kFirstOverPage = 6;
 static_assert(kSurfaceNames[kFirstOverPage] == "VideoStrip");
 constexpr auto kTakeAll = base::span(kSurfaceNames).first<kFirstOverPage>();
@@ -178,8 +188,25 @@ std::set<int32_t>& InTransit() {
   return *tabs;
 }
 
+// A bowed edge from a page: {step, offset: [px, ...]} (bow.ts EdgeTable). At most 256 samples (bow.ts MAX_SAMPLES), at
+// least 1 px apart; anything else reads as straight, a non-finite sample as 0.
+Edge ParseEdge(const base::DictValue* value) {
+  constexpr size_t kMaxSamples = 256;
+  const base::ListValue* offset = value ? value->FindList("offset") : nullptr;
+  const std::optional<double> step = value ? value->FindDouble("step") : std::nullopt;
+  if (!offset || offset->size() > kMaxSamples || !step || !std::isfinite(*step) || *step < 1) {
+    return {};
+  }
+  Edge edge{.step = static_cast<float>(*step)};
+  for (const base::Value& sample : *offset) {
+    const std::optional<double> x = sample.GetIfDouble();
+    edge.offset.push_back(x && std::isfinite(*x) ? static_cast<float>(*x) : 0.f);
+  }
+  return edge;
+}
+
 // A rect from a page, in DIPs: {rect: {x, y, width, height}, radii: {upperLeft, upperRight, lowerRight, lowerLeft},
-// blur}. Missing or non-finite numbers read as 0.
+// blur, left, right}: a page's edges may bow (ParseEdge). Missing or non-finite numbers read as 0.
 Pane ParsePane(const base::DictValue& value) {
   const auto number = [](const base::DictValue* dict, std::string_view key) {
     const std::optional<double> found = dict ? dict->FindDouble(key) : std::nullopt;
@@ -192,7 +219,9 @@ Pane ParsePane(const base::DictValue& value) {
               gfx::RectF(number(rect, "x"), number(rect, "y"), number(rect, "width"), number(rect, "height"))),
           .radii = gfx::RoundedCornersF(radius("upperLeft"), radius("upperRight"), radius("lowerRight"),
                                         radius("lowerLeft")),
-          .blur = std::max(number(&value, "blur"), 0.f)};
+          .blur = std::max(number(&value, "blur"), 0.f),
+          .left = ParseEdge(value.FindDict("left")),
+          .right = ParseEdge(value.FindDict("right"))};
 }
 
 using Result = base::expected<base::Value, std::string>;
@@ -314,6 +343,65 @@ class TabWatch : public content::WebContentsObserver {
   std::string favicon_;
 };
 
+// A page's outline in its own coordinates (`size`): its rounded rect, its left and right edges displaced by their
+// tables between the corners (a table's samples are 0 by the corners, bow.ts edgeTable).
+SkPath Outline(const gfx::Size& size, const gfx::RoundedCornersF& r, const Edge& left, const Edge& right) {
+  const float w = size.width(), h = size.height();
+  SkPathBuilder path;
+  // `edge`'s samples strictly between the corners at `x`, down or up
+  const auto bowed = [&path](const Edge& edge, float x, float top, float bot, bool down) {
+    const size_t n = edge.offset.size();
+    for (size_t k = 0; k < n; ++k) {
+      const size_t i = down ? k : n - 1 - k;
+      const float y = static_cast<float>(i) * edge.step;
+      if (y > top && y < bot) {
+        path.lineTo(x + edge.offset[i], y);
+      }
+    }
+  };
+  path.moveTo(r.upper_left(), 0).lineTo(w - r.upper_right(), 0).quadTo(w, 0, w, r.upper_right());
+  bowed(right, w, r.upper_right(), h - r.lower_right(), true);
+  path.lineTo(w, h - r.lower_right()).quadTo(w, h, w - r.lower_right(), h).lineTo(r.lower_left(), h);
+  path.quadTo(0, h, 0, h - r.lower_left());
+  bowed(left, 0, r.upper_left(), h - r.lower_left(), false);
+  path.lineTo(0, r.upper_left()).quadTo(0, 0, r.upper_left(), 0).close();
+  return path.detach();
+}
+
+// The mask of a page whose edge a seam's string bends: its Outline, repainted as the string moves. As Chromium's
+// views::ViewMaskLayer (ui/views/view.cc, BSD-3-Clause), which View::SetClipPath makes; ViewportView owns its own
+// because a View's clip path cannot go back to no mask at all.
+class EdgeMask : public ui::LayerDelegate {
+ public:
+  EdgeMask() {
+    layer_.set_delegate(this);
+    layer_.SetFillsBoundsOpaquely(false);
+    layer_.SetName("WubbleEdgeMask");
+  }
+  ~EdgeMask() override { layer_.set_delegate(nullptr); }
+
+  ui::LayerTextured* layer() { return &layer_; }
+  void Set(SkPath path, const gfx::Size& size) {
+    path_ = std::move(path);
+    layer_.SetBounds(gfx::Rect(size));
+    layer_.SchedulePaint(gfx::Rect(size));
+  }
+
+ private:
+  // ui::LayerDelegate:
+  void OnPaintLayer(const ui::PaintContext& context) override {
+    cc::PaintFlags flags;
+    flags.setAntiAlias(true);
+    flags.setStyle(cc::PaintFlags::kFill_Style);
+    ui::PaintRecorder recorder(context, layer_.size());
+    recorder.canvas()->DrawPath(path_, flags);
+  }
+  void OnDeviceScaleFactorChanged(float old_device_scale_factor, float new_device_scale_factor) override {}
+
+  SkPath path_;
+  ui::LayerTextured layer_;
+};
+
 // A page in the MIDDLE layer (the active tab, a pane of the split) or the peek's card, clipped to rounded corners.
 // Ported from Ardia's ViewportView
 // (ApplyCornerRadii); the page fills the view, so Ardia's pane and content rects are one here.
@@ -334,6 +422,26 @@ class ViewportView : public views::WebView {
     layer()->SetRoundedCornerRadius(radii);
     layer()->SetIsFastRoundedCorner(true);
   }
+
+  // The page's edges bow along a seam's string while it is held or settles (a mask on this view's layer, which holds
+  // the page's: NativeViewHostAura::AttachNativeView); straight, no mask, so a page at rest costs nothing more.
+  void SetEdges(const Pane& pane) {
+    if (pane.left.offset.empty() && pane.right.offset.empty()) {
+      if (mask_) {
+        layer()->SetMaskLayer(nullptr);
+        mask_.reset();
+      }
+      return;
+    }
+    if (!mask_) {
+      mask_ = std::make_unique<EdgeMask>();
+      layer()->SetMaskLayer(mask_->layer());
+    }
+    mask_->Set(Outline(size(), pane.radii, pane.left, pane.right), size());
+  }
+
+ private:
+  std::unique_ptr<EdgeMask> mask_;
 };
 
 BEGIN_METADATA(ViewportView)
@@ -517,8 +625,9 @@ Result WubbleHostView::Call(std::string_view op, const base::DictValue& args) {
     Result (*run)(WubbleHostView& host, const base::DictValue& args);
   };
   static constexpr Op kOps[] = {
-      // {rect, radii, panes: [{row, rect, radii}]}: where the page goes, and in a split each pane's row and box (the
-      // seams' springs are the shell's), from BOTTOM on load and whenever they move.
+      // {rect, radii, left, right, panes: [{row, rect, radii, left, right}]}: where the page goes, and in a split each
+      // pane's row and box, with their bowed edges (the seams' springs are the shell's), from BOTTOM on load and
+      // whenever they move. Replies with the shown pages' background colours, in that order.
       {"layout.content",
        [](WubbleHostView& host, const base::DictValue& args) -> Result {
          host.content_ = ParsePane(args);
@@ -536,7 +645,8 @@ Result WubbleHostView::Call(std::string_view op, const base::DictValue& args) {
          if (host.Phase() != "closed" || host.Phase("Peek") != "closed") {
            host.Emit("overlay", host.OverlayState());
          }
-         return base::Value();
+         // the shown pages' background colours (Place), for the bulge of a bowing string
+         return base::Value(host.grounds_.Clone());
        }},
       // From BOTTOM, without panels: open a surface the shell opens (kOpeners). From TOP with
       // {surface, panels: [{rect, radii, blur}]}: the surface's panels are on screen: blur under the command bar's and
@@ -570,6 +680,9 @@ Result WubbleHostView::Call(std::string_view op, const base::DictValue& args) {
                   opener.popup_anchor_ = anchor ? anchor->Clone() : base::DictValue();
                   opener.SurfaceEvent("Spaces", "Open");
                 }},
+               // {}: the pointer at the window's left edge over a hidden sidebar (the store refuses it otherwise)
+               {"SidebarPeek",
+                [](WubbleHostView& opener, const base::DictValue&) { opener.SurfaceEvent("SidebarPeek", "Open"); }},
                // {anchor}: the extensions button's box, where the extensions popover opens beside
                {"Extensions",
                 [](WubbleHostView& opener, const base::DictValue& given) {
@@ -636,6 +749,7 @@ Result WubbleHostView::Call(std::string_view op, const base::DictValue& args) {
          static constexpr std::string_view kShellActions[] = {
              "Activate",       "ActivateSpace", "AgentAnswered", "Close",     "CreateFolder", "CreateSpace",
              "ExpandPeek",     "Move",          "SetSidebarMode", "SetSplitStops", "SplitNext",   "SplitWith",
+             "SetSidebarWidth",
              "ToggleFolder",   "Unsplit",       "VideoCommand",   "VideoPointer",
              // the tab list's tools (//wubble/sites.h has tidy's own op, tabs.tidy)
              "CloseDuplicates", "MenuPick",     "OpenMenu",       "RenameFolder",  "ToggleMute",   "ToggleMuteSite",
@@ -924,6 +1038,13 @@ void WubbleHostView::Place() {
                                     shown.end()) {
     shown = {{active, fullscreen ? Pane{.rect = GetLocalBounds()} : content_}};
   }
+  // Each shown page's background colour, in BOTTOM's order (its content, or its panes): what a bowing string shows
+  // past the page's box (chrome.tsx .wb-bulge; layout.content's reply). Blink's default, white, until the page has one.
+  grounds_.clear();
+  for (const auto& [contents, pane] : shown) {
+    const std::optional<SkColor> color = contents ? contents->GetBackgroundColor() : std::nullopt;
+    grounds_.Append(color_utils::SkColorToRgbaString(color.value_or(SK_ColorWHITE)));
+  }
   // The peek's page is in its card only: a native view has one parent, and a second view would take it from the first
   // (Chrome made the peek its active tab; the store expands it into a row next).
   content::WebContents* peeked = PeekContents();
@@ -978,6 +1099,7 @@ void WubbleHostView::Place() {
     if (want(i)) {
       view->SetBoundsRect(shown[i].second.rect);
       view->SetCornerRadii(shown[i].second.radii);
+      view->SetEdges(shown[i].second);
       view->SetWebContents(want(i));
     }
   }
@@ -1256,8 +1378,8 @@ void WubbleHostView::Overlay(std::string_view surface, std::string_view step) {
       window->SetEventTargeter(std::make_unique<TopTargeter>(host));
     }
   };
-  // A surface over the page goes and leaves the focus where it is, giving it back to the page when a click on the
-  // surface took it.
+  // A surface over the page that never took the focus by itself goes; it gives the focus back to the page when a
+  // click on it took it.
   static constexpr auto kHideOver = [](WubbleHostView& host) {
     const bool focused = host.surfaces_[kTop] && host.surfaces_[kTop]->HasFocus();
     if (host.surfaces_[kTop] && !host.AnyOpen(kSurfaceNames)) {
@@ -1286,6 +1408,11 @@ void WubbleHostView::Overlay(std::string_view surface, std::string_view step) {
       {"StatusBubble", "Hide", kHideOver},
       {"Toast", "Show", kShowTop},
       {"Toast", "Hide", kHideOver},
+      // The hidden sidebar's button and peek, the same way (the peek's sidebar takes the focus only when clicked).
+      {"SidebarButton", "Show", kShowTop},
+      {"SidebarButton", "Hide", kHideOver},
+      {"SidebarPeek", "Show", kShowTop},
+      {"SidebarPeek", "Hide", kHideOver},
       // Show it and focus it.
       {{}, "Show",
        [](WubbleHostView& host) {
@@ -1324,7 +1451,34 @@ void WubbleHostView::Overlay(std::string_view surface, std::string_view step) {
     const ui::Accelerator escape(ui::VKEY_ESCAPE, ui::EF_NONE);
     peek ? AddAccelerator(escape) : RemoveAccelerator(escape);
   }
+  ClipTop();
   Emit("overlay", OverlayState());
+}
+
+void WubbleHostView::ClipTop() {
+  views::WebView* top = surfaces_[kTop];
+  if (!top) {
+    return;
+  }
+  // While only surfaces over the page are open (the video controls, the notices, the hidden sidebar's button and peek)
+  // and each is at rest on screen, the compositor draws TOP over their panels alone, not as a quad over the whole
+  // window every frame (the button stays while the sidebar is hidden). One coming or going, or a surface that takes all
+  // of TOP, lifts the clip, so its animation shows whole.
+  const bool rest = !AnyOpen(kTakeAll) && std::ranges::all_of(kOverPage, [this](std::string_view surface) {
+                      const std::string phase = Phase(surface);
+                      return phase == "closed" || phase == "open";
+                    });
+  gfx::Rect clip;
+  if (rest) {
+    for (const auto& [surface, panels] : over_panels_) {
+      for (const Pane& panel : panels) {
+        clip.Union(panel.rect);
+      }
+    }
+    clip.Offset(-top->bounds().OffsetFromOrigin());
+  }
+  // an empty rect clips nothing
+  top->holder()->SetNativeViewClipRect(clip);
 }
 
 void WubbleHostView::StateChanged() {
@@ -1386,6 +1540,8 @@ base::Value WubbleHostView::OverlayState() const {
                          .Set("menu", Phase("Menu"))
                          .Set("strip", Phase("VideoStrip"))
                          .Set("notices", NoticeState())
+                         .Set("button", Phase("SidebarButton"))
+                         .Set("sidebarPeek", Phase("SidebarPeek"))
                          .Set("video", StripVideo())
                          .Set("anchor", popup_anchor_.Clone())
                          .Set("ask", Ask() ? base::Value(Ask()->Clone()) : base::Value())
@@ -1567,6 +1723,8 @@ bool WubbleHostView::Command(int id) {
       {IDC_SELECT_TAB_6, true, {}, R"({"Index":6})"},
       {IDC_SELECT_TAB_7, true, {}, R"({"Index":7})"},
       {IDC_SELECT_LAST_TAB, true, {}, R"("Last")"},
+      // the design's Ctrl+S cycles the sidebar (hidden, or back extended): Chrome's Save page gives way
+      {IDC_SAVE_PAGE, false, {}, R"("Sidebar")"},
   };
   const auto* row = std::ranges::find(kTaken, id, &Taken::command);
   const bool fullscreen = GetWidget() && GetWidget()->IsFullscreen();

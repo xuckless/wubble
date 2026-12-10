@@ -25,11 +25,21 @@ class Layer;
 
 namespace wubble {
 
-// A rect in host coordinates with its corner radii: the page's content rect, or an overlay panel.
+// A page's edge bowed along a seam's string (the shell's bow.ts edgeTable, as wubble 0.6.6's bow::EdgeTable): how far
+// it is displaced at every `step` px down from the page's top. Empty while straight.
+struct Edge {
+  float step = 0;
+  std::vector<float> offset;
+};
+
+// A rect in host coordinates with its corner radii: the page's content rect, or an overlay panel. A page's left and
+// right edges may bow (host_view.cc ViewportView).
 struct Pane {
   gfx::Rect rect;
   gfx::RoundedCornersF radii;
   float blur = 0;
+  Edge left;
+  Edge right;
 };
 
 class GlassView : public views::View {
