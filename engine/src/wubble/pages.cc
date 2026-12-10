@@ -1,0 +1,360 @@
+// Copyright 2026 The wubble Authors. Licensed under GPL-3.0-only.
+
+#include "wubble/pages.h"
+
+#include <algorithm>
+#include <memory>
+#include <optional>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "base/containers/span.h"
+#include "base/functional/bind.h"
+#include "base/json/json_reader.h"
+#include "base/memory/scoped_refptr.h"
+#include "base/memory/weak_ptr.h"
+#include "base/no_destructor.h"
+#include "base/strings/strcat.h"
+#include "base/strings/string_number_conversions.h"
+#include "base/types/expected.h"
+#include "base/types/expected_macros.h"
+#include "base/values.h"
+#include "chrome/browser/content_settings/host_content_settings_map_factory.h"
+#include "chrome/browser/history/top_sites_factory.h"
+#include "chrome/browser/profiles/profile.h"
+#include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
+#include "chrome/browser/ui/tabs/tab_strip_model.h"
+#include "components/content_settings/core/browser/host_content_settings_map.h"
+#include "components/content_settings/core/common/content_settings_types.h"
+#include "components/history/core/browser/top_sites.h"
+#include "components/tabs/public/tab_interface.h"
+#include "components/version_info/version_info.h"
+#include "content/public/browser/render_frame_host.h"
+#include "content/public/browser/web_contents.h"
+#include "content/public/browser/web_ui.h"
+#include "content/public/browser/web_ui_message_handler.h"
+#include "url/gurl.h"
+#include "url/origin.h"
+#include "wubble/agents.h"
+#include "wubble/extensions.h"
+#include "wubble/host_view.h"
+#include "wubble/import.h"
+#include "wubble/store.h"
+
+namespace wubble {
+
+namespace {
+
+using Result = base::expected<base::Value, std::string>;
+
+class PageHandler;
+
+struct Op {
+  std::string_view name;
+  Result (*run)(PageHandler& page, const base::DictValue& args);
+};
+
+// A page of ours in a tab: its host, the slice of the store's state it shows (and of whatever else `watch` hears
+// change), and what else it may ask.
+struct Page {
+  std::string_view host;
+  base::Value (*state)(PageHandler& page);
+  base::span<const Op> ops;
+  // What beside the store the page's state reads, or null.
+  std::vector<base::CallbackListSubscription> (*watch)(PageHandler& page, base::RepeatingClosure changed) = nullptr;
+};
+
+class PageHandler : public content::WebUIMessageHandler {
+ public:
+  explicit PageHandler(const Page& page) : page_(page) {}
+  PageHandler(const PageHandler&) = delete;
+  PageHandler& operator=(const PageHandler&) = delete;
+  ~PageHandler() override = default;
+
+  Profile* profile() { return Profile::FromWebUI(web_ui()); }
+  content::WebContents* contents() { return web_ui()->GetWebContents(); }
+  // The hosted window the page's tab is in, if any.
+  WubbleHostView* host() {
+    tabs::TabInterface* tab = tabs::TabInterface::MaybeGetFromContents(contents());
+    BrowserWindowInterface* browser = tab ? tab->GetBrowserWindowInterface() : nullptr;
+    return browser ? WubbleHostView::ForBrowser(browser) : nullptr;
+  }
+  // The store's state (wubble-core's, as JSON), or none before its file is read.
+  const base::DictValue* store() { return Store::Of(profile()).state().GetIfDict(); }
+  void Emit(std::string_view topic, base::Value payload) {
+    if (IsJavascriptAllowed()) {
+      CallJavascriptFunction("__wubbleEvent", base::Value(topic), payload);
+    }
+  }
+  base::WeakPtr<PageHandler> weak() { return weak_factory_.GetWeakPtr(); }
+
+ private:
+  void RegisterMessages() override {
+    web_ui()->RegisterMessageCallback("wubbleRequest",
+                                      base::BindRepeating(&PageHandler::Request, base::Unretained(this)));
+    changes_ = Store::Of(profile()).Subscribe(base::BindRepeating(&PageHandler::Changed, base::Unretained(this)));
+    if (page_.watch) {
+      watched_ = page_.watch(*this, base::BindRepeating(&PageHandler::Changed, base::Unretained(this)));
+    }
+  }
+
+  // chrome.send('wubbleRequest', [id, op, args]), answered by __wubbleReply(id, ok, value): only from the page itself,
+  // the tab's main frame at the page's own origin.
+  void Request(const base::ListValue& args) {
+    content::RenderFrameHost* frame = contents()->GetPrimaryMainFrame();
+    if (args.size() != 3 || !args[1].is_string() || web_ui()->GetRenderFrameHost() != frame ||
+        frame->GetLastCommittedOrigin() != url::Origin::Create(GURL(base::StrCat({"chrome://", page_.host})))) {
+      return;
+    }
+    AllowJavascript();
+    const std::string& op = args[1].GetString();
+    const base::DictValue none;
+    const base::DictValue* params = args[2].GetIfDict();
+    Result result = base::unexpected("unknown op " + op);
+    if (op == "page.state") {
+      sent_ = page_.state(*this);
+      result = sent_.Clone();
+    } else if (const auto row = std::ranges::find(page_.ops, op, &Op::name); row != page_.ops.end()) {
+      result = row->run(*this, params ? *params : none);
+    }
+    CallJavascriptFunction("__wubbleReply", args[0], base::Value(result.has_value()),
+                           result.has_value() ? std::move(result).value() : base::Value(std::move(result).error()));
+  }
+
+  // The store changed: the page hears its slice when that changed.
+  void Changed() {
+    if (!IsJavascriptAllowed()) {
+      return;
+    }
+    base::Value state = page_.state(*this);
+    if (state != sent_) {
+      sent_ = state.Clone();
+      Emit("state", std::move(state));
+    }
+  }
+
+  const Page& page_;
+  // The slice the page has.
+  base::Value sent_;
+  base::CallbackListSubscription changes_;
+  std::vector<base::CallbackListSubscription> watched_;
+  base::WeakPtrFactory<PageHandler> weak_factory_{this};
+};
+
+// ----- the start page
+
+// Chrome's most visited sites the start page shows, as the design's shortcut row (its seven sites).
+constexpr size_t kSites = 7;
+
+// {space: {name, theme}, appearance}: the Space of the window the page shows in (its name, accent and the dyes of its
+// liquid) and how the shell moves (breathe, calm).
+base::Value StartState(PageHandler& page) {
+  base::DictValue out;
+  const base::DictValue* store = page.store();
+  if (!store) {
+    return base::Value(std::move(out));
+  }
+  if (const base::DictValue* appearance = store->FindDictByDottedPath("saved.appearance")) {
+    out.Set("appearance", appearance->Clone());
+  }
+  WubbleHostView* host = page.host();
+  const base::DictValue* windows = store->FindDictByDottedPath("session.windows");
+  const std::optional<int> shown = host && windows ? windows->FindInt(base::NumberToString(host->window())) : std::nullopt;
+  const base::ListValue* spaces = store->FindListByDottedPath("saved.spaces");
+  const base::ListValue none;
+  for (const base::Value& space : spaces && shown ? *spaces : none) {
+    const base::DictValue* dict = space.GetIfDict();
+    if (dict && dict->FindInt("id") == shown) {
+      const std::string* name = dict->FindString("name");
+      const base::DictValue* theme = dict->FindDict("theme");
+      out.Set("space", base::DictValue()
+                           .Set("name", name ? *name : std::string())
+                           .Set("theme", theme ? theme->Clone() : base::DictValue()));
+    }
+  }
+  return base::Value(std::move(out));
+}
+
+constexpr Op kStartOps[] = {
+    // Chrome's most visited sites come as a `sites` event: [{url, title}].
+    {"start.sites",
+     [](PageHandler& page, const base::DictValue&) -> Result {
+       scoped_refptr<history::TopSites> sites = TopSitesFactory::GetForProfile(page.profile());
+       if (!sites) {
+         return base::unexpected("no most visited sites");
+       }
+       sites->GetMostVisitedURLs(base::BindOnce(
+           [](base::WeakPtr<PageHandler> page, const history::MostVisitedURLList& urls) {
+             base::ListValue list;
+             for (const history::MostVisitedURL& url : base::span(urls).first(std::min(urls.size(), kSites))) {
+               list.Append(base::DictValue().Set("url", url.url.spec()).Set("title", url.title));
+             }
+             if (page) {
+               page->Emit("sites", base::Value(std::move(list)));
+             }
+           },
+           page.weak()));
+       return base::Value();
+     }},
+    // {q, from: {x, y}}: the search field hands over to the command bar (the design's start page: a click opens it out
+    // of the field, typing opens it with what was typed), in this tab (Here). Only while the page is its window's
+    // active tab.
+    {"start.command",
+     [](PageHandler& page, const base::DictValue& args) -> Result {
+       WubbleHostView* host = page.host();
+       if (!host || host->kind() != WubbleHostView::Kind::kWindow ||
+           host->browser()->GetTabStripModel()->GetActiveWebContents() != page.contents()) {
+         return base::unexpected("not the window's page");
+       }
+       const std::string* q = args.FindString("q");
+       const base::DictValue* from = args.FindDict("from");
+       host->OpenCommand(base::DictValue()
+                             .Set("mode", "here")
+                             .Set("q", q ? q->substr(0, 256) : std::string())
+                             .Set("from", from ? from->Clone() : base::DictValue()),
+                         page.contents());
+       return base::Value();
+     }},
+};
+
+// ----- the settings page
+
+// The settings the store owns, as Settings shows them: a row here and in settings.tsx WRITE.
+constexpr std::string_view kSettings[] = {"sidebar", "sleep", "appearance", "agents"};
+
+// The start page's slice (the Space, for the accent; appearance) with {sidebar, sleep}, the same from a new store
+// (`defaults`, what Reset goes back to), Chrome's version (About) and the profile import's status (Import,
+// //wubble/import.h).
+base::Value SettingsState(PageHandler& page) {
+  static const base::NoDestructor<base::Value> kDefaults(
+      base::JSONReader::Read(std::string(core::defaults_json()), base::JSON_PARSE_RFC).value_or(base::Value()));
+  base::DictValue out = std::move(StartState(page).GetDict());
+  out.Set("version", version_info::GetVersionNumber());
+  base::DictValue defaults;
+  const base::DictValue* saved = page.store() ? page.store()->FindDict("saved") : nullptr;
+  for (std::string_view key : kSettings) {
+    if (const base::Value* value = saved ? saved->Find(key) : nullptr) {
+      out.Set(key, value->Clone());
+    }
+    if (const base::Value* value = kDefaults->is_dict() ? kDefaults->GetDict().Find(key) : nullptr) {
+      defaults.Set(key, value->Clone());
+    }
+  }
+  out.Set("defaults", std::move(defaults));
+  out.Set("import", ProfileImport::Of(page.profile()).Status());
+  out.Set("extensions", InstalledExtensions::Of(page.profile()).Status());
+  // Picture in picture on switching away from a playing video: Chrome's own setting (its default), which Chrome's
+  // auto-PiP tab helper reads.
+  out.Set("autoPip", HostContentSettingsMapFactory::GetForProfile(page.profile())
+                             ->GetDefaultContentSetting(ContentSettingsType::AUTO_PICTURE_IN_PICTURE) ==
+                         CONTENT_SETTING_ALLOW);
+  // Agents (MCP): the status of the store's switch, the relay's command and the agent apps here (agents::Info).
+  const std::optional<bool> host = saved ? saved->FindBoolByDottedPath("agents.host") : std::nullopt;
+  out.Set("mcp", agents::Info(host.value_or(false)));
+  return base::Value(std::move(out));
+}
+
+constexpr Op kSettingsOps[] = {
+    // {action}: a change of a setting, into the store; profile-wide, so no window. A setting the page gains is a row
+    // of the list.
+    {"settings.dispatch",
+     [](PageHandler& page, const base::DictValue& args) -> Result {
+       static constexpr std::string_view kSettingsActions[] = {"SetAgents", "SetAppearance", "SetSidebarMode",
+                                                               "SetSleep"};
+       ASSIGN_OR_RETURN(base::DictValue action, ActionOf(args, kSettingsActions));
+       Store::Of(page.profile()).Dispatch(std::move(action));
+       return base::Value();
+     }},
+    // Import: the page asks; the host finds, reads and writes (the status comes with the page's state). The store gets
+    // Arc's sidebar from the host (Action::Import), never from the page. Searches the machine for sources again.
+    {"import.detect",
+     [](PageHandler& page, const base::DictValue&) -> Result {
+       ProfileImport::Of(page.profile()).Detect();
+       return base::Value();
+     }},
+    // {picker: "file" | "folder"}: Chrome's file chooser; what the pick holds joins the sources.
+    {"import.choose",
+     [](PageHandler& page, const base::DictValue& args) -> Result {
+       const std::string* picker = args.FindString("picker");
+       RETURN_IF_ERROR(ProfileImport::Of(page.profile()).Choose(picker ? *picker : "", page.contents()));
+       return base::Value();
+     }},
+    // {source, items}: imports the items ("spaces", "bookmarks", "history", "passwords") the user chose of a listed
+    // source (its id in the status' sources).
+    {"import.run",
+     [](PageHandler& page, const base::DictValue& args) -> Result {
+       const std::string* source = args.FindString("source");
+       const base::ListValue* items = args.FindList("items");
+       if (!source || !items) {
+         return base::unexpected("no source or items");
+       }
+       RETURN_IF_ERROR(ProfileImport::Of(page.profile()).Run(*source, *items, page.contents()));
+       return base::Value();
+     }},
+    // Extensions: {id, on} for the switches; {id} for remove (Chrome's confirmation) and options; {picker: "file" |
+    // "folder"} for an install. Chrome applies each at once; the list comes with the page's state.
+    {"extensions.enable",
+     [](PageHandler& page, const base::DictValue& args) -> Result {
+       const std::string* id = args.FindString("id");
+       RETURN_IF_ERROR(InstalledExtensions::Of(page.profile()).Enable(id ? *id : "", args.FindBool("on").value_or(false)));
+       return base::Value();
+     }},
+    {"extensions.private",
+     [](PageHandler& page, const base::DictValue& args) -> Result {
+       const std::string* id = args.FindString("id");
+       RETURN_IF_ERROR(InstalledExtensions::Of(page.profile()).Private(id ? *id : "", args.FindBool("on").value_or(false)));
+       return base::Value();
+     }},
+    {"extensions.remove",
+     [](PageHandler& page, const base::DictValue& args) -> Result {
+       const std::string* id = args.FindString("id");
+       RETURN_IF_ERROR(InstalledExtensions::Of(page.profile()).Remove(id ? *id : "", page.contents()));
+       return base::Value();
+     }},
+    {"extensions.options",
+     [](PageHandler& page, const base::DictValue& args) -> Result {
+       const std::string* id = args.FindString("id");
+       WubbleHostView* host = page.host();
+       RETURN_IF_ERROR(InstalledExtensions::Of(page.profile()).Options(id ? *id : "", host ? host->browser() : nullptr));
+       return base::Value();
+     }},
+    {"extensions.install",
+     [](PageHandler& page, const base::DictValue& args) -> Result {
+       const std::string* picker = args.FindString("picker");
+       RETURN_IF_ERROR(InstalledExtensions::Of(page.profile()).Install(picker ? *picker : "", page.contents()));
+       return base::Value();
+     }},
+    // {on}: picture in picture on switching away from a playing video, for every site (Chrome's default of its
+    // setting; a site's own choice in Chrome's settings still wins). Off blocks it.
+    {"pip.auto",
+     [](PageHandler& page, const base::DictValue& args) -> Result {
+       HostContentSettingsMapFactory::GetForProfile(page.profile())
+           ->SetDefaultContentSetting(ContentSettingsType::AUTO_PICTURE_IN_PICTURE,
+                                      args.FindBool("on").value_or(false) ? CONTENT_SETTING_ALLOW
+                                                                          : CONTENT_SETTING_BLOCK);
+       return base::Value();
+     }},
+};
+
+// Every page of ours in a tab is a row here.
+constexpr Page kPages[] = {
+    {kStartHost, &StartState, kStartOps},
+    {kSettingsHost, &SettingsState, kSettingsOps,
+     [](PageHandler& page, base::RepeatingClosure changed) {
+       std::vector<base::CallbackListSubscription> watched;
+       watched.push_back(ProfileImport::Of(page.profile()).Subscribe(changed));
+       watched.push_back(InstalledExtensions::Of(page.profile()).Subscribe(changed));
+       watched.push_back(agents::Look(std::move(changed)));
+       return watched;
+     }},
+};
+
+}  // namespace
+
+std::unique_ptr<content::WebUIMessageHandler> PageHandlerFor(std::string_view host) {
+  const auto* page = std::ranges::find(kPages, host, &Page::host);
+  return page == std::end(kPages) ? nullptr : std::make_unique<PageHandler>(*page);
+}
+
+}  // namespace wubble
