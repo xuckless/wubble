@@ -475,22 +475,8 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
             notices::dismiss(state, Some(window), fx);
             enter_space(state, window, space, fx)
         }
-        Action::CreateSpace {
-            window,
-            name,
-            icon,
-            theme,
-            container,
-        } => {
-            let id = SpaceId(state.saved.fresh_id());
-            state.saved.spaces.push(Space {
-                id,
-                name,
-                icon,
-                theme,
-                container,
-                ..Default::default()
-            });
+        Action::CreateSpace { window, container } => {
+            let id = new_space(state, container);
             enter_space(state, window, id, fx);
         }
         Action::DeleteSpace { space } => {
@@ -1417,6 +1403,19 @@ fn load(
 }
 
 /// `window` shows `space` with its selected row, else its first row, else a new tab.
+/// A new Space, last: "Space n" in the default Spaces' looks in turn (the Spaces popup's New Space,
+/// a row dropped on it, a window that needs one).
+fn new_space(state: &mut State, container: ContainerId) -> SpaceId {
+    let n = state.saved.spaces.len();
+    let id = SpaceId(state.saved.fresh_id());
+    state.saved.spaces.push(Space {
+        name: format!("Space {}", n + 1),
+        container,
+        ..default_space(n, id)
+    });
+    id
+}
+
 fn enter_space(state: &mut State, window: WindowId, space: SpaceId, fx: &mut Vec<Effect>) {
     let Some(s) = state.saved.space(space) else {
         return;

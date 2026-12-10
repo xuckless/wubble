@@ -198,11 +198,10 @@ pub enum Action {
         window: WindowId,
         space: SpaceId,
     },
+    /// A new Space, entered: "Space n" in the default looks in turn (the store names it).
     CreateSpace {
         window: WindowId,
-        name: String,
-        icon: String,
-        theme: Theme,
+        #[serde(default)]
         container: ContainerId,
     },
     /// Closes its tabs, forgets its rows and the routes to it. The last space stays.

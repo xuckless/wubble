@@ -3,9 +3,11 @@
 //! `apply`, kept here so `reduce.rs` stays one line per action; they reuse its row helpers
 //! (`rehome`, `split_into`, `activate`, `step`).
 
-use super::{activate, rehome, split_adding, split_into, step, tabs, unshown, window_of};
+use super::{
+    activate, new_space, rehome, split_adding, split_into, step, tabs, unshown, window_of,
+};
 use crate::action::Effect;
-use crate::state::{Holder, ItemId, Node, Space, SpaceId, State, WindowId, default_space};
+use crate::state::{ContainerId, Holder, ItemId, Node, SpaceId, State, WindowId};
 use crate::surface::{Phase, Surface, SurfaceEvent};
 use crate::tabdrag::{self, Do, Drag, Input, Over};
 use crate::tabmenu::Run;
@@ -82,7 +84,7 @@ fn run(state: &mut State, window: WindowId, d: Do, fx: &mut Vec<Effect>) {
         Do::CloseSpaces => step(state, window, Surface::Spaces, SurfaceEvent::Close, fx),
         Do::ToSpace { row, space } => _ = to_space(state, window, row, space, fx),
         Do::ToNewSpace { row } => {
-            let space = new_space(state);
+            let space = new_space(state, ContainerId::default());
             _ = to_space(state, window, row, space, fx);
         }
         Do::Split { row, side } => _ = split_into(state, window, row, Some(side), fx),
@@ -105,18 +107,6 @@ fn to_space(
     tabs::run_menu(state, window, Run::MoveToSpace { tab: row, space }, fx)
 }
 
-/// A new Space as the Spaces popup's New Space makes one (the shell's `act.newSpace`: "Space n",
-/// the design's looks in turn).
-fn new_space(state: &mut State) -> SpaceId {
-    let n = state.saved.spaces.len();
-    let id = SpaceId(state.saved.fresh_id());
-    state.saved.spaces.push(Space {
-        name: format!("Space {}", n + 1),
-        ..default_space(n, id)
-    });
-    id
-}
-
 /// `row` of a Space into the Space window `to` shows, selected there and the window in front;
 /// `None`: into the Space the next window shows (the first no window shows, else a new one, as
 /// 0.6.6's `space_for_window`), and that window opens with it (`Effect::NewWindow`). The Space it
@@ -134,7 +124,7 @@ pub(super) fn to_window(
         Some(window) => *state.session.windows.get(&window)?,
         None => match unshown(state, state.saved.last_space) {
             free if window_of(state, free).is_none() => free,
-            _ => new_space(state),
+            _ => new_space(state, ContainerId::default()),
         },
     };
     if space == from {

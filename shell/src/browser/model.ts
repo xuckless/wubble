@@ -342,10 +342,9 @@ export const act = {
    *  in a folder (DropOnto). */
   dropOnto: (s: State, item: Item, target: Item) => dispatch({ type: 'DropOnto', window: s.window, node: nodeOf(item), onto: nodeOf(target) }),
   space: (s: State, i: number) => dispatch({ type: 'ActivateSpace', window: s.window, space: s.spaces[i].id }),
-  /** A new Space, tinted as the design's Spaces in turn. */
+  /** A new Space, entered; the store names and dresses it. */
   newSpace(s: State) {
-    const look = SPACES[s.spaces.length % SPACES.length];
-    return dispatch({ type: 'CreateSpace', window: s.window, name: `Space ${s.spaces.length + 1}`, icon: look.id, theme: { accent: look.accent, dye: [...look.dye] }, container: '' });
+    return dispatch({ type: 'CreateSpace', window: s.window });
   },
   /** The selected row to the end of the pinned list, or back to the top of the unpinned rows. */
   pin(s: State) {
