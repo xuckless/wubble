@@ -30,14 +30,15 @@ import { Favicon, Icon, faviconOf } from './icons';
 import { titleOf } from './tabs';
 import { pageInfo } from './site';
 
-/** `stay`: the bar stays open after it runs. */
-interface Item { key: string; label: string; hint: string; icon: ComponentChildren; run(): unknown; stay?: boolean }
+/** `stay`: the bar stays open after it runs. `after`: it runs once the bar has gone (a Chrome bubble it opens would
+ *  close as the bar's going gives the focus back to the page). */
+interface Item { key: string; label: string; hint: string; icon: ComponentChildren; run(): unknown; stay?: boolean; after?: boolean }
 
 // @source command-bar
 export const CMD = { in: motion.dropdown.in, out: motion.dropdown.out, from: motion.dropdown.from, stagger: motion.overlap.stagger, rows: 7 } as const;
 
-/** The command bar's own rows: [label, icon, what it does]. */
-const COMMANDS: [string, string, (s: State) => unknown][] = [
+/** The command bar's own rows: [label, icon, what it does, whether it runs once the bar has gone]. */
+const COMMANDS: [string, string, (s: State) => unknown, boolean?][] = [
   ['New space', 'space', act.newSpace],
   ['Pin or unpin tab', 'pin', act.pin],
   ['Add tab to essentials', 'pin', act.essential],
@@ -46,7 +47,7 @@ const COMMANDS: [string, string, (s: State) => unknown][] = [
   ['Tidy tabs by site', 'folder', act.tidy],
   ['Close duplicate tabs', 'duplicate', act.dedupe],
   // Chrome's page info, as from the address field's site icon (./site.ts)
-  ['Site information', 'lock', pageInfo],
+  ['Site information', 'lock', pageInfo, true],
   ...([['Sidebar: icons only', 'rail', 'rail'], ['Sidebar: hide', 'sidebar', 'hidden'], ['Sidebar: full', 'sidebar', 'extended']] as const)
     .map(([label, icon, mode]): [string, string, (s: State) => unknown] => [label, icon, () => act.sidebar(mode as SidebarMode)]),
   // wubble 0.6.6's page tools (crates/wubble-core/src/action.rs ActionInfo titles), on the selected page
@@ -121,10 +122,11 @@ export function CommandBar({ store, command, leaving, bar, onDone }: {
       ];
       out.push(...split.filter(it => !t || it.label.toLowerCase().includes(t)));
     }
-    COMMANDS.forEach(([label, icon, run]) => { if (!t || label.toLowerCase().includes(t)) out.push({ key: label, label, hint: '', icon: <Icon name={icon} />, run: () => run(s) }); });
+    COMMANDS.forEach(([label, icon, run, after]) => { if (!t || label.toLowerCase().includes(t)) out.push({ key: label, label, hint: '', icon: <Icon name={icon} />, run: () => run(s), after }); });
     return out.slice(0, CMD.rows);
   }, [q, s, found, mode, beside]);
-  const run = (it: Item) => { it.run(); if (!it.stay) close(); };
+  const later = useRef<Item>();
+  const run = (it: Item) => { if (it.after) later.current = it; else it.run(); if (!it.stay) close(); };
 
   // Chrome's suggestions for the text, as it changes (one query a keystroke, as in Chrome's omnibox)
   useEffect(() => { request('omnibox.query', { text: q, mode: OPEN[mode] }); }, [q, mode]);
@@ -179,7 +181,7 @@ export function CommandBar({ store, command, leaving, bar, onDone }: {
     <div class={`wb-scrim${leaving ? ' wb-scrim-out' : ''}`} onClick={close} />
     <div ref={bar} class={`wb-cmd wb-thick wb-glass${leaving ? ' wb-cmd-out' : ''}`} role="dialog" aria-label="Command bar"
       style={{ transformOrigin: origin, ['--wb-accent' as string]: s.spaces[s.space].accent }} onKeyDown={key}
-      onAnimationEnd={e => { if (e.target === e.currentTarget) onDone(); }}>
+      onAnimationEnd={e => { if (e.target !== e.currentTarget) return; onDone(); if (leaving) later.current?.run(); }}>
       <div class="wb-cmd-head">
         <Icon name="search" />
         <input ref={input} class="wb-cmd-in" value={q} onInput={e => setQ(e.currentTarget.value)}
