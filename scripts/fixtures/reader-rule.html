@@ -7,8 +7,8 @@
   essay cell: "NAVIGATION STRIP" and "BANNER" must be absent, the essay's three paragraphs present.
   Serve it under the rule's host without touching the network:
     cd scripts/fixtures && python3 -m http.server 8765 --bind 127.0.0.1 &
-    wubble "--host-resolver-rules=MAP * ~NOTFOUND, MAP www.paulgraham.com 127.0.0.1" http://www.paulgraham.com:8765/reader-rule.html
-  (`MAP` for the one host, everything else unresolvable.) Then Alt+Mod+R: the pill is offered by the rule alone.
+    wubble "--host-resolver-rules=MAP www.paulgraham.com 127.0.0.1, MAP * ~NOTFOUND" http://www.paulgraham.com:8765/reader-rule.html
+  (`MAP` for the one host first: the first rule that matches wins; everything else unresolvable.) Then Alt+Mod+R: the pill is offered by the rule alone.
 -->
 <body>
 <table><tr>
