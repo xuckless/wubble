@@ -60,6 +60,11 @@ inline constexpr int kPadPanel = 13;
 inline constexpr int kPadButton = 13;
 inline constexpr int kGap = 8;
 
+// What a little window draws around its page (little.tsx: .wb-little .wb-main-in): the inset on the left, right and
+// bottom (tokens.ts chrome.inset), the bar on top (size.rowTall).
+inline constexpr int kLittleInset = 8;
+inline constexpr int kLittleBar = 43;
+
 // The menu (tokens.ts popover, touch.css .tp-menu, .tp-mrow): the panel's padding, a row's height, its side padding and
 // its icon-to-text gap.
 inline constexpr int kMenuPad = 5;

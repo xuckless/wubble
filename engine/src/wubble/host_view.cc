@@ -122,6 +122,7 @@
 #include "wubble/notices.h"
 #include "wubble/omnibox.h"
 #include "wubble/sites.h"
+#include "wubble/skin.h"
 #include "wubble/page_tools.h"
 #include "wubble/store.h"
 #include "wubble/video.h"
@@ -176,10 +177,6 @@ std::string& LaunchToken() {
 // beside the window it comes from.
 constexpr gfx::Size kLittleSize(1200, 800);
 constexpr float kLittleShare = 2.f / 3;
-// What a little window draws around its page (little.tsx: .wb-little .wb-main-in): the inset on the left, right and
-// bottom, the bar on top. tokens.ts chrome.inset and size.rowTall.
-constexpr int kLittleInset = 8;
-constexpr int kLittleBar = 43;
 
 // The surfaces of TOP the shell may name (overlay.open, overlay.close): surface.rs Surface, as serde writes it. Those
 // over the page come last, from the video controls on (kOverPage: the video controls, the notices, the hidden
@@ -561,10 +558,11 @@ void WubbleHostView::Attach(BrowserWindowInterface* browser, bool fit_page) {
       // window.open's width and height are the page's (0.6.6 grew the window by its frame, crates/wubble-core
       // window.rs popup_window): the window gets the bar and the inset on top, within the display.
       gfx::Rect bounds = browser->GetWindow()->GetBounds();
-      bounds.set_size({bounds.width() + 2 * kLittleInset, bounds.height() + kLittleBar + kLittleInset});
+      bounds.set_size({bounds.width() + 2 * skin::kLittleInset, bounds.height() + skin::kLittleBar + skin::kLittleInset});
       bounds.AdjustToFit(display::Screen::Get()->GetDisplayNearestWindow(view->GetWidget()->GetNativeWindow()).work_area());
       browser->GetWindow()->SetBounds(bounds);
     }
+  }
 }
 
 // static
