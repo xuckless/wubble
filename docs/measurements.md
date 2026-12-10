@@ -634,3 +634,103 @@ profile of each browser, Firefox with telemetry and updates off. `results.md` gi
 owner's goal is wubble better in every state. Results stay in `.local/bench/<time>/`; copy the table here
 with the load average.
 
+
+## Chromium base against wubble 0.6.6 (2026-12-09, Phase 0 spike)
+
+`scripts/bench/linux-compare.py --wubble ~/.local/bin/wubble --against chromium=…/out/Default/helium`: wubble 0.6.6
+(CEF 156 + Slint, release) against the bare Phase 0 base (Helium 0.23.0.1 on Chromium 159.0.8154.58, no `//wubble`
+yet). i7-14700F, RTX 5060 / NVIDIA 620.73.04, invisible display 1360x880 at 300 Hz, windows 1280x800, 20 s per
+state, 1 round; load average 12.9 at the start (the base build had just ended), 0.9 at the end. Full table:
+`.local/bench/20261209-055500/results.md`. Cells are 0.6.6 / base.
+
+| State | G instr/s | CPU % median | main CPU % | GPU proc % | PSS MB | GPU busy % | what it saw |
+|---|---|---|---|---|---|---|---|
+| idle | 0.0 / 0.0 | 0.5 / 0.0 | 0.0 / 0.0 | 0.0 / 0.0 | 680 / 989 | 4 / 4 | |
+| animation | 1.0 / 1.1 | 32.0 / 24.5 | 11.8 / 2.9 | 9.8 / 11.8 | 704 / 942 | 9 / 8.5 | 240 fps (CEF cap) / 300 fps |
+| video 1080p60 | 2.6 / 2.7 | 32.1 / 32.4 | 4.9 / 1.0 | 6.9 / 4.9 | 740 / 1033 | 7 / 5 | 0.0 / 0.5 dropped/s |
+| video + find | 3.2 / 2.8 | 39.3 / 33.8 | 11.8 / 1.0 | 6.9 / 4.9 | 769 / 1025 | 10 / 5 | |
+| video + command | 2.8 / 2.5 | 32.4 / 31.9 | 4.4 / 1.0 | 6.9 / 4.9 | 773 / 999 | 7 / 5 | ctrl+k / ctrl+l |
+| scroll | 1.7 / 1.2 | 42.3 / 22.6 | 26.1 / 2.9 | 9.8 / 13.7 | 694 / 926 | 16 / 12 | page moved 2,984 / 5,969 px at 239 / 299 fps |
+| typing | 0.3 / 0.1 | 7.9 / 4.9 | 4.9 / 1.0 | 1.5 / 1.5 | 696 / 997 | 5 / 4 | |
+
+The base costs less CPU and GPU in every active state (the main process most: scroll 26 % → 3 %, the CEF copy and
+Slint render gone) and draws at the display's 300 Hz instead of CEF's 240 cap. It uses ~250–300 MB more PSS, likely mostly
+Helium's bundled uBlock Origin, whose MV2 background page runs from the start (0.6.6 blocks in Rust in-process);
+not broken down per process yet. 0.5 dropped frames/s on the 60 fps video at 300 Hz is the base's, not seen in
+0.6.6; check it again on the hosted build. Observations, one round, not asserted.
+
+## Phase 0 gate: the window host against stock (2026-12-09)
+
+`scripts/bench/linux-compare.py --engine …/out/Default/helium --rounds 2`: one binary (Helium 0.23.0.1 on Chromium
+159.0.8154.58 with `//wubble`), hosted (shell below, page in the rounded viewport, overlay on Ctrl+K) against
+`--wubble-stock` (Chrome's own window). Same machine and display as above, windows 1200x760 (a borderless window of
+80 % of the display's area is maximized by mutter as it maps, and Chromium 159 then never draws on the headless
+display, stock as well), 2 rounds alternating the order, load average 0.4 at the start. Full table:
+`.local/bench/20261209-061052/results.md`. Cells are hosted / stock.
+
+| State | G instr/s | CPU % median | main CPU % | GPU proc % | renderer % | PSS MB | what it saw |
+|---|---|---|---|---|---|---|---|
+| idle | 0.0 / 0.0 | 0.0 / 0.0 | 0.0 / 0.0 | 0.0 / 0.0 | 0.0 / 0.0 | 978 / 931 | |
+| animation | 1.0 / 1.1 | 23.6 / 24.6 | 2.9 / 2.9 | 10.8 / 11.8 | 9.8 / 9.8 | 987 / 969 | 300 fps both |
+| video 1080p60 | 2.7 / 2.7 | 33.3 / 33.3 | 1.0 / 1.0 | 4.9 / 4.9 | 26.5 / 26.4 | 992 / 998 | 0.6–0.8 / 0.2–0.5 dropped/s |
+| video + find | 2.8 / 2.6 | 32.3 / 33.3 | 1.0 / 1.0 | 4.9 / 5.4 | 26.4 / 26.5 | 1024 / 981 | |
+| video + overlay (Ctrl+K) / address bar (Ctrl+L) | 2.8 / 2.6 | 34.6 / 32.3 | 1.0 / 1.0 | 6.9 / 4.9 | 26.5 / 26.4 | 977 / 1002 | glass over the video while open |
+| scroll | 0.8 / 1.1 | 18.6 / 22.5 | 2.9 / 2.9 | 8.8 / 12.9 | 5.9 / 5.4 | 968 / 1005 | 299 fps both |
+| typing | 0.1 / 0.1 | 4.9 / 4.4 | 1.0 / 1.0 | 2.0 / 1.0 | 2.0 / 2.0 | 1005 / 923 | |
+
+Gate (instructions/s at stock's): met. The browser process is identical in every state; normal browsing and video
+cost what stock costs. The open overlay costs ~0.2 G instr/s and ~2 % of a core in the GPU process over video (the
+glass blur and the overlay page), allowed for a short-lived surface. The shell renderer adds ~50–80 MB PSS. Dropped
+video frames at 300 Hz are within the two runs' spread of each other. Observations, 2 rounds, not asserted.
+
+## The scene behind the chrome: idle and 120 Hz (2026-12-09)
+
+The design's living backdrop and glass (`shell/src/core/gl/`, `shell/src/browser/desktop.tsx`) in BOTTOM, WebGL2 on
+ANGLE (RTX 5060), stopping at rest: a wake holds the liquid at full speed for 1.25 s (8.3 s when a window opens),
+then it slows to a stop and the requestAnimationFrame loop ends. Same machine and invisible display as above
+(1360x880 at 300 Hz), windows 1200x760, the engine build embedding the shell. Idle: `scripts/bench/linux-compare.py
+--engine … --states idle,video,scroll,animation --rounds 2` (`.local/bench/20261209-072010/results.md`), hosted /
+stock. Effect: a dev-only CDP driver (`.local/bench/effect/effect.mjs`, not in the repo; `--remote-debugging-port=0`,
+`DevToolsActivePort`, node 22's WebSocket) over the bench's 1080p60 VP9 video page: 8 s untouched (BOTTOM's
+requestAnimationFrame calls counted), 10 s control (the same pointer path every 4 ms sent into the page, so BOTTOM
+sees none), 20 s effect (the path sent into BOTTOM with `Input.dispatchMouseEvent`, across the sidebar and the
+address field); BOTTOM's frame times are its own rAF deltas, the video's frames from `getVideoPlaybackQuality` and
+`requestVideoFrameCallback`, instructions/s from `perf stat -e instructions:u -I 1000` on the tree (cpu_core +
+cpu_atom). Two runs.
+
+| State | G instr/s | BOTTOM fps | frame time median / p99 / max ms | frames > 8.33 ms | video shown / dropped per s |
+|---|---|---|---|---|---|
+| idle (bench), hosted / stock | 0.0 / 0.0 (32 / 27 M) | | | | |
+| video (bench), hosted / stock | 2.7 / 2.6 | | | | 59.5 / 0.5, 59.5 / 0.65 |
+| scroll (bench), hosted / stock | 0.8 / 1.3 | | | | |
+| animation (bench), hosted / stock | 1.0 / 1.2 | | | | |
+| video, scene at rest | 2.5, 2.6 | 0 rAF calls in 8 s | | | 59.6 / 0.6, 59.1 / 0.9 |
+| video + pointer into the page (control) | 3.4, 3.4 | | | | |
+| video + the scene animating | 6.1, 6.1 | 300.0, 300.0 | 3.3 / 3.4 / 3.7, 3.3 / 3.4 / 4.9 | 0 of 6,001, 0 of 6,002 | 59.9 / 0, 59.9 / 0 |
+
+At rest the scene costs nothing: BOTTOM makes no requestAnimationFrame call, and the idle tree matches stock (32 / 27
+M instr/s, spikes of Chrome's own timers both sides), so the Phase 2 gate's "idles at stock Chrome's cost" holds with
+the effects in. Animating, the scene draws every vsync of the 300 Hz display with a p99 frame of 3.4 ms (the 120 Hz
+budget is 8.33) and the video keeps 60 fps with nothing dropped. It is not free while it moves: ~2.7 G instr/s over
+the control at 300 Hz (~36 fluid passes with the emitters' splats, the composite, the blur pyramid and the glass: a
+full-window canvas every vsync), as much as the video itself. Capping the scene at 120 Hz would scale that by about
+120/300 (estimated, not measured). Observations, not asserted.
+
+## Phase 2 build-out: the gate after each lane (2026-12-09)
+
+`scripts/bench/linux-compare.py --engine helium`, 2 rounds, hosted / stock. Results under `.local/bench/<stamp>/results.md`.
+
+| After | idle CPU % | video CPU % | video G instr/s | other |
+|---|---|---|---|---|
+| Bridge (store in the browser) | 0.0 / 0.0 | 30.4 / 30.4 | 2.7 / 2.8 | scroll 6.9 / 7.9 % |
+| Restore, shortcuts, Chrome's UI | 0.0 / 0.0–0.5 | 30.3–30.4 / 30.3–30.9 | | |
+| Suggestions, extensions strip | 0.0 / 0.0 | 30.3–30.8 / 30.4 | | typing 4.4–4.9 % both |
+| Review fixes (posted dispatch) | 0.0 / 0.0 | 30.4–31.3 / 30.4–31.3 | | |
+| Split, peek, little window | 0.0 / 0.0 | 30.3 / 30.4 | 2.7 / 2.7 | PSS +19 MB idle (the shell's WebUI) |
+| Peek and split review fixes | 0.0 / 0.0 | 30.4 / 30.4–31.3 | | |
+| Start page, settings page | 0.0 / 0.0–0.5 | 29.8–31.3 / 30.4 | | start page at rest by hand: 0.15–0.25 % vs 0.30 % for a still page |
+| Branding (binary `wubble`), held keys | 0.0 / 0.0 | 31.3 / 30.3 | 2.8 / 2.7 | browser process 1.0 / 1.0 % |
+| Profile import + review fixes | 0.0 / 0.0 | 30.3 / 30.4–30.8 | | |
+
+A 2-pane split at rest (by hand, 30 s, settled profile): 0.20–0.23 % of a core against 0.17 % for one page. A fresh
+profile's first one or two launches cost about 4.8 % from one-time background work, split or not: measure after it settles.
