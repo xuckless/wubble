@@ -11,6 +11,7 @@ use crate::arc::Imported;
 use crate::archive::ArchiveAfter;
 use crate::autoscroll::{At, Input};
 use crate::boosting::{Edit, JumpRow};
+use crate::devtools::{Event as DockEvent, Leave};
 use crate::extpanel::Event as ExtPanelEvent;
 use crate::hints::{HintEvent, HintKey};
 use crate::media::detect::Candidate;
@@ -452,6 +453,18 @@ pub enum Action {
     /// The pane's close button.
     CloseExtPanel {
         window: WindowId,
+    },
+
+    // ----- DevTools docked in the window's pane (devtools.rs)
+    /// Chrome docks `tab`'s DevTools in wubble's pane, or it went (closed, undocked): the host's report.
+    DevTools {
+        tab: TabId,
+        docked: bool,
+    },
+    /// The pane of `window`'s shown page: its seam, its keys and buttons.
+    DockPane {
+        window: WindowId,
+        event: DockEvent,
     },
 
     // ----- the tab list's tools (archive.rs, tidy.rs, sitesound.rs, tabmenu.rs)
@@ -1008,6 +1021,11 @@ pub enum Effect {
     CloseExtPanel {
         window: WindowId,
         id: String,
+    },
+    /// Close `tab`'s docked DevTools, or move it to Chrome's own DevTools window.
+    LeaveDevTools {
+        tab: TabId,
+        leave: Leave,
     },
     /// Host agent sessions (`on`) or stop: Chrome's DevTools protocol on the profile's private
     /// socket, while `Saved::agents.host` (docs/decisions.md "Agent hosting"). Sent when the setting

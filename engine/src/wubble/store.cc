@@ -568,6 +568,15 @@ const Store::EffectRow Store::kEffects[] = {
          ExtPanes::Close(host->browser());
        }
      }},
+    // {tab, leave}: the DevTools pane's close or undock button: Chrome closes the tab's docked DevTools or moves it to
+    // its own window (and reports the docking gone: Action::DevTools).
+    {"LeaveDevTools",
+     [](Store& store, const base::DictValue& effect) {
+       const std::string* leave = effect.FindString("leave");
+       if (tabs::TabInterface* tab = TabOf(store.profile_, effect); tab && leave) {
+         ExtPanes::Leave(tab->GetContents(), *leave == "Undock");
+       }
+     }},
     // {on}: agent sessions, while the setting is on (//wubble/agents.h).
     {"Hosting",
      [](Store& store, const base::DictValue& effect) {

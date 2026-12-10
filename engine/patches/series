@@ -49,3 +49,4 @@ page-media.patch
 context-menu.patch
 notice-toasts.patch
 extension-side-panel.patch
+devtools-pane.patch

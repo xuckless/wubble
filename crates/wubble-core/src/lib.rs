@@ -16,6 +16,7 @@ pub mod autoscroll;
 pub mod boost;
 pub mod boosting;
 pub mod click_guard;
+pub mod devtools;
 pub mod dye;
 pub mod extpanel;
 pub mod find;

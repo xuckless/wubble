@@ -6,15 +6,20 @@
 
 #include "base/functional/bind.h"
 #include "base/task/sequenced_task_runner.h"
+#include "chrome/browser/devtools/devtools_ui_bindings.h"
+#include "chrome/browser/devtools/devtools_window.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
 #include "chrome/browser/ui/side_panel/side_panel_enums.h"
 #include "chrome/browser/ui/side_panel/side_panel_ui.h"
+#include "components/tabs/public/tab_interface.h"
+#include "content/public/browser/web_contents.h"
 #include "extensions/common/extension.h"
 #include "ui/base/metadata/metadata_header_macros.h"
 #include "ui/base/metadata/metadata_impl_macros.h"
 #include "ui/compositor/layer.h"
 #include "ui/compositor/layer_type.h"
+#include "ui/views/controls/webview/webview.h"
 #include "ui/views/view.h"
 #include "wubble/store.h"
 
@@ -59,14 +64,18 @@ std::unique_ptr<views::View> ExtPanes::Take(const extensions::Extension& extensi
     parent_->RemoveChildViewT(old->second.view.get());
     kept_.erase(old);
   }
+  views::View* kept = Keep(std::move(view));
+  const int serial = ++serial_;
+  kept_[id] = {.view = kept, .serial = serial};
+  return std::make_unique<StandIn>(base::BindOnce(&ExtPanes::Drop, weak_factory_.GetWeakPtr(), id, serial));
+}
+
+views::View* ExtPanes::Keep(std::unique_ptr<views::View> view) {
   // As a page of the MIDDLE layer (host_view.cc ViewportView): a layer of its own, rounded to the pane's corners.
   view->SetPaintToLayer(ui::LAYER_NOT_DRAWN);
   view->layer()->SetFillsBoundsOpaquely(false);
   view->SetVisible(false);
-  views::View* kept = parent_->AddChildViewAt(std::move(view), *parent_->GetIndexOf(before_));
-  const int serial = ++serial_;
-  kept_[id] = {.view = kept, .serial = serial};
-  return std::make_unique<StandIn>(base::BindOnce(&ExtPanes::Drop, weak_factory_.GetWeakPtr(), id, serial));
+  return parent_->AddChildViewAt(std::move(view), *parent_->GetIndexOf(before_));
 }
 
 void ExtPanes::Drop(const std::string& id, int serial) {
@@ -89,15 +98,59 @@ void ExtPanes::Shown(const extensions::Extension& extension, bool shown) {
 
 void ExtPanes::Place(const std::string& id, const Pane& pane) {
   for (auto& [kept_id, kept] : kept_) {
-    const bool shown = kept_id == id && !pane.rect.IsEmpty();
-    kept.view->SetVisible(shown);
-    if (shown) {
-      kept.view->SetBoundsRect(pane.rect);
-      kept.view->layer()->SetMasksToBounds(true);
-      kept.view->layer()->SetRoundedCornerRadius(pane.radii);
-      kept.view->layer()->SetIsFastRoundedCorner(true);
-      SetEdges(*kept.view, kept.mask, pane);
+    Show(kept, kept_id == id ? pane : Pane());
+  }
+}
+
+// static
+void ExtPanes::Show(Kept& kept, const Pane& pane) {
+  const bool shown = !pane.rect.IsEmpty();
+  kept.view->SetVisible(shown);
+  if (shown) {
+    kept.view->SetBoundsRect(pane.rect);
+    kept.view->layer()->SetMasksToBounds(true);
+    kept.view->layer()->SetRoundedCornerRadius(pane.radii);
+    kept.view->layer()->SetIsFastRoundedCorner(true);
+    SetEdges(*kept.view, kept.mask, pane);
+  }
+}
+
+void ExtPanes::Docked(content::WebContents* inspected) {
+  const tabs::TabInterface* tab = tabs::TabInterface::MaybeGetFromContents(inspected);
+  if (!tab) {
+    return;
+  }
+  Store::Of(profile_).Dispatch(Action("DevTools")
+                                   .Set("tab", tab->GetHandle().raw_value())
+                                   .Set("docked", DevToolsWindow::GetInTabWebContents(inspected, nullptr) != nullptr));
+}
+
+void ExtPanes::Dock(content::WebContents* devtools, const Pane& pane) {
+  if (!devtools_.view) {
+    if (!devtools) {
+      return;
     }
+    devtools_.view = Keep(std::make_unique<views::WebView>());
+  }
+  // A WebContents is in one view at a time: Chrome's own DevTools window takes it once undocked.
+  auto* web = static_cast<views::WebView*>(devtools_.view.get());
+  if (web->web_contents() != devtools) {
+    web->SetWebContents(devtools);
+  }
+  Show(devtools_, devtools ? pane : Pane());
+}
+
+// static
+void ExtPanes::Leave(content::WebContents* inspected, bool undock) {
+  // Through the frontend's own calls (DevToolsUIBindings::Delegate): its close button's, and the dock side's.
+  DevToolsUIBindings::Delegate* window = DevToolsWindow::GetInstanceForInspectedWebContents(inspected);
+  if (!window) {
+    return;
+  }
+  if (undock) {
+    window->SetIsDocked(false);
+  } else {
+    window->CloseWindow();
   }
 }
 

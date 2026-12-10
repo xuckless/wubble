@@ -42,6 +42,7 @@ interface CoreState {
     pagetools: PageToolPrefs;
     /** prefs.rs BrowsePrefs: only what the windows read */
     browse?: { full_urls: boolean };
+    devtools_width: number;
   };
   session: {
     windows: Record<string, number>; tabs: Record<string, { holder: 'Peek' | 'LittleWindow' | { Row: number }; window: number; page: Page }>;
@@ -50,6 +51,8 @@ interface CoreState {
     autoscroll?: Record<string, Pointer>;
     /** each window's extension side panel while Chrome shows one (extpanel.rs ExtPanel) */
     panels?: Record<string, { id: string; name: string; width: number }>;
+    /** the tabs whose DevTools Chrome docks in the window's pane (devtools.rs) */
+    devtools?: number[];
     /** each window's open tab menu (tabmenu.rs Menu) and the folder it renames */
     menus: Record<string, Menu>; renaming: Record<string, number>;
     notices?: Record<string, { [K in keyof Notices]: { of: Notices[K] } }>;
@@ -168,8 +171,9 @@ export interface State {
   surfaces: Surfaces;
   /** this window's middle-click autoscroll while it runs (Surface::Autoscroll), else null */
   autoscroll: Pointer | null;
-  /** this window's extension side panel while Chrome shows one (extpanel.rs), else null */
-  panel: { id: string; name: string; width: number } | null;
+  /** this window's pane, else null: the docked DevTools of the page it shows (devtools.rs), or else its extension side
+   *  panel while Chrome shows one (extpanel.rs) */
+  panel: Pane | null;
   /** this window's video in picture in picture, else null */
   pip: PipTab | null;
   /** this window's tab menu while the store has it open, and the folder whose name is being edited */
@@ -194,6 +198,9 @@ export interface State {
 }
 
 /** Before the store's first state: the design's first Space, empty. */
+/** What the window's pane shows (ext-panel.tsx PANES). */
+export interface Pane { kind: 'extension' | 'devtools'; id: string; name: string; width: number }
+
 const EMPTY: Space = { id: 0, name: SPACES[0].name, icon: SPACES[0].id, accent: SPACES[0].accent, dye: SPACES[0].dye, container: '', agent: false, items: [], essentials: [], active: null, selected: null, split: null };
 
 function view(window: number, core: CoreState | null, chrome: ChromeTab[]): State {
@@ -239,10 +246,15 @@ function view(window: number, core: CoreState | null, chrome: ChromeTab[]): Stat
   const mode = active != null ? session.pagetools?.readers[tabOf.get(active) ?? ''] : undefined;
   const reader: ReaderMode = mode && ('On' in mode || 'Leaving' in mode) ? 'on'
     : (mode?.Off as { readerable?: boolean } | undefined)?.readerable ? 'available' : 'none';
+  // the pane: the shown page's docked DevTools before the window's extension panel
+  const ext = session.panels?.[window];
+  const panel: Pane | null = active != null && session.devtools?.includes(Number(tabOf.get(active)))
+    ? { kind: 'devtools', id: '', name: 'DevTools', width: saved.devtools_width }
+    : ext ? { kind: 'extension', ...ext } : null;
   return {
     window, spaces, little: little ? tabView(Number(little[0]), little[0], little[1].page) : null, space: Math.max(0, spaces.findIndex(s => s.id === shown)),
     sidebar: saved.sidebar.mode.toLowerCase() as SidebarMode, width: saved.sidebar.width, appearance: saved.appearance, fullUrls: !!saved.browse?.full_urls,
-    surfaces: session.surfaces[window] ?? {}, autoscroll: session.autoscroll?.[window] ?? null, panel: session.panels?.[window] ?? null, pip, menu: session.menus?.[window] ?? null, renaming: session.renaming?.[window] ?? null,
+    surfaces: session.surfaces[window] ?? {}, autoscroll: session.autoscroll?.[window] ?? null, panel, pip, menu: session.menus?.[window] ?? null, renaming: session.renaming?.[window] ?? null,
     notices: session.notices?.[window] ?? null, touch: !!session.touch, ...boosts(window, core), reader,
     closed: (saved.closed ?? []).flatMap(c => c.row === null ? [] : [{ row: c.row, page: c.page }]).reverse(),
     find: session.pagetools?.finds?.[window] ?? null,
@@ -352,6 +364,18 @@ const END = 1e6;
 
 /* Actions: each is the store's (crates/wubble-core/src/action.rs), which behaves like the design (closing selects the
    row below, closing the last opens a start page) and asks Chrome for what it needs. */
+/** The store's actions for the window's pane, by what it shows (extpanel.rs, devtools.rs). */
+const PANE: Record<Pane['kind'], { width(window: number, width: number): object; close(window: number): object }> = {
+  extension: {
+    width: (window, width) => ({ type: 'SetExtPanelWidth', window, width }),
+    close: window => ({ type: 'CloseExtPanel', window }),
+  },
+  devtools: {
+    width: (window, width) => ({ type: 'DockPane', window, event: { Width: width } }),
+    close: window => ({ type: 'DockPane', window, event: 'Close' }),
+  },
+};
+
 export const act = {
   pick: (s: State, row: number) => dispatch({ type: 'Activate', window: s.window, row }),
   close: (row: number) => dispatch({ type: 'Close', row }),
@@ -394,9 +418,11 @@ export const act = {
   splitNext: (s: State) => dispatch({ type: 'SplitNext', window: s.window }),
   unsplit: (s: State, row: number) => dispatch({ type: 'Unsplit', window: s.window, row }),
   stops: (s: State, stops: number[]) => dispatch({ type: 'SetSplitStops', window: s.window, stops }),
-  /* the extension panel's close button: the store drops the row and Chrome closes its side panel */
-  panelWidth: (s: State, width: number) => dispatch({ type: 'SetExtPanelWidth', window: s.window, width }),
-  closePanel: (s: State) => dispatch({ type: 'CloseExtPanel', window: s.window }),
+  /* the pane's seam and close button, by what it shows: the store drops the row and Chrome closes it */
+  panelWidth: (s: State, width: number) => s.panel && dispatch(PANE[s.panel.kind].width(s.window, width)),
+  closePanel: (s: State) => s.panel && dispatch(PANE[s.panel.kind].close(s.window)),
+  /* the DevTools pane's undock button: Chrome's own DevTools window takes it */
+  undock: (s: State) => dispatch({ type: 'DockPane', window: s.window, event: 'Undock' }),
   /* the peek over this window: into a row, or a row beside the page it was opened over */
   expandPeek: (s: State, beside: boolean) => dispatch({ type: 'ExpandPeek', window: s.window, beside }),
   /** A little window's page into the window last active (the design's "open in wubble"). */

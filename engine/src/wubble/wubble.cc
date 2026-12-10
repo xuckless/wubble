@@ -197,6 +197,14 @@ void Start() {
       host->ExtensionPanes().Shown(extension, shown);
     }
   };
+  // Docked DevTools shares that pane (devtools-pane.patch docks only in the windows wubble draws).
+  g_wubble_devtools = [](content::WebContents* inspected) {
+    const tabs::TabInterface* tab = tabs::TabInterface::MaybeGetFromContents(inspected);
+    WubbleHostView* host = tab ? WubbleHostView::ForBrowser(tab->GetBrowserWindowInterface()) : nullptr;
+    if (host && host->kind() == WubbleHostView::Kind::kWindow) {
+      host->DevToolsDocked(inspected);
+    }
+  };
   g_wubble_site_anchor = [](const BrowserWindowInterface* browser, views::BubbleBorder::Arrow* arrow) -> views::View* {
     WubbleHostView* host = WubbleHostView::ForBrowser(browser);
     return host ? host->SiteAnchor(arrow) : nullptr;
