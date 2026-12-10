@@ -50,7 +50,7 @@ export function FindBar({ s, find, content, leaving, panel, onDone }: {
   return <div ref={panel} class={`wb-find-dock${shown ? ' shown' : ''}`}
     style={{ left: content.x + content.width - width - chrome.inset, top: content.y + chrome.inset, width }}
     onTransitionEnd={e => { if (e.target === e.currentTarget && e.propertyName === 'transform') onDone(); }}>
-    <div class={`wb-find wb-thin wb-film${focused || find.query ? ' wb-on' : ''}`} role="search" aria-label="Find in page" onClick={() => input.current?.focus()}>
+    <div class={`wb-find wb-thick wb-film${focused || find.query ? ' wb-on' : ''}`} role="search" aria-label="Find in page" onClick={() => input.current?.focus()}>
       <span class="wb-find-icon"><Icon name="search" /></span>
       <input ref={input} type="text" defaultValue={find.query} placeholder="Find in page" aria-label="Find in page" spellcheck={false}
         onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}

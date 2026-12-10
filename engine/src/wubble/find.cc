@@ -63,6 +63,11 @@ void Start(Profile* profile, int tab, content::WebContents* contents, const std:
   if (!contents->GetUserData(kWatchKey)) {
     contents->SetUserData(kWatchKey, std::make_unique<Watch>(profile, tab, helper));
   }
+  // new text searches from the top of the page, not from where the last text's match was selected (else the first
+  // match shown is the one after it, and the count reads "6 of 6")
+  if (helper->find_text() != base::UTF8ToUTF16(text)) {
+    helper->StopFinding(find_in_page::SelectionAction::kClear);
+  }
   // as Chrome's bar does for typed text and Enter (find_bar_controller / FindBarHost): a match found and shown
   helper->StartFinding(base::UTF8ToUTF16(text), forward, /*case_sensitive=*/false, /*find_match=*/true);
 }
