@@ -31,17 +31,7 @@ mod ffi {
         /// The default saved document (`saved_json` of a new store): what Settings resets to.
         fn defaults_json() -> String;
         /// The speeds the video controls offer, slowest first (`video::RATES`), as a JSON list.
-        fn answer_json(query: &[u8]) -> String {
-    std::str::from_utf8(query)
-        .ok()
-        .and_then(wubble_core::answer::answer)
-        .map(|a| {
-            serde_json::json!({ "kind": format!("{:?}", a.kind), "title": a.title, "copy": a.copy }).to_string()
-        })
-        .unwrap_or_default()
-}
-
-fn video_rates_json() -> String;
+        fn video_rates_json() -> String;
         /// The attribution SponsorBlock's data licence asks for, beside its setting (`sponsor::ATTRIBUTION`).
         fn sponsor_attribution() -> String;
         /// Wubble's version (`update::current`), for Settings > Updates.
@@ -65,13 +55,7 @@ fn video_rates_json() -> String;
         /// What `Action::Import` takes of the Arc profile `profile` of `sidebar` (`arc::parse`,
         /// with the routing file when `routing` is not empty), as JSON; empty when `sidebar` is no
         /// sidebar. Pure, so the host runs it beside the file reads.
-        fn harness_request(request: &[u8]) -> String {
-    let answer = serde_json::from_slice(request)
-        .map_or_else(|_| serde_json::json!({"error": "not JSON"}), |r| wubble_core::harness::request(&r));
-    answer.to_string()
-}
-
-fn arc_import(sidebar: &[u8], routing: &[u8], profile: &[u8]) -> String;
+        fn arc_import(sidebar: &[u8], routing: &[u8], profile: &[u8]) -> String;
 
         /// The agent apps' MCP files (`harness::request`): `{"op": "apps" | "peek" | "step", ..}` as JSON, the
         /// answer as JSON (`{"error": ..}` for a request that does not parse or an app's file that does not).
@@ -155,6 +139,22 @@ fn wubble_version() -> String {
 
 fn arc_profiles(sidebar: &[u8]) -> String {
     serde_json::to_string(&arc::profiles(sidebar)).expect("names are plain data")
+}
+
+fn answer_json(query: &[u8]) -> String {
+    std::str::from_utf8(query)
+        .ok()
+        .and_then(wubble_core::answer::answer)
+        .map(|a| {
+            serde_json::json!({ "kind": format!("{:?}", a.kind), "title": a.title, "copy": a.copy }).to_string()
+        })
+        .unwrap_or_default()
+}
+
+fn harness_request(request: &[u8]) -> String {
+    let answer = serde_json::from_slice(request)
+        .map_or_else(|_| serde_json::json!({"error": "not JSON"}), |r| wubble_core::harness::request(&r));
+    answer.to_string()
 }
 
 fn arc_import(sidebar: &[u8], routing: &[u8], profile: &[u8]) -> String {
