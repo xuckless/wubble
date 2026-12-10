@@ -52,6 +52,23 @@ fn the_ghost_shows_off_the_list_and_goes_back_in_it() {
 }
 
 #[test]
+fn another_page_in_front_ends_the_drag_and_its_ghost() {
+    let (mut s, [a, b, ..]) = world();
+    reduce(&mut s, mv(b, Over::Window, 0));
+    reduce(&mut s, surface(Surface::TabDrag, SurfaceEvent::Presented));
+    let fx = reduce(&mut s, A::TabActivated { tab: tab(a) });
+    assert!(s.session.drags.is_empty());
+    assert!(
+        fx.contains(&overlay(Surface::TabDrag, Step::ClearGlass)),
+        "{fx:?}"
+    );
+    assert_eq!(phase(&s, Surface::TabDrag), Phase::Closing);
+    // with no drag a page in front changes nothing of it
+    reduce(&mut s, A::TabActivated { tab: tab(b) });
+    assert!(s.session.drags.is_empty());
+}
+
+#[test]
 fn a_row_dropped_outside_opens_a_new_window_with_it() {
     let (mut s, [a, b, ..]) = world();
     reduce(&mut s, mv(b, Over::Outside, 0));
