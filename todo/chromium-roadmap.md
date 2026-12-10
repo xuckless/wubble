@@ -114,10 +114,11 @@ In flight:
 - [x] **Round 4, phase B** (built and checked 2026-12-10, Wayland and X11): every round-4 check passes with real input after the fixes it needed: the build (105017f, 23d050a, 93e5700), the downloads popover's anchor (c66a9fb), the bookmark sheet's folders (88ff8c5), the `<select>` list (e6bbf84, f75148b), DevTools' close leaving the keys nowhere (64a3bed), a toast's glass (6166a15), Ctrl+Q quitting nothing on Linux (d73b099), the list editor's rename (a89794a). Lanes raillights, macplan, listeditor and reader merged with it (bc17c84, b8390e9, 6634918, a88c065).
 - [x] **Lane startbar** (merged fb9c97f): the start page's field drives the bar, as 0.6.6's start page held the address field inside the page (`Placement::InPage`, [port-from-066.md](../docs/port-from-066.md)).
 - [x] **Lane persist** (merged 23cd2e9): an audit of what wubble remembers across a restart, against 0.6.6's.
-- [ ] **Round 5, phase A** (2026-12-10): the macOS lanes merged, written and unbuilt ([macos-roadmap.md](macos-roadmap.md)):
+- [x] **Round 5** (2026-12-10; phase B built and checked on Linux, Wayland and X11, after one fix (14d5236) and the
+  Space editor's fit in the popover (c73dca1)): the macOS lanes merged, written and unbuilt ([macos-roadmap.md](macos-roadmap.md)):
   mac-build (2b782ab), mac-seams (0281aec), mac-frame (bcf0fb9), mac-input (224d33f), mac-release (f0fbb3f). Linux gets
   mac-input's fixes, unchecked until the Linux build: Save page as (command bar, menus) no longer toggles the sidebar,
-  Ctrl+Shift+E inspects instead of copying the address; `import_keys_posix` split and `scheme.cc` compile on Linux first.
+  Ctrl+Shift+E inspects instead of copying the address (both checked).
   Lane themes merged f2974a4 (Space themes from Phi; `page-scheme.patch` applies on the Linux tree).
   Lane tabghost merged cdd3b6a: a dragged tab leaves no trail (the indicator rides the active row's spring) and a held
   tab is opaque; shell only, checked headless in the lane, re-checked mid-drag in phase B.
@@ -129,6 +130,8 @@ Open bugs from the round-3 checks (the tester's, most serious first; each needs 
 - [ ] **No "Save password?" offer** after a login form, in `--wubble-stock` too: password saving may still be off under Helium, or Chrome skips the fixture.
 - [ ] **The Space swipe** (two-finger sideways over the sidebar) does not switch Spaces; cause not looked for.
 - [ ] Archive cannot be checked end to end without a clock switch (a test gap).
+- [ ] From the round-5 checks, small: the command bar lists an empty suggestion row (a globe, no text) between the
+  search and a command ("Save page as"); the toast draws over the docked DevTools pane and Settings' rows.
 - [ ] From the round-4 checks, small: a toast's glass keeps its box when a window resize rewraps it; a toast draws over the menu and the reader's dock; the start page's in-capsule rows run past the window's bottom; the first launch after a crash offers hundreds of crash reports (Crashpad counts the headless runs' killed helpers); Setup's tab is still restored when Setup was never finished (persist's "no setup row" unchecked).
 - [ ] Smaller: the split seam takes a real pointer only in its 5 px gap; a site's first download waits on the prompt while later ones land; Chrome's crash, inspect, net-error and error pages stay light; the permission prompt's Allow is not the sky accent; uBlock Origin shows 512 MB in the task manager; Ctrl+H in a private window and the camera/microphone prompt are unchecked (the prompt cannot be tested headless).
 
