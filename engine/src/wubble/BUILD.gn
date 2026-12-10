@@ -166,6 +166,7 @@ source_set("wubble") {
   sources = [
     "agent_apps.cc",
     "agent_apps.h",
+    "agent_apps_file.h",
     "agents.cc",
     "agents.h",
     "agents_socket.h",
@@ -246,11 +247,17 @@ source_set("wubble") {
     "wubble.cc",
     "wubble.h",
   ]
-  # The agents socket's platform seam (agents_socket.h).
+  # The agents' platform seams (agents_socket.h, agent_apps_file.h).
   if (is_win) {
-    sources += [ "agents_socket_win.cc" ]
+    sources += [
+      "agent_apps_file_win.cc",
+      "agents_socket_win.cc",
+    ]
   } else {
-    sources += [ "agents_socket_posix.cc" ]
+    sources += [
+      "agent_apps_file_posix.cc",
+      "agents_socket_posix.cc",
+    ]
   }
   sources += get_target_outputs(":shell_assets")
   sources += get_target_outputs(":page_scripts")

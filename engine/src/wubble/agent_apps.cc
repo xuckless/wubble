@@ -6,10 +6,6 @@
 
 #include "wubble/agent_apps.h"
 
-#include <fcntl.h>
-#include <sys/stat.h>
-#include <unistd.h>
-
 #include <map>
 #include <set>
 #include <utility>
@@ -17,14 +13,12 @@
 #include "base/containers/span.h"
 #include "base/files/file.h"
 #include "base/files/file_util.h"
-#include "base/files/scoped_file.h"
 #include "base/functional/bind.h"
 #include "base/json/json_reader.h"
 #include "base/json/json_writer.h"
 #include "base/logging.h"
 #include "base/no_destructor.h"
 #include "base/path_service.h"
-#include "base/posix/eintr_wrapper.h"
 #include "base/process/process_handle.h"
 #include "base/strings/strcat.h"
 #include "base/strings/string_number_conversions.h"
@@ -32,6 +26,7 @@
 #include "base/task/thread_pool.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/common/chrome_paths.h"
+#include "wubble/agent_apps_file.h"
 #include "wubble/agents.h"
 #include "wubble/store.h"
 
@@ -58,6 +53,11 @@ base::Value Ask(const base::DictValue& request) {
       .value_or(base::Value(base::DictValue().Set("error", "no answer")));
 }
 
+// `rel`, a path of wubble-core's table (UTF-8, `/` separators), under `home`.
+base::FilePath Under(const base::FilePath& home, const std::string& rel) {
+  return home.Append(base::FilePath::FromUTF8Unsafe(rel).NormalizePathSeparators());
+}
+
 // The core table for this OS, each app's file chosen: the first of its files that exists, else the first. Blocking
 // (it asks the disk).
 std::vector<Row> Table() {
@@ -81,13 +81,13 @@ std::vector<Row> Table() {
     row.app.name = *name;
     row.app.writable = d->FindBool("writable").value_or(false);
     for (const base::Value& rel : *detect) {
-      row.detected = row.detected || (rel.is_string() && base::PathExists(home.Append(rel.GetString())));
+      row.detected = row.detected || (rel.is_string() && base::PathExists(Under(home, rel.GetString())));
     }
     for (const base::Value& rel : *files) {
       if (!rel.is_string()) {
         continue;
       }
-      const base::FilePath file = home.Append(rel.GetString());
+      const base::FilePath file = Under(home, rel.GetString());
       if (row.app.file.empty() || (base::PathExists(file) && !base::PathExists(row.app.file))) {
         row.app.file = file;
       }
@@ -108,20 +108,6 @@ std::optional<std::string> Read(const base::FilePath& file, std::string* error) 
     return std::nullopt;
   }
   return text;
-}
-
-// A new file with exactly `mode` from its creation (never wider, not even briefly; the umask may only narrow it, so it
-// is set again), or an invalid file: one that is there already is never opened.
-base::File CreateNew(const base::FilePath& path, int mode) {
-  base::ScopedFD fd(HANDLE_EINTR(open(path.value().c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, mode)));
-  if (!fd.is_valid() || fchmod(fd.get(), static_cast<mode_t>(mode)) != 0) {
-    if (fd.is_valid()) {
-      fd.reset();
-      base::DeleteFile(path);
-    }
-    return base::File();
-  }
-  return base::File(std::move(fd));
 }
 
 // A new file with `text` in it, on disk.
@@ -155,10 +141,7 @@ Written Write(const base::FilePath& file, const std::optional<std::string>& befo
     *error = "its folder cannot be made";
     return Written::kFailed;
   }
-  int mode = 0600;
-  if (int existing = 0; base::GetPosixFilePermissions(target, &existing)) {
-    mode = existing & 0777;
-  }
+  const int mode = ModeOf(target);
   if (before && backup) {
     // an older backup is the pre-wubble state: kept
     const base::FilePath saved = target.AddExtensionASCII("wubble-backup");
@@ -167,8 +150,8 @@ Written Write(const base::FilePath& file, const std::optional<std::string>& befo
       return Written::kFailed;
     }
   }
-  const base::FilePath tmp =
-      dir.Append(base::StrCat({".", target.BaseName().value(), ".wubble-tmp-", base::NumberToString(base::GetCurrentProcId())}));
+  const base::FilePath tmp = dir.Append(base::FilePath::FromUTF8Unsafe(
+      base::StrCat({".", target.BaseName().AsUTF8Unsafe(), ".wubble-tmp-", base::NumberToString(base::GetCurrentProcId())})));
   base::DeleteFile(tmp);
   if (!Create(tmp, mode, text)) {
     *error = "its file cannot be written";
@@ -283,17 +266,16 @@ std::vector<App> Scan() {
 }
 
 std::vector<std::string> Command() {
-  const base::FilePath home = base::GetHomeDir();
   // The relay installed beside the browser, else the npm launcher, which finds it (packages/wubble-mcp).
   base::FilePath exe;
   base::PathService::Get(base::DIR_EXE, &exe);
-  const base::FilePath relay = exe.Append("wubble-mcp");
-  std::vector<std::string> command = base::PathExists(relay) ? std::vector<std::string>{relay.value()}
+  const base::FilePath relay = exe.Append(RelayName());
+  std::vector<std::string> command = base::PathExists(relay) ? std::vector<std::string>{relay.AsUTF8Unsafe()}
                                                              : std::vector<std::string>{"npx", "-y", "wubble-mcp"};
-  // The relay looks in ~/.config/wubble unless told.
+  // The relay looks in its default user-data directory unless told.
   base::FilePath dir;
-  if (base::PathService::Get(chrome::DIR_USER_DATA, &dir) && dir != home.Append(".config/wubble")) {
-    command.insert(command.end(), {"--profile", dir.value()});
+  if (base::PathService::Get(chrome::DIR_USER_DATA, &dir) && dir != RelayDefaultProfile()) {
+    command.insert(command.end(), {"--profile", dir.AsUTF8Unsafe()});
   }
   return command;
 }
