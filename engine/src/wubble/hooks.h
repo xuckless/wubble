@@ -46,6 +46,7 @@ class Origin;
 }  // namespace url
 
 namespace ui {
+class Cursor;
 class Event;
 }  // namespace ui
 
@@ -155,5 +156,11 @@ extern void (*g_wubble_media_factory)(content::BrowserContext* browser_context,
                                       bool worker,
                                       const url::Origin& request_initiator,
                                       network::URLLoaderFactoryBuilder& factory_builder);
+
+// Middle-click autoscroll's pointer (engine/patches/middle-click-cursor.patch). The page of `contents` asks for `cursor`:
+// true when //wubble draws it itself (a panning cursor: Chromium's autoscroll), and the system pointer is hidden over the
+// page. Called for every cursor a page asks for: it allocates nothing for those it lets by. Defined in
+// content/browser/renderer_host/render_widget_host_view_aura.cc.
+extern bool (*g_wubble_cursor)(content::WebContents* contents, const ui::Cursor& cursor);
 
 #endif  // WUBBLE_HOOKS_H_

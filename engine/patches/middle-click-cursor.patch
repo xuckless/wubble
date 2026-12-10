@@ -1,0 +1,50 @@
+The page's cursor for middle-click autoscroll, as wubble 0.6.6 drew it: Chromium's autoscroll (Blink's
+AutoscrollController) says what it does through the cursor it asks for (middle panning while the page holds still, a
+compass panning cursor while it scrolls). RenderWidgetHostViewAura::DisplayCursor gives each cursor to g_wubble_cursor
+(//wubble/hooks.h) with the page's WebContents; it returns true when //wubble draws that cursor itself (a panning one,
+in a window it hosts), and the system pointer is then hidden over the page (the cursor none). There is no public hook for
+a page's cursor: the CursorClient has observers for visibility and size only. Unset (--wubble-stock) is stock.
+--- a/content/browser/renderer_host/render_widget_host_view_aura.cc
++++ b/content/browser/renderer_host/render_widget_host_view_aura.cc
+@@ -54,6 +54,7 @@
+ #include "content/browser/renderer_host/render_widget_host_view_event_handler.h"
+ #include "content/browser/renderer_host/unbounded_surface_window_aura.h"
+ #include "content/browser/renderer_host/visible_time_request_trigger.h"
++#include "content/browser/web_contents/web_contents_impl.h"
+ #include "content/public/browser/content_browser_client.h"
+ #include "content/public/browser/device_service.h"
+ #include "content/public/browser/render_view_host.h"
+@@ -115,6 +116,7 @@
+ #include "ui/wm/public/activation_client.h"
+ #include "ui/wm/public/scoped_tooltip_disabler.h"
+ #include "ui/wm/public/tooltip_client.h"
++#include "wubble/hooks.h"  // nogncheck
+ 
+ #if BUILDFLAG(IS_WIN)
+ #include <windows.h>
+@@ -171,6 +173,9 @@
+                              static_cast<InputScope>(-1))
+ #endif
+ 
++bool (*g_wubble_cursor)(content::WebContents* contents,
++                        const ui::Cursor& cursor) = nullptr;
++
+ namespace content {
+ 
+ BASE_FEATURE(kPreventReentrantInternalSetBounds,
+@@ -1105,7 +1110,14 @@
+ }
+ 
+ void RenderWidgetHostViewAura::DisplayCursor(const ui::Cursor& cursor) {
+-  current_cursor_ = WebCursor(cursor);
++  // wubble: a page that asks for a panning cursor (middle-click autoscroll)
++  // has wubble draw its own pointer, and the system's is hidden.
++  WebContents* contents =
++      g_wubble_cursor ? WebContentsImpl::FromRenderWidgetHostImpl(host())
++                      : nullptr;
++  const bool drawn = contents && g_wubble_cursor(contents, cursor);
++  current_cursor_ = WebCursor(
++      drawn ? ui::Cursor(ui::mojom::CursorType::kNone) : cursor);
+   // TODO(crbug.com/578617577): Scale custom cursors for the unbounded surface
+   // window's display when the surface escapes onto a monitor with a different
+   // device scale factor.

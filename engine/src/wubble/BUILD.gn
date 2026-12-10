@@ -147,6 +147,8 @@ source_set("wubble") {
   sources = [
     "agents.cc",
     "agents.h",
+    "autoscroll.cc",
+    "autoscroll.h",
     "boost.cc",
     "boost.h",
     "busy.cc",
