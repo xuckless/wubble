@@ -22,6 +22,6 @@ state store (`wubble-core`). This page summarises; the items are in the plans.
 2. **Windows W0:** the reviewer's first build and first run.
 3. **Phase 2 leftovers:** state diffs to the shell, a default Space for links no route claims, cross-window `OrderTabs` (unverified).
 4. **Phase 0 hand checks:** security key, phone passkey, Web Store install, gestures on the real desktop.
-5. **Phase 4:** the Chrome built-ins checklist, one Linux package, installing updates, the rebase routine. DRM stays
-   deferred by the owner.
+5. **Phase 4:** the Chrome built-ins checklist, one Linux package, installing updates, the rebase routine. DRM: Widevine
+   from Helium 0.23.1.1 (rebased 2026-12-10), waiting on the lead's build and check.
 6. **Later: Chrome's and Helium's UI in wubble's design** (owner, 2026-12-10: not now): [todo/ui-port-inventory.md](todo/ui-port-inventory.md), starting with one Settings.

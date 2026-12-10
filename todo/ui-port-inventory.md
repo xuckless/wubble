@@ -154,7 +154,7 @@ Ctrl+, opens wubble's.
 
 | # | UI | Reached by | State | Porting takes | Source | Size | P |
 |---|---|---|---|---|---|---|---|
-| D1 | Permission prompts outside wubble's prompt: the `<permission>` element's, and any in a little window | a page asks | stock Chrome (skinned, at the site icon); every other prompt in a hosted tab is own (TOP) | Route little windows' too (whether a little window can show TOP's prompt `[u]`) | 0.6.6 `crates/wubble-ui/ui/components/permission-prompt.slint` | 1 | P3 |
+| D1 | Permission prompts outside wubble's prompt: the `<permission>` element's, and any in a little window | a page asks | stock Chrome (skinned, at the site icon); every other prompt in a hosted tab is own (TOP), but Helium's Widevine prompt (D26) | Route little windows' too (whether a little window can show TOP's prompt `[u]`) | 0.6.6 `crates/wubble-ui/ui/components/permission-prompt.slint` | 1 | P3 |
 | D2 | Device choosers (USB, HID, Serial, Bluetooth) | a page asks | stock Chrome (`ChooserBubbleUiViews`, at the site anchor `[u]`) | wubble's prompt with a list of devices (the menu's rows) | derive (the prompt) | 1 | P3 |
 | D3 | Screen sharing: the picker, the "sharing this tab" bar, the indicator | `getDisplayMedia` | picker stock Chrome (tab-modal, skinned); then the portal's own dialog on Wayland (system); the tab-sharing bar is not a confirm infobar, so it stays in Chrome's container under the host `[u]` | The picker in the sheet (tabs and windows as rows); the sharing bar as a toast with Stop | derive (the sheet, the toast) | 2 | P2 |
 | D4 | Page info (connection, certificate, cookies, permissions, Helium's fingerprinting row) | the address field's site icon, command bar "Site information" | stock Chrome (skinned, at the site icon) | Fold it into wubble's site menu through Chrome's `PageInfoUI` interface (Chrome's model, wubble's view) | derive (the site menu) | 2 | P2 |
@@ -179,6 +179,7 @@ Ctrl+, opens wubble's.
 | D23 | Find bar in a little window | Ctrl+F in a popup window | restyled (Helium's find bar with the skin) | Leave, or TOP's find bar if little windows get TOP | 0.6.6 `find-bar.slint` | — | P3 |
 | D24 | File dialogs (open, save as, upload, folder) and the system print dialog | downloads asking where, uploads, Save page, print preview's "system dialog" | system (GTK or the portal) | Leave as system UI: out of scope | — | — | — |
 | D25 | Certificate viewer | page info | restyled (P16) | Leave | — | — | P3 |
+| D26 | Helium's Widevine prompt (install consent with its privacy note and Google's terms, "Installing Widevine…" with the download's progress, a failure's Retry, "component updates are off" with Open Helium services, Relaunch on Linux; per site "Use Widevine…"; the "Block on other sites by default" box), then Chrome's reload infobar | a site asks for Widevine (`RequestWidevineAccess`) | stock Helium (`helium_widevine_permission_bubble_view.cc`, skinned, at the site icon): `prompts.cc` kChromesPrompt keeps it out of wubble's prompt, whose Allow would skip `WidevineRequest::OnAccepted` (no consent, nothing installs) | wubble's prompt with the request's stages: the store's PermissionAsked gains the explanation, the stage and its progress, the box and the two button labels (`GetAllowAlwaysText`, `GetBlockText`); Allow runs `OnAccepted` and keeps the prompt while it asks to (`helium::WidevineRequest`, `//chrome/browser/media:helium_widevine`); the reload infobar is a confirm infobar, so it is the toast already `[u]` | 0.6.6 `permission-prompt.slint` (the prompt), derive (the progress: the downloads popover's bar) | 1 | P2 |
 
 Already wubble's own (no row above): the prompt for every other permission, the address field's badges and site
 menu (Chrome's content-setting bubbles' actions), the sheet (alert, confirm, prompt, beforeunload, HTTP sign-in, links to
@@ -249,10 +250,11 @@ Most of Helium's UI is Chrome's toolbar, tab strip and location bar, which the h
 | H11 | About, update status | restyled | P14 |
 | H12 | Profile picker, custom avatars | stock Helium | P12 |
 | H13 | Arc and Zen importers | own (wubble's Settings > Import runs them) | — |
+| H14 | Protected content settings (one switch for all profiles that deletes Widevine when off; Widevine's ask or off, allowed and blocked lists) and page info's Widevine row (`settings/drm-settings.patch`, `ui/drm-page-info.patch`) | restyled (Chrome's Site settings sub-page), stock Chrome (page info) | Settings table, Privacy (a linked sub-page); D4 |
 
 ## Counts
 
-74 rows above (20 pages, 12 errors and interstitials, 25 dialogs and bubbles, 8 menus, 9 finishing touches; the
+75 rows above (20 pages, 12 errors and interstitials, 26 dialogs and bubbles, 8 menus, 9 finishing touches; the
 Settings table counts as one row, P1):
 
 | State | Rows | Which |
@@ -260,7 +262,7 @@ Settings table counts as one row, P1):
 | own | 3 | E10 (by scheme only: it needs Chrome's security level), M1 (with Chrome's leftover rows), M2 |
 | restyled | 24 | P1–P7, P9, P11, P14–P17, E1–E5, E8, D23, D25, M7, F2, F6 |
 | stock Chrome | 24 | P13, P18, P19, E9, E11, E12, D1–D5, D7, D8, D10–D14, D20, D22, F1, F3, F4, F5 |
-| stock Helium | 6 | P8, P10, P12, D6, D15, D18 |
+| stock Helium | 7 | P8, P10, P12, D6, D15, D18, D26 |
 | hidden | 8 | D9, D16, D17, D19 (in Chrome's container under the host), D21, M3, M4, F9 |
 | system | 2 | D24, M8 |
 | third-party | 2 | P20, E7 |
@@ -268,7 +270,7 @@ Settings table counts as one row, P1):
 | unknown | 4 | M5, M6, F7, F8 |
 
 By what porting takes: 10 rows to leave as they are (P16, P18, P19, P20, E7, D24, M5, M7, M8, F9), 6 that need nothing
-more (E2, E8, D21, M2, M3, M4), E6 not built, and 57 to port, hide, route or check.
+more (E2, E8, D21, M2, M3, M4), E6 not built, and 58 to port, hide, route or check.
 
 In Chrome's Settings (P1), by section: 7 to hide whole or in part in hosted profiles (Layout; Appearance's theme,
 toolbar and frame rows; Behavior; Profiles' Import; Performance; Accessibility's UI density; the nav's Extensions and
@@ -297,12 +299,12 @@ here needs a deep build.
 8. `finishing1` (1): the finishing touches seen daily: F1, the status bubble's loading text in TOP's capsule and Chrome's
    bubble hidden; F3, overlay and thin scrollbars on, `scrollbar-color` on chrome:// pages.
 
-**Round 2, P2 (about 25 lane-waves, two rounds):**
+**Round 2, P2 (about 26 lane-waves, two rounds):**
 - 2a: `print` (P9), `pdf` (P10, P15's flag rows), `siteinfo` (D4, D5), `sheet3` (E9, D14, D20), `notices2` (D18, D15,
   D19), `entrypoints` (M1, D17, D8, and the Performance decision row), `downloads2` (P5), `finishing2` (1½: F2 page tooltips, F7 spellcheck, F8 first-paint background; each starts as a
   check).
 - 2b: `translate` (D6), `passwords2` (P4, D10), `extensions2` (P3), `keys` (the key editor, Settings table: System),
-  `setup` (P11), `screenshare` (D3). D22 only if the owner reverses "PiP window controls".
+  `setup` (P11), `screenshare` (D3), `drmprompt` (D26). D22 only if the owner reverses "PiP window controls".
 
 **Round 3, P3 (about 19 lane-waves, whenever):** `finishing3` (F4 drag image, F5 selection colour, F6 focus rings; F9
 stays hidden); P6, P7, P8 forwards; P12 and P13 profiles and guest; D1, D2, D11, D12
