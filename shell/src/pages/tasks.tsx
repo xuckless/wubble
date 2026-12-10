@@ -17,7 +17,7 @@ const BUSY: Record<string, string> = {
   WebRtc: 'In a call', UnsavedInput: 'Unsaved form', BeforeUnload: 'Asks before it is left', DevTools: 'DevTools attached',
   PictureInPicture: 'Picture in picture',
 };
-const ICON: Record<string, string> = { tab: 'globe', extension: 'puzzle', browser: 'bubble', gpu: 'room', worker: 'code', utility: 'settings' };
+const ICON: Record<string, string> = { tab: 'globe', extension: 'puzzle', browser: 'bubble', gpu: 'cpu', worker: 'code', utility: 'settings' };
 const STATE: Record<TabFacts['liveness'], string> = { Awake: 'Awake', Frozen: 'Frozen', Discarded: 'Asleep' };
 
 const note = (t: Task) => t.tab?.busy?.length ? t.tab.busy.map(b => BUSY[b] ?? b).join(', ') : t.pid ? `${t.kind} · process ${t.pid}` : t.kind;
@@ -31,7 +31,7 @@ export function TasksPage() {
     {rows.length > 0 && <>
       <div class="lp-cells lp-head st-row-note"><span class="lp-open" />
         <span class="lp-cell">State</span><span class="lp-cell">Memory</span><span class="lp-cell">CPU</span><span class="lp-slot" /></div>
-      <Card>{rows.map((t, i) => <Row key={t.id ?? `tab ${i}`} lead={<Icon name={ICON[t.kind] ?? 'code'} size={16} />} title={t.title} note={note(t)}>
+      <Card>{rows.map((t, i) => <Row key={t.id ?? `tab ${i}`} lead={<Icon name={ICON[t.kind] ?? 'code'} />} title={t.title} note={note(t)}>
         <span class="lp-cells wb-num">
           <span class="lp-cell">{t.tab ? STATE[t.tab.liveness] : ''}</span>
           <span class="lp-cell">{t.memory != null ? bytes(t.memory) : '–'}</span>

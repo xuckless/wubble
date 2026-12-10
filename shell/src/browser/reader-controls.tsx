@@ -19,18 +19,16 @@ const CHOICES = [
   { key: 'theme', label: 'Theme', items: [['dark', 'Dark'], ['light', 'Light'], ['sepia', 'Sepia']] },
 ] as const;
 
-const MINUS = 'M5 12h14';
-
 export function ReaderControls({ prefs, onSetting, onClose }: {
   prefs: ReaderPrefsView; onSetting(key: string, value: string): void; onClose(): void;
 }) {
   const size = (by: number) => onSetting('reader.size', String(prefs.size + by));
   return <div class="wb-rdock" role="toolbar" aria-label="Reader">
-    <button class="wb-ib wb-press" aria-label="Smaller text" title="Smaller text" onClick={() => size(-1)}><Icon name={MINUS} size={16} /></button>
+    <button class="wb-ib wb-press" aria-label="Smaller text" title="Smaller text" onClick={() => size(-1)}><Icon name="minus" /></button>
     <span class="wb-num" aria-live="polite">{prefs.size}</span>
-    <button class="wb-ib wb-press" aria-label="Larger text" title="Larger text" onClick={() => size(1)}><Icon name="plus" size={16} /></button>
+    <button class="wb-ib wb-press" aria-label="Larger text" title="Larger text" onClick={() => size(1)}><Icon name="plus" /></button>
     {CHOICES.map(c => <Segmented key={c.key} class="st-seg" label={c.label} value={prefs[c.key]}
       items={c.items.map(([id, label]) => ({ id, label }))} onChange={id => onSetting(`reader.${c.key}`, id)} />)}
-    <button class="wb-ib wb-press" aria-label="Close reader" title="Close reader" onClick={onClose}><Icon name="close" size={16} /></button>
+    <button class="wb-ib wb-press" aria-label="Close reader" title="Close reader" onClick={onClose}><Icon name="close" /></button>
   </div>;
 }

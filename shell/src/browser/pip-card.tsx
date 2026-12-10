@@ -22,8 +22,8 @@ export function PipCard({ s, rail }: { s: State; rail: boolean }) {
       {!rail && <span>{p.title || 'Video'}<small>Playing in picture in picture</small></span>}
     </button>
     <button class="wb-ib wb-press" aria-label={p.playing ? 'Pause' : 'Play'} onClick={() => command(p.playing ? 'pause' : 'play')}>
-      <Icon name={p.playing ? 'pause' : 'play'} size={15} />
+      <Icon name={p.playing ? 'pause' : 'play'} />
     </button>
-    <button class="wb-ib wb-press" aria-label="Close picture in picture" onClick={() => command('close')}><Icon name="close" size={15} /></button>
+    <button class="wb-ib wb-press" aria-label="Close picture in picture" onClick={() => command('close')}><Icon name="close" /></button>
   </div>;
 }

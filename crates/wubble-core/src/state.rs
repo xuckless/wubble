@@ -45,8 +45,11 @@ pub const MAX_ESSENTIALS: usize = 12;
 pub const MAX_FOLDER_DEPTH: usize = 5;
 /// Recently closed tabs kept for undo.
 pub const MAX_CLOSED: usize = 12;
-pub const SIDEBAR_MIN: u32 = 200;
-pub const SIDEBAR_MAX: u32 = 340;
+/// The extended sidebar's width range and default, px: the shell's φ scale (shell/src/core/tokens.ts chrome
+/// `sidebarMin`, `sidebarMax`, `sidebarDefault`: 13·φ^5, 13·φ^6.5, 13·φ^5.5, rounded down).
+pub const SIDEBAR_MIN: u32 = 144;
+pub const SIDEBAR_MAX: u32 = 296;
+pub const SIDEBAR_DEFAULT: u32 = 183;
 
 macro_rules! ids {
     ($($(#[$doc:meta])* $name:ident),*) => {$(
@@ -160,7 +163,7 @@ impl Default for Sidebar {
     fn default() -> Self {
         Sidebar {
             mode: SidebarMode::Extended,
-            width: 252,
+            width: SIDEBAR_DEFAULT,
         }
     }
 }

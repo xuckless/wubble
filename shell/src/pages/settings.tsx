@@ -35,7 +35,7 @@ import type { ComponentChildren } from 'preact';
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { request, watch } from '../bridge';
 import { K, Stretch, appearance, clamp, reducedMotion, spring, squashOf } from '../core/physics';
-import { motion, spaces } from '../core/tokens';
+import { motion, size, space, spaces } from '../core/tokens';
 import { Icon, Mark, PAGE_ICON } from '../browser/icons';
 import { PAGE_LINKS, PAGE_TITLES, PAGE_URLS, type Appearance, type PageToolPrefs } from '../browser/model';
 import { ScrollCtx } from '../browser/scroller';
@@ -173,14 +173,14 @@ const MIN_BYTES = [{ id: '0', label: 'Off' }, { id: '65536', label: '64 KB' }, {
 type SecId = 'general' | 'import' | 'appearance' | 'tabs' | 'extensions' | 'privacy' | 'agents' | 'downloads' | 'shortcuts' | 'about';
 const SECTIONS: { id: SecId; title: string; icon: string }[] = [
   { id: 'general', title: 'General', icon: 'globe' },
-  { id: 'import', title: 'Import', icon: 'M12 3.5v11m0 0-4.2-4.2m4.2 4.2 4.2-4.2M4.5 15.5v4h15v-4' },
-  { id: 'appearance', title: 'Appearance', icon: 'M12 3.5a8.5 8.5 0 1 0 0 17c1.3 0 1.9-.9 1.9-1.8 0-1.3-1.1-1.6-1.1-2.6 0-.8.7-1.4 1.6-1.4h1.9a4.2 4.2 0 0 0 4.2-4.2C20.5 6.6 16.7 3.5 12 3.5zM7.6 12.2h.01M9.6 8h.01M14.4 8h.01' },
+  { id: 'import', title: 'Import', icon: 'import' },
+  { id: 'appearance', title: 'Appearance', icon: 'palette' },
   { id: 'tabs', title: 'Tabs and split view', icon: 'split' },
   { id: 'extensions', title: 'Extensions', icon: 'puzzle' },
-  { id: 'privacy', title: 'Privacy', icon: 'M12 3.5 19 6v5.5c0 4.2-2.9 7.4-7 9-4.1-1.6-7-4.8-7-9V6z' },
+  { id: 'privacy', title: 'Privacy', icon: 'shield' },
   { id: 'agents', title: 'Agents (MCP)', icon: 'agent' },
   { id: 'downloads', title: 'Downloads', icon: 'download' },
-  { id: 'shortcuts', title: 'Shortcuts', icon: 'M3.5 6.5h17v11h-17zM7 10h.01M10.3 10h.01M13.7 10h.01M17 10h.01M8 14h8' },
+  { id: 'shortcuts', title: 'Shortcuts', icon: 'keyboard' },
   { id: 'about', title: 'About Wubble', icon: 'bubble' },
 ];
 
@@ -358,7 +358,7 @@ function Row({ def, q, on, onFlip, lead, note = def.note, children }: { def: Row
  * indicator. The whole column (search + list) is pinned by transform from the scroll position, so at the
  * page's ends it rubber-bands with the page instead of sticking rigidly.
  */
-const NAV = { pitch: 38, stretchMax: 0.3 }; // 0.35 × LIST_CALM: lists are 15% calmer
+const NAV = { pitch: size.control + space[1], stretchMax: 0.3 }; // 0.35 × LIST_CALM: lists are 15% calmer
 function Nav({ active, open, onPick }: { active: SecId; open: Record<string, boolean>; onPick(id: SecId): void }) {
   const ind = useRef<HTMLSpanElement>(null);
   const i = SECTIONS.findIndex(s => s.id === active);
@@ -379,7 +379,7 @@ function Nav({ active, open, onPick }: { active: SecId; open: Record<string, boo
     <span class="st-nav-ind" ref={ind} aria-hidden="true" />
     {SECTIONS.map(sec => <button key={sec.id} class={`st-nav-btn ${sec.id === active ? 'on' : ''}`} disabled={!open[sec.id]} aria-current={sec.id === active ? 'true' : undefined}
       onClick={() => onPick(sec.id)}>
-      <Icon name={sec.icon} size={16} /><span>{sec.title}</span>
+      <Icon name={sec.icon} /><span>{sec.title}</span>
     </button>)}
   </nav>;
 }
@@ -392,7 +392,7 @@ function PageNav({ q }: { q: string }) {
   return links.length > 0 && <nav class="st-pages" aria-label="Pages">
     <h3 class="st-group">Pages</h3>
     {links.map(l => <a key={l.id} class="st-nav-btn" href={PAGE_URLS[l.id]} title={l.note}>
-      <Icon name={PAGE_ICON[l.id]} size={16} /><span>{PAGE_TITLES[l.id]}</span>
+      <Icon name={PAGE_ICON[l.id]} /><span>{PAGE_TITLES[l.id]}</span>
     </a>)}
   </nav>;
 }
@@ -636,7 +636,7 @@ export function SettingsPage() {
         return { ctl: cur && seg(r.id, r.title, DELAYS[k], delayId(SETTINGS[k].get(cur)), x => set(k, delayOf(x))) };
       }
       case 'archive': return { ctl: cur && seg(r.id, r.title, ARCHIVE, cur.archive.after, x => set('archive', x as ArchiveAfter)) };
-      case 'version': return { lead: <span class="st-mark"><Mark size={40} /></span>, ctl: st.version && <span class="st-quiet wb-num">Chromium {st.version}</span> };
+      case 'version': return { lead: <span class="st-mark"><Mark size={size.row} /></span>, ctl: st.version && <span class="st-quiet wb-num">Chromium {st.version}</span> };
       case 'import-found': {
         const detecting = st.import?.detection === 'detecting', none = st.import?.detection === 'ready' && !st.import.sources.some(s => !s.picked);
         return { ctl: <>
@@ -673,12 +673,12 @@ export function SettingsPage() {
         <div class="st-pin" ref={pin}>
           <h1 class="wb-display">Settings</h1>
           <label class={`st-search wb-thin wb-film ${focused || q ? 'wb-on' : ''}`}>
-            <Icon name="search" size={16} />
+            <Icon name="search" />
             <input ref={search} type="search" placeholder="Search settings" value={q} aria-label="Search settings" spellcheck={false}
               onInput={e => setQ(e.currentTarget.value)} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
               onKeyDown={e => { if (e.key === 'Escape' && q) { e.preventDefault(); e.stopPropagation(); setQ(''); } }} />
             <button class={`st-clear wb-press ${q ? 'on' : ''}`} aria-label="Clear search" tabIndex={q ? 0 : -1} onClick={() => { setQ(''); search.current?.focus(); }}>
-              <Icon name="close" size={14} />
+              <Icon name="close" />
             </button>
           </label>
           <div class="st-count" aria-live="polite"><Swap k={q ? shown : 'all'}>{q ? (shown ? `${shown} ${shown === 1 ? 'setting' : 'settings'}` : 'No matches') : ' '}</Swap></div>

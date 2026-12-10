@@ -1,9 +1,10 @@
 // Copyright 2026 The wubble Authors. Licensed under GPL-3.0-only.
 //
 // The look of Chrome's own UI in wubble (its Views menus, bubbles and dialogs, and its chrome:// pages): wubble 0.6.6's
-// numbers (owner, 2026-12-09), from its last native renderer's generated tokens (git show
+// colours and shadow (owner, 2026-12-09), from its last native renderer's generated tokens (git show
 // v0.6.6:crates/wubble-ui/ui/kit/gen/tokens.slint and css.slint, each value from the design's core/tokens.ts and
-// pages/touch.css; the line is cited per value). Data only: the reskin patches (engine/patches/native-*.patch) read it
+// pages/touch.css; the line is cited per value), and the shell's φ scale for every size (shell/src/core/tokens.ts:
+// radius, space, size, popover, type; decisions.md "The φ scale"). Data only: the reskin patches (engine/patches/native-*.patch) read it
 // from Chromium's files, included with `// nogncheck` as hooks.h is. The shell has the same tokens in its own CSS.
 
 #ifndef WUBBLE_SKIN_H_
@@ -41,28 +42,29 @@ inline constexpr SkColor kHover = SkColorSetA(SK_ColorWHITE, Alpha(0.07f));
 inline constexpr SkColor kWell = SkColorSetA(SK_ColorWHITE, Alpha(0.06f));
 inline constexpr SkColor kRimLight = SkColorSetA(SK_ColorWHITE, Alpha(0.06f));
 
-// Radii (tokens.slint Radius, core/tokens.ts:26), the menu panel's (tp-menu, touch.css:141), a menu row's (wb-tp-mrow,
-// touch.css:146) and a button's (wb-tp-btn, touch.css:122).
-inline constexpr int kRadiusXs = 6;
-inline constexpr int kRadiusSm = 10;
-inline constexpr int kRadiusMd = 14;
-inline constexpr int kRadiusLg = 20;
-inline constexpr int kRadiusXl = 28;
-inline constexpr int kRadiusPanel = 16;
-inline constexpr int kRadiusRow = 10;
-inline constexpr int kRadiusButton = 12;
+// Radii (tokens.ts radius), the popover's (popover.tsx, touch.css .tp-menu: radius.lg), a menu row's (.tp-mrow:
+// radius.md, concentric in it) and a button's (.tp-btn: radius.md).
+inline constexpr int kRadiusXs = 3;
+inline constexpr int kRadiusSm = 5;
+inline constexpr int kRadiusMd = 8;
+inline constexpr int kRadiusLg = 13;
+inline constexpr int kRadiusXl = 21;
+inline constexpr int kRadiusPanel = kRadiusLg;
+inline constexpr int kRadiusRow = kRadiusMd;
+inline constexpr int kRadiusButton = kRadiusMd;
 
-// Spacing: a prompt's body padding (Space.s4, a-prompt.slint), a button's side padding (wb-tp-btn-body, touch.css:123),
-// the gap between buttons (tp-btns, touch.css:121) and between stacked lines (Space.s2).
-inline constexpr int kPadPanel = 16;
-inline constexpr int kPadButton = 16;
+// Spacing (tokens.ts space): a prompt's body padding and a button's side padding (.tp-btn-body: space[5]), the gap
+// between buttons and between stacked lines (space[4]).
+inline constexpr int kPadPanel = 13;
+inline constexpr int kPadButton = 13;
 inline constexpr int kGap = 8;
 
-// The menu (touch.css:141-154): the panel's padding, a row's height, its side padding and its icon-to-text gap.
-inline constexpr int kMenuPad = 6;
-inline constexpr int kMenuRow = 36;
-inline constexpr int kMenuRowPad = 10;
-inline constexpr int kMenuRowGap = 10;
+// The menu (tokens.ts popover, touch.css .tp-menu, .tp-mrow): the panel's padding, a row's height, its side padding and
+// its icon-to-text gap.
+inline constexpr int kMenuPad = 5;
+inline constexpr int kMenuRow = 26;
+inline constexpr int kMenuRowPad = 8;
+inline constexpr int kMenuRowGap = 8;
 
 // Shadow: native panels stand in for the thick glass tier (menus and popovers are thick glass in 0.6.6, a-popover.slint)
 // opaque in kShell, as they are separate windows that cannot blur what is behind them; its drop shadow
@@ -76,16 +78,16 @@ inline constexpr SkColor kShadow = SkColorSetA(SK_ColorBLACK, Alpha(0.35f));
 inline constexpr char kFontUi[] = "Geist Plus";
 inline constexpr char kFontRounded[] = "Geist Plus Rounded";
 
-// Type roles (tokens.slint Type, core/tokens.ts:68; buttons wb-tp-btn-body, touch.css:123; menu rows wb-tp-mrow,
-// touch.css:146, 13.5 px rounded down to Chrome's whole pixels).
+// Type roles (tokens.ts type: heading 14.5 and the body 13, rounded down to Chrome's whole pixels; buttons .tp-btn-body
+// and menu rows .tp-mrow in the body size).
 struct TypeRole {
   const char* family;
   int size;
   gfx::Font::Weight weight;
 };
-inline constexpr TypeRole kHeading{kFontUi, 15, gfx::Font::Weight::SEMIBOLD};
-inline constexpr TypeRole kBody{kFontUi, 14, gfx::Font::Weight::NORMAL};
-inline constexpr TypeRole kButton{kFontRounded, 14, gfx::Font::Weight::SEMIBOLD};
+inline constexpr TypeRole kHeading{kFontUi, 14, gfx::Font::Weight::SEMIBOLD};
+inline constexpr TypeRole kBody{kFontUi, 13, gfx::Font::Weight::NORMAL};
+inline constexpr TypeRole kButton{kFontRounded, 13, gfx::Font::Weight::SEMIBOLD};
 inline constexpr TypeRole kMenu{kFontRounded, 13, gfx::Font::Weight::NORMAL};
 
 }  // namespace wubble::skin

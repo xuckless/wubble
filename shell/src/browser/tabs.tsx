@@ -8,7 +8,7 @@
 // (onMenu: the store's Menu surface); a row's marks (model.ts Marks) as 0.6.6 drew them (tab-marks.css), a press on
 // its sound mark mutes or unmutes it (onMute); a folder the store renames (`renaming`) shows its name in a field.
 // The tab peek (onHover) reports the pointer to the store (notices.tsx hoverOn), which decides when the peek shows.
-// Touch-sized (`touch`, the store's) rows are 44 high.
+// Touch-sized (`touch`, the store's) rows are 43 high.
 /**
  * The tab list. Every row sits on its own spring at slot·pitch, so closing, opening and reordering
  * all settle the same way. The active indicator follows on the follow spring and stretches along
@@ -16,7 +16,7 @@
  */
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { K, LIST_CALM, Loop, Stretch, clamp, spring, squashOf, step, type Spring } from '../core/physics';
-import { chrome } from '../core/tokens';
+import { chrome, space } from '../core/tokens';
 import { Favicon, Icon, SPACE_ICONS } from './icons';
 import { PAGE_TITLES, pageOf, type Item, type Space, type Tab } from './model';
 import '../pages/touch.css';
@@ -30,8 +30,8 @@ export const titleOf = (tab: Tab | undefined) => {
 
 // @source tabs
 const TABS = {
-  pitch: chrome.row + chrome.rowGap, // 40: row 36 + gap 4
-  touchPitch: chrome.rowTouch + chrome.rowGap, // 48
+  pitch: chrome.row + chrome.rowGap, // 37: row 34 + gap 3
+  touchPitch: chrome.rowTouch + chrome.rowGap, // 46
   lift: 1.025,          // a dragged row grows a little and casts a shadow
   dragStart: 6,         // px before a press becomes a drag
   exitMs: 190,          // closing row leaves 20% faster than rows enter (240)
@@ -158,7 +158,7 @@ export function TabList({ items, active, rail, touch, onPick, onClose, onDrop, o
     {pinned > 0 && pinned < visible.length && <div class="wb-tabs-rule" aria-hidden="true" style={{ transform: `translateY(${pinned * pitchRef.current - chrome.rowGap / 2 - 1}px)` }} />}
     {items.map((item, i) => {
       const key = keyOf(item), on = key === activeKey, title = item.kind === 'row' ? titleOf(item.tab) : item.name;
-      const indent = rail ? undefined : { paddingLeft: `${10 + item.depth * 14}px` };
+      const indent = rail ? undefined : { paddingLeft: `${space[4] + item.depth * space[5]}px` };
       const row = item.kind === 'row' ? item.tab : null, marks = row?.marks;
       const sound = marks?.sound === 'Muted' ? 'muted' : marks?.sound === 'Playing' ? 'speaker' : null;
       return <div key={key} ref={el => { let a = anim.current.get(key); if (!a) { a = { y: spring(i * pitchRef.current), s: spring(1), el: null }; anim.current.set(key, a); } a.el = el; if (el) el.style.transform = `translate3d(0, ${a.y.x.toFixed(2)}px, 0)`; }}
@@ -173,10 +173,10 @@ export function TabList({ items, active, rail, touch, onPick, onClose, onDrop, o
           if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); press(item); }
           if ((e.key === 'Delete' || e.key === 'Backspace') && item.kind === 'row') close(item.tab.id);
         }}>
-        <span class="wb-tab-icon">{item.kind === 'row' ? <Favicon tab={item.tab} size={16} /> : <Icon name={item.collapsed ? 'folder' : 'folderOpen'} size={16} />}
+        <span class="wb-tab-icon">{item.kind === 'row' ? <Favicon tab={item.tab} /> : <Icon name={item.collapsed ? 'folder' : 'folderOpen'} />}
           {rail && sound && <button class="wb-tab-badge wb-tab-badge-sound" tabIndex={-1} aria-label={marks!.label ?? undefined} title={marks!.label ?? undefined}
-            onClick={e => { e.stopPropagation(); onMute(row!); }}><Icon name={sound} size={9} stroke={2.2} /></button>}
-          {marks?.agent && <span class="wb-tab-badge wb-tab-badge-agent" title="An agent is using this tab"><Icon name="sparkle" size={9} stroke={2.2} /></span>}
+            onClick={e => { e.stopPropagation(); onMute(row!); }}><Icon name={sound} size="xs" /></button>}
+          {marks?.agent && <span class="wb-tab-badge wb-tab-badge-agent" title="An agent is using this tab"><Icon name="sparkle" size="xs" /></span>}
         </span>
         {!rail && (item.kind === 'folder' && renaming === item.id
           ? <input class="wb-tab-rename" value={item.name} aria-label="Folder name" ref={el => { if (el && document.activeElement !== el) { el.focus(); el.select(); } }}
@@ -190,9 +190,9 @@ export function TabList({ items, active, rail, touch, onPick, onClose, onDrop, o
             onBlur={e => onRename(item.id, e.currentTarget.value)} />
           : <span class="wb-tab-title">{title}</span>)}
         {!rail && sound && <button class="wb-tab-sound" tabIndex={-1} aria-label={marks!.label ?? undefined} title={marks!.label ?? undefined}
-          onClick={e => { e.stopPropagation(); onMute(row!); }}><Icon name={sound} size={14} /></button>}
-        {!rail && item.kind === 'row' && split?.includes(item.tab.id) && <span class="wb-tab-split" title="In split view"><Icon name="split" size={13} /></span>}
-        {!rail && item.kind === 'row' && (item.tab.live || !item.pinned) && <button class="wb-tab-x" tabIndex={-1} aria-label={`Close ${title}`} onClick={e => { e.stopPropagation(); close(item.tab.id); }}><Icon name="close" size={12} stroke={2} /></button>}
+          onClick={e => { e.stopPropagation(); onMute(row!); }}><Icon name={sound} /></button>}
+        {!rail && item.kind === 'row' && split?.includes(item.tab.id) && <span class="wb-tab-split" title="In split view"><Icon name="split" size="sm" /></span>}
+        {!rail && item.kind === 'row' && (item.tab.live || !item.pinned) && <button class="wb-tab-x" tabIndex={-1} aria-label={`Close ${title}`} onClick={e => { e.stopPropagation(); close(item.tab.id); }}><Icon name="close" size="sm" /></button>}
       </div>;
     })}
   </div>;
@@ -211,7 +211,7 @@ export function SpaceSwitcher({ space, open, vertical, onToggle }: { space: Spac
   const [hit, setHit] = useState<[number, 'a' | 'b'] | null>(null);
   const tiles = [
     { label: `${space.name} Space`, glyph: <SpaceGlyph icon={space.icon} /> },
-    { label: 'Spaces', glyph: <span class="wb-icon"><Icon name="chevron" size={17} class={`tp-chev${open ? '' : ' up'}`} /></span> },
+    { label: 'Spaces', glyph: <span class="wb-icon"><Icon name="chevron" class={`tp-chev${open ? '' : ' up'}`} /></span> },
   ];
   return <div class={`wb-spaces${vertical ? ' wb-spaces-v' : ''}`}>
     <span class="wb-spaces-ind" aria-hidden="true" style={{ background: space.accent }} />
@@ -223,8 +223,8 @@ export function SpaceSwitcher({ space, open, vertical, onToggle }: { space: Spac
   </div>;
 }
 
-/** A Space's icon: the design's drawn ones by id; anything else (an emoji from Arc) as itself. */
-export function SpaceGlyph({ icon, size = 17 }: { icon: string; size?: number }) {
+/** A Space's icon: the design's by id; anything else (an emoji from Arc) as itself. */
+export function SpaceGlyph({ icon }: { icon: string }) {
   if (!SPACE_ICONS[icon]) return <span class="wb-icon" aria-hidden="true">{icon}</span>;
-  return <svg class="wb-icon" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={SPACE_ICONS[icon]} /></svg>;
+  return <Icon name={SPACE_ICONS[icon]} class="wb-icon" />;
 }

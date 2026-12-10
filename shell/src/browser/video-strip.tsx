@@ -15,9 +15,9 @@
 import type { RefObject } from 'preact';
 import { useLayoutEffect, useState } from 'preact/hooks';
 import { request } from '../bridge';
-import { space as gaps } from '../core/tokens';
+import { size, space as gaps } from '../core/tokens';
 import { Icon } from './icons';
-import type { Rect } from './spaces-menu';
+import type { Rect } from './popover';
 
 /** video.rs VideoCmd as serde writes it. */
 type Cmd = 'PlayPause' | 'Speeds' | 'SaveMenu' | 'Loop' | 'Mute' | 'Pip' | 'Collapse' | 'Expand' | 'Dismiss' | 'HideSite' | { Rate: number } | { Seek: number };
@@ -49,8 +49,8 @@ const JOB_CMDS: Record<JobCmd, { label: string; icon: string }> = {
   Retry: { label: 'Try again', icon: 'reload' }, Reveal: { label: 'Show in folder', icon: 'folderOpen' },
 };
 
-/** The collapsed strip's tab, and the strip's height (.wb-ib, 30, in 4 of padding). */
-const TAB = 22, STRIP = 38;
+/** The collapsed strip's tab, and the strip's height (.wb-ib, 26, in 3 of padding). */
+const TAB = size.controlSm, STRIP = size.control + 2 * gaps[2];
 
 const dispatch = (action: object) => request('store.dispatch', { action });
 
@@ -74,15 +74,17 @@ export function VideoStrip({ v, leaving, strip, tab, speeds, onDone }: {
     const r = bar.getBoundingClientRect();
     cmd({ Seek: Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) });
   };
-  const right = innerWidth - (box.x + box.width) + gaps[2];
-  const top = box.y + gaps[2];
+  const right = innerWidth - (box.x + box.width) + gaps[4];
+  const top = box.y + gaps[4];
+  // the strip's menus hang below it and grow to fit their rows, capped only by the window (a menu, not a list)
+  const menuAt = { right, top: top + STRIP + gaps[2], maxHeight: Math.max(0, innerHeight - top - STRIP - gaps[2] - gaps[4]) };
   const done = (e: TransitionEvent) => { if (e.target === e.currentTarget && e.propertyName === 'opacity') onDone(); };
   const pointer = { onPointerEnter: () => over(true), onPointerLeave: () => over(false) };
 
   if (v.ui === 'Tab') {
     return <button ref={tab} class={`wb-vtab${shown ? ' shown' : ''}`} aria-label="Show the video controls" {...pointer}
       style={{ left: box.page.x + box.page.width - TAB, top, width: TAB }} onClick={() => cmd('Expand')} onTransitionEnd={done}>
-      <Icon name="back" size={14} />
+      <Icon name="back" />
     </button>;
   }
   const open = typeof v.ui === 'object' ? v.ui.Strip.menu : null;
@@ -91,10 +93,10 @@ export function VideoStrip({ v, leaving, strip, tab, speeds, onDone }: {
   const saving = save && typeof save.save === 'object' ? save.save.Saving : null;
   const media = (a: object) => dispatch({ ...a, tab: v.tab });
   const btn = (label: string, icon: string, c: Cmd, on = false) =>
-    <button class={`wb-ib wb-press${on ? ' wb-ib-on' : ''}`} aria-label={label} title={label} aria-pressed={on || undefined} onClick={() => cmd(c)}><Icon name={icon} size={16} /></button>;
+    <button class={`wb-ib wb-press${on ? ' wb-ib-on' : ''}`} aria-label={label} title={label} aria-pressed={on || undefined} onClick={() => cmd(c)}><Icon name={icon} /></button>;
   return <>
     <div ref={strip} class={`wb-vstrip${shown ? ' shown' : ''}`} role="toolbar" aria-label="Video" {...pointer}
-      style={{ right, top, maxWidth: Math.max(0, box.width - 2 * gaps[2]) }} onTransitionEnd={done}>
+      style={{ right, top, maxWidth: Math.max(0, box.width - 2 * gaps[4]) }} onTransitionEnd={done}>
       {btn(video.paused ? 'Play' : 'Pause', video.paused ? 'play' : 'pause', 'PlayPause')}
       <div class={`wb-vbar${live ? ' live' : ''}`} role="slider" aria-label="Seek" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress * 100)}
         onPointerDown={e => { if (live) return; e.currentTarget.setPointerCapture(e.pointerId); seek(e, e.currentTarget); }}
@@ -111,22 +113,20 @@ export function VideoStrip({ v, leaving, strip, tab, speeds, onDone }: {
       {btn(video.muted ? 'Unmute' : 'Mute', video.muted ? 'muted' : 'speaker', 'Mute', video.muted)}
       {save && <button class={`wb-ib wb-press wb-vsave${open === 'Save' ? ' wb-ib-on' : ''}`} aria-label={save.label} title={save.label}
         onClick={() => media({ type: 'MediaPress' })}>
-        <Icon name={save.save === 'Saved' ? 'check' : 'download'} size={16} />
+        <Icon name={save.save === 'Saved' ? 'check' : 'download'} />
         {saving !== null && <span class="wb-vsave-bar" style={{ width: `${(saving ?? 0) * 100}%` }} />}
       </button>}
       {save && save.rows.some(r => r.kind === 'Save') && btn('Quality and subtitles', 'settings', 'SaveMenu', open === 'Save')}
       {btn('Collapse', 'chevronRight', 'Collapse')}
       <button class="wb-ib wb-press" aria-label="Close" title="Close (secondary click: hide on this site)" onClick={() => cmd('Dismiss')}
-        onContextMenu={e => { e.preventDefault(); cmd('HideSite'); }}><Icon name="close" size={16} /></button>
+        onContextMenu={e => { e.preventDefault(); cmd('HideSite'); }}><Icon name="close" /></button>
     </div>
-    {menu && <div ref={speeds} role="menu" aria-label="Speed" class="tp-menu wb-thick wb-vspeeds shown" {...pointer}
-      style={{ right, top: top + STRIP + gaps[1], maxHeight: Math.max(0, box.page.y + box.page.height - top - STRIP - gaps[1] - gaps[2]) }}>
+    {menu && <div ref={speeds} role="menu" aria-label="Speed" class="tp-menu wb-thick wb-vspeeds shown" {...pointer} style={menuAt}>
       {rates.map(r => <button key={r} role="menuitemradio" aria-checked={r === nearest} class="tp-mrow" onClick={() => cmd({ Rate: r })}>
-        <span class="st-mcheck">{r === nearest && <Icon name="check" size={15} />}</span><span class="wb-num">{r}×</span>
+        <span class="st-mcheck">{r === nearest && <Icon name="check" />}</span><span class="wb-num">{r}×</span>
       </button>)}
     </div>}
-    {open === 'Save' && save && <div ref={speeds} role="menu" aria-label="Save" class="tp-menu wb-thick wb-vspeeds wb-vsave-menu shown" {...pointer}
-      style={{ right, top: top + STRIP + gaps[1], maxHeight: Math.max(0, box.page.y + box.page.height - top - STRIP - gaps[1] - gaps[2]) }}>
+    {open === 'Save' && save && <div ref={speeds} role="menu" aria-label="Save" class="tp-menu wb-thick wb-vspeeds wb-vsave-menu shown" {...pointer} style={menuAt}>
       {save.rows.map((r, i) => {
         switch (r.kind) {
           case 'Separator': return <div key={i} class="wb-mrule" aria-hidden="true" />;
@@ -141,7 +141,7 @@ export function VideoStrip({ v, leaving, strip, tab, speeds, onDone }: {
       {save.jobs.map(j => <div key={j.job} class="tp-mrow wb-vsave-job">
         <span class="wb-vsave-file" title={j.file}>{j.file}<small>{j.status}</small></span>
         {j.cmds.map(c => <button key={c} class="wb-ib wb-press" aria-label={JOB_CMDS[c].label} title={JOB_CMDS[c].label}
-          onClick={() => dispatch({ type: 'MediaCommand', job: j.job, cmd: c })}><Icon name={JOB_CMDS[c].icon} size={14} /></button>)}
+          onClick={() => dispatch({ type: 'MediaCommand', job: j.job, cmd: c })}><Icon name={JOB_CMDS[c].icon} /></button>)}
       </div>)}
     </div>}
   </>;

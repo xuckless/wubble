@@ -75,7 +75,7 @@ export function StartPage() {
     <div class="wb-start-front">
       <h1 class="wb-display">Where to next?</h1>
       <button ref={field} class="wb-start-search wb-thin wb-glass wb-film wb-press" onClick={e => request('start.command', { q: '', from: from(e) })}>
-        <Icon name="search" size={18} />
+        <Icon name="search" />
         <span>Search or type an address</span>
         <kbd class="wb-num">Ctrl L</kbd>
       </button>

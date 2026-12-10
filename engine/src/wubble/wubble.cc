@@ -66,7 +66,7 @@ constexpr char kStockSwitch[] = "wubble-stock";
 constexpr char kShellDirSwitch[] = "wubble-shell-dir";
 
 // tokens.ts radius.window.
-constexpr float kWindowRadius = 22;
+constexpr float kWindowRadius = 21;
 
 // A hosted profile's defaults, as the defaults of Chrome's own prefs, so a choice the user (or a policy) made still
 // wins. Each is a row.

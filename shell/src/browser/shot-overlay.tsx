@@ -65,9 +65,9 @@ export function ShotOverlay({ pane, leaving, onPick, onCapture, onCancel }: {
     <div class="wb-shot-dock" role="toolbar" aria-label="Screenshot" data-hidden={drag ? '' : undefined}
       style={{ left: left + pane.width / 2 }} inert={!!drag}>
       <span class="wb-shot-hint">Drag to capture a region</span>
-      <button class="wb-ib wb-press" aria-label="Visible page" title="Visible page" onClick={() => onCapture(false)}><Icon name="eye" size={15} /></button>
-      <button class="wb-ib wb-press" aria-label="Full page" title="Full page" onClick={() => onCapture(true)}><Icon name="expand" size={15} /></button>
-      <button class="wb-ib wb-press" aria-label="Cancel" title="Cancel" onClick={onCancel}><Icon name="close" size={15} /></button>
+      <button class="wb-ib wb-press" aria-label="Visible page" title="Visible page" onClick={() => onCapture(false)}><Icon name="eye" /></button>
+      <button class="wb-ib wb-press" aria-label="Full page" title="Full page" onClick={() => onCapture(true)}><Icon name="expand" /></button>
+      <button class="wb-ib wb-press" aria-label="Cancel" title="Cancel" onClick={onCancel}><Icon name="close" /></button>
     </div>
   </div>;
 }

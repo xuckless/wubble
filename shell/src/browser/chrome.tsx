@@ -10,8 +10,8 @@
 // The sidebar is the store's (model.ts): the favourites are the Space's essentials, the list its pinned tree and rows,
 // the switcher its Spaces; every gesture is a store action. The switcher is 0.6.6's (tabs.tsx SpaceSwitcher): it opens
 // the Spaces popup in TOP (overlay.open {surface: Spaces, anchor}: its box) and closes it while the store has it open.
-// The bottom bar also holds the extensions strip (no design source: beside Settings, as Arc has it;
-// browser/extensions.tsx), and over it the card of a video in picture in picture (browser/pip-card.tsx).
+// The bottom bar also holds the extensions button (no design source: beside Settings, as Arc has it; the extensions
+// are in its popover, browser/extensions.tsx), and over it the card of a video in picture in picture (browser/pip-card.tsx).
 // Split view (the design's layoutSplit and WebView's split grabs): while the selected row is in the Space's split, the
 // loop steps the design's Split and reports each pane's box with its row (layout.content {panes}); the host shows each
 // row's page there. The pages lie over BOTTOM, so what is drawn here shows only in the gaps: the seams' grabs and
@@ -33,7 +33,7 @@ import { Fragment } from 'preact';
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { box, request } from '../bridge';
 import { Loop, clamp, reducedMotion } from '../core/physics';
-import { chrome } from '../core/tokens';
+import { chrome, radius, size } from '../core/tokens';
 import { act, addressOf, current, dispatch, splitShown, type Command, type State, type Store, type Tab } from './model';
 import { hoverOn, tipOf } from './notices';
 import { Favicon, Icon } from './icons';
@@ -51,7 +51,7 @@ import { DesktopLayer, useGlass } from './layer';
 /** The address bar: thin glass with a border beam that laps it while a page loads. */
 function Address({ s, onOpen }: { s: State; onOpen: (from: { x: number; y: number }) => void }) {
   const ref = useRef<HTMLButtonElement>(null);
-  const { surface, layer } = useGlass(ref, { tier: 0, r: 12, shadow: 0 });
+  const { surface, layer } = useGlass(ref, { tier: 0, r: radius.md, shadow: 0 });
   const { tab } = current(s);
   // the design's sig (tab, history position, reloads): here a count of the tab or its address changing and of loads
   // starting, so a load ending never restarts (or cuts) the beam
@@ -90,35 +90,41 @@ function Address({ s, onOpen }: { s: State; onOpen: (from: { x: number; y: numbe
         if ((e.target as Element).closest(SITE)) { pageInfo(); return; }
         const r = e.currentTarget.getBoundingClientRect(); onOpen({ x: r.left + 40, y: r.top + r.height / 2 });
       }}>
-      <Icon name={secure ? 'lock' : 'bubble'} size={13} stroke={1.9} class="wb-address-icon" />
+      <Icon name={secure ? 'lock' : 'bubble'} size="sm" class="wb-address-icon" />
       <span class="wb-address-text">{a.host}<span>{a.path}</span></span>
     </button>
     {s.reader !== 'none' && <button class={`wb-ib wb-press wb-address-reader${s.reader === 'on' ? ' on' : ''}`}
       aria-label={s.reader === 'on' ? 'Leave reader' : 'Reader'} title={s.reader === 'on' ? 'Leave reader' : 'Reader'}
-      aria-pressed={s.reader === 'on'} onClick={() => act.tool(s, 'Reader')}><Icon name="book" size={15} /></button>}
+      aria-pressed={s.reader === 'on'} onClick={() => act.tool(s, 'Reader')}><Icon name="book" /></button>}
   </div>;
 }
 
 /** An essential: the design's favourite, a row of the Space's container shown as its icon. */
 function Fav({ tab, on, onOpen }: { tab: Tab; on: boolean; onOpen(): void }) {
   const ref = useRef<HTMLButtonElement>(null);
-  const { surface, layer } = useGlass(ref, { tier: 0, r: 12, shadow: 0.3 });
+  const { surface, layer } = useGlass(ref, { tier: 0, r: radius.md, shadow: 0.3 });
   const [hit, setHit] = useState<'a' | 'b' | ''>('');
   return <button ref={ref} class={`wb-fav wb-press${on ? ' wb-fav-on' : ''} ${hit ? `wb-wob-${hit}` : ''}`} aria-label={tab.title || tab.url}
     onPointerEnter={() => { surface.film = 1; layer?.wake(); }} onPointerLeave={() => { surface.film = 0; layer?.wake(); }}
     onPointerDown={e => { const c = layer?.canvas.getBoundingClientRect(); if (c && layer) { layer.scene.wave(surface, e.clientX - c.left, e.clientY - c.top, 90, 0.7); layer.wake(); } }}
     onClick={() => { setHit(h => h === 'a' ? 'b' : 'a'); onOpen(); }}>
-    <span class="wb-icon"><Favicon tab={tab} size={18} /></span>
+    <span class="wb-icon"><Favicon tab={tab} /></span>
   </button>;
 }
 
 const windowCommand = (command: 'close' | 'minimize' | 'maximize') => () => request('window.command', { command });
 
+/** The traffic lights, macOS's marks (ours: lucide has none): [label, command, glyph on the 24 grid, its stroke]. */
+const LIGHTS = [
+  ['Close window', 'close', 'M6.5 6.5l11 11M17.5 6.5l-11 11', 2.6], ['Minimise window', 'minimize', 'M6 12h12', 2.6],
+  ['Full screen', 'maximize', 'M8 16 16 8M10 8h6v6', 2.4],
+] as const;
+
 export function Lights() {
   return <div class="wb-lights">
-    <button class="wb-light" data-squeeze="" aria-label="Close window" onClick={windowCommand('close')}><Icon name="close" size={9} stroke={2.6} /></button>
-    <button class="wb-light" data-squeeze="" aria-label="Minimise window" onClick={windowCommand('minimize')}><Icon name="M6 12h12" size={9} stroke={2.6} /></button>
-    <button class="wb-light" data-squeeze="" aria-label="Full screen" onClick={windowCommand('maximize')}><Icon name="M8 16 16 8M10 8h6v6" size={9} stroke={2.4} /></button>
+    {LIGHTS.map(([label, command, d, w]) => <button key={command} class="wb-light" data-squeeze="" aria-label={label} onClick={windowCommand(command)}>
+      <svg width={size.iconXs} height={size.iconXs} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width={w} stroke-linecap="round" aria-hidden="true"><path d={d} /></svg>
+    </button>)}
   </div>;
 }
 
@@ -144,7 +150,7 @@ const RING = 1.5;
 /** How far the seam's light runs along the page's top and bottom edges before it fades out, px. */
 const SEAM_TAIL = 72;
 /** The page's corner radius (.wb-main-in), px. */
-const RADIUS = 14;
+const RADIUS = radius.lg;
 
 const openCommand = (mode: Command['mode']) => (from: { x: number; y: number }) => request('overlay.open', { command: { mode, from } });
 
@@ -183,14 +189,14 @@ export function SideBody({ store, compact }: { store: Store; compact: boolean })
         onMenu={(target, at) => act.menu(store.get(), target, at)} onMute={act.mute} onRename={act.rename} renaming={s.renaming}
         onHover={t => t === 'press' ? hoverOn.dismiss() : t ? hoverOn.row(t.id, t.el) : hoverOn.none()} />
       <button class={`wb-newtab wb-press${compact ? ' wb-newtab-rail' : ''}`} onClick={e => { const r = e.currentTarget.getBoundingClientRect(); openCommand('new')({ x: r.left + 20, y: r.top + r.height / 2 }); }}>
-        <span class="wb-tab-icon"><Icon name="plus" size={15} stroke={2} /></span>{!compact && <span>New tab</span>}
+        <span class="wb-tab-icon"><Icon name="plus" /></span>{!compact && <span>New tab</span>}
       </button>
     </div>
     <PipCard s={s} rail={compact} />
     <div class={`wb-side-bottom${compact ? ' wb-side-bottom-rail' : ''}`} data-ride="">
       <SpaceSwitcher space={sp} open={spacesOpen} vertical={compact}
         onToggle={el => spacesOpen ? request('overlay.close', { surface: 'Spaces' }) : request('overlay.open', { surface: 'Spaces', anchor: box(el).rect })} />
-      <Extensions vertical={compact} open={opened('Extensions')} />
+      <Extensions open={opened('Extensions')} />
       <button class="wb-ib wb-press" aria-label="Settings" {...tipOf(5)} onClick={() => act.openSettings(store.get())}><Icon name="settings" /></button>
     </div>
   </>;

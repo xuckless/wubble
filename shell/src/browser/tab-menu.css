@@ -1,13 +1,12 @@
-/* The tab menu: the design's `@source menu-css` (src/wubble/browser/browser.css), plus a divider row. */
-.wb-menu { position: absolute; z-index: 8; min-width: 216px; padding: 6px; border-radius: 16px; display: flex; flex-direction: column;
-  animation: wb-pop-in .22s var(--wb-ease-out) both; }
+/* The tab menu: the design's `@source menu-css` (src/wubble/browser/browser.css), plus a divider row; its frame and rows
+   are the one popover's (pages/touch.css .tp-menu, .tp-mrow). */
+.wb-menu { position: absolute; z-index: 8; max-height: calc(100% - 2 * var(--wb-pop-gap)); overflow-y: auto; animation: wb-pop-in .22s var(--wb-ease-out) both; }
 .wb-menu-out { animation: wb-pop-out .176s var(--wb-ease-in-out) both; pointer-events: none; }
-.wb-menu-row { display: flex; align-items: center; gap: 10px; height: 34px; padding: 0 10px; border: 0; border-radius: 10px; background: transparent; color: var(--wb-ink);
-  font-size: 13.5px; font-weight: 500; text-align: left; cursor: pointer; animation: wb-in .24s var(--wb-ease-out) backwards; }
+.wb-menu-row { font-weight: 500; animation: wb-in .24s var(--wb-ease-out) backwards; }
 .wb-menu-row > svg { color: var(--wb-mist); flex: none; }
 .wb-menu-row > span { flex: 1; }
-.wb-menu-row kbd { font-size: 12px; font-weight: 500; color: var(--wb-haze); }
-.wb-menu-row:hover:not(:disabled), .wb-menu-row:focus-visible { background: rgb(255 255 255 / .09); outline: none; }
+.wb-menu-row kbd { font-size: var(--wb-t-label); font-weight: 500; color: var(--wb-haze); }
+.wb .wb-menu-row:hover:not(:disabled), .wb .wb-menu-row:focus-visible { background: rgb(255 255 255 / .09); outline: none; }
 .wb-menu-row:disabled { opacity: .4; cursor: default; }
-.wb-menu-danger, .wb-menu-danger > svg { color: var(--wb-coral); }
+.wb .wb-menu-danger, .wb .wb-menu-danger > svg { color: var(--wb-coral); }
 .wb-menu .wb-mrule.on { opacity: 1; }

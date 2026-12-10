@@ -2,12 +2,12 @@
    before the close button (Chromium's tab alert indicator place); on the rail the sound badge on the favicon's top-right;
    on both layouts the agent badge on its bottom-right, an indicator only. */
 .wb-tab-icon { position: relative; }
-.wb-tab-sound { width: 22px; height: 22px; flex: none; display: grid; place-items: center; padding: 0; border: 0; border-radius: 7px;
+.wb-tab-sound { width: var(--wb-controlSm); height: var(--wb-controlSm); flex: none; display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--wb-r-sm);
   background: transparent; color: var(--wb-haze); cursor: pointer; }
 .wb-tab-sound:hover { background: rgb(255 255 255 / .1); color: var(--wb-ink); }
-.wb-tab-badge { position: absolute; width: 13px; height: 13px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%;
+.wb-tab-badge { position: absolute; width: var(--wb-iconSm); height: var(--wb-iconSm); display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%;
   background: var(--wb-ink); color: var(--wb-shell); pointer-events: none; }
-.wb-tab-badge-sound { top: -5px; right: -6px; pointer-events: auto; cursor: pointer; }
-.wb-tab-badge-agent { bottom: -5px; right: -6px; }
-.wb-tab-rename { flex: 1; min-width: 0; height: 24px; padding: 0 6px; border: 0; border-radius: 6px; background: rgb(255 255 255 / .1);
+.wb-tab-badge-sound { top: calc(-1 * var(--wb-s-3)); right: calc(-1 * var(--wb-s-3)); pointer-events: auto; cursor: pointer; }
+.wb-tab-badge-agent { bottom: calc(-1 * var(--wb-s-3)); right: calc(-1 * var(--wb-s-3)); }
+.wb-tab-rename { flex: 1; min-width: 0; height: var(--wb-controlSm); padding: 0 var(--wb-s-3); border: 0; border-radius: var(--wb-r-sm); background: rgb(255 255 255 / .1);
   color: var(--wb-ink); font: inherit; outline: none; }

@@ -32,9 +32,9 @@ function Little({ store }: { store: Store }) {
   return <div class="wb-little" {...drag}>
     <div class="wb-little-bar" data-drag="">
       <Lights />
-      <button class="wb-ib wb-press" data-squeeze="" aria-label="Back" disabled={!tab?.back} onClick={act.back}><Icon name="M15 6l-6 6 6 6" /></button>
+      <button class="wb-ib wb-press" data-squeeze="" aria-label="Back" disabled={!tab?.back} onClick={act.back}><Icon name="back" /></button>
       <div class="wb-little-addr" data-drag="">{where.host}<span>{where.path}</span></div>
-      <button class="wb-little-open wb-press" data-squeeze="" disabled={!tab} onClick={act.adopt}>Open in Wubble<Icon name="arrow" size={14} /></button>
+      <button class="wb-little-open wb-press" data-squeeze="" disabled={!tab} onClick={act.adopt}>Open in Wubble<Icon name="arrow" /></button>
     </div>
     <div class="wb-main-in" ref={page} />
   </div>;

@@ -4,7 +4,8 @@
    web view's views and split, the scroller, snapshots, the seam and its pill, resize edges, Source, tab peek, tab
    menu and Undo. wubble's own rules for the host's layers are at the end.
    Part of wubble, GPL-3.0-only. */
-/* Wubble browser chrome. Every length here is a token from core/tokens.ts (chrome, radius, space).
+/* Wubble browser chrome. Every length here is a token from core/tokens.ts (its CSS variables: --wb-s-* spacing, --wb-r-*
+   radii, --wb-t-* type, the sizes and the popover frame), all on the one φ scale.
    Glass over the liquid is WebGL (see layer.ts); these rules only lay out content on top of it. */
 
 /* @source desktop */
@@ -15,21 +16,21 @@
 .wb-chrome { position: absolute; inset: 0; }
 .wb-frame-drag { position: absolute; inset: 0; }
 
-/* sidebar: inset 8, rows 36, gap 12 between groups.
-   One grid: the content edge is 14 px from the window (inset 8 + padding 6, both sides); every
-   icon and label inside starts 10 px further in, at 24. Tiles are concentric: window 22 − inset 8 =
-   14 for the web view; controls inside the sidebar use 12 (14 − the 2 px they sit inside). */
-.wb-side { position: absolute; left: 8px; top: 8px; bottom: 8px; display: flex; flex-direction: column; gap: 12px; padding: 6px; min-width: 0; z-index: 2; }
+/* sidebar: inset 8, rows 34, gap 8 between groups.
+   One grid: the content edge is 13 px from the window (inset 8 + padding 5, both sides); every
+   icon and label inside starts 8 px further in, at 21. Tiles are concentric: window 21 − inset 8 =
+   13 for the web view; controls inside the sidebar use 8 (13 − the 5 px they sit inside). */
+.wb-side { position: absolute; left: var(--wb-inset); top: var(--wb-inset); bottom: var(--wb-inset); display: flex; flex-direction: column; gap: var(--wb-s-4); padding: var(--wb-s-3); min-width: 0; z-index: 2; }
 .wb-side > * { flex: none; }
-.wb-side-top { display: flex; align-items: center; justify-content: space-between; height: 30px; padding-left: 10px; margin-right: -4px; }
-.wb-side-rail { padding: 6px 0; align-items: center; }
+.wb-side-top { display: flex; align-items: center; justify-content: space-between; height: var(--wb-control); padding-left: var(--wb-s-4); margin-right: calc(-1 * var(--wb-s-2)); }
+.wb-side-rail { padding: var(--wb-s-3) 0; align-items: center; }
 .wb-side-rail .wb-side-top { padding: 0; justify-content: center; }
 
 /* @source traffic-lights */
-/* macOS traffic lights, measured from the owner's reference: 14 px across (radius 7), 23 px centre to centre
-   (9 px gaps). Always in colour, a little lighter toward the bottom; the glyphs show when the pointer is on the group. */
-.wb-lights { display: flex; gap: 9px; }
-.wb-light { width: 14px; height: 14px; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; cursor: pointer; color: transparent;
+/* macOS traffic lights, on the scale: 13 px across, 21 px centre to centre (8 px gaps; the owner's reference
+   measured 14 and 23). Always in colour, a little lighter toward the bottom; the glyphs show when the pointer is on the group. */
+.wb-lights { display: flex; gap: var(--wb-s-4); }
+.wb-light { width: var(--wb-iconSm); height: var(--wb-iconSm); padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; cursor: pointer; color: transparent;
   background: linear-gradient(var(--l-a), var(--l-b)); box-shadow: inset 0 0 0 .5px rgb(0 0 0 / .22), inset 0 1px 1px rgb(0 0 0 / .12);
   transition: color .15s, filter .15s; }
 .wb-light:nth-child(1) { --l-a: #E0625A; --l-b: #E87368; }
@@ -37,94 +38,91 @@
 .wb-light:nth-child(3) { --l-a: #5ABB1C; --l-b: #70C24D; }
 .wb-lights:hover .wb-light, .wb-light:focus-visible { color: rgb(0 0 0 / .58); }
 .wb-light:active { filter: brightness(.82); }
-.wb-side-rail .wb-lights { gap: 4px; }
-.wb-side-rail .wb-light { width: 12px; height: 12px; }
+.wb-side-rail .wb-lights { gap: var(--wb-s-2); }
+.wb-side-rail .wb-light { width: var(--wb-s-4); height: var(--wb-s-4); }
 
-.wb-nav { display: flex; gap: 2px; }
-.wb-ib { position: relative; width: 30px; height: 30px; display: grid; place-items: center; border: 0; border-radius: 9px; background: transparent;
+.wb-nav { display: flex; gap: var(--wb-s-1); }
+.wb-ib { position: relative; width: var(--wb-control); height: var(--wb-control); display: grid; place-items: center; border: 0; border-radius: var(--wb-r-md); background: transparent;
   color: var(--wb-mist); cursor: pointer; transition: color .15s, background-color .15s, transform .2s var(--wb-ease-out); }
 .wb-ib:hover:not(:disabled) { background: rgb(255 255 255 / .07); color: var(--wb-ink); }
 .wb-ib:disabled { opacity: .35; cursor: default; }
 .wb-ib-on { color: var(--wb-ink); background: rgb(255 255 255 / .1); }
-.wb-rail-addr { width: 40px; height: 36px; border-radius: 12px; }
+.wb-rail-addr { width: var(--wb-row); height: var(--wb-row); }
 
-/* address: 36 high, radius 12 */
-.wb-address { position: relative; display: flex; align-items: center; gap: 8px; width: 100%; height: 36px; padding: 0 10px; border: 0; border-radius: 12px;
+/* address: a row high, radius 8 */
+.wb-address { position: relative; display: flex; align-items: center; gap: var(--wb-s-4); width: 100%; height: var(--wb-row); padding: 0 var(--wb-s-4); border: 0; border-radius: var(--wb-r-md);
   background: transparent; text-align: left; cursor: text; }
 .wb-address-icon { flex: none; color: var(--wb-mint); }
 /* wubble: the site button beside the address (browser/boosts.tsx) */
-.wb-address-row { display: flex; align-items: center; gap: 4px; }
+.wb-address-row { display: flex; align-items: center; gap: var(--wb-s-2); }
 .wb-address-row > .wb-address-wrap { flex: 1; min-width: 0; }
-.wb-address-text { min-width: 0; font-size: 13px; color: var(--wb-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wb-address-text { min-width: 0; font-size: var(--wb-t-body); color: var(--wb-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .wb-address-text span { color: var(--wb-haze); }
 
-.wb-space-name { height: 18px; padding: 2px 10px 0; font-size: 12px; font-weight: 500; color: var(--wb-mist); }
+.wb-space-name { height: var(--wb-icon); padding: 0 var(--wb-s-4); font-size: var(--wb-t-label); line-height: var(--wb-icon); font-weight: 500; color: var(--wb-mist); }
 .wb-space-name span { display: inline-block; }
 
-/* tabs: rows 36, pitch 40 */
-.wb-tabs-wrap { display: flex; flex-direction: column; gap: 4px; min-height: 0; flex: 1 1 auto !important; overflow: hidden; }
+/* tabs: rows 34, pitch 37 */
+.wb-tabs-wrap { display: flex; flex-direction: column; gap: var(--wb-s-2); min-height: 0; flex: 1 1 auto !important; overflow: hidden; }
 .wb-tabs { position: relative; flex: none; }
-.wb-tab-ind { position: absolute; left: 0; right: 0; top: 0; height: 36px; border-radius: 10px; pointer-events: none;
+.wb-tab-ind { position: absolute; left: 0; right: 0; top: 0; height: var(--wb-row); border-radius: var(--wb-r-md); pointer-events: none;
   background: rgb(255 255 255 / .12); box-shadow: inset 0 1px 0 rgb(255 255 255 / .2), inset 0 0 0 1px rgb(255 255 255 / .06), var(--wb-shadow-1); }
-.wb-tab { position: absolute; left: 0; right: 0; top: 0; height: 36px; display: flex; align-items: center; gap: 10px; padding: 0 6px 0 10px; border-radius: 10px;
-  color: #C3C8D4; font-size: 13.5px; cursor: default; transform-origin: 50% 50%; outline-offset: -2px; animation: wb-in .24s var(--wb-ease-out) backwards; }
+.wb-tab { position: absolute; left: 0; right: 0; top: 0; height: var(--wb-row); display: flex; align-items: center; gap: var(--wb-s-4); padding: 0 var(--wb-s-3) 0 var(--wb-s-4); border-radius: var(--wb-r-md);
+  color: #C3C8D4; font-size: var(--wb-t-body); cursor: default; transform-origin: 50% 50%; outline-offset: -2px; animation: wb-in .24s var(--wb-ease-out) backwards; }
 .wb-tab:hover { background: rgb(255 255 255 / .045); }
 .wb-tab-on { color: var(--wb-ink); }
 .wb-tab-on:hover { background: transparent; }
 .wb-tab-drag { z-index: 2; background: rgb(255 255 255 / .1); box-shadow: var(--wb-shadow-2); cursor: grabbing; }
 .wb-tab-closing { animation: wb-tab-out .19s var(--wb-ease-in-out) forwards; pointer-events: none; }
 @keyframes wb-tab-out { to { opacity: 0; filter: blur(3px); scale: .94; } }
-.wb-tab-icon { width: 18px; height: 18px; flex: none; display: grid; place-items: center; }
+.wb-tab-icon { width: var(--wb-icon); height: var(--wb-icon); flex: none; display: grid; place-items: center; }
 .wb-tab-title { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.wb-tab-x { width: 22px; height: 22px; flex: none; display: grid; place-items: center; padding: 0; border: 0; border-radius: 7px; background: transparent; color: var(--wb-mist);
+.wb-tab-x { width: var(--wb-controlSm); height: var(--wb-controlSm); flex: none; display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--wb-r-sm); background: transparent; color: var(--wb-mist);
   opacity: 0; scale: .8; cursor: pointer; transition: opacity .15s, scale .2s var(--wb-ease-out), background-color .15s; }
 .wb-tab:hover .wb-tab-x, .wb-tab:focus-visible .wb-tab-x { opacity: 1; scale: 1; }
 .wb-tab-x:hover { background: rgb(255 255 255 / .1); color: var(--wb-ink); }
-.wb-tabs-touch .wb-tab, .wb-tabs-touch .wb-tab-ind { height: 44px; } /* touch-sized rows (tokens chrome.rowTouch) */
-.wb-tabs-rail .wb-tab { left: 50%; right: auto; width: 40px; margin-left: -20px; justify-content: center; padding: 0; }
-.wb-tabs-rail .wb-tab-ind { left: 50%; right: auto; width: 40px; margin-left: -20px; }
-.wb-newtab { display: flex; align-items: center; gap: 10px; height: 36px; padding: 0 10px; border: 0; border-radius: 10px; background: transparent; color: var(--wb-mist); font-size: 13.5px; cursor: pointer; text-align: left; }
+.wb-tabs-touch .wb-tab, .wb-tabs-touch .wb-tab-ind { height: var(--wb-rowTall); } /* touch-sized rows (tokens chrome.rowTouch) */
+.wb-tabs-rail .wb-tab { left: 50%; right: auto; width: var(--wb-row); margin-left: calc(var(--wb-row) / -2); justify-content: center; padding: 0; }
+.wb-tabs-rail .wb-tab-ind { left: 50%; right: auto; width: var(--wb-row); margin-left: calc(var(--wb-row) / -2); }
+.wb-newtab { display: flex; align-items: center; gap: var(--wb-s-4); height: var(--wb-row); padding: 0 var(--wb-s-4); border: 0; border-radius: var(--wb-r-md); background: transparent; color: var(--wb-mist); font-size: var(--wb-t-body); cursor: pointer; text-align: left; }
 .wb-newtab:hover { background: rgb(255 255 255 / .045); color: var(--wb-ink); }
-.wb-newtab-rail { width: 40px; padding: 0; justify-content: center; align-self: center; }
+.wb-newtab-rail { width: var(--wb-row); padding: 0; justify-content: center; align-self: center; }
 
-.wb-side-bottom { margin-top: auto; display: flex; align-items: center; justify-content: space-between; gap: 4px; padding: 0; }
-.wb-side-bottom > .wb-ib { width: 36px; height: 36px; border-radius: 12px; }
-.wb-side-bottom-rail { flex-direction: column; gap: 10px; padding: 0; }
-/* Source and Settings sit together at the end of the row (wubble: the extensions strip just before Settings) */
-.wb-side-bottom:not(.wb-side-bottom-rail) > .wb-spaces + .wb-ib, .wb-side-bottom:not(.wb-side-bottom-rail) > .wb-exts { margin-left: auto; }
+.wb-side-bottom { margin-top: auto; display: flex; align-items: center; justify-content: space-between; gap: var(--wb-s-2); padding: 0; }
+.wb-side-bottom-rail { flex-direction: column; gap: var(--wb-s-4); padding: 0; }
+/* Source and Settings sit together at the end of the row (wubble: the extensions button just before Settings) */
+.wb-side-bottom:not(.wb-side-bottom-rail) > .wb-spaces + .wb-ib { margin-left: auto; }
 
-/* wubble: the extensions strip, the design's icon buttons; a badge as Chrome draws it, at the icon's lower right */
-.wb-exts { display: flex; align-items: center; gap: 2px; min-width: 0; }
-.wb-exts-v { flex-direction: column; }
-.wb-exts > .wb-ib { width: 30px; height: 30px; }
+/* wubble: an extension action's icon in the extensions popover; a badge as Chrome draws it, at the icon's lower right */
 .wb-ext img { display: block; }
 .wb-ext-off img { filter: grayscale(1); opacity: .5; }
-.wb-ext-badge { position: absolute; right: 1px; bottom: 2px; min-width: 14px; height: 12px; padding: 0 3px; border-radius: 6px;
-  font: 600 9px/12px var(--wb-font-ui); text-align: center; color: var(--wb-ink); background: var(--wb-rim); pointer-events: none; }
+.wb-ext-badge { position: absolute; right: calc(-1 * var(--wb-s-2)); bottom: calc(-1 * var(--wb-s-2)); min-width: var(--wb-iconSm); height: calc(var(--wb-t-tiny) + var(--wb-s-1)); padding: 0 var(--wb-s-2); border-radius: var(--wb-r-pill);
+  font: 600 var(--wb-t-tiny)/calc(var(--wb-t-tiny) + var(--wb-s-1)) var(--wb-font-ui); text-align: center; color: var(--wb-ink); background: var(--wb-rim); pointer-events: none; }
 
 /* spaces: drawn icons, a capsule that follows and stretches (wubble, as 0.6.6: the current Space's tile and the "^") */
-.wb-spaces { position: relative; display: flex; gap: 2px; }
+.wb-spaces { position: relative; display: flex; gap: var(--wb-s-1); }
 .wb-spaces-v { flex-direction: column; }
-.wb-spaces-ind { position: absolute; left: 0; top: 0; width: 36px; height: 36px; border-radius: 12px; opacity: .2; pointer-events: none; transition: background-color .4s var(--wb-ease-in-out); }
-.wb-space { position: relative; flex: none; width: 36px; height: 36px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 12px; background: transparent; color: var(--wb-haze); cursor: pointer; transition: color .2s; }
+.wb-spaces-ind { position: absolute; left: 0; top: 0; width: var(--wb-control); height: var(--wb-control); border-radius: var(--wb-r-md); opacity: .2; pointer-events: none; transition: background-color .4s var(--wb-ease-in-out); }
+.wb-space { position: relative; flex: none; width: var(--wb-control); height: var(--wb-control); display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--wb-r-md); background: transparent; color: var(--wb-haze); cursor: pointer; transition: color .2s; }
 .wb-space:hover, .wb-space-on { color: var(--wb-ink); }
 .wb-space > span.wb-icon { display: grid; }
 
-/* wubble: the Spaces popup (spaces-menu.tsx), 0.6.6's: the touch kit's menu over the whole window, opening above the
-   switcher (placed inline); its Spaces scroll under CMD.rows, a rule (0.6.6's MenuRule: a rim-top hairline in an 8 px
-   row, inset by the row padding), then the sticky row. Each part has its highlight. */
-.wb-spaces-layer { position: fixed; inset: 0; z-index: 7; }
-.tp-menu.wb-spaces-menu { top: auto; outline: none; }
-.wb-spaces-menu-list { position: relative; overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgb(255 255 255 / .2) transparent; overscroll-behavior: contain; }
-.wb-spaces-menu-sticky { position: relative; }
-.wb-spaces-menu .tp-menu-hl { left: 0; right: 0; top: 0; }
-.wb-spaces-menu-name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.wb-mrule { position: relative; height: 8px; opacity: 0; transition: opacity .12s; }
-.wb-mrule::after { content: ""; position: absolute; left: 10px; right: 10px; top: 3.5px; height: 1px; background: rgb(255 255 255 / .07); }
+/* wubble: the one popover (popover.tsx): the touch kit's menu over the whole window, placed inline; a header row, its
+   rows scrolling once the frame reaches its height (popover.maxHeight), a rule (0.6.6's MenuRule: a rim-top hairline in
+   an 8 px row, inset by the row padding), then a sticky row. Each part has its highlight. */
+.wb-pop-layer { position: fixed; inset: 0; z-index: 7; }
+.tp-menu.wb-pop { top: auto; outline: none; }
+.wb-pop-list { position: relative; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgb(255 255 255 / .2) transparent; overscroll-behavior: contain; }
+.wb-pop-sticky { position: relative; flex: none; }
+.wb-pop .tp-menu-hl { left: 0; right: 0; top: 0; }
+.wb-pop-name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wb-pop-head { flex: none; font-size: var(--wb-t-tiny); font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--wb-mist); cursor: default; }
+.wb-mrule { position: relative; flex: none; height: var(--wb-s-4); opacity: 0; transition: opacity .12s; }
+.wb-mrule::after { content: ""; position: absolute; left: var(--wb-s-4); right: var(--wb-s-4); top: calc((var(--wb-s-4) - 1px) / 2); height: 1px; background: rgb(255 255 255 / .07); }
 .tp-menu.shown .wb-mrule { opacity: 1; transition: opacity .24s var(--wb-ease-out); }
 
 /* web view */
-.wb-main { position: absolute; left: 8px; top: 8px; bottom: 8px; z-index: 1; }
+.wb-main { position: absolute; left: var(--wb-inset); top: var(--wb-inset); bottom: var(--wb-inset); z-index: 1; }
 .wb-main-in { position: absolute; top: 0; bottom: 0; right: 0; left: 0; overflow: hidden; background: var(--wb-page-bg, var(--wb-web)); }
 
 /* @source command-css */
@@ -133,34 +131,34 @@
 .wb-scrim-out { animation: wb-fade-out .16s ease-in both; }
 @keyframes wb-fade { from { opacity: 0; } } @keyframes wb-fade-out { to { opacity: 0; } }
 .wb-cmd.wb-thick { box-shadow: inset 0 0 0 1px rgb(255 255 255 / .06), inset 0 1px 0 rgb(255 255 255 / .07), var(--wb-shadow-3); }
-.wb-cmd { position: absolute; left: 50%; top: 72px; width: min(600px, calc(100% - 32px)); translate: -50% 0; padding: 6px 8px 8px; border-radius: 20px;
+.wb-cmd { position: absolute; left: 50%; top: var(--wb-panelTop); width: min(var(--wb-command), calc(100% - 2 * var(--wb-s-5))); translate: -50% 0; padding: var(--wb-s-3); border-radius: var(--wb-r-lg);
   animation: wb-pop-in .22s var(--wb-ease-out) both; }
 .wb-cmd-out { animation: wb-pop-out .176s var(--wb-ease-in-out) both; }
 
-/* wubble: an agent app's sheet (browser/agent-sheet.tsx), 0.6.6's kit Sheet: 380 wide at the command bar's top, 26
-   padding, 20 radius, the title 19 / 600 as a settings section heading, the message in body mist */
+/* wubble: an agent app's sheet (browser/agent-sheet.tsx), 0.6.6's kit Sheet on the scale: 377 wide at the command bar's
+   top, 21 padding, 13 radius, the title as a settings section heading, the message in body mist */
 .wb-sheet-layer { position: absolute; inset: 0; z-index: 8; }
-.wb-sheet { position: absolute; left: 50%; top: 72px; width: min(380px, calc(100% - 32px)); translate: -50% 0; display: flex; flex-direction: column;
-  gap: 10px; padding: 26px; border-radius: 20px; outline: none; animation: wb-pop-in .22s var(--wb-ease-out) both;
+.wb-sheet { position: absolute; left: 50%; top: var(--wb-panelTop); width: min(var(--wb-sheet), calc(100% - 2 * var(--wb-s-5))); translate: -50% 0; display: flex; flex-direction: column;
+  gap: var(--wb-s-4); padding: var(--wb-s-6); border-radius: var(--wb-r-lg); outline: none; animation: wb-pop-in .22s var(--wb-ease-out) both;
   box-shadow: inset 0 0 0 1px rgb(255 255 255 / .06), inset 0 1px 0 rgb(255 255 255 / .07), var(--wb-shadow-3); }
 .wb-sheet-out { animation: wb-pop-out .176s var(--wb-ease-in-out) both; }
-.wb-sheet-title { margin: 0; font-size: 19px; font-weight: 600; color: var(--wb-ink); }
-.wb-sheet-msg { margin: 0; font-size: 14px; line-height: 1.45; color: var(--wb-mist); }
+.wb-sheet-title { margin: 0; font-size: var(--wb-t-lead); font-weight: 600; color: var(--wb-ink); }
+.wb-sheet-msg { margin: 0; font-size: var(--wb-t-body); line-height: 1.45; color: var(--wb-mist); }
 .wb-sheet-msg b { font-weight: 600; color: var(--wb-ink); overflow-wrap: anywhere; }
-.wb-sheet-note { margin: 0; font-size: 12.5px; line-height: 1.4; color: var(--wb-haze); }
-.wb-sheet-btns { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
-.wb-cmd-head { display: flex; align-items: center; gap: 10px; padding: 0 4px 0 12px; color: var(--wb-mist); }
+.wb-sheet-note { margin: 0; font-size: var(--wb-t-label); line-height: 1.4; color: var(--wb-haze); }
+.wb-sheet-btns { display: flex; justify-content: flex-end; gap: var(--wb-s-4); margin-top: var(--wb-s-4); }
+.wb-cmd-head { display: flex; align-items: center; gap: var(--wb-s-4); padding: 0 var(--wb-s-2) 0 var(--wb-s-4); color: var(--wb-mist); }
 .wb-cmd-in:focus-visible { outline: none; }
-.wb-cmd-in { flex: 1; min-width: 0; height: 52px; border: 0; background: transparent; color: var(--wb-ink); font: inherit; font-size: 17px; outline: none; }
+.wb-cmd-in { flex: 1; min-width: 0; height: var(--wb-rowTall); border: 0; background: transparent; color: var(--wb-ink); font: inherit; font-size: var(--wb-t-lead); outline: none; }
 .wb-cmd-in::placeholder { color: var(--wb-haze); }
-.wb-cmd-list { position: relative; display: flex; flex-direction: column; padding-top: 4px; }
-.wb-cmd-sel { position: absolute; left: 0; right: 0; top: 4px; height: 44px; border-radius: 12px; background: rgb(255 255 255 / .08); transition: opacity .15s; pointer-events: none; will-change: transform; }
-.wb-cmd-row { position: relative; display: flex; align-items: center; gap: 12px; height: 44px; padding: 0 12px; border: 0; border-radius: 12px; background: transparent;
-  color: var(--wb-ink); font-size: 14px; text-align: left; cursor: pointer; animation: wb-in .24s var(--wb-ease-out) backwards; }
-.wb-cmd-icon { width: 18px; height: 18px; display: grid; place-items: center; color: var(--wb-mist); }
+.wb-cmd-list { position: relative; display: flex; flex-direction: column; padding-top: var(--wb-s-2); }
+.wb-cmd-sel { position: absolute; left: 0; right: 0; top: var(--wb-s-2); height: var(--wb-row); border-radius: var(--wb-r-md); background: rgb(255 255 255 / .08); transition: opacity .15s; pointer-events: none; will-change: transform; }
+.wb-cmd-row { position: relative; display: flex; align-items: center; gap: var(--wb-s-4); height: var(--wb-row); padding: 0 var(--wb-s-4); border: 0; border-radius: var(--wb-r-md); background: transparent;
+  color: var(--wb-ink); font-size: var(--wb-t-body); text-align: left; cursor: pointer; animation: wb-in .24s var(--wb-ease-out) backwards; }
+.wb-cmd-icon { width: var(--wb-icon); height: var(--wb-icon); display: grid; place-items: center; color: var(--wb-mist); }
 .wb-cmd-label { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.wb-cmd-hint { font-size: 12px; color: var(--wb-haze); white-space: nowrap; max-width: 45%; overflow: hidden; text-overflow: ellipsis; }
-.wb-cmd-empty { margin: 8px 12px 6px; color: var(--wb-mist); font-size: 13px; }
+.wb-cmd-hint { font-size: var(--wb-t-label); color: var(--wb-haze); white-space: nowrap; max-width: 45%; overflow: hidden; text-overflow: ellipsis; }
+.wb-cmd-empty { margin: var(--wb-s-4); color: var(--wb-mist); font-size: var(--wb-t-body); }
 
 /* command bar: what you typed, marked in the Space's colour */
 .wb-cmd-label mark { background: none; color: var(--wb-accent, var(--wb-sky)); }
@@ -172,23 +170,24 @@
    exit to end, so the name is given its token here. */
 .wb { --wb-ease-in-out: var(--wb-ease-inOut); }
 /* The page's place: the host draws the active tab here (layout.content) and clips it to these radii, the design's
-   web view clip (window 22 − inset 8 = 14). This is what shows while no page covers it. */
-.wb-main-in { border-radius: 14px; }
+   web view clip (window 21 − inset 8 = 13). This is what shows while no page covers it. */
+.wb-main-in { border-radius: var(--wb-r-lg); }
 /* TOP lays the command bar over the page's rect (the host's), clipped as the design's web view clips it. */
-.wb-top .wb-page { position: absolute; border-radius: 14px; overflow: hidden; }
-/* TOP: a separate surface, so CSS backdrop-filter can't see the page. The host blurs under the bar natively once it
-   is presented (.wb-native-glass); until then, or without GPU glass, the bar is the shell colour, opaque. */
-.wb-top .wb-sheet.wb-thick, .wb-top .wb-spaces-menu.wb-thick { background: rgb(26 29 38 / .97); backdrop-filter: none; -webkit-backdrop-filter: none; }
-.wb-top .wb-cmd.wb-thick { background: rgb(26 29 38 / .97); backdrop-filter: none; -webkit-backdrop-filter: none; transition: background-color .15s; }
-.wb-top .wb-native-glass .wb-cmd.wb-thick, .wb-top .wb-native-glass .wb-spaces-menu.wb-thick { background: rgb(70 74 86 / .42); }
+.wb-top .wb-page { position: absolute; border-radius: var(--wb-r-lg); overflow: hidden; }
+/* TOP: a separate surface, so CSS backdrop-filter can't see the page. Every thick panel there (popovers, menus, the
+   command bar, sheets, notices, the floating sidebar) is the shell colour, opaque, until the host blurs under it
+   natively (.wb-native-glass, once it is presented); then it is thick glass over the page with the frost's brightness
+   folded into its fill (tokens.ts thickOverContent), so white ink stays legible over a white page. */
+.wb-top .wb-thick { background: rgb(26 29 38 / .97); backdrop-filter: none; -webkit-backdrop-filter: none; }
+.wb-top .wb-native-glass .wb-thick { background: var(--wb-thick-over-content); }
+.wb-top .wb-cmd.wb-thick { transition: background-color .15s; }
 
 /* wubble: the store's sidebar tree. The rule under the pinned rows, a folder's line, the essentials (the design's
    favourites grid). */
-.wb-tabs-rule { position: absolute; left: 10px; right: 10px; top: 0; height: 1px; background: rgb(255 255 255 / .09); pointer-events: none; }
-.wb-favs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
-.wb-favs-rail { grid-template-columns: 40px; gap: 6px; }
-.wb-fav { height: 44px; display: grid; place-items: center; border: 0; border-radius: 12px; background: transparent; cursor: pointer; }
-.wb-favs-rail .wb-fav { height: 40px; }
+.wb-tabs-rule { position: absolute; left: var(--wb-s-4); right: var(--wb-s-4); top: 0; height: 1px; background: rgb(255 255 255 / .09); pointer-events: none; }
+.wb-favs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--wb-s-4); }
+.wb-favs-rail { grid-template-columns: var(--wb-row); gap: var(--wb-s-3); }
+.wb-fav { height: var(--wb-row); display: grid; place-items: center; border: 0; border-radius: var(--wb-r-md); background: transparent; cursor: pointer; }
 .wb-fav > .wb-icon { display: grid; place-items: center; transition: scale .36s var(--wb-ease-spring); }
 .wb-fav:hover > .wb-icon { scale: 1.1; }
 .wb-fav-on { box-shadow: inset 0 0 0 1.5px var(--wb-accent); }
@@ -202,7 +201,7 @@
 .wb-split-line { stroke: var(--wb-sky); stroke-width: 1.6; opacity: 0; transition: opacity .15s ease-in; }
 .wb-split-held .wb-split-line { opacity: 1; transition: opacity .2s ease-out; }
 .wb-split-grab { position: absolute; top: 0; bottom: 0; left: 0; width: 20px; cursor: col-resize; touch-action: none; z-index: 5; outline: none; }
-.wb-tab-split { display: grid; place-items: center; width: 22px; color: var(--wb-haze); flex: none; }
+.wb-tab-split { display: grid; place-items: center; width: var(--wb-controlSm); color: var(--wb-haze); flex: none; }
 .wb-tab:hover .wb-tab-split { display: none; }
 .wb-pill { position: absolute; left: 0; top: 0; width: 6px; height: 40px; pointer-events: none; z-index: 4; }
 .wb-pill i { display: block; width: 100%; height: 100%; border-radius: 3px; background: var(--wb-mist); opacity: 0; scale: .5; transition: opacity .16s ease-in, scale .16s ease-in, background-color .15s; }
@@ -231,13 +230,12 @@
 
 /* ── the hidden sidebar: the design's peek edge (here BOTTOM's strip left of the page), its peek card and its floating
    button (TOP's, sidebar-float.tsx: opaque there, as TOP's sheet and menus, as TOP's backdrop cannot see the page) */
-.wb-peek-edge { position: absolute; left: 0; top: 0; bottom: 0; width: 18px; z-index: 5; }
-.wb-side-peek { left: 8px; border-radius: 20px; padding: 10px 8px 10px 10px; z-index: 6; animation: wb-peek-in .34s var(--wb-ease-out) both; }
+.wb-peek-edge { position: absolute; left: 0; top: 0; bottom: 0; width: var(--wb-s-5); z-index: 5; }
+.wb-side-peek { left: var(--wb-inset); border-radius: var(--wb-r-lg); padding: var(--wb-s-4); z-index: 6; animation: wb-peek-in .34s var(--wb-ease-out) both; }
 @keyframes wb-peek-in { from { transform: translateX(calc(-100% - 16px)); opacity: .2; } }
-.wb-float { position: absolute; left: 18px; top: 18px; width: 34px; height: 34px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 11px; color: var(--wb-ink); cursor: pointer; z-index: 4;
+.wb-float { position: absolute; left: calc(var(--wb-inset) + var(--wb-s-4)); top: calc(var(--wb-inset) + var(--wb-s-4)); width: var(--wb-row); height: var(--wb-row); display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--wb-r-md); color: var(--wb-ink); cursor: pointer; z-index: 4;
   opacity: 0; translate: -10px 0; transition: opacity .2s ease-in, translate .2s ease-in; }
 .wb-float.shown { opacity: 1; translate: 0 0; transition: opacity .28s ease-out, translate .34s var(--wb-ease-out); }
-.wb-top .wb-side-peek.wb-thick, .wb-top .wb-float.wb-thick { background: rgb(26 29 38 / .97); backdrop-filter: none; -webkit-backdrop-filter: none; }
 
 /* ── peek (TOP): Zen's glance (src/zen/glance/zen-glance.css, MPL-2.0) in the design's kit. The card is 80 % of the
    page's width, the page's height less the design's inset, centred; the host puts the peeked page in it (its box is
@@ -245,79 +243,78 @@
    split; 12 px apart), the design's 36 px icon buttons on the shell's colour (TOP can't blur the page). The scrim is
    the command bar's. */
 .wb-glance { position: absolute; inset: 0; z-index: 2; }
-.wb-glance-card { position: absolute; top: 8px; bottom: 8px; left: 10%; width: 80%; border-radius: 14px; box-shadow: var(--wb-shadow-3);
+.wb-glance-card { position: absolute; top: var(--wb-inset); bottom: var(--wb-inset); left: 10%; width: 80%; border-radius: var(--wb-r-lg); box-shadow: var(--wb-shadow-3);
   animation: wb-fade .2s ease-out both; }
 .wb-glance-out { animation: wb-fade-out .16s ease-in both; }
-.wb-glance-side { position: absolute; top: 8px; left: calc(90% + 12px); display: flex; flex-direction: column; gap: 12px; animation: wb-in .24s var(--wb-ease-out) backwards; }
+.wb-glance-side { position: absolute; top: var(--wb-inset); left: calc(90% + var(--wb-s-4)); display: flex; flex-direction: column; gap: var(--wb-s-4); animation: wb-in .24s var(--wb-ease-out) backwards; }
 .wb-glance-out ~ .wb-glance-side { animation: wb-fade-out .16s ease-in both; }
-.wb-glance-b { width: 36px; height: 36px; border-radius: 50%; background: rgb(26 29 38 / .97); color: var(--wb-ink); box-shadow: var(--wb-shadow-2); }
+.wb-glance-b { width: var(--wb-row); height: var(--wb-row); border-radius: 50%; background: rgb(26 29 38 / .97); color: var(--wb-ink); box-shadow: var(--wb-shadow-2); }
 .wb-glance-b:hover:not(:disabled) { background: var(--wb-rim); }
 
 /* ── little window (BOTTOM of chrome://wubble/little.html): no design source; Zen's little window
    (src/zen/little-window, MPL-2.0: one bar over the page, back, the address centred, "open in" on the right) drawn with
    the design's kit (lights, icon buttons, the address text, the web view's inset and radius) on the shell's colour. */
 .wb-little { position: absolute; inset: 0; background: var(--wb-shell); }
-.wb-little-bar { position: absolute; left: 0; right: 0; top: 0; height: 44px; display: flex; align-items: center; gap: 8px; padding: 0 8px 0 16px; }
-.wb-little-addr { flex: 1; min-width: 0; display: flex; justify-content: center; align-items: center; gap: 8px; font-size: 13px; color: var(--wb-ink); white-space: nowrap; overflow: hidden; }
+.wb-little-bar { position: absolute; left: 0; right: 0; top: 0; height: var(--wb-rowTall); display: flex; align-items: center; gap: var(--wb-s-4); padding: 0 var(--wb-s-4) 0 var(--wb-s-5); }
+.wb-little-addr { flex: 1; min-width: 0; display: flex; justify-content: center; align-items: center; gap: var(--wb-s-4); font-size: var(--wb-t-body); color: var(--wb-ink); white-space: nowrap; overflow: hidden; }
 .wb-little-addr span { color: var(--wb-haze); }
-.wb-little-open { display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border: 0; border-radius: 9px; background: rgb(255 255 255 / .07);
-  color: var(--wb-ink); font: inherit; font-size: 13px; cursor: pointer; }
+.wb-little-open { display: flex; align-items: center; gap: var(--wb-s-3); height: var(--wb-control); padding: 0 var(--wb-s-4); border: 0; border-radius: var(--wb-r-md); background: rgb(255 255 255 / .07);
+  color: var(--wb-ink); font: inherit; font-size: var(--wb-t-body); cursor: pointer; }
 .wb-little-open:hover { background: rgb(255 255 255 / .12); }
-.wb-little .wb-main-in { left: 8px; right: 8px; top: 44px; bottom: 8px; }
+.wb-little .wb-main-in { left: var(--wb-inset); right: var(--wb-inset); top: var(--wb-rowTall); bottom: var(--wb-inset); }
 
-/* wubble: the extensions popover (extensions-popover.tsx), the Spaces popup's panel: a row per action (its icon and
-   badge as the strip draws them, its name) with its pin at the end */
-.wb-ext-menu .tp-mrow.wb-ext-row { padding: 0 4px 0 0; cursor: default; }
+/* wubble: a row with its own button at the end (popover.tsx's: an extension and its pin, a Boost and its Edit): the
+   row's main button fills it */
+.wb .tp-mrow.wb-ext-row { padding: 0 var(--wb-s-2) 0 0; cursor: default; }
 .wb-ext-row:hover { background: rgb(255 255 255 / .06); }
-.wb-ext-run { display: flex; flex: 1; min-width: 0; align-items: center; gap: 10px; height: 100%; padding: 0 0 0 10px; border: 0; background: transparent;
+.wb-ext-run { display: flex; flex: 1; min-width: 0; align-items: center; gap: var(--wb-s-4); height: 100%; padding: 0 0 0 var(--wb-s-4); border: 0; background: transparent;
   color: inherit; font: inherit; text-align: left; cursor: pointer; }
-.wb-ext-icon { position: relative; display: grid; place-items: center; width: 20px; height: 20px; }
-.wb-ext-row > .wb-ib { flex: none; }
+.wb-ext-icon { position: relative; display: grid; place-items: center; width: var(--wb-icon); height: var(--wb-icon); }
+.wb-ext-row > .wb-ib { flex: none; width: var(--wb-controlSm); height: var(--wb-controlSm); border-radius: var(--wb-r-sm); }
 .wb-ext-row > .wb-ib:not(.wb-ib-on) { opacity: .55; }
 .wb-ext-none { color: var(--wb-mist); cursor: default; }
 
 /* wubble: the video controls (video-strip.tsx), 0.6.6's: a compact strip in the video's top right corner on TOP, its
    own backdrop (TOP draws no blur under them), the scrubber a thin bar, the speed a value button; collapsed, a tab at
    the page's right edge; the speeds a touch-kit menu under the strip's right end */
-.wb-vstrip, .wb-vtab { position: fixed; display: flex; align-items: center; gap: 2px; padding: 4px; border-radius: 13px;
+.wb-vstrip, .wb-vtab { position: fixed; display: flex; align-items: center; gap: var(--wb-s-1); padding: var(--wb-s-2); border-radius: calc(var(--wb-r-md) + var(--wb-s-2));
   background: rgb(26 29 38 / .86); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .06), var(--wb-shadow-2, 0 6px 24px rgb(0 0 0 / .3));
   opacity: 0; transform: translateY(-4px) scale(.98); transition: opacity .12s, transform .12s; }
 .wb-vstrip.shown, .wb-vtab.shown { opacity: 1; transform: none; transition: opacity .2s var(--wb-ease-out), transform .2s var(--wb-ease-out); }
-.wb-vbar { position: relative; flex: 1 1 140px; min-width: 48px; height: 22px; margin: 0 6px; cursor: pointer; }
-.wb-vbar::before, .wb-vbar > span { content: ""; position: absolute; left: 0; top: 9px; height: 4px; border-radius: 2px; }
+.wb-vbar { position: relative; flex: 1 1 var(--wb-sheet); min-width: var(--wb-row); height: var(--wb-controlSm); margin: 0 var(--wb-s-3); cursor: pointer; }
+.wb-vbar::before, .wb-vbar > span { content: ""; position: absolute; left: 0; top: calc((var(--wb-controlSm) - var(--wb-s-2)) / 2); height: var(--wb-s-2); border-radius: var(--wb-s-1); }
 .wb-vbar::before { right: 0; background: rgb(255 255 255 / .16); }
 .wb-vbar > span { background: var(--wb-ink); }
 .wb-vbar.live { cursor: default; opacity: .4; }
 /* wubble: SponsorBlock's segments on the bar, as 0.6.6's (browser/boosts.tsx) */
-.wb-vbar > .wb-vmark { position: absolute; top: 9px; height: 4px; opacity: .85; pointer-events: none; }
-.wb-vrate { min-width: 42px; height: 30px; padding: 0 6px; border: 0; border-radius: 9px; background: transparent; color: var(--wb-mist);
-  font: 600 12px/30px var(--wb-font-ui); cursor: pointer; }
+.wb-vbar > .wb-vmark { position: absolute; top: calc((var(--wb-controlSm) - var(--wb-s-2)) / 2); height: var(--wb-s-2); opacity: .85; pointer-events: none; }
+.wb-vrate { min-width: var(--wb-row); height: var(--wb-control); padding: 0 var(--wb-s-3); border: 0; border-radius: var(--wb-r-md); background: transparent; color: var(--wb-mist);
+  font: 600 var(--wb-t-label)/var(--wb-control) var(--wb-font-ui); cursor: pointer; }
 .wb-vrate:hover { background: rgb(255 255 255 / .07); color: var(--wb-ink); }
-.wb-vtab { justify-content: center; height: 38px; padding: 0; border-radius: 11px 0 0 11px; border: 0; color: var(--wb-mist); cursor: pointer; }
+.wb-vtab { justify-content: center; height: calc(var(--wb-control) + 2 * var(--wb-s-2)); padding: 0; border-radius: var(--wb-r-md) 0 0 var(--wb-r-md); border: 0; color: var(--wb-mist); cursor: pointer; }
 .wb-vtab:hover { color: var(--wb-ink); }
-.wb-top .tp-menu.wb-vspeeds { position: fixed; left: auto; width: 120px; overflow-y: auto; background: rgb(26 29 38 / .94); backdrop-filter: none; -webkit-backdrop-filter: none; }
+.wb-top .tp-menu.wb-vspeeds { position: fixed; left: auto; overflow-y: auto; }
 /* the media downloader's save button (its progress along its foot, 0.6.6 BDockSave) and its menu, in the speeds' slot */
 .wb-vsave { position: relative; }
-.wb-vsave-bar { position: absolute; left: 6px; bottom: 2px; max-width: calc(100% - 12px); height: 2px; border-radius: 1px; background: var(--wb-ink); }
-.wb-top .tp-menu.wb-vsave-menu { width: 280px; }
+.wb-vsave-bar { position: absolute; left: var(--wb-s-3); bottom: var(--wb-s-1); max-width: calc(100% - 2 * var(--wb-s-3)); height: var(--wb-s-1); border-radius: 1px; background: var(--wb-ink); }
 .wb-vsave-info { color: var(--wb-mist); cursor: default; }
-.wb-vsave-job { gap: 4px; }
+.wb-vsave-job { gap: var(--wb-s-2); height: auto; min-height: var(--wb-row); }
 .wb-vsave-file { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wb-vsave-file small { color: var(--wb-mist); }
 
 /* wubble: the picture-in-picture card (pip-card.tsx), at the sidebar's foot over its bottom bar, as Arc's mini player:
    the tab's icon and title, play or pause, back to the tab, close */
-.wb-pip { display: flex; align-items: center; gap: 4px; margin: 0 0 8px; padding: 6px 4px 6px 10px; border-radius: 12px; background: rgb(255 255 255 / .06); }
-.wb-pip-title { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 0; border: 0; background: transparent; color: var(--wb-ink);
-  font: 500 12.5px/1.3 var(--wb-font-ui); text-align: left; cursor: pointer; }
+.wb-pip { display: flex; align-items: center; gap: var(--wb-s-2); margin: 0 0 var(--wb-s-4); padding: var(--wb-s-3) var(--wb-s-2) var(--wb-s-3) var(--wb-s-4); border-radius: var(--wb-r-md); background: rgb(255 255 255 / .06); }
+.wb-pip-title { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--wb-s-4); padding: 0; border: 0; background: transparent; color: var(--wb-ink);
+  font: 500 var(--wb-t-label)/1.3 var(--wb-font-ui); text-align: left; cursor: pointer; }
 .wb-pip-title > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.wb-pip-title small { display: block; color: var(--wb-mist); font-size: 11px; }
-.wb-pip-rail { flex-direction: column; padding: 6px 0; margin: 0 0 8px; }
+.wb-pip-title small { display: block; color: var(--wb-mist); font-size: var(--wb-t-tiny); }
+.wb-pip-rail { flex-direction: column; padding: var(--wb-s-3) 0; margin: 0 0 var(--wb-s-4); }
 
 /* reader-controls.tsx: the strip is a row of the kit's controls; the integrator places it (the store's surface row). */
-.wb-rdock { display: flex; align-items: center; gap: 8px; padding: 4px 8px; }
+.wb-rdock { display: flex; align-items: center; gap: var(--wb-s-4); padding: var(--wb-s-2) var(--wb-s-4); }
 /* wubble: where TOP places it (no design: the video controls' strip, at the page's foot, centred) */
-.wb-rdock-at { position: fixed; translate: -50% 0; border-radius: 16px; background: rgb(26 29 38 / .86);
+.wb-rdock-at { position: fixed; translate: -50% 0; border-radius: var(--wb-r-lg); background: rgb(26 29 38 / .86);
   box-shadow: inset 0 0 0 1px rgb(255 255 255 / .06), var(--wb-shadow-2, 0 6px 24px rgb(0 0 0 / .3));
   opacity: 0; transform: translateY(4px) scale(.98); transition: opacity .12s, transform .12s; }
 .wb-rdock-at.shown { opacity: 1; transform: none; transition: opacity .2s var(--wb-ease-out), transform .2s var(--wb-ease-out); }
@@ -326,18 +323,18 @@
    in the slider's value bubble (an ink pill, mono 12.5 / 600 abyss), the dock at the pane's foot (thin glass, 18). */
 .wb-shot { position: absolute; }
 .wb-shot-rim { position: absolute; box-sizing: content-box; margin: -1.6px; border: 1.6px solid var(--wb-sky); pointer-events: none; }
-.wb-shot-size { position: absolute; padding: 3px 8px; border-radius: 9px; background: var(--wb-ink); color: var(--wb-abyss);
-  font: 600 12.5px var(--wb-mono, ui-monospace, monospace); pointer-events: none; animation: wb-fade .15s ease-out both; }
-.wb-shot-dock { position: absolute; bottom: 16px; translate: -50% 0; display: flex; align-items: center; gap: 2px; padding: 6px; border-radius: 18px;
+.wb-shot-size { position: absolute; padding: var(--wb-s-2) var(--wb-s-4); border-radius: var(--wb-r-md); background: var(--wb-ink); color: var(--wb-abyss);
+  font: 600 var(--wb-t-label) var(--wb-mono, ui-monospace, monospace); pointer-events: none; animation: wb-fade .15s ease-out both; }
+.wb-shot-dock { position: absolute; bottom: var(--wb-s-5); translate: -50% 0; display: flex; align-items: center; gap: var(--wb-s-1); padding: var(--wb-s-3); border-radius: var(--wb-r-lg);
   background: rgb(255 255 255 / .08); backdrop-filter: blur(24px); color: var(--wb-ink); transition: opacity .2s ease-out; }
 .wb-shot-dock[data-hidden] { opacity: 0; pointer-events: none; }
-.wb-shot-hint { padding: 0 10px 0 8px; color: var(--wb-mist); font-size: 13px; white-space: nowrap; }
+.wb-shot-hint { padding: 0 var(--wb-s-4); color: var(--wb-mist); font-size: var(--wb-t-body); white-space: nowrap; }
 
 /* wubble: the toast (no design: wubble 0.6.6's, crates/wubble-ui/ui/components/toast.slint): a thick glass capsule at the
    top of the page, 46 high, 16 in, radius 14, at most 520 wide; it takes no pointer. */
 
 /* wubble: the address pill's reader chip (0.6.6 kit/chrome/address-pill.slint: haze, ink on hover, sky while on) */
 .wb-address-wrap { position: relative; }
-.wb-address-reader { position: absolute; right: 4px; top: 50%; translate: 0 -50%; width: 28px; height: 28px; color: var(--wb-haze); }
+.wb-address-reader { position: absolute; right: var(--wb-s-2); top: 50%; translate: 0 -50%; width: var(--wb-controlSm); height: var(--wb-controlSm); color: var(--wb-haze); }
 .wb-address-reader:hover { color: var(--wb-ink); }
 .wb-address-reader.on { color: var(--wb-sky); }

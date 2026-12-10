@@ -23,7 +23,7 @@ import type { ComponentChildren, RefObject } from 'preact';
 import { signal } from '@preact/signals';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { on, request } from '../bridge';
-import { motion } from '../core/tokens';
+import { motion, size } from '../core/tokens';
 import { K, Loop, Stretch, spring, squashOf, step } from '../core/physics';
 import { act, address, addressOf, current, OPEN, PAGE_TITLES, PAGE_URLS, splitShown, type Command, type PageId, type SidebarMode, type State, type Store } from './model';
 import { Favicon, Icon, faviconOf } from './icons';
@@ -152,7 +152,7 @@ export function CommandBar({ store, command, leaving, bar, onDone }: {
     if (selEl.current) selEl.current.style.transform = `translateY(${selY.current.x.toFixed(2)}px) scale(${squashOf(st).toFixed(4)}, ${st.toFixed(4)})`;
     return m;
   }), []);
-  useEffect(() => { selWant.current = sel * 44; selLoop.kick(); }, [sel]);
+  useEffect(() => { selWant.current = sel * size.row; selLoop.kick(); }, [sel]);
   useEffect(() => () => selLoop.stop(), []);
   const mark = (label: string) => {
     const t = q.trim().toLowerCase(), i = t ? label.toLowerCase().indexOf(t) : -1;
@@ -181,7 +181,7 @@ export function CommandBar({ store, command, leaving, bar, onDone }: {
       style={{ transformOrigin: origin, ['--wb-accent' as string]: s.spaces[s.space].accent }} onKeyDown={key}
       onAnimationEnd={e => { if (e.target === e.currentTarget) onDone(); }}>
       <div class="wb-cmd-head">
-        <Icon name="search" size={18} />
+        <Icon name="search" />
         <input ref={input} class="wb-cmd-in" value={q} onInput={e => setQ(e.currentTarget.value)}
           placeholder={mode === 'split' ? 'Open beside this page' : mode === 'here' && web ? `${addr.host}` : 'Search or type an address'}
           aria-label="Search or type an address" aria-controls="wb-cmd-list" aria-activedescendant={items[sel] ? `wb-cmd-${items[sel].key}` : undefined} />
