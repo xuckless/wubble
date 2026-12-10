@@ -542,7 +542,11 @@ WubbleHostView::~WubbleHostView() {
 
 // static
 bool WubbleHostView::Hosted(const BrowserWindowInterface* browser) {
-  return (browser->GetType() == BrowserWindowInterface::TYPE_NORMAL && !browser->GetProfile()->IsOffTheRecord()) ||
+  // A normal window: the profile's own, or a private window (an incognito profile's: its store is a private one). Not a
+  // guest's or another off-the-record profile's.
+  const Profile* profile = browser->GetProfile();
+  return (browser->GetType() == BrowserWindowInterface::TYPE_NORMAL &&
+          (!profile->IsOffTheRecord() || profile->IsIncognitoProfile())) ||
          LittleWindows().contains(browser->GetSessionID().id()) ||
          (g_making_little && browser->GetType() == BrowserWindowInterface::TYPE_POPUP);
 }

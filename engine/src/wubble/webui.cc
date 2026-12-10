@@ -35,6 +35,7 @@
 #include "content/public/common/url_constants.h"
 #include "services/network/public/mojom/content_security_policy.mojom.h"
 #include "url/gurl.h"
+#include "wubble/hooks.h"
 #include "wubble/host_view.h"
 #include "wubble/pages.h"
 #include "wubble/shell_assets.h"
@@ -78,10 +79,13 @@ struct Host {
   // same host, its pages in private windows, and links from pages (renderer navigations, which the browser URL handler
   // never sees) stay Chrome's.
   std::array<std::string_view, 2> takes = {};
+  // Served in private windows (an incognito profile's): the shell and the start page. The others read the profile's
+  // own data, so Chrome opens them in a normal window (g_wubble_normal_page), as its own Settings and History.
+  bool in_private = false;
 };
 constexpr Host kHosts[] = {
-    {kHost, "index.html", true},
-    {kStartHost, "start.html", false},
+    {kHost, "index.html", true, {}, true},
+    {kStartHost, "start.html", false, {}, true},
     {kSettingsHost, "settings.html", false},
     // wubble 0.6.6's list pages, one entry for all (shell/src/list.tsx picks the page by host).
     {kHistoryHost, "list.html", false, {"history/"}},
@@ -189,7 +193,10 @@ class WubbleUIConfig : public content::WebUIConfig {
   WubbleUIConfig(const Host& host, base::FilePath dir)
       : WebUIConfig(content::kChromeUIScheme, host.host), host_(host), dir_(std::move(dir)) {}
 
-  bool IsWebUIEnabled(content::BrowserContext* context) override { return !context->IsOffTheRecord(); }
+  bool IsWebUIEnabled(content::BrowserContext* context) override {
+    return !context->IsOffTheRecord() ||
+           (host_.in_private && Profile::FromBrowserContext(context)->IsIncognitoProfile());
+  }
   std::unique_ptr<content::WebUIController> CreateWebUIController(content::WebUI* web_ui, const GURL& url) override {
     return std::make_unique<WubbleUI>(web_ui, host_, dir_);
   }
@@ -240,6 +247,10 @@ void RegisterWebUI(const base::FilePath& shell_dir) {
     content::WebUIConfigMap::GetInstance().AddWebUIConfig(std::make_unique<WubbleUIConfig>(host, shell_dir));
   }
   content::BrowserURLHandler::GetInstance()->AddHandlerPair(&TakeOver, content::BrowserURLHandler::null_handler());
+  g_wubble_normal_page = [](std::string_view host) {
+    const auto* row = std::ranges::find(kHosts, host, &Host::host);
+    return row != std::end(kHosts) && !row->in_private;
+  };
 }
 
 }  // namespace wubble
