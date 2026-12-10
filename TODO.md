@@ -15,11 +15,10 @@ state store (`wubble-core`). This page summarises; the items are in the plans.
   unbuilt: the owner's reviewer builds it.
 
 ## Next, in this order
-1. **Round 4, phase B** (in flight): the Linux build and the round-4 checks with real input.
-2. **The open bugs** from the round-3 checks and polish's leftovers ([roadmap: Now](todo/chromium-roadmap.md#now-in-flight-and-open-bugs-2026-12-10)),
-   with lanes startbar and persist (in flight).
-3. **Windows W0:** the reviewer's first build and first run.
-4. **Phase 2 leftovers:** state diffs to the shell, a default Space for links no route claims, cross-window `OrderTabs` (unverified).
-5. **Phase 0 hand checks:** security key, phone passkey, Web Store install, gestures on the real desktop.
-6. **Phase 4:** the Chrome built-ins checklist, one Linux package, installing updates, the rebase routine. DRM stays
+1. **The open bugs** from the round-3 and round-4 checks and polish's leftovers ([roadmap: Now](todo/chromium-roadmap.md#now-in-flight-and-open-bugs-2026-12-10));
+   round 4 is built and checked on Linux (Wayland and X11), with lanes startbar (fb9c97f) and persist (23cd2e9) merged.
+2. **Windows W0:** the reviewer's first build and first run.
+3. **Phase 2 leftovers:** state diffs to the shell, a default Space for links no route claims, cross-window `OrderTabs` (unverified).
+4. **Phase 0 hand checks:** security key, phone passkey, Web Store install, gestures on the real desktop.
+5. **Phase 4:** the Chrome built-ins checklist, one Linux package, installing updates, the rebase routine. DRM stays
    deferred by the owner.

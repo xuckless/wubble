@@ -111,9 +111,9 @@ Rust blocker is replaced by uBlock Origin.
 ## Now: in flight and open bugs (2026-12-10)
 
 In flight:
-- [ ] **Round 4, phase B** (in flight): build `chromium` on Linux (pickers' `select-popups.patch` rebuilds content and Blink), run the round-4 lanes' checks and the round-3 failures polish fixed, with real input.
-- [ ] **Lane startbar** (in flight): the start page's field drives the bar, as 0.6.6's start page held the address field inside the page (`Placement::InPage`, [port-from-066.md](../docs/port-from-066.md)).
-- [ ] **Lane persist** (in flight): an audit of what wubble remembers across a restart, against 0.6.6's.
+- [x] **Round 4, phase B** (built and checked 2026-12-10, Wayland and X11): every round-4 check passes with real input after the fixes it needed: the build (105017f, 23d050a, 93e5700), the downloads popover's anchor (c66a9fb), the bookmark sheet's folders (88ff8c5), the `<select>` list (e6bbf84, f75148b), DevTools' close leaving the keys nowhere (64a3bed), a toast's glass (6166a15), Ctrl+Q quitting nothing on Linux (d73b099), the list editor's rename (a89794a). Lanes raillights, macplan, listeditor and reader merged with it (bc17c84, b8390e9, 6634918, a88c065).
+- [x] **Lane startbar** (merged fb9c97f): the start page's field drives the bar, as 0.6.6's start page held the address field inside the page (`Placement::InPage`, [port-from-066.md](../docs/port-from-066.md)).
+- [x] **Lane persist** (merged 23cd2e9): an audit of what wubble remembers across a restart, against 0.6.6's.
 
 Open bugs from the round-3 checks (the tester's, most serious first; each needs a build with logging unless it says otherwise):
 - [ ] **Full-page screenshot does nothing**, from the command and the picker: `FullPage::Take` (`engine/src/wubble/page_tools.cc`) gets no reply to its DevTools call, or fails quietly. Medium.
@@ -122,6 +122,7 @@ Open bugs from the round-3 checks (the tester's, most serious first; each needs 
 - [ ] **No "Save password?" offer** after a login form, in `--wubble-stock` too: password saving may still be off under Helium, or Chrome skips the fixture.
 - [ ] **The Space swipe** (two-finger sideways over the sidebar) does not switch Spaces; cause not looked for.
 - [ ] Archive cannot be checked end to end without a clock switch (a test gap).
+- [ ] From the round-4 checks, small: a toast's glass keeps its box when a window resize rewraps it; a toast draws over the menu and the reader's dock; the start page's in-capsule rows run past the window's bottom; the first launch after a crash offers hundreds of crash reports (Crashpad counts the headless runs' killed helpers); Setup's tab is still restored when Setup was never finished (persist's "no setup row" unchecked).
 - [ ] Smaller: the split seam takes a real pointer only in its 5 px gap; a site's first download waits on the prompt while later ones land; Chrome's crash, inspect, net-error and error pages stay light; the permission prompt's Allow is not the sky accent; uBlock Origin shows 512 MB in the task manager; Ctrl+H in a private window and the camera/microphone prompt are unchecked (the prompt cannot be tested headless).
 
 Left by lane polish (merged 1f21f94; its fixes are unchecked until phase B):
