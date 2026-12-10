@@ -890,6 +890,18 @@ void Shutdown() {
   Apply();
 }
 
+void Stop() {
+  Hosting& hosting = Current();
+  if (!hosting.running) {
+    return;
+  }
+  // Stopping DevTools' server drops every connection; Apply starts it again in a task of its own (it reads profiles).
+  hosting.running = false;
+  hosting.asks.clear();
+  content::DevToolsAgentHost::StopRemoteDebuggingServer();
+  base::SequencedTaskRunner::GetCurrentDefault()->PostTask(FROM_HERE, base::BindOnce(&Apply));
+}
+
 bool Opening() {
   return Current().opening;
 }

@@ -841,7 +841,7 @@ Result WubbleHostView::Call(std::string_view op, const base::DictValue& args) {
          static constexpr std::string_view kShellActions[] = {
              "Activate",       "ActivateSpace", "AgentAnswered", "Close",     "CreateFolder", "CreateSpace",
              "ExpandPeek",     "Move",          "SetSidebarMode", "SetSplitStops", "SplitNext",   "SplitWith",
-             "SetSidebarWidth",
+             "SetSidebarWidth", "StopAgents",
              "ToggleFolder",   "Unsplit",       "VideoCommand",   "VideoPointer",
              // the tab list's tools (//wubble/sites.h has tidy's own op, tabs.tidy)
              "CloseDuplicates", "MenuPick",     "OpenMenu",       "RenameFolder",  "ToggleMute",   "ToggleMuteSite",

@@ -453,6 +453,8 @@ const Store::EffectRow Store::kEffects[] = {
      [](Store& store, const base::DictValue& effect) {
        agents::SetHosting(store.profile_, effect.FindBool("on").value_or(false));
      }},
+    // {}: the kill switch, every agent app's connection ends (//wubble/agents.h).
+    {"StopAgents", [](Store&, const base::DictValue&) { agents::Stop(); }},
     // {ask, allow, login}: the user's answer to an agent app's connection or fill (login: the saved login it may use).
     {"AnswerAgent",
      [](Store&, const base::DictValue& effect) {
