@@ -35,7 +35,7 @@ interface CoreState {
     spaces: CoreSpace[]; rows: Record<string, Page>;
     folders: Record<string, { name: string; collapsed: boolean; children: Node[] }>;
     essentials: Record<string, Node[]>; sidebar: { mode: 'Extended' | 'Rail' | 'Hidden'; width: number };
-    appearance: Appearance;
+    appearance: Appearance; closed?: { row: number | null; page: Page }[];
     boosts: CoreBoost[]; boosting: boolean;
     pagetools: PageToolPrefs;
     /** prefs.rs BrowsePrefs: only what the windows read */
@@ -176,13 +176,15 @@ export interface State {
   site: { boosts: { id: number; name: string; enabled: boolean }[]; boostable: boolean; boosting: boolean } | null;
   /** the selected page's reader mode */
   reader: ReaderMode;
+  /** the recently closed tabs, newest first (state.rs Closed): the command bar offers them back */
+  closed: { row: number; page: Page }[];
 }
 
 /** Before the store's first state: the design's first Space, empty. */
 const EMPTY: Space = { id: 0, name: SPACES[0].name, icon: SPACES[0].id, accent: SPACES[0].accent, dye: SPACES[0].dye, container: '', agent: false, items: [], essentials: [], active: null, selected: null, split: null };
 
 function view(window: number, core: CoreState | null, chrome: ChromeTab[]): State {
-  if (!core) return { window, little: null, spaces: [EMPTY], space: 0, sidebar: 'extended', width: 252, appearance: { ...appearance, touch: 'Auto' }, fullUrls: false, surfaces: {}, autoscroll: null, pip: null, menu: null, renaming: null, notices: null, touch: false, editor: null, site: null, reader: 'none' };
+  if (!core) return { window, little: null, spaces: [EMPTY], space: 0, sidebar: 'extended', width: 252, appearance: { ...appearance, touch: 'Auto' }, fullUrls: false, surfaces: {}, autoscroll: null, pip: null, menu: null, renaming: null, notices: null, touch: false, editor: null, site: null, reader: 'none', closed: [] };
   const { saved, session } = core;
   const tabOf = new Map<number, string>();
   for (const [id, t] of Object.entries(session.tabs)) if (typeof t.holder === 'object') tabOf.set(t.holder.Row, id);
@@ -228,6 +230,7 @@ function view(window: number, core: CoreState | null, chrome: ChromeTab[]): Stat
     sidebar: saved.sidebar.mode.toLowerCase() as SidebarMode, width: saved.sidebar.width, appearance: saved.appearance, fullUrls: !!saved.browse?.full_urls,
     surfaces: session.surfaces[window] ?? {}, autoscroll: session.autoscroll?.[window] ?? null, pip, menu: session.menus?.[window] ?? null, renaming: session.renaming?.[window] ?? null,
     notices: session.notices?.[window] ?? null, touch: !!session.touch, ...boosts(window, core), reader,
+    closed: (saved.closed ?? []).flatMap(c => c.row === null ? [] : [{ row: c.row, page: c.page }]).reverse(),
   };
 }
 
@@ -405,6 +408,10 @@ export const act = {
   boostEdit: (s: State, edit: object | string) => dispatch({ type: 'BoostEdit', window: s.window, edit }),
   /** A page tool on this window's selected page (pagetools.rs Tool, as serde writes it). */
   tool: (s: State, tool: string | object) => dispatch({ type: 'PageTool', window: s.window, tool }),
+  /** A recently closed tab brought back where it was (the command bar's rows). */
+  reopen: (s: State, row: number) => dispatch({ type: 'ReopenClosed', window: s.window, row }),
+  /** Hosting off: every agent session ends (Settings > Agents (MCP) turns it back on). */
+  stopAgents: () => dispatch({ type: 'StopAgents' }),
   back: () => request('tab.back'),
   forward: () => request('tab.forward'),
   reload: () => request('tab.reload'),

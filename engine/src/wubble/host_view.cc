@@ -737,7 +737,41 @@ Result WubbleHostView::Call(std::string_view op, const base::DictValue& args) {
       {"tab.stop", IDC_STOP},
       // the address pill's star: Chrome's bookmark bubble (adds the page, or edits its bookmark)
       {"tab.bookmark", IDC_BOOKMARK_THIS_TAB},
+      // the command bar's rows for what Chrome keeps in its hidden app menu and accelerators (shell/src/browser/command.tsx
+      // CHROME): a command its state disables does nothing, as in the menu
+      {"cmd.bookmark", IDC_BOOKMARK_THIS_TAB},
+      {"cmd.cast", IDC_ROUTE_MEDIA},
+      {"cmd.caret", IDC_CARET_BROWSING_TOGGLE},
+      {"cmd.clear-data", IDC_CLEAR_BROWSING_DATA},
+      {"cmd.console", IDC_DEV_TOOLS_CONSOLE},
+      {"cmd.duplicate", IDC_DUPLICATE_TAB},
+      {"cmd.find", IDC_FIND},
+      {"cmd.hard-reload", IDC_RELOAD_CLEARING_CACHE},
+      {"cmd.help", IDC_HELP_PAGE_VIA_MENU},
+      {"cmd.home", IDC_HOME},
+      {"cmd.install", IDC_INSTALL_PWA},
+      {"cmd.minimize", IDC_MINIMIZE_WINDOW},
+      {"cmd.open-file", IDC_OPEN_FILE},
+      {"cmd.print", IDC_PRINT},
+      {"cmd.private", IDC_NEW_INCOGNITO_WINDOW},
+      {"cmd.qr", IDC_QRCODE_GENERATOR},
+      {"cmd.save", IDC_SAVE_PAGE},
+      {"cmd.shortcut", IDC_CREATE_SHORTCUT},
+      {"cmd.translate", IDC_SHOW_TRANSLATE},
+      {"cmd.view-source", IDC_VIEW_SOURCE},
   };
+  // {op: shortcut text}: Chrome's own accelerator for each of those commands, as its menus write it (the table the
+  // keys run through, so a rebinding shows), for the hints on the command bar's rows; a command without one is left out
+  if (op == "cmd.accelerators") {
+    base::DictValue shown;
+    for (const auto& [name, command] : kChromeCommands) {
+      ui::Accelerator accelerator;
+      if (browser_view_ && browser_view_->GetAccelerator(command, &accelerator)) {
+        shown.Set(name, base::UTF16ToUTF8(accelerator.GetShortcutText()));
+      }
+    }
+    return base::Value(std::move(shown));
+  }
   for (const auto& [name, command] : kChromeCommands) {
     if (name == op) {
       chrome::ExecuteCommand(browser_, command);
@@ -936,6 +970,8 @@ Result WubbleHostView::Call(std::string_view op, const base::DictValue& args) {
              "DeleteSpace",    "RenameSpace",   "SetSpaceIcon",   "SetSpaceTheme",
              // the back and forward buttons' history menu (listed by tab.history)
              "OpenHistory",
+             // the command bar's recently closed rows and "Stop all agents" (hosting off only)
+             "ReopenClosed",   "StopAgents",
          };
          ASSIGN_OR_RETURN(base::DictValue action, ActionOf(args, kShellActions));
          // the time is the store's clock, whatever the page says (the video controls' hold)
@@ -1003,6 +1039,15 @@ Result WubbleHostView::Call(std::string_view op, const base::DictValue& args) {
                            .Set("offset", offset));
          }
          return base::Value(std::move(list));
+       }},
+      // {text}: the answer the command bar's text asks for, computed here with no request (core/answer.rs: a calculation
+      // or a unit conversion) as {kind: Math | Unit, title, copy}; null when it asks for none.
+      {"answer.query",
+       [](WubbleHostView&, const base::DictValue& args) -> Result {
+         const std::string* text = args.FindString("text");
+         const std::string json = text ? std::string(core::answer_json(Bytes(*text))) : std::string();
+         return json.empty() ? base::Value()
+                             : base::JSONReader::Read(json, base::JSON_PARSE_RFC).value_or(base::Value());
        }},
       // {text, mode: Here | NewTab | Beside}: the command bar's text; Chrome's suggestions for it come as `suggestions`
       // events ({id, text, matches}), as they arrive. Over the page in Here, as on a new tab page otherwise.
