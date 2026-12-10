@@ -571,7 +571,8 @@ class MediaWriter {
     if (base::FilePath exe; base::PathService::Get(base::DIR_EXE, &exe)) {
       candidates.push_back(exe.AppendASCII(kBundledFfmpeg));
     }
-    for (std::string_view dir : base::SplitStringPiece(env->GetVar("PATH").value_or(""), kPathSeparator, base::TRIM_WHITESPACE,
+    const std::string path_var = env->GetVar("PATH").value_or("");
+    for (std::string_view dir : base::SplitStringPiece(path_var, kPathSeparator, base::TRIM_WHITESPACE,
                                                        base::SPLIT_WANT_NONEMPTY)) {
       candidates.push_back(base::FilePath::FromUTF8Unsafe(dir).AppendASCII(kPathFfmpeg));
     }

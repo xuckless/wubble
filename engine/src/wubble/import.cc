@@ -1,12 +1,9 @@
 // Copyright 2026 The wubble Authors. Licensed under GPL-3.0-only.
 //
-// The Secret Service calls (OpenSession "plain", SearchItems by the `application` attribute, GetSecrets of every
-// unlocked item found, so the default collection's is among them) and the key derivation (PBKDF2-HMAC-SHA1 of the secret, salt "saltysalt", one round, 128 bits; v10 from "peanuts"; AES-128-CBC
-// with an IV of 16 spaces) follow Chromium's os_crypt
-// (components/os_crypt/async/browser/freedesktop_secret_key_provider.cc and posix_key_provider.cc, BSD-3-Clause), here
-// to read another browser's key instead of making our own. Logins that clash with ones saved here are kept as they are,
-// as Chrome's CSV import (components/password_manager/core/browser/import/password_importer.cc,
-// GetConflictingCredential: the same site and username with another password) does.
+// The keys of another browser's saved passwords are read through import_keys.h (a platform file each). Logins that
+// clash with ones saved here are kept as they are, as Chrome's CSV import
+// (components/password_manager/core/browser/import/password_importer.cc, GetConflictingCredential: the same site and
+// username with another password) does.
 
 #include "wubble/import.h"
 
@@ -46,15 +43,13 @@
 #include "components/password_manager/core/browser/password_store/password_store_interface.h"
 #include "components/user_data_importer/common/importer_type.h"
 #include "content/public/browser/web_contents.h"
-#include "crypto/aes_cbc.h"
 #include "crypto/secure_util.h"
 #include "sql/database.h"
 #include "sql/statement.h"
-#include "third_party/boringssl/src/include/openssl/evp.h"
 #include "ui/shell_dialogs/selected_file_info.h"
 #include "url/gurl.h"
 #include "url/scheme_host_port.h"
-#include "wubble/import_keyring.h"
+#include "wubble/import_keys.h"
 #include "wubble/paths.h"
 #include "wubble/store.h"
 
@@ -141,6 +136,7 @@ constexpr Place kPlaces[] = {
     {"HOME", "Library/Application Support/Arc", "Arc"},
     {"LOCALAPPDATA", "Packages/TheBrowserCompany.Arc_*/LocalCache/Local/Arc", "Arc"},
     {"HOME", ".config/net.imput.helium", "Helium"},
+    {"LOCALAPPDATA", "imput/Helium/User Data", "Helium"},
 };
 
 // Chrome's file chooser, as Settings opens it: a file (Arc's StorableSidebar.json, a bookmarks .html file) or a folder
@@ -372,13 +368,6 @@ std::vector<ImportSource> Discover(std::vector<udi::SourceProfile> listed) {
 
 // ----- passwords
 
-// Chromium's os_crypt (POSIX): v10 is encrypted with a key from this fixed password, v11 with one from a secret in
-// the desktop keyring.
-constexpr char kV10Password[] = "peanuts";
-constexpr std::string_view kV10 = "v10", kV11 = "v11";
-constexpr std::string_view kSealedElsewhere =
-    "They are sealed in a way Wubble cannot open (another machine's key, or another keyring's).";
-
 // A login's identity in Chrome's password store (its primary key: LoginDatabase replaces a login added again).
 using LoginKey = std::tuple<std::string, GURL, std::u16string, std::u16string, std::u16string>;
 // A site and username (a never-save site's is empty): two logins of one are a conflict when their passwords differ
@@ -418,11 +407,8 @@ Logins ReadPasswords(const std::vector<base::FilePath>& files, const std::vector
       out.why.push_back(why);
     }
   };
-  static const Key kV10Key = KeyOf(base::byte_span_from_cstring(kV10Password));
-  std::optional<std::vector<Key>> v11;
-  std::string_view v11_why;
-  constexpr std::array<uint8_t, crypto::aes_cbc::kBlockSize> kIv = {' ', ' ', ' ', ' ', ' ', ' ', ' ', ' ',
-                                                                      ' ', ' ', ' ', ' ', ' ', ' ', ' ', ' '};
+  const std::unique_ptr<PasswordKeys> keys =
+      PasswordKeys::Create(files.empty() ? base::FilePath() : files.front().DirName().DirName(), keyring);
   std::set<LoginKey> seen;
   for (const base::FilePath& file : files) {
     ScopedCopyFile copy(file);
@@ -461,51 +447,23 @@ Logins ReadPasswords(const std::vector<base::FilePath>& files, const std::vector
       if (!form.blocked_by_user) {
         form.username_value = rows.ColumnString16(3);
       }
-      const base::span<const uint8_t> sealed = rows.ColumnBlob(5);
-      const std::string_view prefix = base::as_string_view(sealed.first(std::min<size_t>(3, sealed.size())));
       if (!form.blocked_by_user && federation.empty()) {
-        if (prefix != kV10 && prefix != kV11) {
-          // Another sealing (v12, Windows' DPAPI, a newer format) is no password to take as it is; an empty one is
-          // nothing to fill.
-          if (!sealed.empty()) {
+        std::string_view why;
+        std::optional<std::vector<uint8_t>> opened = keys->Open(rows.ColumnBlob(5), why);
+        if (!opened) {
+          // An empty value is nothing to fill; any other that stays sealed is counted.
+          if (!why.empty()) {
             ++out.unread;
-            note(kSealedElsewhere);
+            note(why);
           }
           continue;
         }
-        if (prefix == kV11 && !v11) {
-          std::tie(v11, v11_why) = KeyringKeys(keyring);
-        }
-        bool opened_one = false;
-        for (const Key& key : prefix == kV10 ? std::vector<Key>{kV10Key} : *v11) {
-          std::optional<std::vector<uint8_t>> opened = crypto::aes_cbc::Decrypt(key, kIv, sealed.subspan(3u));
-          if (!opened) {
-            continue;
-          }
-          // A wrong key leaves bytes that are no text: try the next.
-          opened_one = base::IsStringUTF8(base::as_string_view(*opened));
-          if (opened_one) {
-            form.password_value = password_manager::PasswordString(base::UTF8ToUTF16(base::as_string_view(*opened)));
-          }
-          crypto::SecureZeroBuffer(*opened);
-          if (opened_one) {
-            break;
-          }
-        }
-        if (!opened_one) {
-          ++out.unread;
-          note(prefix == kV11 && v11->empty() ? v11_why : kSealedElsewhere);
-          continue;
-        }
+        form.password_value = password_manager::PasswordString(base::UTF8ToUTF16(base::as_string_view(*opened)));
+        crypto::SecureZeroBuffer(*opened);
       }
       if (seen.insert(password_manager::StoredCredentialUniqueKey(form)).second) {
         out.forms.push_back(std::move(form));
       }
-    }
-  }
-  if (v11) {
-    for (Key& key : *v11) {
-      crypto::SecureZeroBuffer(key);
     }
   }
   return out;

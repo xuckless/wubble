@@ -187,7 +187,7 @@ source_set("wubble") {
     "hooks.h",
     "import.cc",
     "import.h",
-    "import_keyring.h",
+    "import_keys.h",
     "install_hooks.h",
     "media.cc",
     "media.h",
@@ -369,7 +369,7 @@ source_set("wubble") {
       "agent_apps_file_posix.cc",
       "agents_socket_posix.cc",
       "frame_linux.cc",
-      "import_keyring_linux.cc",
+      "import_keys_posix.cc",
       "updates_linux.cc",
     ]
     deps += [
@@ -382,8 +382,10 @@ source_set("wubble") {
       "agent_apps_file_win.cc",
       "agents_socket_win.cc",
       "frame_win.cc",
-      "import_keyring_win.cc",
+      "import_keys_win.cc",
       "updates_win.cc",
     ]
+    libs = [ "crypt32.lib" ]
+    deps += [ "//chrome/browser/upgrade_detector" ]
   }
 }

@@ -64,3 +64,4 @@ private-windows.patch
 win-layer.patch
 win-branding.patch
 win-borderless-frame.patch
+native-font-win.patch
