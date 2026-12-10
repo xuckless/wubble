@@ -59,6 +59,7 @@ hosted-permission-prompt.patch
 location-bar-indicators.patch
 sheets.patch
 private-windows.patch
+download-bubble.patch
 
 # Windows only: the target column keeps them out of Linux trees. New patches for every target go above this block.
 win-layer.patch win

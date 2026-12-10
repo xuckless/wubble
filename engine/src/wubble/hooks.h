@@ -253,5 +253,10 @@ extern bool (*g_wubble_normal_page)(std::string_view host);
 // What //wubble adds to the title of `browser`'s window (a private window's " (Private)"), or null. Defined in
 // chrome/browser/ui/window_metadata/window_metadata_controller.cc.
 extern const char16_t* (*g_wubble_title_mark)(const BrowserWindowInterface* browser);
+// Chrome's download bubble (engine/patches/download-bubble.patch). The toolbar's download controller of `browser` would
+// show its bubble: `complete`, the whole list (the button, a file's security page); else the partial one, as a download
+// starts or ends. True when //wubble says it in the sidebar's downloads button and popover instead. Defined in
+// chrome/browser/ui/views/download/bubble/download_toolbar_ui_controller.cc.
+extern bool (*g_wubble_download_bubble)(BrowserWindowInterface* browser, bool complete);
 
 #endif  // WUBBLE_HOOKS_H_

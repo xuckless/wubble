@@ -1508,6 +1508,12 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
             routes.retain(|r| !r.pattern.trim().is_empty() && saved.space(r.space).is_some());
             state.saved.routes = routes;
         }
+        Action::DownloadNoticed {
+            window,
+            name,
+            done,
+            now,
+        } => crate::download_notice::noticed(state, window, name, done, now, fx),
         Action::QuitPressed { window, now } => crate::quit::press(state, window, now, fx),
         action @ Action::SetWarnQuit { .. } => crate::quit::set(state, action),
         Action::Import { source, at, arc } => {

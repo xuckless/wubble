@@ -123,6 +123,7 @@
 #include "wubble/autofill.h"
 #include "wubble/autoscroll.h"
 #include "wubble/edge_mask.h"
+#include "wubble/downloads.h"
 #include "wubble/extensions.h"
 #include "wubble/frame.h"
 #include "wubble/menus.h"
@@ -197,10 +198,10 @@ constexpr float kLittleShare = 2.f / 3;
 // take all of it (kTakeAll).
 constexpr std::string_view kSurfaceNames[] = {
     "CommandBar",   "Peek",  "Sheet",         "Spaces",      "Extensions", "Menu",      "SiteMenu",
-    "ShotPicker",   "VideoStrip", "TabCard",  "Tooltip",     "StatusBubble", "Toast",   "SidebarButton",
+    "Downloads",    "ShotPicker",   "VideoStrip", "TabCard",  "Tooltip",     "StatusBubble", "Toast",   "SidebarButton",
     "SidebarPeek",  "Boost", "ReaderDock",    "Autoscroll",  "Find",       "TabDrag",   "Autofill",
     "PasswordChip", "PasswordPrompt", "Permission"};
-constexpr size_t kFirstOverPage = 8;
+constexpr size_t kFirstOverPage = 9;
 static_assert(kSurfaceNames[kFirstOverPage] == "VideoStrip");
 constexpr auto kTakeAll = base::span(kSurfaceNames).first<kFirstOverPage>();
 constexpr auto kOverPage = base::span(kSurfaceNames).subspan<kFirstOverPage>();
@@ -267,7 +268,7 @@ constexpr ToolKey kToolKeys[] = {
 // Those of the transient layer (surface.rs LAYERS), in the order Escape closes them: they take TOP's focus and lie over
 // the peek.
 // A context menu (Menu) first: it opens over the others (Escape closes the topmost first).
-constexpr std::string_view kTransient[] = {"Menu", "CommandBar", "Spaces", "Extensions", "SiteMenu"};
+constexpr std::string_view kTransient[] = {"Menu", "CommandBar", "Spaces", "Extensions", "SiteMenu", "Downloads"};
 // How long keys wait for a command bar's field (WubbleHostView::Hold) before they go where the focus is: longer than
 // TOP's first load, which a bar's field reports within (overlay.focused).
 constexpr base::TimeDelta kHoldLimit = base::Seconds(2);
@@ -693,6 +694,8 @@ Result WubbleHostView::Call(std::string_view op, const base::DictValue& args) {
       {"cmd.caret", IDC_CARET_BROWSING_TOGGLE},
       {"cmd.clear-data", IDC_CLEAR_BROWSING_DATA},
       {"cmd.console", IDC_DEV_TOOLS_CONSOLE},
+      // the sidebar foot's developer tools button: docks or closes DevTools of the shown page (F12's toggle)
+      {"cmd.devtools", IDC_DEV_TOOLS_TOGGLE},
       {"cmd.duplicate", IDC_DUPLICATE_TAB},
       {"cmd.find", IDC_FIND},
       {"cmd.hard-reload", IDC_RELOAD_CLEARING_CACHE},
@@ -812,6 +815,8 @@ Result WubbleHostView::Call(std::string_view op, const base::DictValue& args) {
                   opener.popup_anchor_ = anchor ? anchor->Clone() : base::DictValue();
                   opener.SurfaceEvent("Extensions", "Open");
                 }},
+               // {}: the downloads popover (its anchor is OverlayState's `downloadsAnchor`)
+               {"Downloads", [](WubbleHostView& opener, const base::DictValue&) { opener.SurfaceEvent("Downloads", "Open"); }},
                // {anchor}: the site button's box, where the site menu opens below
                {"SiteMenu",
                 [](WubbleHostView& opener, const base::DictValue& given) {
@@ -1114,6 +1119,41 @@ Result WubbleHostView::Call(std::string_view op, const base::DictValue& args) {
          }
          host.Report(
              Action("TabDrag").Set("window", host.window_).Set("input", input->Clone()).Set("now", NowMs()));
+         return base::Value();
+       }},
+      // Chrome's downloads for the sidebar's button and popover (dl::DownloadsStrip::List); changes come as `downloads`
+      // events, a download starting or ending as `downloads.pulse`.
+      {"downloads.list",
+       [](WubbleHostView& host, const base::DictValue&) -> Result {
+         if (!host.downloads_) {
+           host.downloads_ = std::make_unique<dl::DownloadsStrip>(
+               host.profile_, base::BindRepeating([](WubbleHostView* host, base::Value list) { host->Emit("downloads", list); },
+                                                  base::Unretained(&host)));
+         }
+         return host.downloads_->List();
+       }},
+      // {id, act}: one of the popover's row buttons on a download (downloads.cc kActs), from the shown tab.
+      {"downloads.act",
+       [](WubbleHostView& host, const base::DictValue& args) -> Result {
+         const std::string* act = args.FindString("act");
+         if (!host.downloads_ || !act ||
+             !host.downloads_->Act(args.FindString("id"), *act, host.browser_->GetTabStripModel()->GetActiveWebContents())) {
+           return base::unexpected("not now");
+         }
+         return base::Value();
+       }},
+      {"downloads.clear",
+       [](WubbleHostView& host, const base::DictValue&) -> Result {
+         if (!host.downloads_ || !host.downloads_->Clear(host.browser_->GetTabStripModel()->GetActiveWebContents())) {
+           return base::unexpected("cannot clear");
+         }
+         return base::Value();
+       }},
+      // {rect}: the downloads button moved (or, no rect, left the screen): where a popover Chrome asks for opens.
+      {"downloads.anchor",
+       [](WubbleHostView& host, const base::DictValue& args) -> Result {
+         const base::DictValue* rect = args.FindDict("rect");
+         host.downloads_anchor_ = rect ? rect->Clone() : base::DictValue();
          return base::Value();
        }},
       // {rect}: the button a popup or the menu hangs from moved (the sidebar moved, the window resized); an empty
@@ -1428,6 +1468,23 @@ void WubbleHostView::Place() {
   // The docked DevTools of the page shown (Chrome's: devtools-pane.patch), in the pane when the shell lays it out.
   extpanes_->Dock(fullscreen || !active ? nullptr : DevToolsWindow::GetInTabWebContents(active, nullptr), dock_);
   surfaces_[kBottom]->SetVisible(!fullscreen);
+}
+
+void WubbleHostView::DownloadsBubble(bool complete) {
+  if (complete) {
+    SurfaceEvent("Downloads", "Open");
+    return;
+  }
+  // The store decides how it is said: the button pulses, or a hidden sidebar's toast (download_notice.rs).
+  const base::Value rows = downloads_ ? downloads_->List() : base::Value(base::ListValue());
+  const base::DictValue* newest = rows.GetList().empty() ? nullptr : rows.GetList().front().GetIfDict();
+  const std::string* name = newest ? newest->FindString("name") : nullptr;
+  const std::string* status = newest ? newest->FindString("status") : nullptr;
+  Report(Action("DownloadNoticed")
+             .Set("window", window_)
+             .Set("name", name ? *name : "")
+             .Set("done", status && *status == "complete")
+             .Set("now", NowMs()));
 }
 
 void WubbleHostView::DevToolsDocked(content::WebContents* inspected) {
@@ -1848,6 +1905,8 @@ void WubbleHostView::Overlay(std::string_view surface, std::string_view step) {
       {"Extensions", "ClearGlass", kClearGlass},
       {"Menu", "Glass", kGlass},
       {"Menu", "ClearGlass", kClearMenuGlass},
+      {"Downloads", "Glass", kGlass},
+      {"Downloads", "ClearGlass", kClearGlass},
       {"SiteMenu", "Glass", kGlass},
       {"SiteMenu", "ClearGlass", kClearGlass},
       // The peek's page in its card (Place reads the phase), focused.
@@ -1968,6 +2027,7 @@ base::Value WubbleHostView::OverlayState() const {
                          .Set("sheet", Phase("Sheet"))
                          .Set("spaces", Phase("Spaces"))
                          .Set("extensions", Phase("Extensions"))
+                         .Set("downloads", Phase("Downloads"))
                          .Set("menu", Phase("Menu"))
                          .Set("strip", Phase("VideoStrip"))
                          .Set("notices", NoticeState())
@@ -1979,6 +2039,14 @@ base::Value WubbleHostView::OverlayState() const {
                          .Set("video", StripVideo())
                          .Set("tools", PageToolsState())
                          .Set("anchor", popup_anchor_.Clone())
+                         // where the downloads popover hangs: the button's box as the shell last gave it, else (the
+                         // sidebar hidden) the page's top right corner
+                         .Set("downloadsAnchor", downloads_anchor_.empty() ? base::DictValue()
+                                                                                 .Set("x", content_.rect.right() - 1)
+                                                                                 .Set("y", content_.rect.y())
+                                                                                 .Set("width", 1)
+                                                                                 .Set("height", 1)
+                                                                           : downloads_anchor_.Clone())
                          .Set("siteIcon", std::move(site_icon))
                          .Set("ask", Ask() ? base::Value(Ask()->Clone()) : base::Value())
                          .Set("command", command_.Clone())

@@ -374,3 +374,26 @@
 .wb-address-star:hover { color: var(--wb-ink); }
 .wb-address-star.on { color: var(--wb-sky); }
 .wb-address-star.on svg { fill: currentColor; }
+
+/* wubble: the downloads popover (downloads-popover.tsx), 0.6.6's rows on the one popover: icon, name, Chrome's status line,
+   the progress rail, the row's buttons; a row is φ rows tall, the warning of a held-back file takes the lines it needs and
+   Discard and Keep sit under it */
+.wb .tp-mrow.wb-dl-row { height: auto; min-height: calc(var(--wb-pop-row) * 1.618); padding: var(--wb-s-3) var(--wb-s-2) var(--wb-s-3) var(--wb-s-4); cursor: default; }
+.wb-dl-row:hover { background: rgb(255 255 255 / .06); }
+.wb-dl-icon { flex: none; display: grid; place-items: center; width: var(--wb-icon); height: var(--wb-icon); }
+.wb-dl-icon svg { color: inherit; }
+.wb-dl-main { display: flex; flex: 1; min-width: 0; flex-direction: column; justify-content: center; gap: var(--wb-s-1); }
+.wb-dl-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wb-dl-note { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--wb-t-label); color: var(--wb-haze); }
+.wb-dl-held .wb-dl-note { white-space: normal; text-overflow: clip; color: var(--wb-coral); }
+.wb-dl-main > .lp-rail { margin-top: var(--wb-s-1); }
+.wb-dl-ask { display: flex; flex-wrap: wrap; gap: var(--wb-s-3); margin-top: var(--wb-s-2); }
+.wb-dl-text { padding: var(--wb-s-1) var(--wb-s-4); border: 0; border-radius: var(--wb-r-sm); background: rgb(255 255 255 / .08); color: var(--wb-ink); font: inherit;
+  font-size: var(--wb-t-label); cursor: pointer; }
+.wb-dl-text:hover { background: rgb(255 255 255 / .14); }
+.wb-dl-text.danger, .wb-dl-act.danger:hover { color: var(--wb-coral); }
+.wb-dl-act { flex: none; width: var(--wb-controlSm); height: var(--wb-controlSm); border-radius: var(--wb-r-sm); opacity: .7; }
+.wb-dl-act:hover { opacity: 1; }
+/* the downloads button pulses once as Chrome would have shown its bubble (the host's downloads.pulse, a key replays it) */
+@keyframes wb-pulse { 0% { box-shadow: 0 0 0 0 rgb(255 255 255 / .35); } 70% { box-shadow: 0 0 0 var(--wb-s-4) rgb(255 255 255 / 0); } 100% { box-shadow: 0 0 0 0 rgb(255 255 255 / 0); } }
+.wb-pulse { animation: wb-pulse .8s var(--wb-ease-out) 1; }

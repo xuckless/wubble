@@ -69,6 +69,9 @@ class WebView;
 namespace wubble {
 
 class ExtensionsStrip;
+namespace dl {
+class DownloadsStrip;
+}
 class BookmarkWatch;
 class ExtPanes;
 class Omnibox;
@@ -166,6 +169,9 @@ class WubbleHostView : public views::View,
   // g_wubble_devtools: Chrome docked, closed or undocked the DevTools of `inspected`, a page of this window: the store
   // hears it and the pane follows.
   void DevToolsDocked(content::WebContents* inspected);
+  // g_wubble_download_bubble: Chrome would show its download bubble. The whole list (`complete`) opens the popover over
+  // the sidebar's downloads button; else the store hears DownloadNoticed and pulses the button or toasts (downloads.cc).
+  void DownloadsBubble(bool complete);
   // Where Chrome's bubbles for the shell's buttons hang from (the extensions menu, an action's popup: the rect the
   // shell last gave), and their arrow.
   views::View* Anchor(views::BubbleBorder::Arrow* arrow) const;
@@ -326,6 +332,10 @@ class WubbleHostView : public views::View,
   std::unique_ptr<Omnibox> omnibox_;
   std::unique_ptr<BookmarkWatch> bookmark_watch_;
   std::unique_ptr<ExtensionsStrip> extensions_;
+  // Chrome's downloads for the sidebar's popover (downloads.h), made on the shell's first request.
+  std::unique_ptr<dl::DownloadsStrip> downloads_;
+  // The downloads button's box as the shell last gave it (empty: not on screen), where the popover hangs (OverlayState `downloadsAnchor`).
+  base::DictValue downloads_anchor_;
   // The extension side panels, and where the shell puts the one the store shows (layout.content {panel}).
   std::unique_ptr<ExtPanes> extpanes_;
   Pane panel_;

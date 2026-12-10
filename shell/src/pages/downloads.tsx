@@ -6,17 +6,14 @@
 // remove from the list; "Clear finished" empties the list of what is no longer running. A file Chrome holds back as
 // dangerous or insecure can only be discarded here: keeping it is on Chrome's own downloads page, with its warning.
 import { useState } from 'preact/hooks';
+import { actsOf, active, type Status } from './downloads-acts';
 import { Button, Card, Empty, Lead, PageFrame, Row, RowAction, bytes, matches, run, usePage } from './list-kit';
 
-type Status = 'running' | 'paused' | 'interrupted' | 'failed' | 'complete' | 'cancelled';
 interface Download {
   id: string; name: string; url: string; status: Status; received: number; total: number; speed: number; start: number;
   gone: boolean; dangerous: boolean; insecure: boolean;
 }
 interface DownloadsState { loaded: boolean; canDelete: boolean; items: Download[] }
-
-/** Still has bytes to come (0.6.6 DownloadState::is_active). */
-const active = (d: Download) => d.status === 'running' || d.status === 'paused' || d.status === 'interrupted';
 
 /** The row's second line: how far, how fast, or how it ended. */
 function detail(d: Download) {
@@ -33,22 +30,6 @@ function detail(d: Download) {
   }
 }
 
-/** The row's actions in 0.6.6's order: [act, icon, label, danger] where the download allows it. */
-function actions(d: Download, canDelete: boolean): [string, string, string, boolean][] {
-  const held = d.dangerous || d.insecure;
-  const rows: [boolean, string, string, string, boolean][] = [
-    [d.status === 'running' && !held, 'pause', 'pause', 'Pause', false],
-    [(d.status === 'paused' || d.status === 'interrupted') && !held, 'resume', 'play', 'Resume', false],
-    [active(d) && !held, 'cancel', 'close', 'Cancel', true],
-    [(d.status === 'cancelled' || d.status === 'failed') && !held, 'retry', 'reload', 'Retry', false],
-    [d.status === 'complete' && !d.gone, 'open', 'arrow', 'Open', false],
-    [d.status === 'complete' && !d.gone, 'show', 'folder', 'Show in folder', false],
-    [held, 'remove', 'close', 'Discard', true],
-    [!held && !active(d) && canDelete, 'remove', 'close', 'Remove from list', false],
-  ];
-  return rows.filter(r => r[0]).map(([, act, icon, label, danger]) => [act, icon, label, danger]);
-}
-
 export function DownloadsPage() {
   const st = usePage<DownloadsState>();
   const [q, setQ] = useState('');
@@ -62,7 +43,7 @@ export function DownloadsPage() {
     {st?.loaded && items.length === 0 && <Empty text={q ? 'No downloads match' : 'No downloads'} />}
     {items.length > 0 && <Card>{items.map(d => <Row key={d.id} lead={<Lead icon="download" tint={d.status === 'complete' && !d.gone ? 'var(--wb-mint)' : active(d) ? 'var(--wb-ink)' : 'var(--wb-haze)'} />}
       title={d.name} note={detail(d)} progress={active(d) ? (d.total ? d.received / d.total : -1) : undefined}>
-      {actions(d, !!st?.canDelete).map(([act, icon, label, danger]) =>
+      {actsOf({ status: d.status, held: d.dangerous || d.insecure, gone: d.gone }, !!st?.canDelete).map(([act, icon, label, danger]) =>
         <RowAction key={label} icon={icon} label={label} danger={danger} onClick={() => run('downloads.act', { id: d.id, act })} />)}
     </Row>)}</Card>}
   </PageFrame>;

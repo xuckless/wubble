@@ -1,0 +1,40 @@
+Chrome's download bubble as wubble's downloads popover. wubble's host hides Chrome's toolbar, so the bubble the toolbar's
+download button hangs (the partial one as a download starts or ends, the whole list, a file's security page) landed on a
+hidden view and showed late (see hosted-anchors.patch). DownloadToolbarUIController::ShowBubble, the one place that
+makes it, first asks g_wubble_download_bubble (//wubble/hooks.h): for a window wubble draws it says true, pulsing the
+sidebar's downloads button (partial) or opening its popover (the whole list, a security page), and no bubble is made.
+Every other window runs as stock; the hook is null outside the host.
+--- a/chrome/browser/ui/views/download/bubble/download_toolbar_ui_controller.cc
++++ b/chrome/browser/ui/views/download/bubble/download_toolbar_ui_controller.cc
+@@ -39,6 +39,7 @@
+ #include "chrome/browser/ui/views/toolbar/download_button.h"
+ #include "chrome/browser/ui/views/toolbar/pinned_toolbar_actions.h"
+ #include "chrome/browser/ui/views/toolbar/toolbar_view.h"
++#include "wubble/hooks.h"  // nogncheck
+ #include "chrome/grit/generated_resources.h"
+ #include "components/autofill/content/browser/content_autofill_client.h"
+ #include "components/autofill/core/browser/suggestions/suggestion_hiding_reason.h"
+@@ -67,6 +68,9 @@
+ #include "chrome/browser/ui/fullscreen_util_mac.h"
+ #endif
+ 
++bool (*g_wubble_download_bubble)(BrowserWindowInterface* browser,
++                                bool complete) = nullptr;
++
+ namespace {
+ 
+ // Close the partial bubble after 5 seconds if the user doesn't interact with
+@@ -595,6 +599,13 @@
+ void DownloadToolbarUIController::ShowBubble(
+     DownloadBubbleMode mode,
+     std::optional<ContentId> content_id) {
++  // wubble: a window wubble draws says it in the sidebar's downloads button and
++  // popover, not in a bubble hung from the hidden toolbar.
++  if (g_wubble_download_bubble &&
++      g_wubble_download_bubble(browser_view_->browser(),
++                               mode == DownloadBubbleMode::kComplete)) {
++    return;
++  }
+   // Requests for a complete (i.e. non-partial) window override requests for a
+   // partial window.
+   if (!pending_bubble_ || mode == DownloadBubbleMode::kComplete) {
