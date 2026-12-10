@@ -357,6 +357,11 @@ impl Store {
             (row.0.to_string(), serde_json::json!({ "agent": m.agent, "sound": m.sound, "label": label }))
         });
         state["marks"] = Value::Object(marks.collect());
+        // Each tab's Space and whether it never sleeps (`State::sleeps`), for the Task manager's page.
+        let sleeps = self.0.sleeps().into_iter().map(|(tab, (space, never))| {
+            (tab.0.to_string(), serde_json::json!({ "space": space.0, "never": never }))
+        });
+        state["sleeps"] = Value::Object(sleeps.collect());
         // Uncapped by time and one stamp per row: not worth every publish. The count still changes
         // the state, so a page showing the list hears it changed.
         state["saved"]["archived"] = self.0.saved.archived.len().into();

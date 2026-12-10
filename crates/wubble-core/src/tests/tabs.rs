@@ -548,6 +548,17 @@ fn the_essentials_menu_adds_and_removes_and_keeps_to_its_own() {
 }
 
 #[test]
+fn each_tab_knows_its_space_and_whether_it_never_sleeps() {
+    let (mut s, [a, _, _, d]) = world();
+    s.saved.space_mut(S1).unwrap().sleep = Some(SleepPolicy::NEVER);
+    let sleeps = s.sleeps();
+    assert_eq!(sleeps[&tab(a)], (S1, true));
+    assert_eq!(sleeps[&tab(d)], (S2, false));
+    let essential = add(&mut s, Place::Essentials(ContainerId::default()), "https://e.test/", true);
+    assert!(!s.sleeps().contains_key(&tab(essential)), "an essential has no Space");
+}
+
+#[test]
 fn new_folder_with_tab_and_the_folder_menu() {
     let (mut s, [_, b, ..]) = world();
     reduce(&mut s, menu(Target::Row(b)));

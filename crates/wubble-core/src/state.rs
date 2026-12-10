@@ -567,6 +567,21 @@ impl State {
         tab.map(|t| &t.page).or_else(|| self.saved.rows.get(&row))
     }
 
+    /// Each tab of a Space's row with that Space and whether it never sleeps (its `SleepPolicy::NEVER`
+    /// override): the Task manager's Never sleep switch. An essential's tab has no Space.
+    pub fn sleeps(&self) -> BTreeMap<TabId, (SpaceId, bool)> {
+        let saved = &self.saved;
+        let rows = self.session.tabs.iter().filter_map(|(&id, t)| {
+            let Holder::Row(row) = t.holder else {
+                return None;
+            };
+            let space = saved.space_of(&saved.locate(Node::Row(row))?.0)?;
+            let never = saved.space(space)?.sleep == Some(SleepPolicy::NEVER);
+            Some((id, (space, never)))
+        });
+        rows.collect()
+    }
+
     /// Each row's marks that are not blank: an agent's tab, sound or a mute (`tabmarks.rs`). A row
     /// without a tab is marked muted when its site is.
     pub fn marks(&self) -> BTreeMap<ItemId, Marks> {
