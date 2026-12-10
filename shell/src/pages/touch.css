@@ -1,0 +1,80 @@
+/* Ported from the design: xuckless/the-wallpaper-project, branch pixl-playroom, commit d0dada2, src/wubble/pages/touch.css:
+   the rules of the pieces in touch-kit.tsx (page, Overlap swap, toggle, segmented, buttons, menu, pulse), and the
+   settings Select's check column (src/wubble/pages/settings.css). Part of wubble, GPL-3.0-only. Colours come from the token variables (core/tokens.ts); --tp-accent and --tp-dye0..2 are set on the
+   page root from the current Space. */
+
+/* ── page ──────────────────────────────────────────────────────────── */
+.tp-page { background: var(--wb-web); min-width: 0; overflow-x: clip; container-type: inline-size; }
+
+/* ── Overlap swap (240 in / 190 out, blur 4, shift 7) ──────────────── */
+.tp-sw { display: inline-grid; vertical-align: top; justify-items: center; }
+.tp-sw-i { grid-area: 1 / 1; white-space: nowrap; transition: opacity .24s var(--wb-ease-out), filter .24s var(--wb-ease-out), transform .24s var(--wb-ease-out); }
+.tp-sw-i[data-s=pre] { opacity: 0; filter: blur(4px); transform: translateY(7px) scale(.98); }
+.tp-sw-i[data-s=out] { opacity: 0; filter: blur(4px); transform: translateY(-7px) scale(.98); transition-duration: .19s; transition-timing-function: var(--wb-ease-inOut); pointer-events: none; }
+.tp-sw-x > .tp-sw-i[data-s=pre] { transform: translateX(8px); }
+.tp-sw-x > .tp-sw-i[data-s=out] { transform: translateX(-8px); }
+.tp-sw-up > .tp-sw-i[data-s=pre] { transform: translateY(80%); }
+.tp-sw-up > .tp-sw-i[data-s=out] { transform: translateY(-80%); }
+.tp-sw-down > .tp-sw-i[data-s=pre] { transform: translateY(-80%); }
+.tp-sw-down > .tp-sw-i[data-s=out] { transform: translateY(80%); }
+
+/* ── toggle ────────────────────────────────────────────────────────── */
+.wb .tp-tg { position: relative; width: 92px; height: 52px; padding: 0; border: 0; border-radius: 26px; cursor: pointer; touch-action: none; }
+.tp-tg-fill { position: absolute; inset: 0; border-radius: 26px; background: var(--tp-accent); }
+.tp-tg-knob { position: absolute; left: 5px; top: 5px; width: 42px; height: 42px; border-radius: 50%; background: var(--wb-mist); transform-origin: 0 50%;
+  box-shadow: var(--wb-shadow-1), inset 0 1px 0 rgb(255 255 255 / .4); transition: background-color .25s var(--wb-ease-out); }
+.tp-tg.on .tp-tg-knob { background: var(--wb-ink); }
+/* the settings-row size: 50×30, padding 3, knob 24 (TOGGLE_SIZE.sm) */
+.wb .tp-tg-sm { width: 50px; height: 30px; border-radius: 15px; flex: none; }
+.tp-tg-sm .tp-tg-fill { border-radius: 15px; }
+.tp-tg-sm .tp-tg-knob { left: 3px; top: 3px; width: 24px; height: 24px; box-shadow: 0 1px 2px rgb(0 0 0 / .2), 0 3px 6px -2px rgb(0 0 0 / .3), inset 0 1px 0 rgb(255 255 255 / .4); }
+
+/* @source touch-space-css */
+/* ── Space switcher ────────────────────────────────────────────────── */
+.tp-seg { position: relative; display: flex; padding: 4px; border-radius: 14px; touch-action: none; user-select: none; -webkit-user-select: none; }
+.wb .tp-seg-btn { position: relative; z-index: 1; display: flex; align-items: center; justify-content: center; gap: 7px; width: 104px; height: 38px; padding: 0; border: 0; border-radius: 10px; background: transparent; color: var(--wb-mist); font-size: 14px; font-weight: 500; cursor: pointer; transition: color .2s; }
+button.tp-seg-btn:hover { color: var(--wb-ink); }
+.tp-seg-ind { position: absolute; top: 4px; left: 0; height: 38px; border-radius: 10px; background: var(--tp-seg-on, var(--wb-ink)); box-shadow: var(--wb-shadow-1); pointer-events: none; z-index: 1; transition: background-color .24s var(--wb-ease-out); }
+.tp-seg-top { position: absolute; inset: 0; display: flex; padding: 4px; pointer-events: none; z-index: 2; }
+.tp-seg-top .tp-seg-btn { color: var(--wb-abyss); transition: none; }
+@container (max-width: 340px) { .tp-seg-btn { width: 84px; gap: 5px; font-size: 13px; } .tp-seg-btn svg { display: none; } }
+
+/* ── buttons ───────────────────────────────────────────────────────── */
+.wb .tp-btn { padding: 0; border: 0; border-radius: 12px; background: transparent; cursor: pointer; }
+.wb .tp-btn-body { position: relative; display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 16px; border: 0; border-radius: 12px; font-size: 14px; font-weight: 600; color: var(--wb-ink); white-space: nowrap; transition: background-color .15s, color .15s; }
+.tp-btn-body.pri { background: var(--tp-accent); color: var(--wb-abyss); }
+.tp-btn-body.ghost { color: var(--wb-mist); }
+.tp-btn:hover .tp-btn-body.ghost { color: var(--wb-ink); background: rgb(255 255 255 / .07); }
+/* release squash: the squash token at a third of its strength */
+@keyframes tp-bq-a { 28% { transform: scale(1.08, .88); } 58% { transform: scale(.97, 1.04); } 80% { transform: scale(1.01, .99); } }
+@keyframes tp-bq-b { 28% { transform: scale(1.08, .88); } 58% { transform: scale(.97, 1.04); } 80% { transform: scale(1.01, .99); } }
+.tp-btn-body.sq-a { animation: tp-bq-a .5s ease-out; }
+.tp-btn-body.sq-b { animation: tp-bq-b .5s ease-out; }
+
+/* ── menu ──────────────────────────────────────────────────────────── */
+.tp-chev { transition: transform .22s var(--wb-ease-out); }
+.tp-chev.up { transform: rotate(180deg); }
+.tp-menu { position: absolute; left: 0; top: calc(100% + var(--m-gap)); z-index: 3; width: 236px; padding: 6px; border-radius: 16px; pointer-events: none;
+  opacity: 0; filter: blur(var(--m-blur)); transform: scale(var(--m-from));
+  transition: opacity var(--m-out) var(--wb-ease-inOut), filter var(--m-out) var(--wb-ease-inOut), transform var(--m-out) var(--wb-ease-inOut); }
+.tp-menu.shown { opacity: 1; filter: none; transform: none; pointer-events: auto;
+  transition: opacity var(--m-in) var(--wb-ease-out), filter var(--m-in) var(--wb-ease-out), transform var(--m-in) var(--wb-ease-out); }
+.wb .tp-mrow { position: relative; z-index: 1; display: flex; align-items: center; gap: 10px; width: 100%; height: 36px; padding: 0 10px; border: 0; border-radius: 10px; background: transparent; color: var(--wb-ink); font-size: 13.5px; text-align: left; cursor: pointer;
+  opacity: 0; transform: translateY(-4px); transition: opacity .12s, transform .12s; }
+.tp-menu.shown .tp-mrow { opacity: 1; transform: none; transition: opacity .24s var(--wb-ease-out), transform .24s var(--wb-ease-out); }
+.tp-mrow svg { color: var(--wb-mist); flex: none; }
+.tp-mrow.danger, .tp-mrow.danger svg { color: var(--wb-coral); }
+.tp-mrow kbd { margin-left: auto; font-size: 11.5px; color: var(--wb-haze); }
+.tp-mrow .tp-mrow-sub { margin-left: auto; color: var(--wb-haze); }
+.wb .tp-mrow:focus-visible { outline: none; }
+.tp-menu-hl { position: absolute; left: 6px; right: 6px; top: 6px; height: 36px; border-radius: 10px; background: rgb(255 255 255 / .09); opacity: 0; pointer-events: none;
+  transition: transform .16s var(--wb-ease-out), opacity .12s, background-color .15s; }
+.tp-menu-hl.on { opacity: 1; }
+.tp-menu-hl.jump { transition: opacity .12s; }
+.tp-menu-hl.danger { background: rgb(255 143 127 / .12); }
+/* settings.css: the Select's check column, the chosen row's check in the accent */
+.st-mcheck { flex: none; width: 16px; display: grid; place-items: center; }
+.tp-mrow .st-mcheck svg { color: var(--tp-accent); }
+
+/* ── pulse (download) ──────────────────────────────────────────────── */
+.tp-pulse { position: absolute; inset: 0; border-radius: inherit; pointer-events: none; animation: wb-pulse .8s ease-out both; }

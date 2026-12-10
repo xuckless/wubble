@@ -1,0 +1,645 @@
+// Ported from the design: xuckless/the-wallpaper-project, branch pixl-playroom, commit d0dada2,
+// src/wubble/pages/settings.tsx. Part of wubble, GPL-3.0-only.
+//
+// Changed: a page of its own in a tab (chrome://wubble-settings; //wubble/pages.h). The settings are the store's
+// (wubble-core state.rs: the sidebar's mode, the sleep policy, Appearance), read from the page's handler
+// (`page.state`, then `state` events, with the store's defaults for Reset and the Space of the window it shows in for
+// the accent) and changed through its one op (`settings.dispatch`: the store's SetSidebarMode, SetSleep, SetAppearance),
+// so every window follows at once and they are saved with the store. What Chrome owns (search engine, startup, the
+// default browser, privacy, permissions, clearing data, extensions, downloads) is a link to Chrome's own settings page
+// where the design has its stand-ins. Rows: the design's where the store has the setting (Sidebar, Calmer motion);
+// wubble's for the rest (Liquid at rest: breathe; the sleep policy's two delays, segments as the design's "Archive tabs
+// left unopened for"); the shortcuts wubble has. Left out with what they need: the Spaces' accents (the store's Space
+// themes have dyes too), the liquid's strength, glass, sheen and zoom, the picker, swatches, hold and confirm buttons
+// (nothing here picks from a menu, destroys or confirms) and the Source panel's button. Import is wubble's (the design
+// has none), built from the same rows, cards and Toggles: the sources the host finds or the user picks with Chrome's
+// file chooser, the data each has, when each was imported before, and the last import's report (//wubble/import.h; ops
+// import.detect, import.choose, import.run); the host looks for sources when the section first comes into view, and
+// reads and writes everything; the page only asks. Extensions is wubble 0.6.6's section (tag v0.6.6,
+// crates/wubble-ui/ui/components/extensions-section.slint, the owner's own) on Chrome's own extension system
+// (//wubble/extensions.h InstalledExtensions; ops extensions.*): the installed list with each one's version, what it
+// may do (Chrome's warnings), Options, its switch, Remove (Chrome's confirmation) and "Allow in private windows", and
+// the two ways to install (a .crx file, which Chrome's install dialog confirms, or an unpacked folder); each change
+// applies at once, as on chrome://extensions, which stays a link with the Web Store. "Picture in picture on tab
+// switch" is Chrome's own setting's default (pip.auto).
+/**
+ * wubble://settings — the browser's settings, built from the Touch everything controls.
+ *
+ * - Every row is data (ROWS): the search, the section folds, the nav's dimming and each section's
+ *   Reset all read the same table, so a new setting is one line there plus its control.
+ * - The nav and the search are pinned by transform, from the scroll view's own position (ScrollCtx),
+ *   so they rubber-band with the page at its ends instead of sticking rigidly.
+ */
+import { signal } from '@preact/signals';
+import type { ComponentChildren } from 'preact';
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { request, watch } from '../bridge';
+import { K, Stretch, appearance, clamp, reducedMotion, spring, squashOf } from '../core/physics';
+import { motion, spaces } from '../core/tokens';
+import { Icon, Mark } from '../browser/icons';
+import type { Appearance } from '../browser/model';
+import { ScrollCtx } from '../browser/scroller';
+import { RM, Segmented, Swap, Toggle, pageVars, spr, stretchOf, useLoop } from './touch-kit';
+import './settings.css';
+
+/* ───────────────────────────── the settings, as data ───────────────────────────── */
+
+// @source settings-data
+/** The store's settings (//wubble/pages.cc SettingsState), as serde writes them. */
+interface Saved {
+  sidebar: { mode: 'Extended' | 'Rail' | 'Hidden'; width: number };
+  sleep: { freeze_after: number | null; discard_after: number | null };
+  appearance: Appearance;
+  agents: { host: boolean };
+}
+interface SettingsState extends Partial<Saved> {
+  defaults?: Saved; version?: string; space?: { name: string; theme: { accent: string } }; import?: ImportStatus; mcp?: McpInfo;
+  extensions?: Installed; autoPip?: boolean;
+}
+/** The installed extensions (//wubble/extensions.cc InstalledExtensions::Status): `permissions` are Chrome's warnings,
+ *  `locked` a policy keeps it as it is; `notice` how the last install from here went. */
+interface Installed {
+  list: { id: string; name: string; version: string; permissions: string[]; options: boolean; enabled: boolean; private: boolean; canPrivate: boolean; locked: boolean }[];
+  notice: string;
+}
+/** Agents (MCP) beside the store's switch (//wubble/agents.h Info): its status, the relay's command, and the agent apps
+ *  wubble knows with whether each is here (`apps` and `command` once the host has looked). */
+interface McpInfo { status: string; command?: string[]; apps?: { id: string; name: string; file: string; found: boolean }[] }
+/** The command as a shell takes it, and the server entry any app's MCP settings take (wubble 0.6.6 harness.rs
+ *  shell_line, generic_entry). */
+const shellLine = (command: string[]) => command.map(a => /^[\w/.+=:@-]+$/.test(a) ? a : `'${a.replace(/'/g, `'\\''`)}'`).join(' ');
+const entryOf = ([command, ...args]: string[]) => JSON.stringify({ wubble: { command, args } }, null, 2);
+/** Puts `text` on the clipboard (a WebUI page may write it on a click). */
+const copy = (text: string) => navigator.clipboard.writeText(text).catch(() => {});
+
+/** The profile import, as the host keeps it (//wubble/import.cc ProfileImport::Status). */
+type ItemId = 'spaces' | 'bookmarks' | 'history' | 'passwords';
+/** A source; `imported`: when the store last recorded an import from it (ms). */
+interface ImportSource { id: string; name: string; profile: string; path: string; picked: boolean; imported?: number; items: { id: ItemId; why?: string }[] }
+/** What an import did with one kind of data: Arc's spaces as the store reports them (Effect::Imported), the passwords
+ *  as the profile's store holds them after (added, never-save sites, saved here already with another password or the
+ *  same, unreadable), or an error. */
+interface ReportRow {
+  item: ItemId; error?: string; note?: string; skipped?: number;
+  spaces?: number; known?: number; essentials?: number; overflow?: number;
+  count?: number; blocked?: number; kept?: number; already?: number;
+}
+interface ImportStatus {
+  detection: 'none' | 'detecting' | 'ready'; sources: ImportSource[]; notice: string;
+  job: { phase: 'idle' | 'running' | 'done'; source?: { name: string; profile: string }; step?: 'chrome' | 'passwords' | 'store'; report: ReportRow[] };
+}
+/** Each kind of data, as the import's rows name it, how its report reads, and whether importing it again adds it twice. */
+const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
+/** The parts of a report that are not zero, in order. */
+const parts = (...xs: (string | false | 0 | undefined)[]) => xs.filter(Boolean).join('; ');
+const ITEMS: Record<ItemId, { title: string; twice?: boolean; report(r: ReportRow): string }> = {
+  spaces: { title: 'Spaces, pinned tabs and folders', report: r => parts(
+    `${plural(r.spaces ?? 0, 'space')} added to the sidebar`,
+    r.known && `${plural(r.known, 'space')} imported before left as ${r.known === 1 ? 'it is' : 'they are'}`,
+    `${plural(r.essentials ?? 0, 'favorite')} added as essentials`,
+    r.overflow && `${r.overflow} more in a Favorites folder`,
+    r.skipped && `${plural(r.skipped, 'item')} Wubble cannot open left out`) },
+  bookmarks: { title: 'Bookmarks', twice: true, report: () => 'added to Bookmarks' },
+  history: { title: 'History', twice: true, report: () => 'added to History' },
+  passwords: { title: 'Passwords', report: r => parts(
+    `${plural(r.count ?? 0, 'password')} added to Passwords`,
+    r.blocked && `${plural(r.blocked, 'never-save site')} added`,
+    r.kept && `${plural(r.kept, 'login')} saved here with another password: kept yours`,
+    r.already && `${r.already} saved here already`,
+    r.skipped && `${r.skipped} could not be read`) },
+};
+const STEPS = { chrome: 'bookmarks and history', passwords: 'passwords', store: 'spaces' };
+const sourceName = (s: { name: string; profile: string }) => s.profile && s.profile !== s.name ? `${s.name} · ${s.profile}` : s.name;
+const itemKey = (source: string, item: ItemId) => `${source}\n${item}`;
+/** A source imported from before: when, and what would come in a second time (Chrome's importer adds bookmarks and
+ *  history again; spaces and passwords already here are left as they are). */
+function importedBefore(source: ImportSource) {
+  if (!source.imported) return '';
+  const when = new Date(source.imported).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+  const twice = source.items.filter(i => !i.why && ITEMS[i.id].twice).map(i => ITEMS[i.id].title.toLowerCase());
+  return `Imported from here on ${when}.${twice.length ? ` Importing its ${twice.join(' and ')} again adds them a second time.` : ''}`;
+}
+
+/** Each part of the store's settings, and the action that writes it (one of the page's: pages.cc kSettingsActions). */
+const WRITE = {
+  sidebar: (s: Saved) => ({ type: 'SetSidebarMode', mode: s.sidebar.mode }),
+  sleep: (s: Saved) => ({ type: 'SetSleep', sleep: s.sleep }),
+  appearance: (s: Saved) => ({ type: 'SetAppearance', appearance: s.appearance }),
+  agents: (s: Saved) => ({ type: 'SetAgents', agents: s.agents }),
+};
+type Part = keyof typeof WRITE;
+/** Each setting: the part it is in, how to read it and how to change it. */
+const SETTINGS = {
+  sidebar: { part: 'sidebar', get: (s: Saved) => s.sidebar.mode, put: (s: Saved, v: Saved['sidebar']['mode']) => ({ ...s, sidebar: { ...s.sidebar, mode: v } }) },
+  freeze: { part: 'sleep', get: (s: Saved) => s.sleep.freeze_after, put: (s: Saved, v: number | null) => ({ ...s, sleep: { ...s.sleep, freeze_after: v } }) },
+  discard: { part: 'sleep', get: (s: Saved) => s.sleep.discard_after, put: (s: Saved, v: number | null) => ({ ...s, sleep: { ...s.sleep, discard_after: v } }) },
+  breathe: { part: 'appearance', get: (s: Saved) => s.appearance.breathe, put: (s: Saved, v: boolean) => ({ ...s, appearance: { ...s.appearance, breathe: v } }) },
+  calm: { part: 'appearance', get: (s: Saved) => s.appearance.calm, put: (s: Saved, v: boolean) => ({ ...s, appearance: { ...s.appearance, calm: v } }) },
+  mcp: { part: 'agents', get: (s: Saved) => s.agents.host, put: (s: Saved, v: boolean) => ({ ...s, agents: { ...s.agents, host: v } }) },
+} as const satisfies Record<string, { part: Part; get(s: Saved): unknown; put(s: Saved, v: never): Saved }>;
+type Key = keyof typeof SETTINGS;
+
+type SecId = 'general' | 'import' | 'appearance' | 'tabs' | 'extensions' | 'privacy' | 'agents' | 'downloads' | 'shortcuts' | 'about';
+const SECTIONS: { id: SecId; title: string; icon: string }[] = [
+  { id: 'general', title: 'General', icon: 'globe' },
+  { id: 'import', title: 'Import', icon: 'M12 3.5v11m0 0-4.2-4.2m4.2 4.2 4.2-4.2M4.5 15.5v4h15v-4' },
+  { id: 'appearance', title: 'Appearance', icon: 'M12 3.5a8.5 8.5 0 1 0 0 17c1.3 0 1.9-.9 1.9-1.8 0-1.3-1.1-1.6-1.1-2.6 0-.8.7-1.4 1.6-1.4h1.9a4.2 4.2 0 0 0 4.2-4.2C20.5 6.6 16.7 3.5 12 3.5zM7.6 12.2h.01M9.6 8h.01M14.4 8h.01' },
+  { id: 'tabs', title: 'Tabs and split view', icon: 'split' },
+  { id: 'extensions', title: 'Extensions', icon: 'puzzle' },
+  { id: 'privacy', title: 'Privacy', icon: 'M12 3.5 19 6v5.5c0 4.2-2.9 7.4-7 9-4.1-1.6-7-4.8-7-9V6z' },
+  { id: 'agents', title: 'Agents (MCP)', icon: 'M6.5 8.5h11v9h-11zM12 8.5V5.5M12 5.5h.01M9.5 12.5h.01M14.5 12.5h.01M4 12v2M20 12v2' },
+  { id: 'downloads', title: 'Downloads', icon: 'download' },
+  { id: 'shortcuts', title: 'Shortcuts', icon: 'M3.5 6.5h17v11h-17zM7 10h.01M10.3 10h.01M13.7 10h.01M17 10h.01M8 14h8' },
+  { id: 'about', title: 'About Wubble', icon: 'bubble' },
+];
+
+interface RowDef {
+  id: string; sec: SecId; title: string; note?: string;
+  /** extra words the search should find this row by */
+  find?: string;
+  /** the setting it changes, for Reset */
+  key?: Key;
+  /** toggle rows flip when clicked anywhere */
+  kind?: 'toggle';
+  /** Chrome's own settings page the row opens */
+  href?: string;
+  /** rows in a group share a card under a small heading */
+  group?: string;
+}
+const ROWS: RowDef[] = [
+  { id: 'startup', sec: 'general', title: 'When Wubble opens', note: 'Wubble continues where you left off, unless you choose otherwise.', href: 'chrome://settings/onStartup', find: 'startup launch restore session' },
+  { id: 'engine', sec: 'general', title: 'Search engine', note: 'Used by the command bar and the start page.', href: 'chrome://settings/search', find: 'google duckduckgo kagi bing ecosia suggestions' },
+  { id: 'default', sec: 'general', title: 'Default browser', href: 'chrome://settings/defaultBrowser', find: 'make default' },
+  { id: 'chrome', sec: 'general', title: 'Everything else', note: 'Chromium’s own settings.', href: 'chrome://settings', find: 'chrome chromium advanced' },
+
+  { id: 'import-found', sec: 'import', title: 'From this computer', note: 'Browsers wubble found here. It looks when this section first comes into view, reading only which profiles each has; nothing is imported until you choose, and nothing leaves this computer.', find: 'import migrate arc chrome chromium brave vivaldi edge opera helium firefox zen bookmarks history passwords spaces' },
+  { id: 'import-pick', sec: 'import', title: 'From a file or folder', note: 'Arc’s StorableSidebar.json or its whole folder copied from a Mac or PC, a browser’s profile folder, or a bookmarks .html file.', find: 'import migrate arc storablesidebar json folder profile mac windows html bookmarks file' },
+
+  { id: 'sidebar', sec: 'appearance', key: 'sidebar', title: 'Sidebar', find: 'rail icons hidden full' },
+  { id: 'breathe', sec: 'appearance', key: 'breathe', kind: 'toggle', title: 'Liquid at rest', note: 'The liquid behind the window and the start page’s bubble keep drifting when nothing moves. Off, they settle and cost nothing.', find: 'background backdrop liquid wallpaper breathe animation battery' },
+  { id: 'calm', sec: 'appearance', key: 'calm', kind: 'toggle', title: 'Calmer motion', note: 'Controls settle at once, without stretch or overshoot.', find: 'reduce motion animation accessibility' },
+
+  { id: 'freeze', sec: 'tabs', key: 'freeze', title: 'Freeze tabs you leave after', note: 'A frozen page keeps its place and scroll but stops running.', find: 'sleep memory performance battery' },
+  { id: 'autopip', sec: 'tabs', kind: 'toggle', title: 'Picture in picture on tab switch', note: 'A playing video follows you into a small window when you switch away from its tab, and comes back when you return. A site’s own choice in Chromium’s settings still wins.', find: 'pip picture in picture video mini player auto' },
+  { id: 'discard', sec: 'tabs', key: 'discard', title: 'Unload tabs you leave after', note: 'An unloaded page loads again when you come back to it. Pages playing sound or sharing your screen stay awake.', find: 'sleep memory performance discard' },
+
+  { id: 'ext-install', sec: 'extensions', title: 'Install an extension', note: 'A .crx file asks first; an unpacked folder loads as it is and turns on developer mode.', find: 'install add crx unpacked folder developer load ublock adblock add-ons plugins' },
+  { id: 'ext-store', sec: 'extensions', title: 'Chrome Web Store', href: 'https://chromewebstore.google.com', find: 'web store add-ons find get' },
+  { id: 'ext-chrome', sec: 'extensions', title: 'All extension settings', note: 'Chromium’s extensions page: site access, shortcuts, errors and developer mode.', href: 'chrome://extensions', find: 'chrome developer mode site access shortcuts errors' },
+
+  { id: 'privacy', sec: 'privacy', title: 'Privacy and security', href: 'chrome://settings/privacy', find: 'cookies tracking https secure safe browsing' },
+  { id: 'permissions', sec: 'privacy', title: 'Site permissions', note: 'Camera, microphone, location and notifications, site by site.', href: 'chrome://settings/content', find: 'permissions site camera webcam video microphone audio voice location gps notifications alerts' },
+  { id: 'clear', sec: 'privacy', title: 'Clear browsing data', note: 'History, cookies and cached files.', href: 'chrome://settings/clearBrowserData', find: 'delete history cookies cache' },
+  { id: 'passwords', sec: 'privacy', title: 'Passwords and passkeys', href: 'chrome://password-manager/passwords', find: 'password passkey autofill' },
+
+  // Ported from wubble 0.6.6's Agents (MCP) group (crates/wubble-ui/ui/components/agents-section.slint, its rows from
+  // host/harness.rs): the switch and its status, the agent apps found here, the relay command and the entry to copy,
+  // and what being findable means. Left out with what they need: Add and Remove (0.6.6 wrote wubble's entry into each
+  // app's file; here each app's row copies the entry) and the activity page.
+  { id: 'mcp', sec: 'agents', key: 'mcp', kind: 'toggle', title: 'Host Wubble’s MCP server', note: 'Off: nothing is hosted, no agent can reach Wubble.', find: 'mcp agent ai claude automation devtools remote debugging hosting' },
+  { id: 'mcp-apps', sec: 'agents', title: 'Agent apps', find: 'mcp claude code codex cursor gemini zed vs code opencode' },
+  { id: 'mcp-command', sec: 'agents', title: 'Relay command', find: 'mcp npx wubble-mcp copy' },
+  { id: 'mcp-entry', sec: 'agents', title: 'Server entry (any app)', find: 'mcp json config copy' },
+  { id: 'mcp-access', sec: 'agents', title: 'Being findable is not access', note: 'Nothing is hosted while the switch is off. While it is on, Wubble listens only on a socket private to your user (never a network port), and every connection needs your approval on screen before an agent can touch a tab.', find: 'mcp security socket port approval' },
+
+  { id: 'downloads', sec: 'downloads', title: 'Where files go', note: 'The folder, and whether to ask each time.', href: 'chrome://settings/downloads', find: 'folder location directory save ask' },
+  { id: 'history', sec: 'downloads', title: 'Your downloads', href: 'chrome://downloads', find: 'files list' },
+
+  ...([['Command bar', 'Ctrl L  Ctrl K'], ['New tab', 'Ctrl T'], ['Close tab', 'Ctrl W'], ['Reopen closed tab', 'Ctrl Shift T'], ['Next and previous tab', 'Ctrl Tab  Ctrl Shift Tab'], ['Go to tab', 'Ctrl 1 … 9'], ['Peek at a link', 'Shift Click'], ['Back and forward', 'Alt ←  Alt →'], ['Reload', 'Ctrl R']] as const)
+    .map(([t, k]): RowDef => ({ id: `kbd-${t}`, sec: 'shortcuts', title: t, find: `keyboard shortcut ${k}` })),
+
+  { id: 'version', sec: 'about', title: 'Wubble', find: 'version update chromium' },
+];
+const KBD: Record<string, string> = Object.fromEntries(ROWS.filter(r => r.sec === 'shortcuts').map(r => [r.id, r.find!.replace('keyboard shortcut ', '')]));
+
+/** The sleep policy's delays as segments (ms; null: never), as the design's archive segments. */
+const MINUTE = 60_000;
+const DELAYS: Record<'freeze' | 'discard', { id: string; label: string }[]> = {
+  freeze: [{ id: String(MINUTE), label: 'A minute' }, { id: String(5 * MINUTE), label: '5 minutes' }, { id: String(15 * MINUTE), label: '15 minutes' }, { id: 'never', label: 'Never' }],
+  discard: [{ id: String(15 * MINUTE), label: '15 minutes' }, { id: String(60 * MINUTE), label: 'An hour' }, { id: String(24 * 60 * MINUTE), label: 'A day' }, { id: 'never', label: 'Never' }],
+};
+const delayId = (ms: number | null) => ms === null ? 'never' : String(ms);
+const delayOf = (id: string) => id === 'never' ? null : Number(id);
+
+/* ───────────────────────────── the store ───────────────────────────── */
+
+const page = signal<SettingsState>({});
+watch<SettingsState>('page.state', 'state', next => {
+  page.value = next;
+  Object.assign(appearance, next.appearance);
+  RM.on = appearance.calm || reducedMotion();
+});
+/** Writes the parts that `keys` are in, as `s` has them. */
+const save = (s: Saved, keys: Key[]) =>
+  [...new Set(keys.map(k => SETTINGS[k].part))].forEach(part => request('settings.dispatch', { action: WRITE[part](s) }));
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+/** A section's rows, in runs that share a group (the first run usually has none). */
+function groupsOf(sec: SecId) {
+  const out: { name: string; rows: RowDef[] }[] = [];
+  for (const r of ROWS.filter(x => x.sec === sec)) {
+    const name = r.group ?? '';
+    if (out.length && out[out.length - 1].name === name) out[out.length - 1].rows.push(r); else out.push({ name, rows: [r] });
+  }
+  return out;
+}
+
+/* ───────────────────────────── search ───────────────────────────── */
+
+// @source settings-search
+const words = (q: string) => q.toLowerCase().split(/\s+/).filter(Boolean);
+/** Every word of the query appears somewhere in the row: title, note, hidden keywords or its section. */
+function matches(r: RowDef, q: string) {
+  const w = words(q);
+  if (!w.length) return true;
+  const hay = `${r.title} ${r.note ?? ''} ${r.find ?? ''} ${r.group ?? ''} ${SECTIONS.find(s => s.id === r.sec)!.title}`.toLowerCase();
+  return w.every(x => hay.includes(x));
+}
+/** The query's words marked in the Space accent. */
+function Hl({ text, q }: { text: string; q: string }) {
+  const w = words(q);
+  if (!w.length) return <>{text}</>;
+  const re = new RegExp(`(${w.map(x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})`, 'ig');
+  return <>{text.split(re).map((part, i) => (i % 2 ? <mark key={i}>{part}</mark> : part))}</>;
+}
+
+/* ───────────────────────────── pieces ───────────────────────────── */
+
+// @source settings-fold
+/**
+ * Folds a row (or a whole section) away when the search leaves it out: the height runs 1fr → 0fr while
+ * the content leaves with the Overlap exit (190 ms, blur, shift), and comes back with the entrance (240 ms).
+ * It clips only while it moves, so an open menu inside can still hang over the next row.
+ */
+function Fold({ open, children, class: cls = '' }: { open: boolean; children: ComponentChildren; class?: string }) {
+  const [clip, setClip] = useState(!open);
+  useEffect(() => {
+    if (!open) { setClip(true); return; }
+    const t = setTimeout(() => setClip(false), motion.overlap.in + 20);
+    return () => clearTimeout(t);
+  }, [open]);
+  return <div class={`st-fold ${open ? 'open' : ''} ${clip ? 'clip' : ''} ${cls}`} aria-hidden={open ? undefined : true} inert={!open}>
+    <div class="st-fold-in">{children}</div>
+  </div>;
+}
+
+function Row({ def, q, on, onFlip, lead, note = def.note, children }: { def: RowDef; q: string; on?: boolean; onFlip?: () => void; lead?: ComponentChildren; note?: string; children?: ComponentChildren }) {
+  const tap = !!onFlip;
+  return <Fold open={matches(def, q)}>
+    <div class={`st-row ${tap ? 'tap' : ''} ${on ? 'on' : ''}`}
+      onClick={tap ? e => { if (!(e.target as HTMLElement).closest('button')) onFlip!(); } : undefined}>
+      {lead}
+      <div class="st-row-text">
+        <div class="st-row-title"><Hl text={def.title} q={q} /></div>
+        {note && <div class="st-row-note"><Hl text={note} q={q} /></div>}
+      </div>
+      {children && <div class="st-row-ctl">{children}</div>}
+    </div>
+  </Fold>;
+}
+
+/* ───────────────────────────── nav ───────────────────────────── */
+
+// @source settings-nav
+/**
+ * The section list. Its indicator rides the follow spring and stretches along its travel, like the tab
+ * indicator. The whole column (search + list) is pinned by transform from the scroll position, so at the
+ * page's ends it rubber-bands with the page instead of sticking rigidly.
+ */
+const NAV = { pitch: 38, stretchMax: 0.3 }; // 0.35 × LIST_CALM: lists are 15% calmer
+function Nav({ active, open, onPick }: { active: SecId; open: Record<string, boolean>; onPick(id: SecId): void }) {
+  const ind = useRef<HTMLSpanElement>(null);
+  const i = SECTIONS.findIndex(s => s.id === active);
+  const s = useRef({ y: spring(i * NAV.pitch), st: new Stretch(), i }).current;
+  s.i = i;
+  const kick = useLoop(dt => {
+    const m = { v: spr(s.y, s.i * NAV.pitch, K.follow, dt) };
+    const sy = Math.min(1 + NAV.stretchMax, stretchOf(s.st, s.y.x, dt, m));
+    if (ind.current) {
+      ind.current.style.transform = `translate3d(0,${s.y.x.toFixed(2)}px,0) scale(${squashOf(sy).toFixed(4)},${sy.toFixed(4)})`;
+      ind.current.style.transformOrigin = s.st.dir > 0 ? '50% 30%' : '50% 70%';
+    }
+    return m.v;
+  });
+  useLayoutEffect(() => { if (ind.current) ind.current.style.transform = `translate3d(0,${s.y.x}px,0)`; }, []);
+  useEffect(() => { kick(); }, [i]);
+  return <nav class="st-nav" aria-label="Settings sections">
+    <span class="st-nav-ind" ref={ind} aria-hidden="true" />
+    {SECTIONS.map(sec => <button key={sec.id} class={`st-nav-btn ${sec.id === active ? 'on' : ''}`} disabled={!open[sec.id]} aria-current={sec.id === active ? 'true' : undefined}
+      onClick={() => onPick(sec.id)}>
+      <Icon name={sec.icon} size={16} /><span>{sec.title}</span>
+    </button>)}
+  </nav>;
+}
+
+/* ───────────────────────────── import ───────────────────────────── */
+
+/**
+ * The sources (found and picked) as rows: picking one opens its data as Toggles (what it cannot give says why) and
+ * the Import button; the last import's report sits on top while it runs and after.
+ */
+function ImportCard({ status }: { status: ImportStatus }) {
+  const [open, setOpen] = useState<string | null>(null);
+  const [off, setOff] = useState<Record<string, boolean>>({});
+  const { job } = status;
+  const running = job.phase === 'running';
+  return <div class="st-card st-import">
+    {job.phase !== 'idle' && job.source && <div class="st-row st-import-job" aria-live="polite">
+      <div class="st-row-text">
+        <div class="st-row-title">{running ? `Importing ${STEPS[job.step ?? 'store']} from ${sourceName(job.source)}…` : `Imported from ${sourceName(job.source)}`}</div>
+        {job.report.map((r, i) => <div key={i} class={`st-row-note ${r.error ? 'st-import-error' : ''}`}>
+          {ITEMS[r.item].title}: {r.error ?? ITEMS[r.item].report(r)}{r.note ? `. ${r.note}` : ''}
+        </div>)}
+      </div>
+    </div>}
+    {status.sources.map(source => {
+      const key = source.id, shown = open === key, before = importedBefore(source);
+      // a source with nothing wubble can take says why on its row (an Arc sidebar it cannot read)
+      const none = source.items.every(i => i.why) ? source.items[0]?.why : undefined;
+      const chosen = source.items.filter(i => !i.why && !off[itemKey(key, i.id)]).map(i => i.id);
+      return <div key={key} data-source={sourceName(source)}>
+        <div class={`st-row tap ${shown ? 'on' : ''}`} onClick={e => { if (!(e.target as HTMLElement).closest('button')) setOpen(shown ? null : key); }}>
+          <div class="st-row-text">
+            <div class="st-row-title">{sourceName(source)}</div>
+            <div class="st-row-note st-import-path">{source.path}</div>
+            {before && <div class="st-row-note">{before}</div>}
+            {none && <div class="st-row-note">{none}</div>}
+          </div>
+          <div class="st-row-ctl"><button class="tp-btn wb-press" aria-expanded={shown} onClick={() => setOpen(shown ? null : key)}>
+            <span class="tp-btn-body ghost">{shown ? 'Close' : 'Choose'}</span>
+          </button></div>
+        </div>
+        <Fold open={shown}>
+          <div class="st-import-items">
+            {source.items.map(item => {
+              const id = itemKey(key, item.id), on = !item.why && !off[id];
+              return <div key={item.id} class={`st-row ${item.why ? '' : 'tap'}`} onClick={item.why ? undefined : e => { if (!(e.target as HTMLElement).closest('button')) setOff({ ...off, [id]: on }); }}>
+                <div class="st-row-text">
+                  <div class="st-row-title">{ITEMS[item.id].title}</div>
+                  {item.why && <div class="st-row-note">{item.why}</div>}
+                </div>
+                <div class="st-row-ctl">{item.why
+                  ? <span class="st-quiet st-import-off">Not available</span>
+                  : <Toggle size="sm" on={on} onChange={v => setOff({ ...off, [id]: !v })} label={ITEMS[item.id].title} />}</div>
+              </div>;
+            })}
+            <div class="st-row st-import-go">
+              <button class="tp-btn wb-press" disabled={running || !chosen.length} onClick={() => request('import.run', { source: source.id, items: chosen }).catch(() => {})}>
+                <span class="tp-btn-body pri">Import</span>
+              </button>
+            </div>
+          </div>
+        </Fold>
+      </div>;
+    })}
+  </div>;
+}
+
+/* ───────────────────────────── extensions ───────────────────────────── */
+
+/** The installed extensions, a row each (0.6.6's: name and version, what it may do, Options, Remove, its switch), and
+ *  under each its "Allow in private windows" row (Chrome's "Allow in Incognito"). The search finds them by name. */
+function ExtensionsCard({ installed, q }: { installed: Installed; q: string }) {
+  const ask = (op: string, args: object) => request(op, args).catch(() => {});
+  return <div class="st-card">
+    {installed.list.map(e => {
+      const def: RowDef = { id: `ext-${e.id}`, sec: 'extensions', title: `${e.name} ${e.version}`, find: 'extension' };
+      const flip = e.locked ? undefined : () => ask('extensions.enable', { id: e.id, on: !e.enabled });
+      const priv = { id: `ext-private-${e.id}`, sec: 'extensions', title: 'Allow in private windows', find: e.name } satisfies RowDef;
+      return <div key={e.id} data-extension={e.name}>
+        <Row def={def} q={q} onFlip={flip}
+          note={e.permissions.length ? e.permissions.join(' · ') : 'Asks for nothing beyond its own pages.'}>
+          {e.options && <button class="tp-btn wb-press" disabled={!e.enabled} onClick={() => ask('extensions.options', { id: e.id })}><span class="tp-btn-body ghost">Options</span></button>}
+          {!e.locked && <button class="tp-btn wb-press" aria-label={`Remove ${e.name}`} onClick={() => ask('extensions.remove', { id: e.id })}><span class="tp-btn-body ghost">Remove</span></button>}
+          <Toggle size="sm" on={e.enabled} onChange={() => flip?.()} label={`${e.enabled ? 'Turn off' : 'Turn on'} ${e.name}`} />
+        </Row>
+        {e.canPrivate && <Row def={priv} q={q} onFlip={() => ask('extensions.private', { id: e.id, on: !e.private })}
+          note={e.private ? 'It runs in private windows too.' : 'It does not run in private windows.'}>
+          <Toggle size="sm" on={e.private} onChange={v => ask('extensions.private', { id: e.id, on: v })} label={`Allow ${e.name} in private windows`} />
+        </Row>}
+      </div>;
+    })}
+  </div>;
+}
+
+/* ───────────────────────────── page ───────────────────────────── */
+
+// @source settings-page
+export function SettingsPage() {
+  const scroll = useContext(ScrollCtx);
+  const st = page.value;
+  const cur: Saved | undefined = st.sidebar && st.sleep && st.appearance && st.agents ? { sidebar: st.sidebar, sleep: st.sleep, appearance: st.appearance, agents: st.agents } : undefined;
+  const [q, setQ] = useState('');
+  const [active, setActive] = useState<SecId>('general');
+  const [focused, setFocused] = useState(false);
+  const root = useRef<HTMLDivElement>(null), side = useRef<HTMLDivElement>(null), pin = useRef<HTMLDivElement>(null), search = useRef<HTMLInputElement>(null);
+  const secEls = useRef<Partial<Record<SecId, HTMLElement | null>>>({});
+
+  const set = <K2 extends Key>(k: K2, v: Parameters<(typeof SETTINGS)[K2]['put']>[1]) => {
+    if (cur) save((SETTINGS[k].put as (s: Saved, v: unknown) => Saved)(cur, v), [k]);
+  };
+  const value = (k: Key): unknown => cur && SETTINGS[k].get(cur);
+  const dflt = (k: Key): unknown => st.defaults && SETTINGS[k].get(st.defaults);
+
+  // which rows and sections the search leaves open
+  const open = useMemo(() => {
+    const o: Record<string, boolean> = {};
+    for (const s of SECTIONS) o[s.id] = ROWS.some(r => r.sec === s.id && matches(r, q));
+    return o;
+  }, [q]);
+  const shown = ROWS.filter(r => matches(r, q)).length;
+  const changed = (sec: SecId) => [...new Set(ROWS.filter(r => r.sec === sec && r.key).map(r => r.key!))].filter(k => !same(value(k), dflt(k)));
+  const reset = (sec: SecId) => {
+    const keys = changed(sec);
+    const defaults = st.defaults;
+    if (!cur || !defaults) return;
+    save(keys.reduce((s, k) => (SETTINGS[k].put as (s: Saved, v: unknown) => Saved)(s, SETTINGS[k].get(defaults)), cur), keys);
+  };
+
+  // ── pinning + scroll spy, from the scroll view's own position ──
+  const geo = useRef({ tops: [] as [SecId, number][], top0: 0, colH: 0, pinH: 0, wide: true });
+  const lock = useRef<null | { id: SecId; y: number; arrived: boolean; until: number }>(null);
+  const activeRef = useRef(active); activeRef.current = active;
+  const measure = () => {
+    const inner = root.current?.closest('.wb-scroll-in') as HTMLElement | null;
+    if (!inner || !side.current || !pin.current) return;
+    const base = inner.getBoundingClientRect().top;
+    const g = geo.current;
+    g.wide = (root.current!.offsetWidth ?? 0) >= 760;
+    g.top0 = side.current.getBoundingClientRect().top - base;
+    g.colH = side.current.offsetHeight; g.pinH = pin.current.offsetHeight;
+    g.tops = SECTIONS.filter(s => open[s.id] && secEls.current[s.id]).map(s => [s.id, secEls.current[s.id]!.getBoundingClientRect().top - base]);
+  };
+  const onScroll = (y: number) => {
+    const g = geo.current;
+    if (pin.current) pin.current.style.transform = g.wide ? `translate3d(0,${clamp(y + 24 - g.top0, 0, Math.max(0, g.colH - g.pinH)).toFixed(2)}px,0)` : '';
+    if (!g.tops.length) return;
+    let cur = g.tops[0][0];
+    for (const [id, t] of g.tops) if (t <= y + 140) cur = id;
+    if (scroll && scroll.max() > 0 && y >= scroll.max() - 2) cur = g.tops[g.tops.length - 1][0];
+    // a section picked in the nav holds the indicator: on the way there, and after, until you scroll yourself
+    const L = lock.current;
+    if (L) {
+      if (!L.arrived) { if (Math.abs(y - L.y) < 1) L.arrived = true; else if (performance.now() > L.until) lock.current = null; }
+      else if (Math.abs(y - L.y) > 4) lock.current = null;
+      if (lock.current) cur = L.id;
+    }
+    if (cur !== activeRef.current) { activeRef.current = cur; setActive(cur); }
+  };
+  useLayoutEffect(() => {
+    measure();
+    const ro = new ResizeObserver(() => { measure(); onScroll(scroll?.y() ?? 0); });
+    if (root.current) ro.observe(root.current);
+    const off = scroll?.on(onScroll);
+    return () => { ro.disconnect(); off?.(); };
+  }, [open]);
+  const goTo = (id: SecId) => {
+    measure();
+    const t = geo.current.tops.find(x => x[0] === id)?.[1] ?? 0;
+    const y = clamp(t - 24, 0, scroll?.max() ?? 0);
+    lock.current = { id, y, arrived: false, until: performance.now() + 1500 };
+    setActive(id); activeRef.current = id;
+    if (scroll) scroll.to(y); else secEls.current[id]?.scrollIntoView();
+  };
+  // typing starts from the top, so the first match is in view
+  useEffect(() => { if (q && scroll && scroll.y() > 0) scroll.to(0); }, [q]);
+  // the host looks for browsers to import from when the Import section first comes into view (then only which profiles
+  // each has; nothing is imported before the user chooses)
+  useEffect(() => {
+    const sec = secEls.current.import;
+    if (!sec) return;
+    const seen = new IntersectionObserver(entries => {
+      if (!entries.some(e => e.isIntersecting)) return;
+      seen.disconnect();
+      request('import.detect').catch(() => {});
+    });
+    seen.observe(sec);
+    return () => seen.disconnect();
+  }, []);
+
+  // chrome://wubble-settings/#extensions (the extensions popover's Manage) opens at that section, once it has its rows
+  const loaded = !!st.extensions;
+  useEffect(() => {
+    const id = location.hash.slice(1) as SecId;
+    if (loaded && SECTIONS.some(sec => sec.id === id)) requestAnimationFrame(() => goTo(id));
+  }, [loaded]);
+
+  // ── controls, by row id ──
+  const seg = (id: string, label: string, items: { id: string; label: string; accent?: string }[], v: string, on: (x: string) => void) =>
+    <Segmented class="st-seg" label={label} value={v} onChange={on} items={items} key={id} />;
+
+  const mcp = st.mcp, command = mcp?.command ?? [];
+  const copyButton = (text: string, ghost = false) => <button class="tp-btn wb-press" disabled={!text} onClick={() => copy(text)}>
+    <span class={`tp-btn-body ${ghost ? 'ghost' : 'wb-thin wb-film'}`}>{ghost ? 'Copy entry' : 'Copy'}</span>
+  </button>;
+  // each agent app found here: a row under Agent apps (0.6.6's, for an app wubble does not write)
+  const apps = (mcp?.apps ?? []).filter(a => a.found);
+  const appRows: RowDef[] = apps.map(a => ({ id: `mcp-app-${a.id}`, sec: 'agents', title: a.name, note: `${a.file}: copy the entry into it.`, find: 'mcp agent app' }));
+  const control = (r: RowDef): { lead?: ComponentChildren; ctl?: ComponentChildren; flip?: () => void; note?: string } => {
+    if (r.id === 'mcp') {
+      const on = !!value('mcp');
+      return { ctl: <Toggle size="sm" on={on} onChange={v => set('mcp', v)} label={r.title} />, flip: () => set('mcp', !on), note: mcp?.status };
+    }
+    if (r.id.startsWith('mcp-app-')) return { ctl: copyButton(command.length ? entryOf(command) : '', true) };
+    if (r.id === 'autopip') {
+      // Chrome's setting, not the store's: the page reads it again once changed
+      const on = !!st.autoPip, flip = () => request('pip.auto', { on: !on }).then(() => request<SettingsState>('page.state')).then(next => { page.value = next; }).catch(() => {});
+      return { ctl: <Toggle size="sm" on={on} onChange={flip} label={r.title} />, flip };
+    }
+    if (r.href) return { ctl: <a class="tp-btn wb-press" href={r.href}><span class="tp-btn-body wb-thin wb-film">Open</span></a> };
+    if (r.kind === 'toggle') {
+      const k = r.key as 'breathe' | 'calm', on = !!value(k);
+      return { ctl: <Toggle size="sm" on={on} onChange={v => set(k, v)} label={r.title} />, flip: () => set(k, !on) };
+    }
+    if (r.id.startsWith('kbd-')) return { ctl: <span class="st-keys">{KBD[r.id].split(/\s{2}/).map((combo, i) => <span key={i} class="st-combo">{combo.split(' ').map(k => <kbd key={k}>{k}</kbd>)}</span>)}</span> };
+    switch (r.id) {
+      case 'sidebar': return { ctl: cur && seg(r.id, r.title, [{ id: 'Extended', label: 'Full' }, { id: 'Rail', label: 'Icons' }, { id: 'Hidden', label: 'Hidden' }], cur.sidebar.mode, x => set('sidebar', x as Saved['sidebar']['mode'])) };
+      case 'freeze': case 'discard': {
+        const k = r.id;
+        return { ctl: cur && seg(r.id, r.title, DELAYS[k], delayId(SETTINGS[k].get(cur)), x => set(k, delayOf(x))) };
+      }
+      case 'version': return { lead: <span class="st-mark"><Mark size={40} /></span>, ctl: st.version && <span class="st-quiet wb-num">Chromium {st.version}</span> };
+      case 'import-found': {
+        const detecting = st.import?.detection === 'detecting', none = st.import?.detection === 'ready' && !st.import.sources.some(s => !s.picked);
+        return { ctl: <>
+          {(detecting || none) && <span class="st-quiet st-import-off">{detecting ? 'Looking…' : 'None found'}</span>}
+          <button class="tp-btn wb-press" disabled={detecting} onClick={() => request('import.detect').catch(() => {})}><span class="tp-btn-body ghost">Look again</span></button>
+        </> };
+      }
+      case 'mcp-apps': return { note: !mcp?.apps ? 'Looking…' : apps.length
+        ? 'Found here: copy the entry into each one’s MCP settings. Wubble writes none of their files.'
+        : 'No agent app found on this computer: copy the entry below into yours.' };
+      case 'mcp-command': return { ctl: copyButton(shellLine(command)), note: shellLine(command) };
+      case 'mcp-entry': return { ctl: copyButton(command.length ? entryOf(command) : ''), note: command.length ? entryOf(command) : '' };
+      case 'ext-install': return { ctl: <>
+        {st.extensions?.notice && <span class="st-quiet st-import-off">{st.extensions.notice}</span>}
+        {(['file', 'folder'] as const).map(picker => <button key={picker} class="tp-btn wb-press" aria-label={picker === 'file' ? 'Install from a .crx file' : 'Install an unpacked extension'}
+          onClick={() => request('extensions.install', { picker }).catch(() => {})}>
+          <span class="tp-btn-body wb-thin wb-film">{picker === 'file' ? 'File…' : 'Folder…'}</span>
+        </button>)}
+      </> };
+      case 'import-pick': return { ctl: <>
+        {st.import?.notice && <span class="st-quiet st-import-off">{st.import.notice}</span>}
+        {(['file', 'folder'] as const).map(picker => <button key={picker} class="tp-btn wb-press" onClick={() => request('import.choose', { picker }).catch(() => {})}>
+          <span class="tp-btn-body wb-thin wb-film">{picker === 'file' ? 'File…' : 'Folder…'}</span>
+        </button>)}
+      </> };
+    }
+    return {};
+  };
+
+  const accent = st.space?.theme.accent ?? spaces[0].accent;
+  return <div ref={root} class="wb tp-page st-page" style={pageVars(accent)}>
+    <div class="st-grid">
+      <aside class="st-side" ref={side}>
+        <div class="st-pin" ref={pin}>
+          <h1 class="wb-display">Settings</h1>
+          <label class={`st-search wb-thin wb-film ${focused || q ? 'wb-on' : ''}`}>
+            <Icon name="search" size={16} />
+            <input ref={search} type="search" placeholder="Search settings" value={q} aria-label="Search settings" spellcheck={false}
+              onInput={e => setQ(e.currentTarget.value)} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
+              onKeyDown={e => { if (e.key === 'Escape' && q) { e.preventDefault(); e.stopPropagation(); setQ(''); } }} />
+            <button class={`st-clear wb-press ${q ? 'on' : ''}`} aria-label="Clear search" tabIndex={q ? 0 : -1} onClick={() => { setQ(''); search.current?.focus(); }}>
+              <Icon name="close" size={14} />
+            </button>
+          </label>
+          <div class="st-count" aria-live="polite"><Swap k={q ? shown : 'all'}>{q ? (shown ? `${shown} ${shown === 1 ? 'setting' : 'settings'}` : 'No matches') : ' '}</Swap></div>
+          <Nav active={active} open={open} onPick={goTo} />
+        </div>
+      </aside>
+
+      <main class="st-main">
+        {SECTIONS.map(sec => {
+          const ch = changed(sec.id).length > 0;
+          return <section key={sec.id} ref={el => { secEls.current[sec.id] = el; }} class="st-sec" aria-label={sec.title}>
+            <Fold open={open[sec.id]}>
+              <header class="st-sec-head">
+                <h2><Hl text={sec.title} q={q} /></h2>
+                <button class={`st-reset wb-press ${ch ? 'on' : ''}`} tabIndex={ch ? 0 : -1} aria-hidden={ch ? undefined : true} onClick={() => reset(sec.id)}>Reset</button>
+              </header>
+              <div class="st-sec-body">
+                {groupsOf(sec.id).map(g => <Fold key={g.name} open={g.rows.some(r => matches(r, q))}>
+                  {g.name && <h3 class="st-group"><Hl text={g.name} q={q} /></h3>}
+                  <div class="st-card">
+                    {g.rows.flatMap(r => r.id === 'mcp-apps' ? [r, ...appRows] : [r]).map(r => {
+                      const c = control(r);
+                      return <Row key={r.id} def={r} q={q} onFlip={c.flip} lead={c.lead} note={c.note ?? r.note}>{c.ctl}</Row>;
+                    })}
+                  </div>
+                </Fold>)}
+                {sec.id === 'import' && st.import && (st.import.sources.length > 0 || st.import.job.phase !== 'idle') && <ImportCard status={st.import} />}
+                {sec.id === 'extensions' && st.extensions && st.extensions.list.length > 0 && <ExtensionsCard installed={st.extensions} q={q} />}
+              </div>
+            </Fold>
+          </section>;
+        })}
+        <Fold open={!!q && !shown} class="st-empty-fold">
+          <div class="st-empty">
+            <p>Nothing matches “{q}”.</p>
+            <button class="tp-btn wb-press" onClick={() => { setQ(''); search.current?.focus(); }}><span class="tp-btn-body ghost">Clear search</span></button>
+          </div>
+        </Fold>
+      </main>
+    </div>
+  </div>;
+}
