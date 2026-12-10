@@ -1025,7 +1025,7 @@ Result WubbleHostView::Call(std::string_view op, const base::DictValue& args) {
          if (!contents) {
            return base::unexpected("no page");
          }
-         const content::NavigationController& controller = contents->GetController();
+         content::NavigationController& controller = contents->GetController();
          const int step = args.FindBool("forward").value_or(false) ? 1 : -1;
          base::ListValue list;
          for (int offset = step; list.size() < 12 && controller.GetEntryAtOffset(offset); offset += step) {
@@ -2279,7 +2279,11 @@ void WubbleHostView::CycleRegion(int step) {
       page->RequestFocus();
     }
   } else {
-    step > 0 ? surfaces_[kBottom]->RequestFocus() : Command(IDC_FOCUS_LOCATION);
+    if (step > 0) {
+      surfaces_[kBottom]->RequestFocus();
+    } else {
+      Command(IDC_FOCUS_LOCATION);
+    }
   }
 }
 
