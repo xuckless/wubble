@@ -208,7 +208,7 @@ export function SideBody({ store, compact }: { store: Store; compact: boolean })
     </div>}
     <div class="wb-tabs-wrap" data-ride="" onDblClick={e => { if (e.target === e.currentTarget) openCommand('new')({ x: e.clientX, y: e.clientY }); }}>
       <TabList key={sp.id} items={sp.items} active={sp.active} rail={compact} touch={s.touch} accent={sp.accent} split={sp.split?.ids}
-        onPick={row => act.pick(store.get(), row)} onClose={act.close} onDrop={act.drop} onToggle={act.toggle}
+        onPick={row => act.pick(store.get(), row)} onClose={act.close} onDrop={act.drop} onDropOnto={(item, target) => act.dropOnto(store.get(), item, target)} onToggle={act.toggle}
         onMenu={(target, at) => act.menu(store.get(), target, at)} onMute={act.mute} onStopAgents={act.stopAgents} onRename={act.rename} renaming={s.renaming}
         onHover={t => t === 'press' ? hoverOn.dismiss() : t ? hoverOn.row(t.id, t.el) : hoverOn.none()} />
       <button class={`wb-newtab wb-press${compact ? ' wb-newtab-rail' : ''}`} onClick={e => { const r = e.currentTarget.getBoundingClientRect(); openCommand('new')({ x: r.left + 20, y: r.top + r.height / 2 }); }}>

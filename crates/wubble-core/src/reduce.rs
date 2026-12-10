@@ -1107,6 +1107,7 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
         Action::ToggleMuteSite { row } => tabs::toggle_site(state, row, fx)?,
         Action::SitesMuted { sites } => tabs::sites_muted(state, sites, fx)?,
         Action::OpenMenu { window, target, at } => tabs::open_menu(state, window, target, at, fx)?,
+        Action::DropOnto { window, node, onto } => tabs::drop_onto(state, window, node, onto, fx)?,
         Action::OpenHistory {
             window,
             row,
