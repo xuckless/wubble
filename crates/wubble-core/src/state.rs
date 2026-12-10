@@ -52,6 +52,11 @@ pub const MAX_CLOSED: usize = 12;
 pub const PANEL_MIN: u32 = 233;
 pub const PANEL_DEFAULT: u32 = 377;
 pub const PANEL_MAX: u32 = 610;
+/// Docked DevTools' width, px: wubble 0.6.6's (`split.rs` SourceSeam: 320–720, 480 at first, the keys' 24 px step).
+pub const DEVTOOLS_MIN: u32 = 320;
+pub const DEVTOOLS_DEFAULT: u32 = 480;
+pub const DEVTOOLS_MAX: u32 = 720;
+pub const DEVTOOLS_STEP: u32 = 24;
 /// The extended sidebar's width range and default, px: the shell's φ scale (shell/src/core/tokens.ts chrome
 /// `sidebarMin`, `sidebarMax`, `sidebarDefault`: 13·φ^5, 13·φ^6.5, 13·φ^5.5, rounded down).
 pub const SIDEBAR_MIN: u32 = 144;
@@ -227,6 +232,8 @@ pub struct Saved {
     pub sidebar: Sidebar,
     /// The width extension panels open at: the last one the user set, px.
     pub panel_width: u32,
+    /// Docked DevTools' width: the last one the user set, px.
+    pub devtools_width: u32,
     pub sleep: SleepPolicy,
     pub appearance: Appearance,
     pub agents: Agents,
@@ -303,6 +310,7 @@ impl Default for Saved {
             closed: Vec::new(),
             sidebar: Sidebar::default(),
             panel_width: PANEL_DEFAULT,
+            devtools_width: DEVTOOLS_DEFAULT,
             sleep: SleepPolicy::default(),
             appearance: Appearance::default(),
             agents: Agents::default(),
@@ -437,6 +445,9 @@ pub struct Session {
     /// Each window's extension side panel while Chrome shows one (`extpanel.rs`).
     #[serde(default)]
     pub panels: BTreeMap<WindowId, ExtPanel>,
+    /// The tabs whose DevTools Chrome docks in wubble's pane (`devtools.rs`).
+    #[serde(default)]
+    pub devtools: BTreeSet<TabId>,
 }
 
 /// A tab's video controls, and the site its page is on (for the site's speed and hiding).

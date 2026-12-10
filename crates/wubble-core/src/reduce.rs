@@ -23,6 +23,7 @@ use crate::arc::{Bookmark, ImportedSpace};
 use crate::archive::{Archived, MAX_ARCHIVED};
 use crate::autoscroll;
 use crate::boosting;
+use crate::devtools;
 use crate::extpanel;
 use crate::media::downloader;
 use crate::notices;
@@ -360,6 +361,7 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
         }
         Action::TabClosed { tab } => {
             forget_video(state, tab, fx);
+            state.session.devtools.remove(&tab);
             if let Some(window) = state.session.tabs.get(&tab).map(|t| t.window) {
                 notices::unlink(state, window, |t| t == tab, fx);
             }
@@ -473,6 +475,8 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
             state.session.notices.remove(&window);
             state.session.autoscroll.remove(&window);
             state.session.panels.remove(&window);
+            let tabs = &state.session.tabs;
+            state.session.devtools.retain(|t| tabs.contains_key(t));
             state.session.swipes.remove(&window);
             let tabs = &state.session.tabs;
             state.session.videos.retain(|t, _| tabs.contains_key(t));
@@ -936,6 +940,17 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
         Action::CloseExtPanel { window } => {
             extpanel::apply(state, window, extpanel::Event::Close, fx)?
         }
+
+        Action::DevTools { tab, docked } => {
+            let rows = &mut state.session.devtools;
+            let changed = if docked && state.session.tabs.contains_key(&tab) {
+                rows.insert(tab)
+            } else {
+                rows.remove(&tab)
+            };
+            changed.then_some(())?
+        }
+        Action::DockPane { window, event } => devtools::apply(state, window, event, fx)?,
 
         Action::SetArchive { after } => state.saved.archive.after = after,
         Action::Unarchive { window, row } => tabs::unarchive(state, window, row, fx)?,
