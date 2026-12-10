@@ -16,6 +16,7 @@ Steps, `;`-separated in --do, or one a line in --steps FILE (# comments):
   EXPR gives [x, y] in CSS px) | tap, ctrlclick, shiftclick, menu PREFIX SELECTOR (a trusted click, Ctrl+click,
   Shift+click, right click on an element of the first target whose URL starts with PREFIX) | hover PREFIX EXPR (the
   pointer moves to [x, y], EXPR in the first target whose URL starts with PREFIX, no button) | drag EXPR (BOTTOM; [x1, y1, x2, y2]) |
+  hold EXPR (the same drag, still held: shots of it mid-drag) | release (lets go of the held drag where it ended) |
   dragin PREFIX EXPR (a drag in the first target whose URL starts with PREFIX, EXPR in that page) |
   targets (prints DevTools' targets) | open URL [ARGS] (CMD again with URL and ARGS, no DevTools port: the running
   browser opens it, as for a link from another app) | sh CMD (a shell command on the display; prints its output) |
@@ -106,14 +107,20 @@ class Run:
                                                           "buttons": 0})
             time.sleep(0.05)
 
-    def drag(self, prefix, expr):
+    def drag(self, prefix, expr, release=True):
         x1, y1, x2, y2 = self.js(prefix, expr)
         self.mouse(prefix, "mousePressed", x1, y1, 1)
         for i in range(1, 13):
             self.mouse(prefix, "mouseMoved", x1 + (x2 - x1) * i / 12, y1 + (y2 - y1) * i / 12, 1)
             time.sleep(0.03)
+        self.held = (prefix, x2, y2)
+        if release:
+            self.release()
+
+    def release(self):
+        prefix, x, y = self.held
         time.sleep(0.2)
-        self.mouse(prefix, "mouseReleased", x2, y2, 0)
+        self.mouse(prefix, "mouseReleased", x, y, 0)
 
     def open(self, args):
         again = [c for c in self.command if not c.startswith("--remote-debugging-port=")] + args.split()
@@ -164,6 +171,8 @@ STEPS = {
     "hover": lambda run, arg: run.hover(arg),
     "open": lambda run, arg: run.open(arg),
     "drag": lambda run, arg: run.drag(BOTTOM, arg),
+    "hold": lambda run, arg: run.drag(BOTTOM, arg, release=False),
+    "release": lambda run, arg: run.release(),
     "dragin": lambda run, arg: run.drag(*arg.partition(" ")[::2]),
     "sh": lambda run, arg: run.show("sh", subprocess.run(arg, shell=True, capture_output=True, text=True,
                                                           timeout=30).stdout),
