@@ -28,4 +28,5 @@ page-theme.patch
 media-hook.patch
 native-dark.patch
 native-colors.patch
+native-shape.patch
 hosted-anchors.patch

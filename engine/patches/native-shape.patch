@@ -1,0 +1,153 @@
+wubble 0.6.6's shapes in Chrome's own UI (owner, 2026-12-09), building on Helium's layout-provider.patch: its radius
+scale (xs 6, sm 10, md 14, lg 20, xl 28) for the sys tokens, 12 for buttons (Helium's kMSmall) and a new kPanel token,
+16, for menus, bubbles and dialogs; 16 px dialog insets and button padding, 8 px between listed controls. Menus take
+0.6.6's menu: 6 px panel padding, 36 px rows with 10 px padding and icon gap, and a 10 px rounded highlight inset by
+the panel's padding (antialiased). Values from //wubble's skin.h.
+--- a/ui/views/layout/layout_provider.h
++++ b/ui/views/layout/layout_provider.h
+@@ -190,6 +190,8 @@
+   kDefault,
+   kXSmall,
+   kMSmall,
++  // wubble: menus, bubbles and dialogs (native-shape.patch).
++  kPanel,
+   kSmall,
+   kMediumSmall,
+   kMedium,
+--- a/ui/views/layout/layout_provider.cc
++++ b/ui/views/layout/layout_provider.cc
+@@ -13,6 +13,7 @@
+ #include "ui/views/controls/focus_ring.h"
+ #include "ui/views/style/typography_provider.h"
+ #include "ui/views/views_delegate.h"
++#include "wubble/skin.h"  // nogncheck
+ 
+ namespace views {
+ 
+@@ -88,13 +89,13 @@
+     case DISTANCE_BUBBLE_PREFERRED_WIDTH:
+       return kSmallDialogWidth;
+     case DISTANCE_BUTTON_HORIZONTAL_PADDING:
+-      return 14;
++      return wubble::skin::kPadButton;
+     case DISTANCE_BUTTON_MAX_LINKABLE_WIDTH:
+       return 112;
+     case DISTANCE_CLOSE_BUTTON_MARGIN:
+       return 20;
+     case DISTANCE_CONTROL_LIST_VERTICAL:
+-      return 12;
++      return wubble::skin::kGap;
+     case DISTANCE_CONTROL_VERTICAL_TEXT_PADDING:
+       return 10;
+     case DISTANCE_TABLE_VERTICAL_TEXT_PADDING:
+@@ -209,10 +210,10 @@
+           {ShapeContextTokens::kBadgeRadius, ShapeSysTokens::kXSmall},
+           {ShapeContextTokens::kButtonRadius, ShapeSysTokens::kMSmall},
+           {ShapeContextTokens::kComboboxRadius, ShapeSysTokens::kSmall},
+-          {ShapeContextTokens::kDialogRadius, ShapeSysTokens::kSmall},
+-          {ShapeContextTokens::kMenuRadius, ShapeSysTokens::kSmall},
+-          {ShapeContextTokens::kMenuAuxRadius, ShapeSysTokens::kSmall},
+-          {ShapeContextTokens::kMenuTouchRadius, ShapeSysTokens::kSmall},
++          {ShapeContextTokens::kDialogRadius, ShapeSysTokens::kPanel},
++          {ShapeContextTokens::kMenuRadius, ShapeSysTokens::kPanel},
++          {ShapeContextTokens::kMenuAuxRadius, ShapeSysTokens::kPanel},
++          {ShapeContextTokens::kMenuTouchRadius, ShapeSysTokens::kPanel},
+           {ShapeContextTokens::kTextfieldRadius, ShapeSysTokens::kSmall},
+           {ShapeContextTokens::kContentSeparatorRadius, ShapeSysTokens::kSmall},
+       });
+@@ -245,19 +246,22 @@
+ 
+ int LayoutProvider::GetCornerRadiusMetric(ShapeSysTokens token,
+                                           const gfx::Size& size) const {
++  // wubble: 0.6.6's radius scale, a button's and a panel's (wubble/skin.h).
+   switch (token) {
+     case ShapeSysTokens::kXSmall:
+-      return 4;
++      return wubble::skin::kRadiusXs;
+     case ShapeSysTokens::kMSmall:
+-      return 7;
++      return wubble::skin::kRadiusButton;
++    case ShapeSysTokens::kPanel:
++      return wubble::skin::kRadiusPanel;
+     case ShapeSysTokens::kSmall:
+-      return 8;
++      return wubble::skin::kRadiusSm;
+     case ShapeSysTokens::kMediumSmall:
+-      return 12;
++      return wubble::skin::kRadiusMd;
+     case ShapeSysTokens::kMedium:
+-      return 16;
++      return wubble::skin::kRadiusLg;
+     case ShapeSysTokens::kLarge:
+-      return 24;
++      return wubble::skin::kRadiusXl;
+     case ShapeSysTokens::kFull:
+       return std::min(size.width(), size.height()) / 2;
+     default:
+--- a/chrome/browser/ui/views/chrome_layout_provider.cc
++++ b/chrome/browser/ui/views/chrome_layout_provider.cc
+@@ -14,6 +14,7 @@
+ #include "ui/base/pointer/touch_ui_controller.h"
+ #include "ui/gfx/shadow_value.h"
+ #include "ui/views/layout/layout_provider.h"
++#include "wubble/skin.h"  // nogncheck
+ 
+ namespace {
+ 
+@@ -51,7 +52,7 @@
+   switch (metric) {
+     case views::INSETS_DIALOG:
+     case views::INSETS_DIALOG_SUBSECTION: {
+-      return gfx::Insets::VH(20, 20);
++      return gfx::Insets(wubble::skin::kPadPanel);
+     }
+     case views::INSETS_DIALOG_FOOTNOTE: {
+       return gfx::Insets::TLBR(10, 20, 15, 20);
+--- a/ui/views/controls/menu/menu_config.cc
++++ b/ui/views/controls/menu/menu_config.cc
+@@ -12,6 +12,7 @@
+ #include "ui/views/layout/layout_provider.h"
+ #include "ui/views/style/typography.h"
+ #include "ui/views/style/typography_provider.h"
++#include "wubble/skin.h"  // nogncheck
+ 
+ #if BUILDFLAG(IS_OZONE)
+ #include "ui/ozone/public/ozone_platform.h"
+@@ -93,6 +94,14 @@
+   separator_height = 17;
+   separator_spacing_height = 4;
+   use_outer_border = false;
++  // wubble: 0.6.6's menu (wubble/skin.h): 6 px panel padding, 36 px rows with
++  // 10 px padding and icon gap, a highlight inset by the padding, radius 10.
++  rounded_menu_vertical_border_size = wubble::skin::kMenuPad;
++  item_horizontal_border_padding = wubble::skin::kMenuPad;
++  item_horizontal_padding = wubble::skin::kMenuRowPad;
++  icon_label_spacing = wubble::skin::kMenuRowGap;
++  minimum_text_item_height = wubble::skin::kMenuRow;
++  item_corner_radius = wubble::skin::kRadiusRow;
+ }
+ 
+ // static
+--- a/ui/views/controls/menu/menu_item_view.cc
++++ b/ui/views/controls/menu/menu_item_view.cc
+@@ -2040,7 +2040,8 @@
+ 
+ gfx::Insets MenuItemView::GetHighlightInsets() const {
+   if (!menu_item_background_.has_value()) {
+-    return gfx::Insets();
++    // wubble: the highlight sits inside the panel's padding (native-shape.patch).
++    return gfx::Insets::VH(0, GetItemHorizontalBorder());
+   }
+   // Used by PaintBackground() and for positioning child menus.
+   const int horizontal_margin =
+--- a/ui/native_theme/native_theme.cc
++++ b/ui/native_theme/native_theme.cc
+@@ -421,6 +421,8 @@
+     const MenuItemExtraParams& extra_params) const {
+   const SkScalar radius = SkIntToScalar(extra_params.corner_radius);
+   cc::PaintFlags flags;
++  // wubble: menu rows are rounded (native-shape.patch).
++  flags.setAntiAlias(true);
+   const ColorId id = (state == kHovered)
+ #if BUILDFLAG(IS_CHROMEOS)
+                          ? kColorAshSystemUIMenuItemBackgroundSelected
