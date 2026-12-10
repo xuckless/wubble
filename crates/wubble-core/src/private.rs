@@ -16,12 +16,15 @@ use crate::state::{ItemId, Node, Saved, Space, SpaceId, State, WindowId, default
 pub const PRIVATE_SPACE: (&str, &str, usize) = ("Private", "\u{1F576}\u{FE0F}", 1);
 
 /// The effects a private store never runs: its profile's store owns them. Its document is never written (`Persist`),
-/// the page scripts are the profile's (Boosts apply in private windows from its table), and an agent never works in
-/// a private window (`Hosting`).
+/// the page scripts are the profile's (Boosts apply in private windows from its table), an agent never works in a
+/// private window (`Hosting`), and the history it would expire is the profile's (`ExpireHistory`).
 pub fn parents(effect: &Effect) -> bool {
     matches!(
         effect,
-        Effect::Persist | Effect::PageScripts { .. } | Effect::Hosting { .. }
+        Effect::Persist
+            | Effect::PageScripts { .. }
+            | Effect::Hosting { .. }
+            | Effect::ExpireHistory { .. }
     )
 }
 
@@ -82,9 +85,10 @@ pub fn window_closed(state: &mut State, space: SpaceId) {
     }
 }
 
-/// The settings a private store takes from its profile's: how the sidebar, motion, sleep, video controls, Boosts,
-/// SponsorBlock, page tools, page themes and the media downloader behave. Not the Spaces, rows, routes or imports
-/// (the profile's own), agents (never in a private window) or the archive (a private row is never archived).
+/// The settings a private store takes from its profile's: how the sidebar, the panes, motion, sleep, video controls,
+/// Boosts, SponsorBlock, page tools, page themes, browsing, quitting and the media downloader behave. Not the Spaces,
+/// rows, routes or imports (the profile's own), agents and their apps (never in a private window), the updater (the
+/// profile's store checks) or the archive (a private row is never archived).
 fn follow(own: &mut Saved, parent: &Saved) {
     own.sidebar = parent.sidebar;
     own.sleep = parent.sleep;
@@ -96,6 +100,10 @@ fn follow(own: &mut Saved, parent: &Saved) {
     own.pagetools.clone_from(&parent.pagetools);
     own.page_themes.clone_from(&parent.page_themes);
     own.media.clone_from(&parent.media);
+    own.panel_width = parent.panel_width;
+    own.devtools_width = parent.devtools_width;
+    own.browse.clone_from(&parent.browse);
+    own.warn_quit = parent.warn_quit;
 }
 
 /// A private document with nothing open: `saved`'s settings and ids, one private Space.
@@ -142,6 +150,9 @@ mod tests {
         p.appearance.calm = true;
         p.boosting = false;
         p.agents.host = true;
+        p.update.check = true;
+        p.browse.full_urls = true;
+        p.warn_quit = !p.warn_quit;
         let row = p.add_page(Page {
             url: "https://parent.test/".into(),
             title: String::new(),
@@ -185,6 +196,7 @@ mod tests {
             page,
             space,
             index: 0,
+            group: None,
         });
         row
     }
@@ -193,7 +205,7 @@ mod tests {
     fn a_private_store_takes_the_settings_and_nothing_else() {
         let s = private_store();
         let p = parent();
-        let cases: [(&str, bool); 10] = [
+        let cases: [(&str, bool); 13] = [
             ("private", s.private),
             ("sidebar", s.saved.sidebar == p.sidebar),
             ("appearance", s.saved.appearance == p.appearance),
@@ -202,7 +214,10 @@ mod tests {
             ("named Private", s.saved.spaces[0].name == PRIVATE_SPACE.0),
             ("shown next", s.saved.last_space == s.saved.spaces[0].id),
             ("no rows", s.saved.rows.is_empty()),
+            ("browsing", s.saved.browse == p.browse),
+            ("quitting", s.saved.warn_quit == p.warn_quit),
             ("no agents", !s.saved.agents.host),
+            ("no update checks", !s.saved.update.check),
             ("never archived", s.saved.archive.after == ArchiveAfter::Off),
         ];
         for (name, ok) in cases {
@@ -297,9 +312,6 @@ mod tests {
             },
             Action::CreateSpace {
                 window: W1,
-                name: "New".into(),
-                icon: String::new(),
-                theme: Default::default(),
                 container: Default::default(),
             },
             Action::DeleteSpace { space: first },
