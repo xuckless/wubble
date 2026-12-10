@@ -767,20 +767,55 @@ mod tests {
     }
 
     #[test]
-    fn windows_rows_sit_under_the_home_directory() {
-        let home = Path::new("C:/Users/u");
+    fn each_os_rows_sit_under_the_home_directory() {
         let none = |_: &Path| false;
-        let file = |id: &str| find(id).unwrap().file(Os::Windows, home, &none);
-        assert_eq!(
-            file("claude-desktop"),
-            Some(home.join("AppData/Roaming/Claude/claude_desktop_config.json"))
-        );
-        assert_eq!(
-            file("zed"),
-            Some(home.join("AppData/Roaming/Zed/settings.json"))
-        );
-        assert_eq!(file("cursor"), Some(home.join(".cursor/mcp.json")));
-        assert_eq!(file("windsurf"), None, "Linux only");
+        // (os, home, app, its file there; None: not on that OS)
+        let cases: &[(Os, &str, &str, Option<&str>)] = &[
+            (
+                Os::Windows,
+                "C:/Users/u",
+                "claude-desktop",
+                Some("AppData/Roaming/Claude/claude_desktop_config.json"),
+            ),
+            (
+                Os::Windows,
+                "C:/Users/u",
+                "zed",
+                Some("AppData/Roaming/Zed/settings.json"),
+            ),
+            (Os::Windows, "C:/Users/u", "cursor", Some(".cursor/mcp.json")),
+            (Os::Windows, "C:/Users/u", "windsurf", None),
+            (
+                Os::Mac,
+                "/Users/u",
+                "claude-desktop",
+                Some("Library/Application Support/Claude/claude_desktop_config.json"),
+            ),
+            (
+                Os::Mac,
+                "/Users/u",
+                "vscode",
+                Some("Library/Application Support/Code/User/mcp.json"),
+            ),
+            (Os::Mac, "/Users/u", "zed", Some(".config/zed/settings.json")),
+            (Os::Mac, "/Users/u", "goose", Some(".config/goose/config.yaml")),
+            (
+                Os::Mac,
+                "/Users/u",
+                "opencode",
+                Some(".config/opencode/opencode.jsonc"),
+            ),
+            (Os::Mac, "/Users/u", "claude-code", Some(".claude.json")),
+            (Os::Mac, "/Users/u", "windsurf", None),
+        ];
+        for (os, home, id, want) in cases {
+            let home = Path::new(home);
+            assert_eq!(
+                find(id).unwrap().file(*os, home, &none),
+                want.map(|rel| home.join(rel)),
+                "{os:?} {id}"
+            );
+        }
     }
 
     #[test]
