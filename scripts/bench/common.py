@@ -199,7 +199,8 @@ call(session, S, "Stop")
 """
 KEYSYMS = {"ctrl": 0xFFE3, "shift": 0xFFE1, "alt": 0xFFE9, "super": 0xFFEB, "escape": 0xFF1B, "up": 0xFF52, "down": 0xFF54,
            "tab": 0xFF09, "space": 0x20, "backspace": 0xFF08, "f11": 0xFFC8, "f12": 0xFFC9, "return": 0xFF0D, "\n": 0xFF0D}
-BTN_LEFT = 0x110
+# evdev's codes of the seat's buttons
+BUTTONS = {"left": 0x110, "right": 0x111, "middle": 0x112}
 
 
 class Seat:
@@ -242,7 +243,14 @@ class Seat:
         self.send(*ops)
 
     def click(self):
-        self.send(("move", 1, 1), ("move", -1, -1), ("button", BTN_LEFT, 1), ("button", BTN_LEFT, 0))
+        self.send(("move", 1, 1), ("move", -1, -1))
+        self.button("left")
+
+    def button(self, name, phase="click"):
+        """Button `name` (BUTTONS) where the pointer is: pressed and released (click), or only pressed (down) or released
+        (up)."""
+        states = {"click": (1, 0), "down": (1,), "up": (0,)}[phase]
+        self.send(*[("button", BUTTONS[name], state) for state in states])
 
     def shot(self, path):
         """The whole display as a PNG at `path`; returns once it is written."""
