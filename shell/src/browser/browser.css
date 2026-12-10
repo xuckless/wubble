@@ -1,0 +1,271 @@
+/* Ported from the design: xuckless/the-wallpaper-project, branch pixl-playroom, commit d0dada2,
+   src/wubble/browser/browser.css: the rules of the parts ported (desktop.tsx, chrome.tsx, tabs.tsx, command.tsx),
+   unchanged. Left out with their parts: the window (the window manager's), favourites, the hidden sidebar's peek and float button, the
+   web view's views and split, the scroller, snapshots, the seam and its pill, resize edges, Source, tab peek, tab
+   menu and Undo. wubble's own rules for the host's layers are at the end.
+   Part of wubble, GPL-3.0-only. */
+/* Wubble browser chrome. Every length here is a token from core/tokens.ts (chrome, radius, space).
+   Glass over the liquid is WebGL (see layer.ts); these rules only lay out content on top of it. */
+
+/* @source desktop */
+.wb-desk { position: absolute; inset: 0; overflow: hidden; user-select: none; -webkit-user-select: none; }
+.wb-desk-gl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+
+/* @source chrome-layout */
+.wb-chrome { position: absolute; inset: 0; }
+.wb-frame-drag { position: absolute; inset: 0; }
+
+/* sidebar: inset 8, rows 36, gap 12 between groups.
+   One grid: the content edge is 14 px from the window (inset 8 + padding 6, both sides); every
+   icon and label inside starts 10 px further in, at 24. Tiles are concentric: window 22 − inset 8 =
+   14 for the web view; controls inside the sidebar use 12 (14 − the 2 px they sit inside). */
+.wb-side { position: absolute; left: 8px; top: 8px; bottom: 8px; display: flex; flex-direction: column; gap: 12px; padding: 6px; min-width: 0; z-index: 2; }
+.wb-side > * { flex: none; }
+.wb-side-top { display: flex; align-items: center; justify-content: space-between; height: 30px; padding-left: 10px; margin-right: -4px; }
+.wb-side-rail { padding: 6px 0; align-items: center; }
+.wb-side-rail .wb-side-top { padding: 0; justify-content: center; }
+
+/* @source traffic-lights */
+/* macOS traffic lights, measured from the owner's reference: 14 px across (radius 7), 23 px centre to centre
+   (9 px gaps). Always in colour, a little lighter toward the bottom; the glyphs show when the pointer is on the group. */
+.wb-lights { display: flex; gap: 9px; }
+.wb-light { width: 14px; height: 14px; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; cursor: pointer; color: transparent;
+  background: linear-gradient(var(--l-a), var(--l-b)); box-shadow: inset 0 0 0 .5px rgb(0 0 0 / .22), inset 0 1px 1px rgb(0 0 0 / .12);
+  transition: color .15s, filter .15s; }
+.wb-light:nth-child(1) { --l-a: #E0625A; --l-b: #E87368; }
+.wb-light:nth-child(2) { --l-a: #F1BE1C; --l-b: #F6CF52; }
+.wb-light:nth-child(3) { --l-a: #5ABB1C; --l-b: #70C24D; }
+.wb-lights:hover .wb-light, .wb-light:focus-visible { color: rgb(0 0 0 / .58); }
+.wb-light:active { filter: brightness(.82); }
+.wb-side-rail .wb-lights { gap: 4px; }
+.wb-side-rail .wb-light { width: 12px; height: 12px; }
+
+.wb-nav { display: flex; gap: 2px; }
+.wb-ib { position: relative; width: 30px; height: 30px; display: grid; place-items: center; border: 0; border-radius: 9px; background: transparent;
+  color: var(--wb-mist); cursor: pointer; transition: color .15s, background-color .15s, transform .2s var(--wb-ease-out); }
+.wb-ib:hover:not(:disabled) { background: rgb(255 255 255 / .07); color: var(--wb-ink); }
+.wb-ib:disabled { opacity: .35; cursor: default; }
+.wb-ib-on { color: var(--wb-ink); background: rgb(255 255 255 / .1); }
+.wb-rail-addr { width: 40px; height: 36px; border-radius: 12px; }
+
+/* address: 36 high, radius 12 */
+.wb-address { position: relative; display: flex; align-items: center; gap: 8px; width: 100%; height: 36px; padding: 0 10px; border: 0; border-radius: 12px;
+  background: transparent; text-align: left; cursor: text; }
+.wb-address-icon { flex: none; color: var(--wb-mint); }
+.wb-address-text { min-width: 0; font-size: 13px; color: var(--wb-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wb-address-text span { color: var(--wb-haze); }
+
+.wb-space-name { height: 18px; padding: 2px 10px 0; font-size: 12px; font-weight: 500; color: var(--wb-mist); }
+.wb-space-name span { display: inline-block; }
+
+/* tabs: rows 36, pitch 40 */
+.wb-tabs-wrap { display: flex; flex-direction: column; gap: 4px; min-height: 0; flex: 1 1 auto !important; overflow: hidden; }
+.wb-tabs { position: relative; flex: none; }
+.wb-tab-ind { position: absolute; left: 0; right: 0; top: 0; height: 36px; border-radius: 10px; pointer-events: none;
+  background: rgb(255 255 255 / .12); box-shadow: inset 0 1px 0 rgb(255 255 255 / .2), inset 0 0 0 1px rgb(255 255 255 / .06), var(--wb-shadow-1); }
+.wb-tab { position: absolute; left: 0; right: 0; top: 0; height: 36px; display: flex; align-items: center; gap: 10px; padding: 0 6px 0 10px; border-radius: 10px;
+  color: #C3C8D4; font-size: 13.5px; cursor: default; transform-origin: 50% 50%; outline-offset: -2px; animation: wb-in .24s var(--wb-ease-out) backwards; }
+.wb-tab:hover { background: rgb(255 255 255 / .045); }
+.wb-tab-on { color: var(--wb-ink); }
+.wb-tab-on:hover { background: transparent; }
+.wb-tab-drag { z-index: 2; background: rgb(255 255 255 / .1); box-shadow: var(--wb-shadow-2); cursor: grabbing; }
+.wb-tab-closing { animation: wb-tab-out .19s var(--wb-ease-in-out) forwards; pointer-events: none; }
+@keyframes wb-tab-out { to { opacity: 0; filter: blur(3px); scale: .94; } }
+.wb-tab-icon { width: 18px; height: 18px; flex: none; display: grid; place-items: center; }
+.wb-tab-title { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wb-tab-x { width: 22px; height: 22px; flex: none; display: grid; place-items: center; padding: 0; border: 0; border-radius: 7px; background: transparent; color: var(--wb-mist);
+  opacity: 0; scale: .8; cursor: pointer; transition: opacity .15s, scale .2s var(--wb-ease-out), background-color .15s; }
+.wb-tab:hover .wb-tab-x, .wb-tab:focus-visible .wb-tab-x { opacity: 1; scale: 1; }
+.wb-tab-x:hover { background: rgb(255 255 255 / .1); color: var(--wb-ink); }
+.wb-tabs-rail .wb-tab { left: 50%; right: auto; width: 40px; margin-left: -20px; justify-content: center; padding: 0; }
+.wb-tabs-rail .wb-tab-ind { left: 50%; right: auto; width: 40px; margin-left: -20px; }
+.wb-newtab { display: flex; align-items: center; gap: 10px; height: 36px; padding: 0 10px; border: 0; border-radius: 10px; background: transparent; color: var(--wb-mist); font-size: 13.5px; cursor: pointer; text-align: left; }
+.wb-newtab:hover { background: rgb(255 255 255 / .045); color: var(--wb-ink); }
+.wb-newtab-rail { width: 40px; padding: 0; justify-content: center; align-self: center; }
+
+.wb-side-bottom { margin-top: auto; display: flex; align-items: center; justify-content: space-between; gap: 4px; padding: 0; }
+.wb-side-bottom > .wb-ib { width: 36px; height: 36px; border-radius: 12px; }
+.wb-side-bottom-rail { flex-direction: column; gap: 10px; padding: 0; }
+/* Source and Settings sit together at the end of the row (wubble: the extensions strip just before Settings) */
+.wb-side-bottom:not(.wb-side-bottom-rail) > .wb-spaces + .wb-ib, .wb-side-bottom:not(.wb-side-bottom-rail) > .wb-exts { margin-left: auto; }
+
+/* wubble: the extensions strip, the design's icon buttons; a badge as Chrome draws it, at the icon's lower right */
+.wb-exts { display: flex; align-items: center; gap: 2px; min-width: 0; }
+.wb-exts-v { flex-direction: column; }
+.wb-exts > .wb-ib { width: 30px; height: 30px; }
+.wb-ext img { display: block; }
+.wb-ext-off img { filter: grayscale(1); opacity: .5; }
+.wb-ext-badge { position: absolute; right: 1px; bottom: 2px; min-width: 14px; height: 12px; padding: 0 3px; border-radius: 6px;
+  font: 600 9px/12px var(--wb-font-ui); text-align: center; color: var(--wb-ink); background: var(--wb-rim); pointer-events: none; }
+
+/* spaces: drawn icons, a capsule that follows and stretches (wubble, as 0.6.6: the current Space's tile and the "^") */
+.wb-spaces { position: relative; display: flex; gap: 2px; }
+.wb-spaces-v { flex-direction: column; }
+.wb-spaces-ind { position: absolute; left: 0; top: 0; width: 36px; height: 36px; border-radius: 12px; opacity: .2; pointer-events: none; transition: background-color .4s var(--wb-ease-in-out); }
+.wb-space { position: relative; flex: none; width: 36px; height: 36px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 12px; background: transparent; color: var(--wb-haze); cursor: pointer; transition: color .2s; }
+.wb-space:hover, .wb-space-on { color: var(--wb-ink); }
+.wb-space > span.wb-icon { display: grid; }
+
+/* wubble: the Spaces popup (spaces-menu.tsx), 0.6.6's: the touch kit's menu over the whole window, opening above the
+   switcher (placed inline); its Spaces scroll under CMD.rows, a rule (0.6.6's MenuRule: a rim-top hairline in an 8 px
+   row, inset by the row padding), then the sticky row. Each part has its highlight. */
+.wb-spaces-layer { position: fixed; inset: 0; z-index: 7; }
+.tp-menu.wb-spaces-menu { top: auto; outline: none; }
+.wb-spaces-menu-list { position: relative; overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgb(255 255 255 / .2) transparent; overscroll-behavior: contain; }
+.wb-spaces-menu-sticky { position: relative; }
+.wb-spaces-menu .tp-menu-hl { left: 0; right: 0; top: 0; }
+.wb-spaces-menu-name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wb-mrule { position: relative; height: 8px; opacity: 0; transition: opacity .12s; }
+.wb-mrule::after { content: ""; position: absolute; left: 10px; right: 10px; top: 3.5px; height: 1px; background: rgb(255 255 255 / .07); }
+.tp-menu.shown .wb-mrule { opacity: 1; transition: opacity .24s var(--wb-ease-out); }
+
+/* web view */
+.wb-main { position: absolute; left: 8px; top: 8px; bottom: 8px; z-index: 1; }
+.wb-main-in { position: absolute; top: 0; bottom: 0; right: 0; left: 0; overflow: hidden; background: var(--wb-page-bg, var(--wb-web)); }
+
+/* @source command-css */
+.wb-cmd-layer { position: absolute; inset: 0; z-index: 7; }
+.wb-scrim { position: absolute; inset: 0; background: rgb(5 6 9 / .32); animation: wb-fade .2s ease-out both; }
+.wb-scrim-out { animation: wb-fade-out .16s ease-in both; }
+@keyframes wb-fade { from { opacity: 0; } } @keyframes wb-fade-out { to { opacity: 0; } }
+.wb-cmd.wb-thick { box-shadow: inset 0 0 0 1px rgb(255 255 255 / .06), inset 0 1px 0 rgb(255 255 255 / .07), var(--wb-shadow-3); }
+.wb-cmd { position: absolute; left: 50%; top: 72px; width: min(600px, calc(100% - 32px)); translate: -50% 0; padding: 6px 8px 8px; border-radius: 20px;
+  animation: wb-pop-in .22s var(--wb-ease-out) both; }
+.wb-cmd-out { animation: wb-pop-out .176s var(--wb-ease-in-out) both; }
+
+/* wubble: an agent app's sheet (browser/agent-sheet.tsx), 0.6.6's kit Sheet: 380 wide at the command bar's top, 26
+   padding, 20 radius, the title 19 / 600 as a settings section heading, the message in body mist */
+.wb-sheet-layer { position: absolute; inset: 0; z-index: 8; }
+.wb-sheet { position: absolute; left: 50%; top: 72px; width: min(380px, calc(100% - 32px)); translate: -50% 0; display: flex; flex-direction: column;
+  gap: 10px; padding: 26px; border-radius: 20px; outline: none; animation: wb-pop-in .22s var(--wb-ease-out) both;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / .06), inset 0 1px 0 rgb(255 255 255 / .07), var(--wb-shadow-3); }
+.wb-sheet-out { animation: wb-pop-out .176s var(--wb-ease-in-out) both; }
+.wb-sheet-title { margin: 0; font-size: 19px; font-weight: 600; color: var(--wb-ink); }
+.wb-sheet-msg { margin: 0; font-size: 14px; line-height: 1.45; color: var(--wb-mist); }
+.wb-sheet-msg b { font-weight: 600; color: var(--wb-ink); overflow-wrap: anywhere; }
+.wb-sheet-note { margin: 0; font-size: 12.5px; line-height: 1.4; color: var(--wb-haze); }
+.wb-sheet-btns { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
+.wb-cmd-head { display: flex; align-items: center; gap: 10px; padding: 0 4px 0 12px; color: var(--wb-mist); }
+.wb-cmd-in:focus-visible { outline: none; }
+.wb-cmd-in { flex: 1; min-width: 0; height: 52px; border: 0; background: transparent; color: var(--wb-ink); font: inherit; font-size: 17px; outline: none; }
+.wb-cmd-in::placeholder { color: var(--wb-haze); }
+.wb-cmd-list { position: relative; display: flex; flex-direction: column; padding-top: 4px; }
+.wb-cmd-sel { position: absolute; left: 0; right: 0; top: 4px; height: 44px; border-radius: 12px; background: rgb(255 255 255 / .08); transition: opacity .15s; pointer-events: none; will-change: transform; }
+.wb-cmd-row { position: relative; display: flex; align-items: center; gap: 12px; height: 44px; padding: 0 12px; border: 0; border-radius: 12px; background: transparent;
+  color: var(--wb-ink); font-size: 14px; text-align: left; cursor: pointer; animation: wb-in .24s var(--wb-ease-out) backwards; }
+.wb-cmd-icon { width: 18px; height: 18px; display: grid; place-items: center; color: var(--wb-mist); }
+.wb-cmd-label { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wb-cmd-hint { font-size: 12px; color: var(--wb-haze); white-space: nowrap; max-width: 45%; overflow: hidden; text-overflow: ellipsis; }
+.wb-cmd-empty { margin: 8px 12px 6px; color: var(--wb-mist); font-size: 13px; }
+
+/* command bar: what you typed, marked in the Space's colour */
+.wb-cmd-label mark { background: none; color: var(--wb-accent, var(--wb-sky)); }
+.wb-cmd-row[aria-selected=true] .wb-cmd-hint { color: var(--wb-mist); }
+
+/* ── wubble: the host's layers (//wubble/host_view.h) ─────────────────── */
+/* The design's CSS says var(--wb-ease-in-out) where tokenCss() writes motion.ease.inOut as --wb-ease-inOut, so those
+   exits (the command bar's, a closing tab's, Overlap out) never ran there: the element just went. TOP waits for its
+   exit to end, so the name is given its token here. */
+.wb { --wb-ease-in-out: var(--wb-ease-inOut); }
+/* The page's place: the host draws the active tab here (layout.content) and clips it to these radii, the design's
+   web view clip (window 22 − inset 8 = 14). This is what shows while no page covers it. */
+.wb-main-in { border-radius: 14px; }
+/* TOP lays the command bar over the page's rect (the host's), clipped as the design's web view clips it. */
+.wb-top .wb-page { position: absolute; border-radius: 14px; overflow: hidden; }
+/* TOP: a separate surface, so CSS backdrop-filter can't see the page. The host blurs under the bar natively once it
+   is presented (.wb-native-glass); until then, or without GPU glass, the bar is the shell colour, opaque. */
+.wb-top .wb-sheet.wb-thick, .wb-top .wb-spaces-menu.wb-thick { background: rgb(26 29 38 / .97); backdrop-filter: none; -webkit-backdrop-filter: none; }
+.wb-top .wb-cmd.wb-thick { background: rgb(26 29 38 / .97); backdrop-filter: none; -webkit-backdrop-filter: none; transition: background-color .15s; }
+.wb-top .wb-native-glass .wb-cmd.wb-thick, .wb-top .wb-native-glass .wb-spaces-menu.wb-thick { background: rgb(70 74 86 / .42); }
+
+/* wubble: the store's sidebar tree. The rule under the pinned rows, a folder's line, the essentials (the design's
+   favourites grid). */
+.wb-tabs-rule { position: absolute; left: 10px; right: 10px; top: 0; height: 1px; background: rgb(255 255 255 / .09); pointer-events: none; }
+.wb-favs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.wb-favs-rail { grid-template-columns: 40px; gap: 6px; }
+.wb-fav { height: 44px; display: grid; place-items: center; border: 0; border-radius: 12px; background: transparent; cursor: pointer; }
+.wb-favs-rail .wb-fav { height: 40px; }
+.wb-fav > .wb-icon { display: grid; place-items: center; transition: scale .36s var(--wb-ease-spring); }
+.wb-fav:hover > .wb-icon { scale: 1.1; }
+.wb-fav-on { box-shadow: inset 0 0 0 1.5px var(--wb-accent); }
+
+/* ── split view: the design's (browser.css "split view", "the seam" pill), over BOTTOM's web view. The pages are the
+   host's, over this: the window's glass shows in the 8 px gaps, where the grabs, pills, held string and focus ring are. */
+.wb-main-in.wb-split { background: transparent; overflow: visible; }
+.wb-split-svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; z-index: 3; }
+.wb-split-svg path { fill: none; }
+.wb-split-ring { stroke-width: 1.5; }
+.wb-split-line { stroke: var(--wb-sky); stroke-width: 1.6; opacity: 0; transition: opacity .15s ease-in; }
+.wb-split-held .wb-split-line { opacity: 1; transition: opacity .2s ease-out; }
+.wb-split-grab { position: absolute; top: 0; bottom: 0; left: 0; width: 20px; cursor: col-resize; touch-action: none; z-index: 5; outline: none; }
+.wb-tab-split { display: grid; place-items: center; width: 22px; color: var(--wb-haze); flex: none; }
+.wb-tab:hover .wb-tab-split { display: none; }
+.wb-pill { position: absolute; left: 0; top: 0; width: 6px; height: 40px; pointer-events: none; z-index: 4; }
+.wb-pill i { display: block; width: 100%; height: 100%; border-radius: 3px; background: var(--wb-mist); opacity: 0; scale: .5; transition: opacity .16s ease-in, scale .16s ease-in, background-color .15s; }
+.wb-pill:has(+ .wb-split-grab:hover) i { opacity: .8; scale: .75; transition: opacity .2s ease-out, scale .25s var(--wb-ease-spring); }
+.wb-pill-held i, .wb-pill:has(+ .wb-split-grab:focus-visible) i { opacity: 1; scale: 1; background: var(--wb-sky); transition: opacity .15s ease-out, scale .3s var(--wb-ease-spring); }
+
+/* ── peek (TOP): Zen's glance (src/zen/glance/zen-glance.css, MPL-2.0) in the design's kit. The card is 80 % of the
+   page's width, the page's height less the design's inset, centred; the host puts the peeked page in it (its box is
+   reported), so here it is only its shadow. The buttons stand in a column right of it (Zen's sidebar: close, expand,
+   split; 12 px apart), the design's 36 px icon buttons on the shell's colour (TOP can't blur the page). The scrim is
+   the command bar's. */
+.wb-glance { position: absolute; inset: 0; z-index: 2; }
+.wb-glance-card { position: absolute; top: 8px; bottom: 8px; left: 10%; width: 80%; border-radius: 14px; box-shadow: var(--wb-shadow-3);
+  animation: wb-fade .2s ease-out both; }
+.wb-glance-out { animation: wb-fade-out .16s ease-in both; }
+.wb-glance-side { position: absolute; top: 8px; left: calc(90% + 12px); display: flex; flex-direction: column; gap: 12px; animation: wb-in .24s var(--wb-ease-out) backwards; }
+.wb-glance-out ~ .wb-glance-side { animation: wb-fade-out .16s ease-in both; }
+.wb-glance-b { width: 36px; height: 36px; border-radius: 50%; background: rgb(26 29 38 / .97); color: var(--wb-ink); box-shadow: var(--wb-shadow-2); }
+.wb-glance-b:hover:not(:disabled) { background: var(--wb-rim); }
+
+/* ── little window (BOTTOM of chrome://wubble/little.html): no design source; Zen's little window
+   (src/zen/little-window, MPL-2.0: one bar over the page, back, the address centred, "open in" on the right) drawn with
+   the design's kit (lights, icon buttons, the address text, the web view's inset and radius) on the shell's colour. */
+.wb-little { position: absolute; inset: 0; background: var(--wb-shell); }
+.wb-little-bar { position: absolute; left: 0; right: 0; top: 0; height: 44px; display: flex; align-items: center; gap: 8px; padding: 0 8px 0 16px; }
+.wb-little-addr { flex: 1; min-width: 0; display: flex; justify-content: center; align-items: center; gap: 8px; font-size: 13px; color: var(--wb-ink); white-space: nowrap; overflow: hidden; }
+.wb-little-addr span { color: var(--wb-haze); }
+.wb-little-open { display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border: 0; border-radius: 9px; background: rgb(255 255 255 / .07);
+  color: var(--wb-ink); font: inherit; font-size: 13px; cursor: pointer; }
+.wb-little-open:hover { background: rgb(255 255 255 / .12); }
+.wb-little .wb-main-in { left: 8px; right: 8px; top: 44px; bottom: 8px; }
+
+/* wubble: the extensions popover (extensions-popover.tsx), the Spaces popup's panel: a row per action (its icon and
+   badge as the strip draws them, its name) with its pin at the end */
+.wb-ext-menu .tp-mrow.wb-ext-row { padding: 0 4px 0 0; cursor: default; }
+.wb-ext-row:hover { background: rgb(255 255 255 / .06); }
+.wb-ext-run { display: flex; flex: 1; min-width: 0; align-items: center; gap: 10px; height: 100%; padding: 0 0 0 10px; border: 0; background: transparent;
+  color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.wb-ext-icon { position: relative; display: grid; place-items: center; width: 20px; height: 20px; }
+.wb-ext-row > .wb-ib { flex: none; }
+.wb-ext-row > .wb-ib:not(.wb-ib-on) { opacity: .55; }
+.wb-ext-none { color: var(--wb-mist); cursor: default; }
+
+/* wubble: the video controls (video-strip.tsx), 0.6.6's: a compact strip in the video's top right corner on TOP, its
+   own backdrop (TOP draws no blur under them), the scrubber a thin bar, the speed a value button; collapsed, a tab at
+   the page's right edge; the speeds a touch-kit menu under the strip's right end */
+.wb-vstrip, .wb-vtab { position: fixed; display: flex; align-items: center; gap: 2px; padding: 4px; border-radius: 13px;
+  background: rgb(26 29 38 / .86); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .06), var(--wb-shadow-2, 0 6px 24px rgb(0 0 0 / .3));
+  opacity: 0; transform: translateY(-4px) scale(.98); transition: opacity .12s, transform .12s; }
+.wb-vstrip.shown, .wb-vtab.shown { opacity: 1; transform: none; transition: opacity .2s var(--wb-ease-out), transform .2s var(--wb-ease-out); }
+.wb-vbar { position: relative; flex: 1 1 140px; min-width: 48px; height: 22px; margin: 0 6px; cursor: pointer; }
+.wb-vbar::before, .wb-vbar > span { content: ""; position: absolute; left: 0; top: 9px; height: 4px; border-radius: 2px; }
+.wb-vbar::before { right: 0; background: rgb(255 255 255 / .16); }
+.wb-vbar > span { background: var(--wb-ink); }
+.wb-vbar.live { cursor: default; opacity: .4; }
+.wb-vrate { min-width: 42px; height: 30px; padding: 0 6px; border: 0; border-radius: 9px; background: transparent; color: var(--wb-mist);
+  font: 600 12px/30px var(--wb-font-ui); cursor: pointer; }
+.wb-vrate:hover { background: rgb(255 255 255 / .07); color: var(--wb-ink); }
+.wb-vtab { justify-content: center; height: 38px; padding: 0; border-radius: 11px 0 0 11px; border: 0; color: var(--wb-mist); cursor: pointer; }
+.wb-vtab:hover { color: var(--wb-ink); }
+.wb-top .tp-menu.wb-vspeeds { position: fixed; left: auto; width: 120px; overflow-y: auto; background: rgb(26 29 38 / .94); backdrop-filter: none; -webkit-backdrop-filter: none; }
+
+/* wubble: the picture-in-picture card (pip-card.tsx), at the sidebar's foot over its bottom bar, as Arc's mini player:
+   the tab's icon and title, play or pause, back to the tab, close */
+.wb-pip { display: flex; align-items: center; gap: 4px; margin: 0 0 8px; padding: 6px 4px 6px 10px; border-radius: 12px; background: rgb(255 255 255 / .06); }
+.wb-pip-title { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 0; border: 0; background: transparent; color: var(--wb-ink);
+  font: 500 12.5px/1.3 var(--wb-font-ui); text-align: left; cursor: pointer; }
+.wb-pip-title > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.wb-pip-title small { display: block; color: var(--wb-mist); font-size: 11px; }
+.wb-pip-rail { flex-direction: column; padding: 6px 0; margin: 0 0 8px; }

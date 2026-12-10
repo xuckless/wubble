@@ -1,0 +1,9 @@
+/* Ported 1:1 from the design: xuckless/the-wallpaper-project, branch pixl-playroom, commit d0dada2, src/wubble/browser/browser.css
+   (scroll-css), beside the scroller it styles. Part of wubble, GPL-3.0-only. */
+/* @source scroll-css */
+.wb-scroll { position: absolute; inset: 0; overflow: hidden; outline: none; touch-action: none; overscroll-behavior: contain; }
+.wb-scroll-in { will-change: transform; }
+.wb-thumb { position: absolute; right: 3px; top: 0; width: 6px; height: 40px; border-radius: 3px; background: rgb(242 244 250 / .38); opacity: 0;
+  transition: opacity .3s ease-in, width .15s var(--wb-ease-out); cursor: default; }
+.wb-thumb:hover { width: 9px; }
+.wb-thumb-on { opacity: 1; transition: opacity .12s ease-out, width .15s var(--wb-ease-out); }
