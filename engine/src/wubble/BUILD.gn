@@ -6,7 +6,7 @@
 import("//build/compiled_action.gni")
 import("//build/rust/rust_static_library.gni")
 
-assert(is_linux || is_win)
+assert(is_linux || is_win || is_mac)
 
 # The store: crates/wubble-core, which engine/apply.sh copies to core/ here, built with Chromium's own Rust
 # toolchain and its vendored serde (Cargo runs its tests: cargo test --workspace).
@@ -376,13 +376,15 @@ source_set("wubble") {
     "//url",
   ]
 
-  # One implementation each of what the platform decides (the headers say which): Linux's, then Windows'.
+  # One implementation each of what the platform decides (the headers say which): Linux's, Windows', then macOS'.
   if (is_linux) {
     sources += [
       "agent_apps_file_posix.cc",
       "agents_socket_posix.cc",
       "frame_linux.cc",
+      "import_keys_linux.cc",
       "import_keys_posix.cc",
+      "import_keys_posix.h",
       "updates_linux.cc",
     ]
     deps += [
@@ -400,5 +402,18 @@ source_set("wubble") {
     ]
     libs = [ "crypt32.lib" ]
     deps += [ "//chrome/browser/upgrade_detector" ]
+  }
+
+  # macOS: the POSIX files where macOS is POSIX (the socket's peer check is net's getpeereid there), its own where it is
+  # not. Other lanes' macOS files go in their own `sources +=` lines below these.
+  if (is_mac) {
+    sources += [
+      "agent_apps_file_posix.cc",
+      "agents_socket_posix.cc",
+      "import_keys_mac.mm",
+      "import_keys_posix.cc",
+      "import_keys_posix.h",
+      "updates_mac.cc",
+    ]
   }
 }

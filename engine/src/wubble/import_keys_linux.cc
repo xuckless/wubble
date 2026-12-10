@@ -1,38 +1,31 @@
 // Copyright 2026 The wubble Authors. Licensed under GPL-3.0-only.
 //
 // The Secret Service calls (OpenSession "plain", SearchItems by the `application` attribute, GetSecrets of every
-// unlocked item found, so the default collection's is among them) and the key derivation (PBKDF2-HMAC-SHA1 of the
-// secret, salt "saltysalt", one round, 128 bits; v10 from "peanuts"; AES-128-CBC with an IV of 16 spaces) follow
-// Chromium's os_crypt (components/os_crypt/async/browser/freedesktop_secret_key_provider.cc and posix_key_provider.cc,
-// BSD-3-Clause), here to read another browser's key instead of making our own.
+// unlocked item found, so the default collection's is among them) and the keys (one round of import_keys_posix.h's
+// derivation; v10 from "peanuts") follow Chromium's os_crypt (components/os_crypt/async/browser/
+// freedesktop_secret_key_provider.cc and posix_key_provider.cc, BSD-3-Clause), here to read another browser's key
+// instead of making our own.
 
 #include "wubble/import_keys.h"
 
-#include <algorithm>
-#include <array>
 #include <tuple>
 #include <utility>
 
-#include "base/strings/string_util.h"
-#include "base/strings/string_view_util.h"
-#include "base/strings/utf_string_conversions.h"
-#include "crypto/aes_cbc.h"
 #include "crypto/secure_util.h"
 #include "dbus/bus.h"
 #include "dbus/message.h"
 #include "dbus/object_path.h"
 #include "dbus/object_proxy.h"
-#include "third_party/boringssl/src/include/openssl/evp.h"
+#include "wubble/import_keys_posix.h"
 
 namespace wubble {
 
 namespace {
 
-constexpr char kSalt[] = "saltysalt";
 // Chromium's os_crypt (POSIX): v10 is encrypted with a key from this fixed password, v11 with one from a secret in
-// the desktop keyring.
+// the desktop keyring, each in one round.
 constexpr char kV10Password[] = "peanuts";
-constexpr std::string_view kV10 = "v10", kV11 = "v11";
+constexpr int kRounds = 1;
 constexpr int kKeyringTimeoutMs = 3000;
 
 constexpr std::string_view kNoSecretService =
@@ -44,14 +37,9 @@ constexpr std::string_view kLocked = "The keyring is locked: unlock it and try a
 constexpr std::string_view kSealedElsewhere =
     "They are sealed in a way Wubble cannot open (another machine's key, or another keyring's).";
 
-using Key = std::array<uint8_t, 16>;
-
-Key KeyOf(base::span<const uint8_t> secret) {
-  Key key;
-  PKCS5_PBKDF2_HMAC_SHA1(reinterpret_cast<const char*>(secret.data()), secret.size(),
-                         reinterpret_cast<const uint8_t*>(kSalt), sizeof(kSalt) - 1, 1, key.size(), key.data());
-  return key;
-}
+using cbc::Key;
+using cbc::kV10;
+using cbc::kV11;
 
 // The keys of the keyring entries `apps` (Chromium's libsecret schema, by its `application` attribute) on the
 // session's Secret Service: every unlocked item's, tried in turn by the caller (the default collection's, where
@@ -117,7 +105,7 @@ std::pair<std::vector<Key>, std::string_view> KeyringKeys(const std::vector<std:
       if (secrets.PopDictEntry(&item) && item.PopObjectPath(&path) && item.PopStruct(&secret) &&
           secret.PopObjectPath(&from) && secret.PopArrayOfBytes(&parameters) && secret.PopArrayOfBytes(&value) &&
           !value.empty()) {
-        keys.push_back(KeyOf(value));
+        keys.push_back(cbc::KeyOf(value, kRounds));
       }
     }
   }
@@ -141,10 +129,8 @@ class PosixKeys : public PasswordKeys {
   }
 
   std::optional<std::vector<uint8_t>> Open(base::span<const uint8_t> sealed, std::string_view& why) override {
-    static const Key kV10Key = KeyOf(base::byte_span_from_cstring(kV10Password));
-    constexpr std::array<uint8_t, crypto::aes_cbc::kBlockSize> kIv = {' ', ' ', ' ', ' ', ' ', ' ', ' ', ' ',
-                                                                        ' ', ' ', ' ', ' ', ' ', ' ', ' ', ' '};
-    const std::string_view prefix = base::as_string_view(sealed.first(std::min<size_t>(3, sealed.size())));
+    static const Key kV10Key = cbc::KeyOf(base::byte_span_from_cstring(kV10Password), kRounds);
+    const std::string_view prefix = cbc::VersionOf(sealed);
     if (prefix != kV10 && prefix != kV11) {
       // Another sealing (v12, Windows' DPAPI, a newer format) is no password to take as it is; an empty one is
       // nothing to fill.
@@ -154,16 +140,10 @@ class PosixKeys : public PasswordKeys {
     if (prefix == kV11 && !v11_) {
       std::tie(v11_, v11_why_) = KeyringKeys(keyring_);
     }
-    for (const Key& key : prefix == kV10 ? std::vector<Key>{kV10Key} : *v11_) {
-      std::optional<std::vector<uint8_t>> opened = crypto::aes_cbc::Decrypt(key, kIv, sealed.subspan(3u));
-      if (!opened) {
-        continue;
-      }
-      // A wrong key leaves bytes that are no text: try the next.
-      if (base::IsStringUTF8(base::as_string_view(*opened))) {
-        return opened;
-      }
-      crypto::SecureZeroBuffer(*opened);
+    const base::span<const Key> keys = prefix == kV10 ? base::span<const Key>(base::span_from_ref(kV10Key))
+                                                      : base::span<const Key>(*v11_);
+    if (std::optional<std::vector<uint8_t>> opened = cbc::Open(keys, sealed)) {
+      return opened;
     }
     why = prefix == kV11 && v11_->empty() ? v11_why_ : kSealedElsewhere;
     return std::nullopt;

@@ -136,6 +136,7 @@ constexpr Place kPlaces[] = {
     {"HOME", "Library/Application Support/Arc", "Arc"},
     {"LOCALAPPDATA", "Packages/TheBrowserCompany.Arc_*/LocalCache/Local/Arc", "Arc"},
     {"HOME", ".config/net.imput.helium", "Helium"},
+    {"HOME", "Library/Application Support/net.imput.helium", "Helium"},
     {"LOCALAPPDATA", "imput/Helium/User Data", "Helium"},
 };
 
