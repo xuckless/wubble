@@ -1,0 +1,27 @@
+The find bar in a skinned window (wubble): its border, not its shadow, keeps a gap in from the top-right corner of
+its box. Chrome lines the bar up by its insets, which were Material's thin shadow; wubble's thick-glass shadow
+(native-shadows.patch) is far wider, and the bar so placed hung out of the page and the window.
+--- a/chrome/browser/ui/views/find_bar_host.cc
++++ b/chrome/browser/ui/views/find_bar_host.cc
+@@ -34,6 +34,7 @@
+ #include "ui/views/widget/root_view.h"
+ #include "ui/views/widget/widget.h"
+ #include "ui/views/widget/widget_delegate.h"
++#include "wubble/skin.h"  // nogncheck
+ 
+ #if BUILDFLAG(IS_WIN)
+ #include <windows.h>
+@@ -669,6 +670,13 @@
+     x += find_bar_bounds.width() - prefsize.width() + insets.width();
+   }
+   int y = find_bar_bounds.y();
++  // wubble: the bar's border, not its shadow, keeps to the box, a gap in from
++  // its top-right corner: wubble's shadow (native-shadows.patch) is far wider
++  // than Material's, and lined up as Chrome does it hangs out of the page.
++  if (!base::i18n::IsRTL()) {
++    x -= insets.left() + wubble::skin::kGap;
++  }
++  y += wubble::skin::kGap - insets.top();
+   const gfx::Rect view_location(x, y, prefsize.width(), prefsize.height());
+ 
+   // When we get Find results back, we specify a selection rect, which we

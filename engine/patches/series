@@ -39,5 +39,6 @@ frame-resize.patch
 middle-click-autoscroll.patch
 caption-buttons.patch
 middle-click-cursor.patch
+find-bar.patch
 extension-side-panel.patch
 devtools-pane.patch
