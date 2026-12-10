@@ -13,6 +13,8 @@
 #include "content/public/browser/host_zoom_map.h"
 #include "content/public/browser/web_contents.h"
 #include "third_party/blink/public/common/page/page_zoom.h"
+#include "ui/aura/client/cursor_client.h"
+#include "ui/aura/window.h"
 #include "ui/base/cursor/cursor.h"
 #include "ui/base/cursor/mojom/cursor_type.mojom-shared.h"
 #include "ui/display/screen.h"
@@ -99,6 +101,13 @@ void AutoscrollMoved(content::WebContents* contents) {
 void AutoscrollEnds(content::WebContents* contents) {
   if (WubbleHostView* host = DrawnHost(contents); host && Running(*host)) {
     Send(*host, contents, base::Value("Pressed"));
+    // Blink asks for the page's cursor again only as the pointer next moves: show the pointer now (0.6.6 forced its
+    // default cursor), and the page's own replaces it with that move.
+    if (aura::Window* root = contents->GetNativeView()->GetRootWindow()) {
+      if (aura::client::CursorClient* client = aura::client::GetCursorClient(root)) {
+        client->SetCursor(ui::Cursor(Cursor::kPointer));
+      }
+    }
   }
 }
 
