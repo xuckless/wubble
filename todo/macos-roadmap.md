@@ -33,7 +33,7 @@ The Preact shell, the store (`wubble-core`), the agent relay (`wubble-mcp`, alre
 - [ ] **[L]** `//wubble` `BUILD.gn`: an `is_mac` block beside `is_linux` and `is_win`; the `_mac` seam files:
   - `frame_mac.mm`: a borderless full-size-content window, macOS's own traffic lights moved to where wubble draws them
     (native hover, full screen and tiling for free), the sidebar drag through `performWindowDragWithEvent:`, native
-    corners;
+    corners; written, unbuilt (`frame_mac.mm`, `mac-frame.patch`, the store's `Session::lights`);
   - the agent socket's peer check with `getpeereid`/`LOCAL_PEERCRED` (fails closed, like Linux and Windows);
   - paths under `~/Library/Application Support/Wubble`; agent app files at their macOS homes;
   - Chrome password import through the Keychain's "Chrome Safe Storage" (Chromium's `os_crypt` Mac, BSD-3);
