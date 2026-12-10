@@ -8,6 +8,7 @@
 #include <set>
 #include <utility>
 
+#include "build/build_config.h"
 #include "base/command_line.h"
 #include "base/containers/span.h"
 #include "base/environment.h"
@@ -76,8 +77,17 @@ constexpr size_t kMaxKey = 64;
 // MPD > Period > AdaptationSet > Representation) takes a round of its own.
 constexpr int kResolveRounds = 8;
 // The ffmpeg wubble ships beside its binary, then any on PATH and the usual places (0.6.6 save.rs find_ffmpeg).
+#if BUILDFLAG(IS_WIN)
+constexpr char kBundledFfmpeg[] = "wubble-ffmpeg.exe";
+constexpr char kPathFfmpeg[] = "ffmpeg.exe";
+constexpr char kPathSeparator[] = ";";
+constexpr std::array<std::string_view, 0> kFfmpegDirs = {};
+#else
 constexpr char kBundledFfmpeg[] = "wubble-ffmpeg";
-constexpr const char* kFfmpegDirs[] = {"/usr/local/bin", "/usr/bin"};
+constexpr char kPathFfmpeg[] = "ffmpeg";
+constexpr char kPathSeparator[] = ":";
+constexpr std::array<std::string_view, 2> kFfmpegDirs = {"/usr/local/bin", "/usr/bin"};
+#endif
 constexpr char kProtected[] = "Protected, cannot be saved";
 
 constexpr net::NetworkTrafficAnnotationTag kAnnotation = net::DefineNetworkTrafficAnnotation("wubble_media", R"(
@@ -358,7 +368,7 @@ class MediaWriter {
     files.dir = dir;
     files.output = output;
     for (size_t i = 0; i < tracks; ++i) {
-      files.tracks.push_back(Track{base::FilePath(output.value() + ".part" + base::NumberToString(i))});
+      files.tracks.push_back(Track{output.AddExtensionASCII("part" + base::NumberToString(i))});
     }
   }
 
@@ -555,19 +565,19 @@ class MediaWriter {
   static base::FilePath FindFfmpeg() {
     std::unique_ptr<base::Environment> env = base::Environment::Create();
     if (std::optional<std::string> chosen = env->GetVar("WUBBLE_FFMPEG")) {
-      const base::FilePath path(*chosen);
+      const base::FilePath path = base::FilePath::FromUTF8Unsafe(*chosen);
       return base::PathExists(path) && !base::DirectoryExists(path) ? path : base::FilePath();
     }
     std::vector<base::FilePath> candidates;
     if (base::FilePath exe; base::PathService::Get(base::DIR_EXE, &exe)) {
-      candidates.push_back(exe.Append(kBundledFfmpeg));
+      candidates.push_back(exe.AppendASCII(kBundledFfmpeg));
     }
-    for (std::string_view dir : base::SplitStringPiece(env->GetVar("PATH").value_or(""), ":", base::TRIM_WHITESPACE,
+    for (std::string_view dir : base::SplitStringPiece(env->GetVar("PATH").value_or(""), kPathSeparator, base::TRIM_WHITESPACE,
                                                        base::SPLIT_WANT_NONEMPTY)) {
-      candidates.push_back(base::FilePath(dir).Append("ffmpeg"));
+      candidates.push_back(base::FilePath::FromUTF8Unsafe(dir).AppendASCII(kPathFfmpeg));
     }
-    for (const char* dir : kFfmpegDirs) {
-      candidates.push_back(base::FilePath(dir).Append("ffmpeg"));
+    for (std::string_view dir : kFfmpegDirs) {
+      candidates.push_back(base::FilePath::FromUTF8Unsafe(dir).AppendASCII(kPathFfmpeg));
     }
     const auto found = std::ranges::find_if(
         candidates, [](const base::FilePath& p) { return base::PathExists(p) && !base::DirectoryExists(p); });
@@ -605,7 +615,7 @@ class MediaWriter {
                              const std::vector<int64_t>& cuts,
                              const std::string& container,
                              std::string& why) const {
-    const auto with = [&](std::string suffix) { return base::FilePath(part.value() + suffix); };
+    const auto with = [&](std::string suffix) { return part.AddExtensionASCII(suffix); };
     std::string data;
     if (!base::ReadFileToString(part, &data)) {
       why = base::StrCat({"cannot read ", part.AsUTF8Unsafe()});
@@ -624,7 +634,7 @@ class MediaWriter {
         why = "cannot write a period";
       }
       std::string quoted;
-      base::ReplaceChars(piece.value(), "'", "'\\''", &quoted);
+      base::ReplaceChars(piece.AsUTF8Unsafe(), "'", "'\\''", &quoted);
       list += base::StrCat({"file '", quoted, "'\n"});
     }
     const base::FilePath listed = with(".list");
@@ -633,8 +643,8 @@ class MediaWriter {
       why = "cannot write the period list";
     }
     if (why.empty()) {
-      why = Ffmpeg({"-f", "concat", "-safe", "0", "-i", listed.value(), "-map", "0", "-c", "copy", "-f",
-                    container == "Webm" ? "webm" : "mp4", output.value()});
+      why = Ffmpeg({"-f", "concat", "-safe", "0", "-i", listed.AsUTF8Unsafe(), "-map", "0", "-c", "copy", "-f",
+                    container == "Webm" ? "webm" : "mp4", output.AsUTF8Unsafe()});
     }
     for (const base::FilePath& f : pieces) {
       base::DeleteFile(f);
@@ -681,8 +691,8 @@ class MediaWriter {
                         std::string& said) const {
     if (parts.size() == 1 && join.remux) {
       const std::string why =
-          Ffmpeg({"-i", parts[0].value(), "-map", "0:v?", "-map", "0:a?", "-c", "copy", "-movflags", "+faststart",
-                  join.output.value()});
+          Ffmpeg({"-i", parts[0].AsUTF8Unsafe(), "-map", "0:v?", "-map", "0:a?", "-c", "copy", "-movflags", "+faststart",
+                  join.output.AsUTF8Unsafe()});
       if (why.empty()) {
         base::DeleteFile(parts[0]);
         saved = {join.output};
@@ -717,12 +727,12 @@ class MediaWriter {
     if (parts.size() != 2) {
       return "nothing to join";
     }
-    std::vector<std::string> args = {"-i", parts[0].value(), "-i", parts[1].value(), "-map", "0:v:0", "-map", "1:a:0",
+    std::vector<std::string> args = {"-i", parts[0].AsUTF8Unsafe(), "-i", parts[1].AsUTF8Unsafe(), "-map", "0:v:0", "-map", "1:a:0",
                                      "-c", "copy"};
     if (join.container == "Mp4") {
       args.insert(args.end(), {"-movflags", "+faststart"});
     }
-    args.push_back(join.output.value());
+    args.push_back(join.output.AsUTF8Unsafe());
     std::string why = Ffmpeg(args);
     if (why.empty()) {
       base::DeleteFile(parts[0]);

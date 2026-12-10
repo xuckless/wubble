@@ -100,9 +100,9 @@ class WubbleHostView : public views::View,
   // Puts a host on `browser` when wubble draws it and it has none yet (its BrowserView must be in its widget).
   // `fit_page`: a popup a page made is grown around its page (the size window.open asked is the page's, as in 0.6.6).
   static void Attach(BrowserWindowInterface* browser, bool fit_page = true);
-  // A new little window of `near`'s profile, hosted and not shown yet, centred on `near`'s display at the design's
+  // A new little window of `opener`'s profile, hosted and not shown yet, centred on `opener`'s display at the design's
   // size (Effect::OpenTab's LittleWindow host).
-  static BrowserWindowInterface* OpenLittle(WubbleHostView& near);
+  static BrowserWindowInterface* OpenLittle(WubbleHostView& opener);
   // The window of `profile` showing a space that was active last: where links from other apps open little windows
   // from, and where a little window's page goes (little.adopt).
   static WubbleHostView* LastWindow(const Profile* profile);
@@ -166,9 +166,9 @@ class WubbleHostView : public views::View,
   // Where Chrome's bubbles for the shell's buttons hang from (the extensions menu, an action's popup: the rect the
   // shell last gave), and their arrow.
   views::View* Anchor(views::BubbleBorder::Arrow* arrow) const;
-  // The pointer moved over the page the status bubble shows a link of (`near`: by the bubble's corner) or left it: the
+  // The pointer moved over the page the status bubble shows a link of (`pointer_near`: by the bubble's corner) or left it: the
   // bubble moves to the page's other corner out of its way, and back (notices.cc).
-  void AvoidPointer(bool near);
+  void AvoidPointer(bool pointer_near);
 
   // Where Chrome's bubbles of its location icon hang from (page info, permission prompts, the zoom bubble: the site icon
   // of the shell's address field, as the shell last gave it), and their arrow; null while the address field is not on

@@ -6,7 +6,7 @@
 import("//build/compiled_action.gni")
 import("//build/rust/rust_static_library.gni")
 
-assert(is_linux)
+assert(is_linux || is_win)
 
 # The store: crates/wubble-core, which engine/apply.sh copies to core/ here, built with Chromium's own Rust
 # toolchain and its vendored serde (Cargo runs its tests: cargo test --workspace).
@@ -166,8 +166,10 @@ source_set("wubble") {
   sources = [
     "agent_apps.cc",
     "agent_apps.h",
+    "agent_apps_file.h",
     "agents.cc",
     "agents.h",
+    "agents_socket.h",
     "autofill.cc",
     "autofill.h",
     "autoscroll.cc",
@@ -183,6 +185,7 @@ source_set("wubble") {
     "hooks.h",
     "import.cc",
     "import.h",
+    "import_keyring.h",
     "install_hooks.h",
     "media.cc",
     "media.h",
@@ -211,6 +214,7 @@ source_set("wubble") {
     "page_script.h",
     "page_tools.cc",
     "page_tools.h",
+    "paths.h",
     "pages.cc",
     "pages.h",
     "pages_agents.cc",
@@ -242,9 +246,11 @@ source_set("wubble") {
     "video.h",
     "webui.cc",
     "webui.h",
+    "window_platform.h",
     "wubble.cc",
     "wubble.h",
   ]
+
   sources += get_target_outputs(":shell_assets")
   sources += get_target_outputs(":page_scripts")
   data_deps = [ ":fonts" ]
@@ -319,7 +325,6 @@ source_set("wubble") {
     "//content/public/browser",
     "//content/public/common",
     "//crypto",
-    "//dbus",
     "//extensions/browser",
     "//extensions/common",
     "//extensions/common:mojom",
@@ -349,10 +354,33 @@ source_set("wubble") {
     "//ui/gfx/animation/keyframe",
     "//ui/menus",
     "//ui/platform_window",
-    "//ui/platform_window/wm",
     "//ui/shell_dialogs",
     "//ui/views",
     "//ui/views/controls/webview",
     "//url",
   ]
+
+  # One implementation each of what the platform decides (the headers say which): Linux's, then Windows'.
+  if (is_linux) {
+    sources += [
+      "agent_apps_posix.cc",
+      "agents_socket_posix.cc",
+      "import_keyring_linux.cc",
+      "updates_linux.cc",
+      "window_platform_linux.cc",
+    ]
+    deps += [
+      "//dbus",
+      "//ui/platform_window/wm",
+    ]
+  }
+  if (is_win) {
+    sources += [
+      "agent_apps_win.cc",
+      "agents_socket_win.cc",
+      "import_keyring_win.cc",
+      "updates_win.cc",
+      "window_platform_win.cc",
+    ]
+  }
 }
