@@ -9,6 +9,10 @@ state store (`wubble-core`). This page summarises; the items are in the plans.
   · **0.6.6 features and their code:** [docs/port-from-066.md](docs/port-from-066.md)
 
 ## Where it stands (2026-12-10)
+- **Released 0.7.0** (tag `v0.7.0`), Linux, offered to 0.6.x through the update manifests. **macOS 0.7.0** is built and
+  checked on the Mac and waits on the owner's signing run in Terminal (the login Keychain); then its archive is signed
+  here, added to the release and to the manifests ([docs/release.md](docs/release.md), steps 3 to 6), and the site's
+  `VERSION` (still 0.6.3) moves to 0.7.0.
 - **Linux:** Phases 0 and 1 done but for hand checks, packaging and the macOS base (on hold); Phase 2 daily-drivable; the 0.6.6 features ported
   but the orbs and the print sheet. Rounds 3 and 4 of lanes merged; round 3 is built and was hand-checked.
 - **Windows:** the code is written and merged (the build, the platform seams, frame, agents, fonts, imports, updates),
