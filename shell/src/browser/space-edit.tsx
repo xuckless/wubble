@@ -14,7 +14,8 @@ import './space-edit.css';
 
 /** What the editor needs of a Space (the store's row as the shell or Settings holds it). */
 export interface Editable { id: number; name: string; icon: string; accent: string; agent?: boolean }
-export interface SpaceOps { rename(name: string): void; icon(icon: string): void; tint(accent: string): void; remove(): void }
+/** `remove`: the editor's own delete button (the Spaces popup's); Settings deletes from its list editor instead. */
+export interface SpaceOps { rename(name: string): void; icon(icon: string): void; tint(accent: string): void; remove?(): void }
 
 /** The Space colours, the design's order (0.6.6 SpaceColours.all). */
 export const SPACE_COLOURS = [['Sky', color.sky], ['Lilac', color.lilac], ['Blush', color.blush], ['Mint', color.mint], ['Amber', color.amber], ['Coral', color.coral]] as const;
@@ -25,7 +26,7 @@ export const nextIcon = (icon: string) => {
   return ids[(ids.indexOf(icon) + 1) % ids.length];
 };
 
-export function SpaceEdit({ sp, ops, last }: { sp: Editable; ops: SpaceOps; /** the only Space: it stays */ last: boolean }) {
+export function SpaceEdit({ sp, ops, last = false }: { sp: Editable; ops: SpaceOps; /** the only Space: it stays */ last?: boolean }) {
   // the delete button's first press; any other focus or leaving the editor takes it back
   const [asked, setAsked] = useState(false);
   const commit = (el: HTMLInputElement) => {
@@ -49,10 +50,10 @@ export function SpaceEdit({ sp, ops, last }: { sp: Editable; ops: SpaceOps; /** 
       {SPACE_COLOURS.map(([name, hex]) => <button key={name} class="wb-sp-sw wb-press" role="radio" aria-label={name} title={name}
         aria-checked={hex === sp.accent} style={{ background: hex }} onClick={() => { if (hex !== sp.accent) ops.tint(hex); }} />)}
     </div>
-    <button class={`wb-sp-del wb-press${asked ? ' asked' : ''}`} disabled={last} title={last ? 'The last Space stays' : undefined}
-      onClick={() => (asked ? ops.remove() : setAsked(true))}>
+    {ops.remove && <button class={`wb-sp-del wb-press${asked ? ' asked' : ''}`} disabled={last} title={last ? 'The last Space stays' : undefined}
+      onClick={() => (asked ? ops.remove!() : setAsked(true))}>
       <Icon name="trash" />
       <span>{asked ? `Press again to delete ${sp.name} and close its tabs` : 'Delete Space'}</span>
-    </button>
+    </button>}
   </div>;
 }
