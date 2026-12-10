@@ -625,10 +625,15 @@ export function SettingsPage() {
       case 'shotOutput': return { ctl: cur && seg(r.id, r.title, [{ id: 'both', label: 'Both' }, { id: 'file', label: 'Downloads' }, { id: 'clipboard', label: 'Clipboard' }], cur.pagetools.shot, x => set('shotOutput', x as PageToolPrefs['shot'])) };
       case 'quality': return { ctl: cur && seg(r.id, r.title, (st.qualities ?? []).map(id => ({ id, label: id[0].toUpperCase() + id.slice(1) })), cur.media.quality, x => set('quality', x)) };
       case 'minBytes': return { ctl: cur && seg(r.id, r.title, MIN_BYTES, String(cur.media.min_bytes), x => set('minBytes', Number(x))) };
-      case 'saveDir': return { ctl: cur && <label class="st-search wb-thin wb-film">
-        <input type="text" value={cur.media.save_dir} placeholder="Downloads" aria-label={r.title} spellcheck={false}
-          onChange={e => set('saveDir', e.currentTarget.value)} />
-      </label> };
+      case 'saveDir': return { ctl: cur && <>
+        <label class="st-search wb-thin wb-film">
+          <input type="text" value={cur.media.save_dir} placeholder="Downloads" aria-label={r.title} spellcheck={false}
+            onChange={e => set('saveDir', e.currentTarget.value)} />
+        </label>
+        <button class="tp-btn wb-press" aria-label="Choose the folder" onClick={() => request('media.folder', {}).catch(() => {})}>
+          <span class="tp-btn-body wb-thin wb-film">Choose…</span>
+        </button>
+      </> };
       case 'sidebar': return { ctl: cur && seg(r.id, r.title, [{ id: 'Extended', label: 'Full' }, { id: 'Rail', label: 'Icons' }, { id: 'Hidden', label: 'Hidden' }], cur.sidebar.mode, x => set('sidebar', x as Saved['sidebar']['mode'])) };
       case 'touch': return { ctl: cur && seg(r.id, r.title, [{ id: 'Auto', label: 'Auto' }, { id: 'Touch', label: 'Always' }, { id: 'Mouse', label: 'Never' }], cur.appearance.touch, x => set('touch', x as Saved['appearance']['touch'])) };
       case 'freeze': case 'discard': {

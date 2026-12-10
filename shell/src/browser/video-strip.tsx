@@ -7,8 +7,8 @@
 // into a tab at the page's right edge; only a click on the tab opens it again) and close (until the next page; a
 // secondary click hides the controls on the site), and the media downloader's save (its progress on the button; a press
 // saves or opens its menu, as media/downloader.rs decides) and quality (its menu of every quality and subtitle, and the
-// page's downloads, in the slot under the strip the speeds use: one menu at a time). Left out with what they need: the
-// frame screenshot and SponsorBlock's marks (their own roadmap items).
+// page's downloads, in the slot under the strip the speeds use: one menu at a time). The frame button is a
+// screenshot of the video's box (shot.rs ShotRequest::Rect; where it goes is the screenshot setting).
 // Whether and how long they show is the store's (video.rs, Surface::VideoStrip, driven by ../overlay.tsx): this file
 // reports where the pointer is (VideoPointer: on the controls, or gone) and the controls used (VideoCommand); the host
 // gives TOP the pointer over the panels it reports alone, and the page under keeps the rest.
@@ -20,7 +20,7 @@ import { Icon } from './icons';
 import type { Rect } from './popover';
 
 /** video.rs VideoCmd as serde writes it. */
-type Cmd = 'PlayPause' | 'Speeds' | 'SaveMenu' | 'Loop' | 'Mute' | 'Pip' | 'Collapse' | 'Expand' | 'Dismiss' | 'HideSite' | { Rate: number } | { Seek: number };
+type Cmd = 'PlayPause' | 'Speeds' | 'SaveMenu' | 'Loop' | 'Mute' | 'Pip' | 'Frame' | 'Collapse' | 'Expand' | 'Dismiss' | 'HideSite' | { Rate: number } | { Seek: number };
 /** The host's view of the controls (WubbleHostView::StripVideo): the video's box and its page's in the window, the
  *  video (video.rs VideoState; `duration` null for a live stream), the Ui and the speeds offered. */
 export interface StripVideo {
@@ -110,6 +110,7 @@ export function VideoStrip({ v, leaving, strip, tab, speeds, onDone }: {
       </button>
       {btn('Loop', 'loop', 'Loop', video.looped)}
       {btn('Picture in picture', 'pip', 'Pip')}
+      {btn('Save this frame', 'camera', 'Frame')}
       {btn(video.muted ? 'Unmute' : 'Mute', video.muted ? 'muted' : 'speaker', 'Mute', video.muted)}
       {save && <button class={`wb-ib wb-press wb-vsave${open === 'Save' ? ' wb-ib-on' : ''}`} aria-label={save.label} title={save.label}
         onClick={() => media({ type: 'MediaPress' })}>
