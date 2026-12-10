@@ -13,6 +13,7 @@
 #ifndef WUBBLE_UPDATES_H_
 #define WUBBLE_UPDATES_H_
 
+#include "base/functional/callback.h"
 #include "base/memory/raw_ref.h"
 #include "base/memory/weak_ptr.h"
 #include "base/timer/timer.h"
@@ -52,9 +53,9 @@ class Watch {
   base::WeakPtrFactory<Watch> weak_factory_{this};
 };
 
-// Whether another wubble than the running one is installed (a package manager or the installer put it there). Blocking:
-// a thread pool task. Per platform: updates_linux.cc, updates_win.cc.
-bool Replaced();
+// Replies on the caller's sequence whether another wubble than the running one is installed (a package manager or the
+// installer put it there). Per platform: updates_linux.cc, updates_win.cc.
+void CheckReplaced(base::OnceCallback<void(bool)> reply);
 
 }  // namespace wubble::updates
 
