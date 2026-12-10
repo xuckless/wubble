@@ -11,7 +11,7 @@
 import type { RefObject } from 'preact';
 import { useLayoutEffect, useState } from 'preact/hooks';
 import { request } from '../bridge';
-import { SideBody, sideMenu } from './chrome';
+import { SideBody, sideMenu, useWindowDrag } from './chrome';
 import { Icon } from './icons';
 import { act, type Store } from './model';
 
@@ -33,7 +33,9 @@ export function SidebarButton({ leaving, panel, onDone }: { leaving: boolean; pa
 
 /** The hidden sidebar slid in as a card at the window's left edge, at the extended width. */
 export function SidebarPeek({ store, panel, onIn }: { store: Store; panel: RefObject<HTMLElement>; onIn(): void }) {
-  return <aside ref={panel} class="wb-side wb-side-peek wb-thick wb-glass" aria-label="Sidebar" style={{ width: `${store.state.value.width}px` }}
+  // its glass moves the window, as BOTTOM's sidebar's
+  const drag = useWindowDrag();
+  return <aside {...drag} ref={panel} class="wb-side wb-side-peek wb-thick wb-glass" aria-label="Sidebar" style={{ width: `${store.state.value.width}px` }}
     onAnimationEnd={e => { if (e.target === e.currentTarget) onIn(); }}
     onPointerLeave={() => request('overlay.close', { surface: 'SidebarPeek' })} onContextMenu={sideMenu}>
     <SideBody store={store} compact={false} />

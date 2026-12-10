@@ -124,20 +124,28 @@ export function Lights() {
   </div>;
 }
 
-/** A press on a [data-drag] area moves the window once the pointer travels this far (px) with the button held. */
+/** A press on a drag area moves the window once the pointer travels this far (px) with the button held. */
 const DRAG_SLOP = 4;
+/** What moves the window, matched on the pressed element itself (what it holds keeps its own press): the frame and a
+ *  little window's bar ([data-drag]), and the sidebar's glass where no control is (0.6.6's MoveArea under the whole
+ *  sidebar): its background, its sections' gaps, the Space's name, the tab list below its rows and the bottom bar's
+ *  gaps; BOTTOM's sidebar, rail or extended, and TOP's peek of a hidden one. */
+const DRAG_AREAS = '[data-drag], .wb-side, .wb-side-top, .wb-lights, .wb-nav, .wb-address-row, .wb-favs, .wb-space-name, '
+  + '.wb-space-name > .wb-in, .wb-tabs-wrap, .wb-side-bottom';
+const dragArea = (e: Event) => (e.target as Element).matches(DRAG_AREAS);
 
-/** The window moves from its frame ([data-drag]): a press, then travel; a double click maximizes. */
+/** The window moves from its drag areas (DRAG_AREAS): a press, then travel; a double click maximizes. A right click is
+ *  not a press here: the sidebar's glass keeps its menu (sideMenu). */
 export function useWindowDrag() {
   const press = useRef<{ x: number; y: number } | null>(null);
   return {
-    onPointerDown: (e: PointerEvent) => { press.current = e.button === 0 && (e.target as Element).hasAttribute('data-drag') ? { x: e.x, y: e.y } : null; },
+    onPointerDown: (e: PointerEvent) => { press.current = e.button === 0 && dragArea(e) ? { x: e.x, y: e.y } : null; },
     onPointerMove: (e: PointerEvent) => {
       const p = press.current;
       if (p && Math.hypot(e.x - p.x, e.y - p.y) > DRAG_SLOP) { press.current = null; request('window.drag'); }
     },
     onPointerUp: () => { press.current = null; },
-    onDblClick: (e: MouseEvent) => { if ((e.target as Element).hasAttribute('data-drag')) windowCommand('maximize')(); },
+    onDblClick: (e: MouseEvent) => { if (dragArea(e)) windowCommand('maximize')(); },
   };
 }
 
@@ -175,7 +183,7 @@ export function SideBody({ store, compact, out }: { store: Store; compact: boole
     if (tab) act.history(s, tab.id, forward, { x: r.left, y: r.bottom });
   };
   return <>
-    <div class="wb-side-top" data-drag="" data-ride="">
+    <div class="wb-side-top" data-ride="">
       <Lights />
       {!compact && <div class="wb-nav">
         <button class="wb-ib wb-press" aria-label={hidden ? 'Show sidebar' : 'Hide sidebar'} {...tipOf(0)} onClick={() => act.sidebar(hidden ? 'extended' : 'hidden')}><Icon name="sidebar" /></button>
@@ -198,7 +206,7 @@ export function SideBody({ store, compact, out }: { store: Store; compact: boole
     {!compact && <div class="wb-space-name" data-ride="">
       <span key={sp.id} class="wb-in">{s.private ? <PrivateChip name={sp.name} accent={sp.accent} /> : sp.name}</span>
     </div>}
-    <div class="wb-tabs-wrap" data-ride="" onDblClick={e => { if (e.target === e.currentTarget) openCommand('new')({ x: e.clientX, y: e.clientY }); }}>
+    <div class="wb-tabs-wrap" data-ride="">
       <TabList key={sp.id} items={sp.items} active={sp.active} rail={compact} touch={s.touch} accent={sp.accent} split={sp.split?.ids}
         onPick={row => act.pick(store.get(), row)} onClose={act.close} onDrop={act.drop} onDropOnto={(item, target) => act.dropOnto(store.get(), item, target)} onToggle={act.toggle}
         onMenu={(target, at) => act.menu(store.get(), target, at)} onMute={act.mute} onStopAgents={act.stopAgents} onRename={act.rename} renaming={s.renaming}
