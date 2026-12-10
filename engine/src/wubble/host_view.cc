@@ -854,6 +854,8 @@ Result WubbleHostView::Call(std::string_view op, const base::DictValue& args) {
              "PageTool",       "SetPageTools",
              // the video controls' save button and menu (media/downloader.rs)
              "MediaPress",     "MediaSave",     "MediaSaveSubtitle", "MediaCommand",
+             // the command bar's Undo tidy tabs (the toast's own button is the store's)
+             "UndoTidyTabs",
          };
          ASSIGN_OR_RETURN(base::DictValue action, ActionOf(args, kShellActions));
          // the time is the store's clock, whatever the page says (the video controls' hold)
@@ -881,6 +883,7 @@ Result WubbleHostView::Call(std::string_view op, const base::DictValue& args) {
        [](WubbleHostView& host, const base::DictValue&) -> Result {
          host.Report(Action("TidyTabs")
                          .Set("window", host.window_)
+                         .Set("now", NowMs())
                          .Set("sites", SitesOf(Store::Of(host.profile_).state())));
          return base::Value();
        }},
@@ -1946,6 +1949,8 @@ bool WubbleHostView::Command(int id) {
     std::string_view shortcut;
     // a page tool (pagetools.rs Tool, as serde writes it)
     std::string_view tool;
+    // an action of the store with only {window, now} (Action::QuitPressed)
+    std::string_view action;
   };
   static constexpr Taken kTaken[] = {
       {IDC_NEW_TAB, false, "new"},
@@ -1970,6 +1975,8 @@ bool WubbleHostView::Command(int id) {
       {IDC_SAVE_PAGE, false, {}, R"("Sidebar")"},
       // Alt+F (and Alt+E): link hints, 0.6.6's key; a hosted window shows no app menu
       {IDC_SHOW_APP_MENU, false, {}, {}, R"("Hints")"},
+      // Ctrl+Q: the store warns first when Settings > Warn before quitting is on, then quits (Effect::Quit)
+      {IDC_EXIT, true, {}, {}, {}, "QuitPressed"},
   };
   const auto* row = std::ranges::find(kTaken, id, &Taken::command);
   const bool fullscreen = GetWidget() && GetWidget()->IsFullscreen();
@@ -1979,6 +1986,10 @@ bool WubbleHostView::Command(int id) {
   }
   if (!row->tool.empty()) {
     UseTool(row->tool);
+    return true;
+  }
+  if (!row->action.empty()) {
+    Report(Action(row->action).Set("window", window_).Set("now", NowMs()));
     return true;
   }
   if (!row->shortcut.empty()) {

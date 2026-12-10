@@ -21,6 +21,7 @@
 #include "base/task/sequenced_task_runner.h"
 #include "base/task/thread_pool.h"
 #include "base/time/time.h"
+#include "chrome/browser/lifetime/application_lifetime.h"
 #include "chrome/browser/media/webrtc/media_capture_devices_dispatcher.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/resource_coordinator/lifecycle_unit_state.mojom.h"
@@ -476,6 +477,8 @@ const Store::EffectRow Store::kEffects[] = {
          MuteSite(store.profile_, *site, effect.FindBool("muted").value_or(false));
        }
      }},
+    // {}: the quit key, past the warning (quit.rs): Chrome's Exit.
+    {"Quit", [](Store&, const base::DictValue&) { chrome::AttemptUserExit(); }},
     // {text}: the tab menu's Copy Link.
     {"Clipboard",
      [](Store&, const base::DictValue& effect) {

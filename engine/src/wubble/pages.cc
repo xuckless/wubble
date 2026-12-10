@@ -218,7 +218,7 @@ constexpr Op kStartOps[] = {
 // ----- the settings page
 
 // The settings the store owns, as Settings shows them: a row here and in settings.tsx WRITE.
-constexpr std::string_view kSettings[] = {"sidebar", "sleep", "appearance", "agents", "archive", "boosting", "sponsor", "pagetools", "media"};
+constexpr std::string_view kSettings[] = {"sidebar", "sleep", "appearance", "agents", "archive", "boosting", "sponsor", "pagetools", "media", "warn_quit"};
 
 // The start page's slice (the Space, for the accent; appearance) with {sidebar, sleep}, the same from a new store
 // (`defaults`, what Reset goes back to), Chrome's version (About) and the profile import's status (Import,
@@ -264,7 +264,7 @@ constexpr Op kSettingsOps[] = {
      [](PageHandler& page, const base::DictValue& args) -> Result {
        static constexpr std::string_view kSettingsActions[] = {"SetAgents",   "SetAppearance", "SetPageTools", "SetSidebarMode",
                                                                "SetSleep",    "SetArchive",    "SetBoosting",  "SetSponsor",
-                                                               "SetMedia"};
+                                                               "SetMedia",    "SetWarnQuit"};
        ASSIGN_OR_RETURN(base::DictValue action, ActionOf(args, kSettingsActions));
        Store::Of(page.profile()).Dispatch(std::move(action));
        return base::Value();
