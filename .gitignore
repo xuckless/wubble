@@ -1,10 +1,9 @@
 /target
 /.local
 /dist
-/vendor/cef
 *.log
 .env
-/.cef-cache
-/target-run
 /qa-report
 __pycache__/
+/shell/node_modules
+/shell/dist
