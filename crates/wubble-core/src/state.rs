@@ -258,6 +258,20 @@ pub struct Appearance {
     pub calm: bool,
     /// Touch-sized rows (44 px): under a finger (`Auto`), always or never (0.6.6's `ui.touch_sizing`).
     pub touch: crate::touch::Sizing,
+    /// Light or dark, or the device's: what pages are told to prefer.
+    pub scheme: Scheme,
+}
+
+/// The appearance asked for (Settings > Appearance, Phi's System/Light/Dark): the device's, light or dark. Pages are
+/// told it (`prefers-color-scheme`) where their site has no theme of its own (`pagetheme.rs`); wubble's own window
+/// stays dark until it has a light look (docs/decisions.md, "Light and dark").
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum Scheme {
+    /// Pages follow the device, as they did before the setting (engine/patches/native-dark.patch).
+    #[default]
+    System,
+    Light,
+    Dark,
 }
 
 /// Agent sessions (wubble's settings page, Agents (MCP)): `host` lets an agent app reach the browser

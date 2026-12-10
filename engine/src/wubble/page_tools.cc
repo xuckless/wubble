@@ -569,6 +569,17 @@ void PageTools::Hook() {
     const std::string theme = store->PageTheme(url.spec());
     return theme == "dark" ? std::optional(true) : theme == "light" ? std::optional(false) : std::nullopt;
   };
+  g_wubble_page_scheme = [](content::WebContents* contents) -> std::optional<bool> {
+    // web pages only, as the page theme: never the shell's or Chrome's own pages
+    const GURL& url = contents->GetLastCommittedURL();
+    Store* store = url.SchemeIsHTTPOrHTTPS() ? Store::Find(ProfileOf(contents)) : nullptr;
+    if (!store) {
+      return std::nullopt;
+    }
+    // state.rs Scheme, as serde writes it
+    const std::string scheme = store->PageScheme();
+    return scheme == "Dark" ? std::optional(true) : scheme == "Light" ? std::optional(false) : std::nullopt;
+  };
   // prefs.rs motion ("auto", "reduce", "allow") and contrast ("auto", "more", "forced"), for web pages only
   g_wubble_page_media = [](content::WebContents* contents, blink::web_pref::WebPreferences* prefs) {
     Profile* profile = ProfileOf(contents);

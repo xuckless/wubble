@@ -625,6 +625,42 @@ fn setters_change_one_field_and_persist() {
 }
 
 #[test]
+fn a_new_scheme_has_every_page_told_again() {
+    let (mut s, rows) = world();
+    let scheme = |scheme| A::SetAppearance {
+        appearance: Appearance {
+            scheme,
+            ..Appearance::default()
+        },
+    };
+    let mut all: Vec<TabId> = rows
+        .iter()
+        .filter_map(|r| s.session.tab_of(Holder::Row(*r)))
+        .collect();
+    all.sort();
+    assert_eq!(
+        Appearance::default().scheme,
+        Scheme::System,
+        "pages follow the device at first"
+    );
+    for (name, to, want) in [
+        (
+            "dark",
+            Scheme::Dark,
+            vec![E::PageTheme { tabs: all.clone() }, E::Persist],
+        ),
+        ("the same", Scheme::Dark, vec![]),
+        (
+            "the device's",
+            Scheme::System,
+            vec![E::PageTheme { tabs: all.clone() }, E::Persist],
+        ),
+    ] {
+        assert_eq!(reduce(&mut s, scheme(to)), want, "{name}");
+    }
+}
+
+#[test]
 fn a_space_container_moves_its_live_tabs() {
     let (mut s, [a, b, c, _]) = world();
     let unloaded = add(&mut s, Place::Pinned(S1), "https://p.test/", false);

@@ -1365,7 +1365,14 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
         Action::SetSidebarWidth { width } => {
             state.saved.sidebar.width = width.clamp(SIDEBAR_MIN, SIDEBAR_MAX)
         }
-        Action::SetAppearance { appearance } => state.saved.appearance = appearance,
+        Action::SetAppearance { appearance } => {
+            let before = std::mem::replace(&mut state.saved.appearance, appearance);
+            // every page is told the scheme again
+            if before.scheme != appearance.scheme {
+                let tabs = state.session.tabs.keys().copied().collect();
+                fx.push(Effect::PageTheme { tabs });
+            }
+        }
         Action::SetAgents { agents } => {
             // Not hosting, no agent app is connected for this profile (Chrome closes them).
             if !agents.host {

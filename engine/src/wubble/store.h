@@ -132,6 +132,8 @@ class Store : public base::SupportsUserData::Data,
   }
   // The theme the page at `url` is shown as (pagetools.rs theme_of): auto, dark or light.
   std::string PageTheme(std::string_view url) const { return std::string(core_->page_theme(Bytes(url))); }
+  // What pages whose theme leaves it are told to prefer (state.rs Scheme): Light, Dark or System (the device's).
+  std::string PageScheme() const { return std::string(core_->page_scheme()); }
   // The request of the Effect::OpenTab running now: the tab Chrome inserts meanwhile is its answer.
   std::optional<double> opening() const { return opening_; }
 
