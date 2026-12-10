@@ -128,7 +128,7 @@ Result DispatchHere(PageHandler& page, base::DictValue action) {
   if (!host) {
     return base::unexpected("not in a window of ours");
   }
-  Store::Of(page.profile()).Dispatch(std::move(action.Set("window", host->window())));
+  Store::Of(page.profile()).Dispatch(std::move(action).Set("window", host->window()));
   return base::Value();
 }
 
@@ -359,7 +359,7 @@ constexpr const Page* kPages[] = {
 }  // namespace
 
 std::unique_ptr<content::WebUIMessageHandler> PageHandlerFor(std::string_view host) {
-  const auto* page = std::ranges::find(kPages, host, [](const Page* row) { return row->host; });
+  const Page* const* page = std::ranges::find(kPages, host, [](const Page* row) { return row->host; });
   return page == std::end(kPages) ? nullptr : std::make_unique<PageHandler>(**page);
 }
 

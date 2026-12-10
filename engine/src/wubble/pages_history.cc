@@ -153,7 +153,7 @@ base::Value HistoryState(PageHandler& page) {
       closed.Append(dict->Clone());
     }
   }
-  return base::Value(out.Set("closed", std::move(closed)).Set("canDelete", CanDelete(page)));
+  return base::Value(std::move(out).Set("closed", std::move(closed)).Set("canDelete", CanDelete(page)));
 }
 
 constexpr Op kHistoryOps[] = {

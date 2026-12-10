@@ -80,7 +80,7 @@ base::Value NodeOf(BookmarkModel* model, const BookmarkNode* node) {
                             .Set("title", node->GetTitle())
                             .Set("fixed", !Editable(model, node));
   if (node->is_url()) {
-    return base::Value(std::move(out.Set("url", node->url().spec())));
+    return base::Value(std::move(out).Set("url", node->url().spec()));
   }
   base::ListValue children;
   for (const auto& child : node->children()) {
@@ -88,9 +88,9 @@ base::Value NodeOf(BookmarkModel* model, const BookmarkNode* node) {
       children.Append(NodeOf(model, child.get()));
     }
   }
-  return base::Value(std::move(out.Set("folder", true)
+  return base::Value(std::move(out).Set("folder", true)
                                    .Set("managed", model->client()->IsNodeManaged(node))
-                                   .Set("children", std::move(children))));
+                                   .Set("children", std::move(children)));
 }
 
 // {loaded, editable, tree: [Chrome's top folders, each a NodeOf]}.
@@ -98,7 +98,7 @@ base::Value BookmarksState(PageHandler& page) {
   BookmarkModel* model = page.part<Bookmarks>().model();
   base::DictValue out = base::DictValue().Set("editable", CanEdit(page));
   if (!model || !model->loaded()) {
-    return base::Value(std::move(out.Set("loaded", false)));
+    return base::Value(std::move(out).Set("loaded", false));
   }
   base::ListValue tree;
   for (const auto& top : model->root_node()->children()) {
@@ -106,7 +106,7 @@ base::Value BookmarksState(PageHandler& page) {
       tree.Append(NodeOf(model, top.get()));
     }
   }
-  return base::Value(std::move(out.Set("loaded", true).Set("tree", std::move(tree))));
+  return base::Value(std::move(out).Set("loaded", true).Set("tree", std::move(tree)));
 }
 
 // The model and the node `args` names by `key` when the user may edit bookmarks; none otherwise.

@@ -109,7 +109,7 @@ base::Value DownloadsState(PageHandler& page) {
                     .Set("dangerous", item->IsDangerous())
                     .Set("insecure", item->IsInsecure()));
   }
-  return base::Value(std::move(out.Set("items", std::move(list))));
+  return base::Value(std::move(out).Set("items", std::move(list)));
 }
 
 // The listed download `args` names by `id`.
