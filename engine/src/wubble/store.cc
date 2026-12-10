@@ -45,6 +45,7 @@
 #include "ui/base/window_open_disposition.h"
 #include "url/gurl.h"
 #include "wubble/agents.h"
+#include "wubble/autofill.h"
 #include "wubble/boost.h"
 #include "wubble/hooks.h"
 #include "wubble/host_view.h"
@@ -569,6 +570,16 @@ const Store::EffectRow Store::kEffects[] = {
      }},
     // {source, report}: the import waiting for its Action::Import hears what the store added.
     {"Imported", [](Store& store, const base::DictValue& effect) { ProfileImport::Of(store.profile_).Imported(effect); }},
+    // Password autofill (autofill.rs, //wubble/autofill.h): {window, popup, command} to Chrome's popup; {window, prompt,
+    // answer} to its offer to save; {tab}: its dropdown on the page's login form (the key chip).
+    {"Autofill", [](Store& store, const base::DictValue& effect) { RunAutofill(store.profile_, effect); }},
+    {"PasswordAnswer", [](Store&, const base::DictValue& effect) { AnswerPassword(effect); }},
+    {"ShowLogins",
+     [](Store& store, const base::DictValue& effect) {
+       if (tabs::TabInterface* tab = TabOf(store.profile_, effect)) {
+         ShowLogins(tab->GetContents());
+       }
+     }},
 };
 
 // static

@@ -31,6 +31,8 @@ class WubbleHostView;
 
 // The page's tab and the host whose window shows it, when a hosted window has it.
 std::pair<tabs::TabInterface*, WubbleHostView*> HostOf(content::WebContents* contents);
+// The host drawing `contents`' window, for what wubble draws over a page (a normal window, never a little one).
+WubbleHostView* DrawnHost(content::WebContents* contents);
 
 // Installs the status bubble's hooks; from wubble::Start.
 void StartNotices();

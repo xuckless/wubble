@@ -117,6 +117,7 @@
 #include "url/gurl.h"
 #include "url/origin.h"
 #include "wubble/agents.h"
+#include "wubble/autofill.h"
 #include "wubble/autoscroll.h"
 #include "wubble/extensions.h"
 #include "wubble/notices.h"
@@ -186,7 +187,7 @@ constexpr float kLittleShare = 2.f / 3;
 constexpr std::string_view kSurfaceNames[] = {
     "CommandBar",   "Peek",  "AgentSheet",    "Spaces",      "Extensions", "Menu",      "SiteMenu",
     "ShotPicker",   "VideoStrip", "TabCard",  "Tooltip",     "StatusBubble", "Toast",   "SidebarButton",
-    "SidebarPeek",  "Boost", "ReaderDock",    "Autoscroll"};
+    "SidebarPeek",  "Boost", "ReaderDock",    "Autoscroll",  "Autofill",   "PasswordChip", "PasswordPrompt"};
 constexpr size_t kFirstOverPage = 8;
 static_assert(kSurfaceNames[kFirstOverPage] == "VideoStrip");
 constexpr auto kTakeAll = base::span(kSurfaceNames).first<kFirstOverPage>();
@@ -194,7 +195,13 @@ constexpr auto kOverPage = base::span(kSurfaceNames).subspan<kFirstOverPage>();
 // The surfaces only the store closes: the sheet with its answer, the notices by their own timing (notices.rs), the
 // page tools' surfaces with their tools (PageTool), the autoscroll's pointer with its autoscroll.
 constexpr std::string_view kStoreCloses[] = {"AgentSheet", "TabCard",    "Tooltip",   "StatusBubble",
-                                             "Toast",      "ReaderDock", "ShotPicker", "Autoscroll"};
+                                             "Toast",      "ReaderDock", "ShotPicker", "Autoscroll",
+                                             // password autofill: Chrome's popup, the page's logins, Chrome's offer
+                                             "Autofill",   "PasswordChip", "PasswordPrompt"};
+// The surfaces over the page a press never focuses (//wubble/autofill.h): the press stays out of TOP and the page, so
+// the page's field keeps the focus and Chrome's popup stays (it hides as the page loses the focus), and TOP hears it
+// as `overlay.press {x, y}`, where the shell clicks.
+constexpr std::string_view kNoFocus[] = {"Autofill", "PasswordChip", "PasswordPrompt"};
 // The page tools' keys (wubble 0.6.6's keymap, crates/wubble-core/src/keymap.rs: Mod+Alt+R reader mode, Mod+Shift+S a
 // region's screenshot; Alt+F, link hints, is Chrome's app menu key: Command takes it), each with its tool
 // (pagetools.rs Tool, as serde writes it). A window registers them as it is made.
@@ -854,6 +861,8 @@ Result WubbleHostView::Call(std::string_view op, const base::DictValue& args) {
              "PageTool",       "SetPageTools",
              // the video controls' save button and menu (media/downloader.rs)
              "MediaPress",     "MediaSave",     "MediaSaveSubtitle", "MediaCommand",
+             // password autofill (autofill.rs): a row, the prompt's buttons, the key chip
+             "AutofillUse",
          };
          ASSIGN_OR_RETURN(base::DictValue action, ActionOf(args, kShellActions));
          // the time is the store's clock, whatever the page says (the video controls' hold)
@@ -1568,6 +1577,15 @@ void WubbleHostView::Overlay(std::string_view surface, std::string_view step) {
       // The autoscroll's pointer: drawn only, it takes no pointer or focus.
       {"Autoscroll", "Show", kShowTop},
       {"Autoscroll", "Hide", kHideOver},
+      // Password autofill's, the same way, never focused (kNoFocus); Chrome's popup counts its choices from when TOP
+      // drew it.
+      {"Autofill", "Show", kShowTop},
+      {"Autofill", "Glass", [](WubbleHostView& host) { AutofillPresented(host.window_); }},
+      {"Autofill", "Hide", kHideOver},
+      {"PasswordChip", "Show", kShowTop},
+      {"PasswordChip", "Hide", kHideOver},
+      {"PasswordPrompt", "Show", kShowTop},
+      {"PasswordPrompt", "Hide", kHideOver},
       // Show it and focus it.
       {{}, "Show",
        [](WubbleHostView& host) {
@@ -1912,6 +1930,22 @@ ui::EventDispatchDetails WubbleHostView::RewriteEvent(const ui::Event& event, co
   // the link hints' letters, before the page has them
   if (!held_ && event.IsKeyEvent() && HintKey(*event.AsKeyEvent())) {
     return DiscardEvent(continuation);
+  }
+  // a press on a surface that never takes the focus (kNoFocus) is TOP's click, not a press
+  if (event.type() == ui::EventType::kMousePressed || event.type() == ui::EventType::kMouseReleased) {
+    gfx::Point at = display::Screen::Get()->GetCursorScreenPoint();
+    views::View::ConvertPointFromScreen(this, &at);
+    const bool taken = std::ranges::any_of(kNoFocus, [&](std::string_view surface) {
+      const auto panels = over_panels_.find(surface);
+      return panels != over_panels_.end() &&
+             std::ranges::any_of(panels->second, [&at](const Pane& panel) { return panel.rect.Contains(at); });
+    });
+    if (taken) {
+      if (event.type() == ui::EventType::kMousePressed) {
+        Emit("overlay.press", base::Value(base::DictValue().Set("x", at.x()).Set("y", at.y())));
+      }
+      return DiscardEvent(continuation);
+    }
   }
   if (!held_ || !event.IsKeyEvent()) {
     return SendEvent(continuation, &event);

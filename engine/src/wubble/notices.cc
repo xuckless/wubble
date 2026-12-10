@@ -33,6 +33,11 @@ std::pair<tabs::TabInterface*, WubbleHostView*> HostOf(content::WebContents* con
   return {tab, browser ? WubbleHostView::ForBrowser(browser) : nullptr};
 }
 
+WubbleHostView* DrawnHost(content::WebContents* contents) {
+  WubbleHostView* host = HostOf(contents).second;
+  return host && host->kind() == WubbleHostView::Kind::kWindow ? host : nullptr;
+}
+
 namespace {
 
 // Where the shell's status bubble sits (browser/notices.css .wb-status): this far inside the page's bottom-left corner,

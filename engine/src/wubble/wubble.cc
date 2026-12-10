@@ -41,6 +41,7 @@
 #include "ui/base/window_open_disposition.h"
 #include "ui/views/widget/widget.h"
 #include "wubble/agents.h"
+#include "wubble/autofill.h"
 #include "wubble/autoscroll.h"
 #include "wubble/notices.h"
 #include "wubble/busy.h"
@@ -236,6 +237,7 @@ void Start() {
   agents::Start();
   StartNotices();
   StartAutoscroll();
+  StartAutofill();
   busy::Start();
   // the click guard and the pages' themes (page_hooks.h)
   PageTools::Hook();
