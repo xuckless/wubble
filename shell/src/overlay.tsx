@@ -35,6 +35,8 @@
 // settings (SetPageTools); the screenshot picker (ShotPicker; browser/shot-overlay.tsx) over the page, which takes all
 // of TOP and reports a drag (shot.pick), a capture or a cancel (PageTool). Each says it is in (overlay.open) and out
 // (overlay.close {done: true}); only the store closes them.
+// The autoscroll's pointer (Autoscroll; browser/autoscroll.tsx) is drawn where the page's middle-click autoscroll runs, in
+// place of the system pointer the host hides: it takes no pointer at all, reports no panels, and says it is in and out.
 // Every state comes from the host (an `overlay` event, or a reply), with what opened the bar, the page's rect (the bar
 // lies over the page, as the design's lies in its web view) and whether GPU glass is there; the bar is translucent
 // only while the host blurs under it.
@@ -60,6 +62,7 @@ import { SidebarButton, SidebarPeek } from './browser/sidebar-float';
 import { BoostEditor, SiteMenu } from './browser/boosts';
 import { ReaderControls } from './browser/reader-controls';
 import { ShotOverlay } from './browser/shot-overlay';
+import { AutoscrollCursor } from './browser/autoscroll';
 import { useEntered } from './browser/notices';
 import type { PageToolPrefs } from './browser/model';
 
@@ -216,6 +219,7 @@ function Overlay() {
     </div>}
     <Tooltip s={s} phase={s.surfaces.Tooltip} />
     <Toast s={s} phase={s.surfaces.Toast} />
+    <AutoscrollCursor s={s} />
   </>;
 }
 

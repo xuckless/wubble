@@ -78,6 +78,9 @@ export const SPACE_ICONS: Record<string, string> = {
   study: 'M12 7C10.2 5.4 7.4 4.7 4 5v12.5c3.4-.3 6.2.4 8 2M12 7c1.8-1.6 4.6-2.3 8-2v12.5c-3.4-.3-6.2.4-8 2M12 7v12.5',
 };
 
+/** The path of icon `name` (a path itself when it is none), for a drawing that sizes the strokes' box itself. */
+export const iconPath = (name: string) => P[name] ?? name;
+
 export function Icon({ name, size = 16, stroke = 1.7, class: cls, style }: { name: keyof typeof P | string; size?: number; stroke?: number; class?: string; style?: JSX.CSSProperties }) {
   return <svg class={cls} style={style} width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width={stroke} stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={P[name] ?? name} /></svg>;
 }

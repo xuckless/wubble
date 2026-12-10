@@ -19,6 +19,7 @@ import { computed, signal } from '@preact/signals';
 import { request, watch } from '../bridge';
 import { appearance } from '../core/physics';
 import { spaces as SPACES } from '../core/tokens';
+import type { Pointer } from './autoscroll';
 import type { BoostDraft } from './boost-panel';
 
 /* wubble-core's state as serde writes it (crates/wubble-core/src/state.rs), the parts the shell reads. */
@@ -41,6 +42,8 @@ interface CoreState {
   session: {
     windows: Record<string, number>; tabs: Record<string, { holder: 'Peek' | 'LittleWindow' | { Row: number }; window: number; page: Page }>;
     surfaces: Record<string, Surfaces>;
+    /** each window's middle-click autoscroll while it runs (autoscroll.rs Pointer) */
+    autoscroll?: Record<string, Pointer>;
     /** each window's open tab menu (tabmenu.rs Menu) and the folder it renames */
     menus: Record<string, Menu>; renaming: Record<string, number>;
     notices?: Record<string, { [K in keyof Notices]: { of: Notices[K] } }>;
@@ -146,6 +149,8 @@ export interface State {
   width: number;
   appearance: Appearance;
   surfaces: Surfaces;
+  /** this window's middle-click autoscroll while it runs (Surface::Autoscroll), else null */
+  autoscroll: Pointer | null;
   /** this window's video in picture in picture, else null */
   pip: PipTab | null;
   /** this window's tab menu while the store has it open, and the folder whose name is being edited */
@@ -167,7 +172,7 @@ export interface State {
 const EMPTY: Space = { id: 0, name: SPACES[0].name, icon: SPACES[0].id, accent: SPACES[0].accent, dye: SPACES[0].dye, container: '', items: [], essentials: [], active: null, selected: null, split: null };
 
 function view(window: number, core: CoreState | null, chrome: ChromeTab[]): State {
-  if (!core) return { window, little: null, spaces: [EMPTY], space: 0, sidebar: 'extended', width: 252, appearance: { ...appearance, touch: 'Auto' }, surfaces: {}, pip: null, menu: null, renaming: null, notices: null, touch: false, editor: null, site: null, reader: 'none' };
+  if (!core) return { window, little: null, spaces: [EMPTY], space: 0, sidebar: 'extended', width: 252, appearance: { ...appearance, touch: 'Auto' }, surfaces: {}, autoscroll: null, pip: null, menu: null, renaming: null, notices: null, touch: false, editor: null, site: null, reader: 'none' };
   const { saved, session } = core;
   const tabOf = new Map<number, string>();
   for (const [id, t] of Object.entries(session.tabs)) if (typeof t.holder === 'object') tabOf.set(t.holder.Row, id);
@@ -211,7 +216,7 @@ function view(window: number, core: CoreState | null, chrome: ChromeTab[]): Stat
   return {
     window, spaces, little: little ? tabView(Number(little[0]), little[0], little[1].page) : null, space: Math.max(0, spaces.findIndex(s => s.id === shown)),
     sidebar: saved.sidebar.mode.toLowerCase() as SidebarMode, width: saved.sidebar.width, appearance: saved.appearance,
-    surfaces: session.surfaces[window] ?? {}, pip, menu: session.menus?.[window] ?? null, renaming: session.renaming?.[window] ?? null,
+    surfaces: session.surfaces[window] ?? {}, autoscroll: session.autoscroll?.[window] ?? null, pip, menu: session.menus?.[window] ?? null, renaming: session.renaming?.[window] ?? null,
     notices: session.notices?.[window] ?? null, touch: !!session.touch, ...boosts(window, core), reader,
   };
 }
