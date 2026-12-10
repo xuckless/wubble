@@ -14,7 +14,7 @@ export function ArchivePage() {
   const st = usePage<{ archived: Archived[] }>();
   const [q, setQ] = useState('');
   const rows = (st?.archived ?? []).filter(a => matches(q, a.title, a.url));
-  return <PageFrame title="Archive" search="Search archived tabs" q={q} onQ={setQ}>
+  return <PageFrame space={st?.space} title="Archive" search="Search archived tabs" q={q} onQ={setQ}>
     {st && rows.length === 0 && <Empty text={q ? 'No archived tab matches' : 'Nothing archived yet. Tabs you have not visited for a while end up here.'} />}
     <Dated items={rows} time={a => a.archived_at_ms} row={a => <Row key={a.row} lead={<Lead url={a.url} />} title={a.title || a.url}
       note={`${timeOf(a.archived_at_ms)} · ${a.url}`} onOpen={() => run('archive.open', { row: a.row })}>

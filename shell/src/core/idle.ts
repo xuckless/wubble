@@ -19,7 +19,8 @@ export const IDLE = { hold: 1 / 0.8, open: 1 / 0.12, spring: K.window } as const
 /**
  * The loop of a scene under the policy: `frame(dt)` draws with time scaled by the scene's speed and returns true while
  * something of its own still has to move at full speed (a held body, bubbles in flight). `wake()` holds it awake; a
- * change of `breathe()` needs one too.
+ * change of `breathe()` needs one too. New colours (a Space, its theme) wake it for `IDLE.open`, as a new scene: the
+ * liquid's old dye fades on the dye's time constant while the emitters fill the new in.
  */
 export function resting(frame: (dt: number) => boolean, breathe: () => boolean) {
   const speed = spring(1);
@@ -31,5 +32,5 @@ export function resting(frame: (dt: number) => boolean, breathe: () => boolean) 
     busy = frame(dt * Math.max(0, speed.x));
     return moving || on || busy;
   });
-  return { loop, wake: () => { hold = Math.max(hold, IDLE.hold); loop.kick(); } };
+  return { loop, wake: (time: number = IDLE.hold) => { hold = Math.max(hold, time); loop.kick(); } };
 }

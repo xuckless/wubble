@@ -633,7 +633,7 @@ function SpacesCard({ list }: { list: Editable[] }) {
   });
   return <div class="st-card">
     <ListEditor label="Spaces" thing="a Space" columns={[{ title: 'Space', placeholder: 'Name' }, { title: 'Colour' }]} editColumns={1} swatch={1}
-      items={list.map(sp => ({ key: String(sp.id), cells: [sp.name, SPACE_COLOURS.find(([, hex]) => hex === sp.accent)?.[0] ?? ''], lead: <SpaceGlyph icon={sp.icon} />, tint: sp.accent }))}
+      items={list.map(sp => ({ key: String(sp.id), cells: [sp.name, (!sp.theme.palette && SPACE_COLOURS.find(([, hex]) => hex === sp.accent)?.[0]) || 'Custom'], lead: <SpaceGlyph icon={sp.icon} />, tint: sp.accent }))}
       adds="owner" confirmRemove keep={1} confirmNote={i => `Press − again to delete ${list[i].name} and close its tabs`}
       onAskAdd={() => dispatch({ type: 'AddSpace' })} onRemove={i => dispatch({ type: 'DeleteSpace', space: list[i].id })}
       onSubmit={([name], row) => { if (row !== null) ops(list[row].id).rename(name); return ''; }}

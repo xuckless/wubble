@@ -13,7 +13,7 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { Scene, type GlassSurface } from '../core/gl/scene';
 import { hex } from '../core/gl/util';
-import { resting } from '../core/idle';
+import { IDLE, resting } from '../core/idle';
 import { current, type Store } from './model';
 import { Chrome } from './chrome';
 import { DesktopLayer, GlassLayer } from './layer';
@@ -45,22 +45,29 @@ export function Desktop({ store }: { store: Store }) {
     const ro = new ResizeObserver(fit); ro.observe(desk); fit();
     const move = (e: PointerEvent) => { scene.move(e.clientX, e.clientY); wake(); };
     desk.addEventListener('pointermove', move);
-    desk.addEventListener('pointerdown', wake);
-    desk.addEventListener('pointerup', wake);
-    return () => { loop.stop(); ro.disconnect(); desk.removeEventListener('pointermove', move); desk.removeEventListener('pointerdown', wake); desk.removeEventListener('pointerup', wake); scene.dispose(); };
+    const touch = () => wake();
+    desk.addEventListener('pointerdown', touch);
+    desk.addEventListener('pointerup', touch);
+    return () => { loop.stop(); ro.disconnect(); desk.removeEventListener('pointermove', move); desk.removeEventListener('pointerdown', touch); desk.removeEventListener('pointerup', touch); scene.dispose(); };
   }, []);
 
   // breathing starts (or stops) at once
   useEffect(() => { layer?.wake(); }, [layer, s.appearance.breathe]);
 
+  // the Space's colours: its dyes (a harmony or a handle may change them alone) and the glass's tint, filled in as a new
+  // scene's are; its strength and grain show on the next frame
+  const { sp } = current(s);
   useEffect(() => {
     if (!layer) return;
-    const { sp } = current(s);
     layer.scene.setPalette([...sp.dye]);
-    layer.scene.setTint(sp.theme.strength, sp.theme.grain);
     glass.tint = hex(sp.accent);
+    layer.wake(IDLE.open);
+  }, [layer, sp.dye.join(), sp.accent]);
+  useEffect(() => {
+    if (!layer) return;
+    layer.scene.setTint(sp.theme.strength, sp.theme.grain);
     layer.wake();
-  }, [layer, current(s).sp.id, current(s).sp.accent, current(s).sp.theme.strength, current(s).sp.theme.grain]);
+  }, [layer, sp.theme.strength, sp.theme.grain]);
 
   return <DesktopLayer.Provider value={layer}>
     <div class="wb-desk" ref={root}>

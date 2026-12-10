@@ -18,7 +18,7 @@ import type { GlassSurface, Scene } from '../core/gl/scene';
 export class GlassLayer {
   private items = new Map<GlassSurface, HTMLElement>();
   /** set by the owner: the canvas the scene draws on, for coordinates */
-  constructor(public scene: Scene, public canvas: HTMLCanvasElement, private kick: () => void = () => {}) {}
+  constructor(public scene: Scene, public canvas: HTMLCanvasElement, private kick: (time?: number) => void = () => {}) {}
   add(el: HTMLElement, s: GlassSurface) { this.items.set(s, el); this.scene.glass.push(s); this.kick(); }
   remove(s: GlassSurface) { this.items.delete(s); const i = this.scene.glass.indexOf(s); if (i >= 0) this.scene.glass.splice(i, 1); this.kick(); }
   /** Copy every element's on-screen rect (transforms included) into its surface. Call once per frame. */
@@ -30,7 +30,8 @@ export class GlassLayer {
       if (!el.isConnected || !r.width) s.alpha = 0;
     }
   }
-  wake() { this.kick(); }
+  /** Holds the scene awake for `time` s (core/idle.ts resting). */
+  wake(time?: number) { this.kick(time); }
 }
 
 export const DesktopLayer = createContext<GlassLayer | null>(null);

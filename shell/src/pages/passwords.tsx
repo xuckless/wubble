@@ -61,7 +61,7 @@ export function PasswordsPage() {
     onInput={e => setSheet({ ...sheet, [key]: e.currentTarget.value })}
     onKeyDown={e => { if (e.key === 'Enter') save(); if (e.key === 'Escape') setSheet(null); }} />;
   const logins = (st?.logins ?? []).filter(l => matches(q, l.site, l.username)).sort((a, b) => a.site.localeCompare(b.site));
-  return <PageFrame title="Passwords" search="Search passwords" q={q} onQ={setQ}>
+  return <PageFrame space={st?.space} title="Passwords" search="Search passwords" q={q} onQ={setQ}>
     <Card>
       <Row lead={<Lead icon="lock" />} title="Offer to save passwords"
         note={st?.saving.managed ? 'Your organization sets this.' : 'Wubble keeps them on this device, in Chrome’s password manager.'}>

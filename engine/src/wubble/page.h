@@ -89,6 +89,9 @@ class PageHandler : public content::WebUIMessageHandler {
   void Request(const base::ListValue& args);
   // The store changed: the page hears its slice when that changed.
   void Changed();
+  // The page's slice (Page::state) with `space`, {name, theme}: the Space of the window the page shows in, whose
+  // colours every page takes (its accent; the start page's liquid its dyes, strength and grain).
+  base::Value State();
 
   const Page& page_;
   // The slice the page has.

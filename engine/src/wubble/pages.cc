@@ -104,7 +104,7 @@ void PageHandler::Request(const base::ListValue& args) {
   const base::DictValue* params = args[2].GetIfDict();
   Result result = base::unexpected("unknown op " + op);
   if (op == "page.state") {
-    sent_ = page_.state(*this);
+    sent_ = State();
     result = sent_.Clone();
   } else if (const auto row = std::ranges::find(page_.ops, op, &Op::name); row != page_.ops.end()) {
     result = row->run(*this, params ? *params : none);
@@ -117,11 +117,32 @@ void PageHandler::Changed() {
   if (!IsJavascriptAllowed()) {
     return;
   }
-  base::Value state = page_.state(*this);
+  base::Value state = State();
   if (state != sent_) {
     sent_ = state.Clone();
     Emit("state", std::move(state));
   }
+}
+
+base::Value PageHandler::State() {
+  base::Value state = page_.state(*this);
+  WubbleHostView* host = this->host();
+  const base::DictValue* windows = store() ? store()->FindDictByDottedPath("session.windows") : nullptr;
+  const std::optional<int> shown = host && windows ? windows->FindInt(base::NumberToString(host->window())) : std::nullopt;
+  if (!state.is_dict() || !shown) {
+    return state;
+  }
+  for (const base::Value& space : StoreList(*this, "saved.spaces")) {
+    const base::DictValue* dict = space.GetIfDict();
+    if (dict && dict->FindInt("id") == shown) {
+      const std::string* name = dict->FindString("name");
+      const base::DictValue* theme = dict->FindDict("theme");
+      state.GetDict().Set("space", base::DictValue()
+                                       .Set("name", name ? *name : std::string())
+                                       .Set("theme", theme ? theme->Clone() : base::DictValue()));
+    }
+  }
+  return state;
 }
 
 const base::ListValue& StoreList(PageHandler& page, std::string_view path) {
@@ -151,8 +172,8 @@ namespace {
 // Chrome's most visited sites the start page shows, as the design's shortcut row (its seven sites).
 constexpr size_t kSites = 7;
 
-// {space: {name, theme}, appearance}: the Space of the window the page shows in (its name, accent and the dyes of its
-// liquid) and how the shell moves (breathe, calm).
+// {appearance, bar}: how the shell moves (breathe, calm) and where the command bar's field is; the Space, whose dyes the
+// liquid takes, is every page's (PageHandler::State).
 base::Value StartState(PageHandler& page) {
   base::DictValue out;
   const base::DictValue* store = page.store();
@@ -163,20 +184,6 @@ base::Value StartState(PageHandler& page) {
     out.Set("appearance", appearance->Clone());
   }
   WubbleHostView* host = page.host();
-  const base::DictValue* windows = store->FindDictByDottedPath("session.windows");
-  const std::optional<int> shown = host && windows ? windows->FindInt(base::NumberToString(host->window())) : std::nullopt;
-  const base::ListValue* spaces = store->FindListByDottedPath("saved.spaces");
-  const base::ListValue none;
-  for (const base::Value& space : spaces && shown ? *spaces : none) {
-    const base::DictValue* dict = space.GetIfDict();
-    if (dict && dict->FindInt("id") == shown) {
-      const std::string* name = dict->FindString("name");
-      const base::DictValue* theme = dict->FindDict("theme");
-      out.Set("space", base::DictValue()
-                           .Set("name", name ? *name : std::string())
-                           .Set("theme", theme ? theme->Clone() : base::DictValue()));
-    }
-  }
   // `bar`: the window's command bar has its field in this page's capsule (startbar.rs Placement::InPage)
   tabs::TabInterface* tab = tabs::TabInterface::MaybeGetFromContents(page.contents());
   const base::DictValue* bars = store->FindDictByDottedPath("session.bars");
@@ -264,7 +271,7 @@ constexpr Op kStartOps[] = {
 constexpr std::string_view kSettings[] = {"sidebar", "sleep", "appearance", "agents", "archive", "boosting", "sponsor", "pagetools", "media",
                                           "browse", "video", "routes", "update", "warn_quit"};
 
-// The start page's slice (the Space, for the accent; appearance) with {sidebar, sleep}, the same from a new store
+// The start page's slice (appearance) with {sidebar, sleep}, the same from a new store
 // (`defaults`, what Reset goes back to), Chrome's version (About) and the profile import's status (Import,
 // //wubble/import.h).
 base::Value SettingsState(PageHandler& page) {
