@@ -449,6 +449,14 @@ pub enum Action {
         target: Target,
         at: Point,
     },
+    /// A right click on the back or forward button: the menu of the page's history at `at`, one entry per
+    /// `(title, offset)` from the current one (Chrome's `NavigationController`, as the host listed them).
+    OpenHistory {
+        window: WindowId,
+        tab: TabId,
+        at: Point,
+        entries: Vec<(String, i32)>,
+    },
     /// The entry `index` of `window`'s open menu was chosen.
     MenuPick {
         window: WindowId,
@@ -862,6 +870,11 @@ pub enum Effect {
     /// Load `tab`'s page again (a Boost's script changed, a tab menu's Reload).
     Reload {
         tab: TabId,
+    },
+    /// `tab`'s page goes `offset` entries back (negative) or forward in its history (a history menu's pick).
+    GoToOffset {
+        tab: TabId,
+        offset: i32,
     },
     /// Put `text` on the clipboard.
     Clipboard {

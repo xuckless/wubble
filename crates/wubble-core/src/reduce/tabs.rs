@@ -12,7 +12,7 @@ use crate::sitesound::{self, MuteEvent, Toggle};
 use crate::sleep::SleepPolicy;
 use crate::state::{Folder, Holder, ItemId, NEW_TAB, Node, Page, Place, State, TabId, WindowId};
 use crate::surface::{Surface, SurfaceEvent};
-use crate::tabmenu::{self, Menu, Point, Run, Target};
+use crate::tabmenu::{self, Entry, Menu, Point, Run, Target};
 use crate::tidy;
 
 /// The name of a folder the menu's "New Folder with Tab" makes (the design's `newFolder`).
@@ -255,6 +255,8 @@ pub(super) fn open_menu(
                 empty,
             })
         }
+        // opened by `open_history`, never by a click on a row
+        Target::History(_) => return None,
         Target::Row(row) => {
             let saved = &state.saved;
             let (place, _) = saved.locate(Node::Row(row))?;
@@ -315,6 +317,47 @@ pub(super) fn open_menu(
     Some(())
 }
 
+/// The menu of a tab's history under the back or forward button: at most `MAX_HISTORY` entries (Chrome's own
+/// menu lists 12), each `(title, offset)` as the host listed them; a title is cut to `MAX_TITLE` characters.
+pub(super) fn open_history(
+    state: &mut State,
+    window: WindowId,
+    tab: TabId,
+    at: Point,
+    entries: Vec<(String, i32)>,
+    fx: &mut Vec<Effect>,
+) -> Option<()> {
+    const MAX_HISTORY: usize = 12;
+    const MAX_TITLE: usize = 80;
+    state.session.windows.get(&window)?;
+    state.session.tabs.get(&tab)?;
+    let entries: Vec<Entry> = entries
+        .into_iter()
+        .filter(|(_, offset)| *offset != 0)
+        .take(MAX_HISTORY)
+        .map(|(title, offset)| Entry {
+            label: title.chars().take(MAX_TITLE).collect(),
+            icon: (if offset < 0 { "back" } else { "forward" }).into(),
+            danger: false,
+            run: Run::Go { tab, offset },
+        })
+        .collect();
+    if entries.is_empty() {
+        return None;
+    }
+    let target = Target::History(tab);
+    state.session.menus.insert(
+        window,
+        Menu {
+            target,
+            at,
+            entries,
+        },
+    );
+    step(state, window, Surface::Menu, SurfaceEvent::Open, fx);
+    Some(())
+}
+
 /// What a menu entry does, in `window`: the store's own actions where it has them.
 pub(super) fn run_menu(
     state: &mut State,
@@ -360,6 +403,7 @@ pub(super) fn run_menu(
             apply(state, mv(Node::Row(row), Place::Tabs(space), 0), fx)?;
         }
         Run::Copy(text) => fx.push(Effect::Clipboard { text }),
+        Run::Go { tab, offset } => fx.push(Effect::GoToOffset { tab, offset }),
         Run::NewFolderWith(row) => {
             let (_, place, at) = home(state, row)?;
             let name = NEW_FOLDER.into();

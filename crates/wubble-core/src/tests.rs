@@ -1909,6 +1909,42 @@ fn shortcuts_spaces_split_move_pin_and_copy() {
 }
 
 #[test]
+fn history_menu_lists_offsets_and_goes() {
+    let (mut s, [a, ..]) = world();
+    let open = |tab, entries: Vec<(&str, i32)>| A::OpenHistory {
+        window: W,
+        tab,
+        at: Default::default(),
+        entries: entries
+            .into_iter()
+            .map(|(t, o)| (t.to_owned(), o))
+            .collect(),
+    };
+    // an unknown tab, or nothing but the current entry: no menu
+    assert_eq!(reduce(&mut s, open(TabId(999), vec![("x", -1)])), []);
+    assert_eq!(reduce(&mut s, open(tab(a), vec![("here", 0)])), []);
+    let fx = reduce(
+        &mut s,
+        open(tab(a), vec![("one", -1), ("two", -2), ("here", 0)]),
+    );
+    assert!(!fx.is_empty());
+    let menu = &s.session.menus[&W];
+    assert_eq!(menu.target, crate::tabmenu::Target::History(tab(a)));
+    assert_eq!(menu.entries.len(), 2);
+    let fx = reduce(
+        &mut s,
+        A::MenuPick {
+            window: W,
+            index: 1,
+        },
+    );
+    assert!(fx.contains(&E::GoToOffset {
+        tab: tab(a),
+        offset: -2
+    }));
+}
+
+#[test]
 fn tab_updates_move_unpinned_rows_only() {
     let (mut s, [a, ..]) = world();
     let pin = add(&mut s, Place::Pinned(S1), "https://pin.test/", true);

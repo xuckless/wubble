@@ -997,6 +997,12 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
         Action::ToggleMuteSite { row } => tabs::toggle_site(state, row, fx)?,
         Action::SitesMuted { sites } => tabs::sites_muted(state, sites, fx)?,
         Action::OpenMenu { window, target, at } => tabs::open_menu(state, window, target, at, fx)?,
+        Action::OpenHistory {
+            window,
+            tab,
+            at,
+            entries,
+        } => tabs::open_history(state, window, tab, at, entries, fx)?,
         Action::MenuPick { window, index } => {
             let menu = state.session.menus.get(&window)?;
             let run = menu.entries.get(index)?.run.clone();
