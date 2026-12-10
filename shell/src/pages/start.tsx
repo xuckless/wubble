@@ -97,7 +97,7 @@ export function StartPage() {
 
   const from = (e: Event) => { const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; };
 
-  return <div class="wb-start">
+  return <div class="wb-start" style={{ '--wb-start-accent': st.space?.theme.accent ?? spaces[0].accent }}>
     <div class="wb-start-stage" ref={stage} />
     <div class="wb-start-front" ref={front}>
       <h1 class="wb-display">Where to next?</h1>
