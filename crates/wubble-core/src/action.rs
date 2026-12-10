@@ -9,6 +9,7 @@ use std::collections::BTreeMap;
 
 use crate::arc::Imported;
 use crate::archive::ArchiveAfter;
+use crate::notices::{Hovered, ToastButton};
 use crate::routing::Route;
 use crate::sleep::{Busy, SleepPolicy};
 use crate::state::{
@@ -17,6 +18,7 @@ use crate::state::{
 };
 use crate::surface::{Step, Surface, SurfaceEvent};
 use crate::tabmenu::{Point, Target};
+use crate::touch::InputEvent;
 use crate::video::{Over, PageCmd, VideoCmd};
 
 /// Where a new page goes (the design's command bar modes).
@@ -400,6 +402,59 @@ pub enum Action {
     MenuPick {
         window: WindowId,
         index: usize,
+    },
+
+    // ----- notices and touch input (notices.rs)
+    /// The pointer in `window`'s sidebar is on this thing now (a row: its tab peek; an icon button:
+    /// its tooltip), or on none of them.
+    Hover {
+        window: WindowId,
+        on: Option<Hovered>,
+        now: u64,
+    },
+    /// A press, a drag, a menu or a scroll in `window`'s sidebar: no tab peek or tooltip, and no
+    /// instant next one.
+    DismissHover {
+        window: WindowId,
+    },
+    /// `tab`'s page hovers a link (Chrome's `UpdateTargetURL`): its address as Chrome formats it,
+    /// cut after the host (`host`, `rest`); both empty when no link is hovered.
+    LinkHovered {
+        tab: TabId,
+        host: String,
+        rest: String,
+        now: u64,
+    },
+    /// Show `text` in `window`'s toast, replacing the one there: for `notices::TOAST_TIMES`, or
+    /// until answered when `sticky`; a `button` runs its action when pressed. The one toast of
+    /// wubble: the host's, and other reducers' through `notices::toast`. Never the shell's (a
+    /// button carries an action).
+    ShowToast {
+        window: WindowId,
+        text: String,
+        #[serde(default)]
+        button: Option<ToastButton>,
+        #[serde(default)]
+        sticky: bool,
+        now: u64,
+    },
+    /// The user pressed the button of `window`'s toast `toast` (`acted`), or its close button.
+    ToastAnswered {
+        window: WindowId,
+        toast: u64,
+        acted: bool,
+    },
+    /// A scroll over `window`'s sidebar (px, web sign): a two-finger sideways swipe switches the
+    /// window's Space (`touch::SpaceSwipe`).
+    SidebarScroll {
+        window: WindowId,
+        dx: f64,
+        dy: f64,
+        now: u64,
+    },
+    /// A shell page's pointer event: touch sizing follows a finger (`touch::next`).
+    Pointer {
+        input: InputEvent,
     },
 
     // ----- shell surfaces, sidebar, routing, import

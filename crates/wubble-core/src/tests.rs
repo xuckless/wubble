@@ -521,7 +521,7 @@ fn setters_change_one_field_and_persist() {
             A::SetAppearance {
                 appearance: Appearance {
                     breathe: true,
-                    calm: false,
+                    ..Appearance::default()
                 },
             },
             |s| s.appearance.breathe && !s.appearance.calm,
@@ -530,8 +530,8 @@ fn setters_change_one_field_and_persist() {
             "calm",
             A::SetAppearance {
                 appearance: Appearance {
-                    breathe: false,
                     calm: true,
+                    ..Appearance::default()
                 },
             },
             |s| s.appearance.calm && !s.appearance.breathe,
@@ -2600,10 +2600,16 @@ fn surfaces_of_a_layer_show_one_at_a_time() {
     };
     open(&mut s, Surface::Peek);
     open(&mut s, Surface::CommandBar);
-    // LAYERS' order: CommandBar, Menu, Spaces, Extensions, Peek, AgentSheet, VideoStrip
+    // LAYERS' order: CommandBar, Menu, Spaces, Extensions, Peek, AgentSheet, VideoStrip, and the
+    // notices: TabCard, Tooltip, StatusBubble, Toast
+    let n = [Closed; 4];
     assert_eq!(
-        phases(&s, W),
-        [Open, Closed, Closed, Closed, Open, Closed, Closed],
+        phases(&s, W).as_slice(),
+        [
+            [Open, Closed, Closed, Closed, Open, Closed, Closed].as_slice(),
+            &n
+        ]
+        .concat(),
         "the command bar opens over a peek"
     );
     let fx = reduce(&mut s, surface(Surface::Menu, SurfaceEvent::Open));
@@ -2613,8 +2619,12 @@ fn surfaces_of_a_layer_show_one_at_a_time() {
     ];
     assert_eq!(fx, want, "a menu closes the command bar, not the peek");
     assert_eq!(
-        phases(&s, W),
-        [Closing, Opening, Closed, Closed, Open, Closed, Closed]
+        phases(&s, W).as_slice(),
+        [
+            [Closing, Opening, Closed, Closed, Open, Closed, Closed].as_slice(),
+            &n
+        ]
+        .concat()
     );
     let fx = reduce(&mut s, surface(Surface::Spaces, SurfaceEvent::Open));
     let want = [
@@ -2623,8 +2633,12 @@ fn surfaces_of_a_layer_show_one_at_a_time() {
     ];
     assert_eq!(fx, want, "the Spaces popup closes a menu, not the peek");
     assert_eq!(
-        phases(&s, W),
-        [Closing, Closed, Opening, Closed, Open, Closed, Closed]
+        phases(&s, W).as_slice(),
+        [
+            [Closing, Closed, Opening, Closed, Open, Closed, Closed].as_slice(),
+            &n
+        ]
+        .concat()
     );
     reduce(&mut s, surface(Surface::CommandBar, SurfaceEvent::Closed));
     reduce(&mut s, surface(Surface::Spaces, SurfaceEvent::Close));
@@ -3641,3 +3655,505 @@ fn video_controls_follow_the_pointer_through_the_window_s_slot() {
 }
 
 mod tabs;
+// ----- notices (notices.rs)
+
+/// Runs each step in turn: its action gives exactly its effects.
+fn script(s: &mut State, steps: Vec<(&str, A, Vec<E>)>) {
+    for (name, action, want) in steps {
+        assert_eq!(reduce(s, action), want, "{name}");
+    }
+}
+
+fn at(y: f64) -> crate::video::Rect {
+    crate::video::Rect {
+        x: 0.0,
+        y,
+        w: 240.0,
+        h: 36.0,
+    }
+}
+
+fn hover(on: Option<crate::notices::Hovered>, now: u64) -> A {
+    A::Hover { window: W, on, now }
+}
+
+fn on_row(row: ItemId) -> Option<crate::notices::Hovered> {
+    Some(crate::notices::Hovered::Row { row, at: at(40.0) })
+}
+
+fn on_button(tip: u32) -> Option<crate::notices::Hovered> {
+    Some(crate::notices::Hovered::Button { tip, at: at(0.0) })
+}
+
+fn tick(now: u64) -> A {
+    A::Tick { now, wall: 0 }
+}
+
+#[test]
+fn the_tab_peek_waits_for_intent_moves_warm_and_leaves_with_the_pointer() {
+    use crate::hovercard::Hover;
+    let (mut s, [_, b, c, _]) = world();
+    let card = |s: &State| s.session.notices[&W].card.hover;
+    script(
+        &mut s,
+        vec![
+            ("a row: the intent starts", hover(on_row(b), 1_000), vec![]),
+            ("before its time", tick(1_419), vec![]),
+            (
+                "after 420 ms",
+                tick(1_420),
+                vec![overlay(Surface::TabCard, Step::Show)],
+            ),
+            (
+                "shown",
+                surface(Surface::TabCard, SurfaceEvent::Presented),
+                vec![overlay(Surface::TabCard, Step::Glass)],
+            ),
+            (
+                "the next row: at once, the same surface",
+                hover(on_row(c), 1_500),
+                vec![],
+            ),
+        ],
+    );
+    assert_eq!(card(&s), Hover::Shown { key: c });
+    assert_eq!(
+        s.session.notices[&W].card.of,
+        crate::notices::Anchored {
+            key: c,
+            at: at(40.0)
+        }
+    );
+    script(
+        &mut s,
+        vec![
+            ("left: hidden at the next tick", hover(None, 1_600), vec![]),
+            (
+                "gone",
+                tick(1_600),
+                vec![overlay(Surface::TabCard, Step::ClearGlass)],
+            ),
+            (
+                "faded out",
+                surface(Surface::TabCard, SurfaceEvent::Closed),
+                vec![overlay(Surface::TabCard, Step::Hide)],
+            ),
+            (
+                "back within 600 ms: at once",
+                hover(on_row(b), 2_199),
+                vec![overlay(Surface::TabCard, Step::Show)],
+            ),
+        ],
+    );
+    assert_eq!(s.next_deadline(), None, "nothing waits while a card shows");
+    // the warm window over: the intent again
+    let (mut s, [_, b, _, _]) = world();
+    script(
+        &mut s,
+        vec![
+            ("row", hover(on_row(b), 0), vec![]),
+            (
+                "shown",
+                tick(420),
+                vec![overlay(Surface::TabCard, Step::Show)],
+            ),
+            ("left", hover(None, 500), vec![]),
+            (
+                "hidden before it presented",
+                tick(500),
+                vec![overlay(Surface::TabCard, Step::Hide)],
+            ),
+            ("warm over", tick(1_100), vec![]),
+            ("cold again", hover(on_row(b), 1_100), vec![]),
+        ],
+    );
+    assert_eq!(card(&s), Hover::Pending { key: b, due: 1_520 });
+    assert_eq!(s.next_deadline(), Some(1_520), "the host's one timer");
+}
+
+#[test]
+fn the_selected_row_has_no_peek_except_in_the_rail() {
+    use crate::hovercard::Hover;
+    let (mut s, [a, ..]) = world();
+    reduce(&mut s, hover(on_row(a), 0));
+    assert_eq!(s.session.notices[&W].card.hover, Hover::Idle, "extended");
+    reduce(
+        &mut s,
+        A::SetSidebarMode {
+            mode: SidebarMode::Rail,
+        },
+    );
+    reduce(&mut s, hover(on_row(a), 10));
+    assert_eq!(
+        s.session.notices[&W].card.hover,
+        Hover::Pending { key: a, due: 430 },
+        "the rail: how a row says its name"
+    );
+}
+
+#[test]
+fn a_press_a_pick_a_space_or_another_surface_takes_the_peek_and_tooltip_away() {
+    let (mut s, [_, b, _, _]) = world();
+    let shown = |s: &mut State| {
+        reduce(s, A::DismissHover { window: W });
+        reduce(s, tick(100_000));
+        reduce(s, hover(on_row(b), 0));
+        assert_eq!(
+            reduce(s, tick(420)),
+            [overlay(Surface::TabCard, Step::Show)]
+        );
+    };
+    let cases: Vec<(&str, A, Vec<E>)> = vec![
+        (
+            "a press or drag",
+            A::DismissHover { window: W },
+            vec![overlay(Surface::TabCard, Step::Hide)],
+        ),
+        (
+            "the command bar",
+            surface(Surface::CommandBar, SurfaceEvent::Open),
+            vec![
+                overlay(Surface::TabCard, Step::Hide),
+                overlay(Surface::CommandBar, Step::Show),
+            ],
+        ),
+        (
+            "a pick",
+            A::Activate { window: W, row: b },
+            vec![
+                overlay(Surface::TabCard, Step::Hide),
+                E::ActivateTab { tab: tab(b) },
+                E::Persist,
+            ],
+        ),
+    ];
+    for (name, action, want) in cases {
+        shown(&mut s);
+        assert_eq!(reduce(&mut s, action), want, "{name}");
+        assert_eq!(
+            s.session.notices[&W].card.hover,
+            crate::hovercard::Hover::Idle,
+            "{name}: no instant next card"
+        );
+    }
+}
+
+#[test]
+fn a_tooltip_follows_the_buttons_and_gives_way_to_the_rows() {
+    use crate::hovercard::Hover;
+    let (mut s, [_, b, _, _]) = world();
+    script(
+        &mut s,
+        vec![
+            ("a button", hover(on_button(2), 0), vec![]),
+            (
+                "after 280 ms",
+                tick(280),
+                vec![overlay(Surface::Tooltip, Step::Show)],
+            ),
+            ("the next button: glides", hover(on_button(3), 300), vec![]),
+            (
+                "onto a row: the tip leaves, the card waits",
+                hover(on_row(b), 400),
+                vec![],
+            ),
+            (
+                "the tip hides at once",
+                tick(400),
+                vec![overlay(Surface::Tooltip, Step::Hide)],
+            ),
+        ],
+    );
+    let n = &s.session.notices[&W];
+    assert_eq!(
+        (n.tip.hover, n.card.hover),
+        (
+            Hover::Cooling { until: 920 },
+            Hover::Pending { key: b, due: 820 }
+        )
+    );
+}
+
+fn link(tab: TabId, url: &str, now: u64) -> A {
+    let (host, rest) = url.split_once('/').map_or((url, ""), |(h, r)| (h, r));
+    A::LinkHovered {
+        tab,
+        host: host.into(),
+        rest: rest.into(),
+        now,
+    }
+}
+
+#[test]
+fn the_status_bubble_shows_a_hovered_link_and_goes_with_its_page() {
+    let (mut s, [a, b, ..]) = world();
+    let (ta, tb) = (tab(a), tab(b));
+    script(
+        &mut s,
+        vec![
+            ("a link", link(ta, "x.test/a", 0), vec![]),
+            (
+                "after 80 ms",
+                tick(80),
+                vec![overlay(Surface::StatusBubble, Step::Show)],
+            ),
+            (
+                "another link: the words change",
+                link(ta, "y.test/b", 100),
+                vec![],
+            ),
+            (
+                "another page leaving a link: not ours",
+                link(tb, "", 110),
+                vec![],
+            ),
+            ("off the link", link(ta, "", 200), vec![]),
+            (
+                "250 ms on",
+                tick(450),
+                vec![overlay(Surface::StatusBubble, Step::Hide)],
+            ),
+        ],
+    );
+    assert_eq!(
+        s.session.notices[&W].status.of,
+        crate::notices::Link {
+            tab: ta,
+            host: "y.test".into(),
+            rest: "b".into()
+        },
+        "it keeps its words while it fades"
+    );
+    let cases: Vec<(&str, A, Vec<E>)> = vec![
+        (
+            "another page in front",
+            A::TabActivated { tab: tb },
+            vec![overlay(Surface::StatusBubble, Step::Hide), E::Persist],
+        ),
+        (
+            "its page closed",
+            A::TabClosed { tab: ta },
+            vec![overlay(Surface::StatusBubble, Step::Hide)],
+        ),
+    ];
+    for (name, action, want) in cases {
+        let (mut s, _) = world();
+        reduce(&mut s, link(ta, "x.test/", 1_000));
+        reduce(&mut s, tick(1_080));
+        let fx = reduce(&mut s, action);
+        assert_eq!(fx[..want.len()], want[..], "{name}");
+    }
+    assert_eq!(
+        reduce(&mut s, link(TabId(999), "x.test/", 0)),
+        [],
+        "no such tab"
+    );
+}
+
+#[test]
+fn a_toast_shows_for_its_time_and_its_button_runs_its_action() {
+    use crate::notices::ToastButton;
+    let toast = |text: &str, button: Option<ToastButton>, sticky, now| A::ShowToast {
+        window: W,
+        text: text.into(),
+        button,
+        sticky,
+        now,
+    };
+    let rail = ToastButton {
+        label: "Undo".into(),
+        then: Box::new(A::SetSidebarMode {
+            mode: SidebarMode::Rail,
+        }),
+    };
+    let (mut s, _) = world();
+    script(
+        &mut s,
+        vec![
+            (
+                "plain",
+                toast("Copied", None, false, 1_000),
+                vec![overlay(Surface::Toast, Step::Show)],
+            ),
+            (
+                "presented",
+                surface(Surface::Toast, SurfaceEvent::Presented),
+                vec![overlay(Surface::Toast, Step::Glass)],
+            ),
+            (
+                "1.5 s on",
+                tick(2_500),
+                vec![overlay(Surface::Toast, Step::ClearGlass)],
+            ),
+            (
+                "faded",
+                surface(Surface::Toast, SurfaceEvent::Closed),
+                vec![overlay(Surface::Toast, Step::Hide)],
+            ),
+            (
+                "with a button",
+                toast("Skipped", Some(rail.clone()), false, 3_000),
+                vec![overlay(Surface::Toast, Step::Show)],
+            ),
+        ],
+    );
+    assert_eq!(s.next_deadline(), Some(3_000 + crate::sponsor::TOAST_MS));
+    // a toast over it replaces it in place: the old one's answer is no answer
+    script(
+        &mut s,
+        vec![
+            (
+                "replaced",
+                toast("Saved", Some(rail.clone()), true, 3_100),
+                vec![],
+            ),
+            (
+                "the old one's button",
+                A::ToastAnswered {
+                    window: W,
+                    toast: 2,
+                    acted: true,
+                },
+                vec![],
+            ),
+        ],
+    );
+    assert_eq!(s.next_deadline(), None, "sticky: until answered");
+    let fx = reduce(
+        &mut s,
+        A::ToastAnswered {
+            window: W,
+            toast: 3,
+            acted: true,
+        },
+    );
+    assert_eq!(fx, [overlay(Surface::Toast, Step::Hide), E::Persist]);
+    assert_eq!(
+        s.saved.sidebar.mode,
+        SidebarMode::Rail,
+        "the button's action"
+    );
+    // closed without its button: nothing runs
+    reduce(&mut s, toast("Saved", Some(rail), true, 4_000));
+    let fx = reduce(
+        &mut s,
+        A::ToastAnswered {
+            window: W,
+            toast: 4,
+            acted: false,
+        },
+    );
+    assert_eq!(fx, [overlay(Surface::Toast, Step::Hide)]);
+    // a window the store does not know
+    let away = A::ShowToast {
+        window: W2,
+        text: "x".into(),
+        button: None,
+        sticky: false,
+        now: 0,
+    };
+    assert_eq!(reduce(&mut s, away), []);
+}
+
+#[test]
+fn a_sideways_swipe_over_the_sidebar_switches_the_space_once_and_ends_do_not_wrap() {
+    let (mut s, _) = world();
+    let scroll = |dx, dy, now| A::SidebarScroll {
+        window: W,
+        dx,
+        dy,
+        now,
+    };
+    reduce(&mut s, scroll(-30.0, 0.0, 0));
+    assert_eq!(s.session.windows[&W], S1);
+    reduce(&mut s, scroll(-40.0, 0.0, 16));
+    assert_eq!(s.session.windows[&W], S2, "past 60 px: the next Space");
+    reduce(&mut s, scroll(-200.0, 0.0, 32));
+    assert_eq!(s.session.windows[&W], S2, "one Space a gesture");
+    reduce(&mut s, scroll(100.0, 0.0, 400));
+    assert_eq!(s.session.windows[&W], S1, "a new gesture back");
+    reduce(&mut s, scroll(100.0, 0.0, 800));
+    assert_eq!(s.session.windows[&W], S1, "the first does not wrap");
+    assert_eq!(
+        reduce(
+            &mut s,
+            A::SidebarScroll {
+                window: W2,
+                dx: -100.0,
+                dy: 0.0,
+                now: 0
+            }
+        ),
+        []
+    );
+    let json: serde_json::Value =
+        serde_json::from_str(&serde_json::to_string(&s).unwrap()).unwrap();
+    assert!(
+        json["session"].get("swipes").is_none(),
+        "input is not published"
+    );
+}
+
+#[test]
+fn touch_sizing_follows_a_finger_unless_the_setting_forces_it() {
+    use crate::touch::{InputEvent, Sizing};
+    let (mut s, _) = world();
+    let point = |input| A::Pointer { input };
+    let look = |touch| A::SetAppearance {
+        appearance: Appearance {
+            touch,
+            ..Appearance::default()
+        },
+    };
+    let cases: Vec<(&str, A, bool)> = vec![
+        (
+            "a finger",
+            point(InputEvent::Touch { x: 10.0, y: 10.0 }),
+            true,
+        ),
+        (
+            "its own emulated move",
+            point(InputEvent::MouseMove { x: 11.0, y: 10.0 }),
+            true,
+        ),
+        (
+            "a real mouse",
+            point(InputEvent::MouseMove { x: 80.0, y: 10.0 }),
+            false,
+        ),
+        ("forced touch", look(Sizing::Touch), true),
+        (
+            "forced touch, mouse moves",
+            point(InputEvent::MouseMove { x: 9.0, y: 9.0 }),
+            true,
+        ),
+        ("forced mouse", look(Sizing::Mouse), false),
+        (
+            "auto again: the last was a mouse",
+            look(Sizing::Auto),
+            false,
+        ),
+    ];
+    for (name, action, touch) in cases {
+        reduce(&mut s, action);
+        assert_eq!(s.session.touch, touch, "{name}");
+    }
+}
+
+#[test]
+fn notices_are_not_saved_and_go_with_their_window() {
+    let (mut s, [_, b, _, _]) = world();
+    assert_eq!(
+        reduce(&mut s, hover(on_row(b), 0)),
+        [],
+        "no write for a hover"
+    );
+    assert!(!s.save().contains("notices"));
+    reduce(&mut s, A::WindowClosed { window: W });
+    assert!(s.session.notices.is_empty() && s.next_deadline().is_none());
+    assert_eq!(
+        reduce(&mut s, hover(on_row(b), 0)),
+        [],
+        "a window that is gone"
+    );
+}

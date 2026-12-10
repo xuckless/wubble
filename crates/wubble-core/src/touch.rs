@@ -5,6 +5,8 @@
 //! Not in the design bucket (it has no Space swipe): written new. The new-gesture gap is the
 //! scroller's (`browser/scroller.tsx` `newGestureMs`, 260 ms).
 
+use serde::{Deserialize, Serialize};
+
 /// px of horizontal travel before a swipe switches the Space.
 pub const SWIPE_THRESHOLD: f64 = 60.0;
 /// ms without a scroll event after which the next one starts a new gesture.
@@ -80,7 +82,7 @@ pub enum InputKind {
 }
 
 /// A pointer event as the input kind sees it (window position, logical px).
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub enum InputEvent {
     Touch { x: f64, y: f64 },
     MouseMove { x: f64, y: f64 },
@@ -104,7 +106,7 @@ pub fn next(kind: InputKind, event: InputEvent) -> InputKind {
 }
 
 /// The `ui.touch_sizing` setting: follow the input, or force one size.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Sizing {
     #[default]
     Auto,

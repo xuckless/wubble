@@ -22,6 +22,14 @@ pub enum Surface {
     Extensions,
     /// The video controls over a page's main video (`video.rs`, `Session::strips`).
     VideoStrip,
+    /// The tab peek beside a hovered sidebar row (`notices.rs`, `Notices::card`).
+    TabCard,
+    /// The tooltip of a hovered icon button of the sidebar (`Notices::tip`).
+    Tooltip,
+    /// The hovered link's address over its page (`Notices::status`).
+    StatusBubble,
+    /// A brief notice, the one toast of the window (`Notices::toast`).
+    Toast,
 }
 
 /// Surfaces of one layer show one at a time.
@@ -35,10 +43,20 @@ pub enum Layer {
     Modal,
     /// Controls over the page that take the pointer only over themselves and never the keys.
     Video,
+    /// Notices over the page, side by side: each opens and closes by its own hover machine
+    /// (`notices.rs`), never because another surface opened.
+    Notice,
+}
+
+impl Layer {
+    /// Whether opening a surface of this layer closes the others of it.
+    pub fn exclusive(self) -> bool {
+        self != Layer::Notice
+    }
 }
 
 /// Each surface's layer. Add a surface as a row; a new layer is a new [`Layer`].
-pub const LAYERS: [(Surface, Layer); 7] = [
+pub const LAYERS: [(Surface, Layer); 11] = [
     (Surface::CommandBar, Layer::Transient),
     (Surface::Menu, Layer::Transient),
     (Surface::Spaces, Layer::Transient),
@@ -46,6 +64,10 @@ pub const LAYERS: [(Surface, Layer); 7] = [
     (Surface::Peek, Layer::Peek),
     (Surface::AgentSheet, Layer::Modal),
     (Surface::VideoStrip, Layer::Video),
+    (Surface::TabCard, Layer::Notice),
+    (Surface::Tooltip, Layer::Notice),
+    (Surface::StatusBubble, Layer::Notice),
+    (Surface::Toast, Layer::Notice),
 ];
 
 impl Surface {

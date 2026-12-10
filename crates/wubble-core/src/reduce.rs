@@ -21,6 +21,7 @@ mod tabs;
 use crate::action::{Action, Effect, Host, ImportReport, OpenMode, Shortcut, Transition};
 use crate::arc::{Bookmark, ImportedSpace};
 use crate::archive::{Archived, MAX_ARCHIVED};
+use crate::notices;
 use crate::routing::Route;
 use crate::sitesound::MuteEvent;
 use crate::sleep::Liveness;
@@ -79,6 +80,7 @@ pub fn reduce(state: &mut State, action: Action) -> Vec<Effect> {
         fx.push(Effect::AnswerAgent { ask, allow: false });
         close_sheet(state, window, &mut fx);
     }
+    state.session.touch = crate::touch::is_touch(state.saved.appearance.touch, state.session.input);
     if std::mem::replace(&mut state.session.hosting, on) != on {
         fx.push(Effect::Hosting { on });
     }
@@ -269,6 +271,8 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
         Action::TabActivated { tab } => {
             let t = state.session.tabs.get(&tab)?;
             let window = t.window;
+            // another page in front: the bubble of a link in the one before goes
+            notices::unlink(state, window, |t| t != tab, fx);
             // Another page shows now: the controls over the one before go.
             if state
                 .session
@@ -311,6 +315,9 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
         }
         Action::TabClosed { tab } => {
             forget_video(state, tab, fx);
+            if let Some(window) = state.session.tabs.get(&tab).map(|t| t.window) {
+                notices::unlink(state, window, |t| t == tab, fx);
+            }
             match state.session.tabs.remove(&tab)?.holder {
                 Holder::Row(row) => close_row(state, row, None, fx)?,
                 Holder::Peek => {
@@ -380,6 +387,7 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
         }
         Action::Tick { now, wall } => {
             tabs::archive_tick(state, now, wall, fx);
+            notices::tick(state, now, fx);
             let strips = &state.session.strips;
             let over: Vec<WindowId> = strips
                 .iter()
@@ -416,6 +424,8 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
             state.session.windows.remove(&window)?;
             state.session.surfaces.remove(&window);
             state.session.strips.remove(&window);
+            state.session.notices.remove(&window);
+            state.session.swipes.remove(&window);
             let tabs = &state.session.tabs;
             state.session.videos.retain(|t, _| tabs.contains_key(t));
             if state.session.peek.is_some_and(|p| p.window == window) {
@@ -426,7 +436,10 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
             state.saved.last_space = *state.session.windows.get(&window)?;
         }
 
-        Action::ActivateSpace { window, space } => enter_space(state, window, space, fx),
+        Action::ActivateSpace { window, space } => {
+            notices::dismiss(state, Some(window), fx);
+            enter_space(state, window, space, fx)
+        }
         Action::CreateSpace {
             window,
             name,
@@ -492,7 +505,10 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
         Action::SetSpaceSleep { space, sleep } => state.saved.space_mut(space)?.sleep = sleep,
         Action::SetSleep { sleep } => state.saved.sleep = sleep,
 
-        Action::Activate { window, row } => activate(state, window, row, fx),
+        Action::Activate { window, row } => {
+            notices::dismiss(state, Some(window), fx);
+            activate(state, window, row, fx)
+        }
         Action::Open {
             window,
             url,
@@ -883,7 +899,22 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
             state.session.windows.get(&window)?;
             step(state, window, surface, event, fx);
         }
-        Action::SetSidebarMode { mode } => state.saved.sidebar.mode = mode,
+        Action::SetSidebarMode { mode } => {
+            notices::dismiss(state, None, fx);
+            state.saved.sidebar.mode = mode
+        }
+        action @ (Action::Hover { .. }
+        | Action::DismissHover { .. }
+        | Action::LinkHovered { .. }
+        | Action::ShowToast { .. }
+        | Action::ToastAnswered { .. }
+        | Action::SidebarScroll { .. }
+        | Action::Pointer { .. }) => {
+            // a toast's button or a swipe asks for a store action of its own
+            if let Some(then) = notices::apply(state, action, fx) {
+                apply(state, then, fx)?;
+            }
+        }
         Action::SetSidebarWidth { width } => {
             state.saved.sidebar.width = width.clamp(SIDEBAR_MIN, SIDEBAR_MAX)
         }
@@ -1504,13 +1535,17 @@ fn close_sheet(state: &mut State, window: WindowId, fx: &mut Vec<Effect>) {
     }
 }
 
-fn step(
+pub(crate) fn step(
     state: &mut State,
     window: WindowId,
     surface: Surface,
     event: SurfaceEvent,
     fx: &mut Vec<Effect>,
 ) {
+    // anything else opening takes the pointer's notices away
+    if event == SurfaceEvent::Open && surface.layer().exclusive() {
+        notices::dismiss(state, Some(window), fx);
+    }
     let phases = &mut state.session.surfaces;
     let from = phases.get(&window).and_then(|s| s.get(&surface));
     let Some((to, host)) = transition(from.copied().unwrap_or_default(), event) else {
@@ -1529,7 +1564,7 @@ fn step(
         surface,
         step: host,
     });
-    if event == SurfaceEvent::Open {
+    if event == SurfaceEvent::Open && surface.layer().exclusive() {
         let layer = surface.layer();
         for (other, _) in LAYERS.iter().filter(|(s, l)| *s != surface && *l == layer) {
             step(state, window, *other, SurfaceEvent::Close, fx);

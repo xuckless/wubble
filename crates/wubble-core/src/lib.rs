@@ -17,6 +17,7 @@ pub mod gesture;
 pub mod hints;
 pub mod hovercard;
 pub mod media;
+pub mod notices;
 pub mod pagetheme;
 pub mod reader;
 mod reduce;

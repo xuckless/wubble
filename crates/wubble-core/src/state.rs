@@ -19,6 +19,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::arc::Bookmark;
 use crate::archive::{Archive, Archived};
+use crate::notices::Notices;
 use crate::routing::Route;
 use crate::sitesound::Mute;
 use crate::sleep::{Busy, Liveness, SleepPolicy};
@@ -26,6 +27,7 @@ use crate::split::Split;
 use crate::surface::{Phase, Surface};
 use crate::tabmarks::Marks;
 use crate::tabmenu::Menu;
+use crate::touch::{InputKind, SpaceSwipe};
 use crate::video::{Overlay, Slot, VideoPrefs};
 
 /// The saved document's format; bump it with a migration when a field changes meaning.
@@ -165,6 +167,8 @@ impl Default for Sidebar {
 pub struct Appearance {
     pub breathe: bool,
     pub calm: bool,
+    /// Touch-sized rows (44 px): under a finger (`Auto`), always or never (0.6.6's `ui.touch_sizing`).
+    pub touch: crate::touch::Sizing,
 }
 
 /// Agent sessions (wubble's settings page, Agents (MCP)): `host` lets an agent app reach the browser
@@ -366,6 +370,18 @@ pub struct Session {
     /// The sites Chrome mutes (its SOUND exceptions, `Action::SitesMuted`; a host covers its
     /// subdomains, `sitesound.rs`). Chrome owns the list; the store only reads it.
     pub muted_sites: Vec<String>,
+    /// Each window's notices (`notices.rs`): the tab peek, the tooltip, the status bubble, the toast.
+    #[serde(default)]
+    pub notices: BTreeMap<WindowId, Notices>,
+    /// Each window's sidebar swipe so far (`touch::SpaceSwipe`): input, not published.
+    #[serde(skip)]
+    pub swipes: BTreeMap<WindowId, SpaceSwipe>,
+    /// The pointer the user is on (`touch::next`): input, not published; `touch` is what it means.
+    #[serde(skip)]
+    pub input: InputKind,
+    /// The chrome is touch-sized: `touch::is_touch` of `Appearance::touch` and `input` (set by `reduce`).
+    #[serde(default)]
+    pub touch: bool,
 }
 
 /// A tab's video controls, and the site its page is on (for the site's speed and hiding).
@@ -448,15 +464,20 @@ impl State {
         })
     }
 
-    /// When (ms, on the clock of `TabHidden`) a `Tick` would next change a tab or hide a
-    /// window's video controls: the host's one timer, so nothing wakes for nothing. `None` while
-    /// nothing will.
+    /// When (ms, on the clock of `TabHidden`) a `Tick` would next change a tab, hide a window's
+    /// video controls or move a notice: the host's one timer, so nothing wakes for nothing. `None`
+    /// while nothing will.
     pub fn next_deadline(&self) -> Option<u64> {
         let sleep = self.sleepers().filter_map(|(_, hidden, policy, liveness)| {
             Some(hidden.saturating_add(policy.next(liveness)?))
         });
         let strips = self.session.strips.values().filter_map(|s| s.until);
-        sleep.chain(strips).chain(self.archive_deadline()).min()
+        let notices = self.session.notices.values().flat_map(Notices::deadlines);
+        sleep
+            .chain(strips)
+            .chain(notices)
+            .chain(self.archive_deadline())
+            .min()
     }
 
     /// When the archive next changes a row, on `Tick`'s clock: at once while a row waits for
@@ -771,7 +792,7 @@ mod tests {
                 r#"{"appearance":{"breathe":true}}"#,
                 Appearance {
                     breathe: true,
-                    calm: false,
+                    ..Appearance::default()
                 },
             ),
         ];

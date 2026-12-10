@@ -21,6 +21,8 @@
 //! clock; the host arms one timer for [`deadline`] only while it is `Some`, and sends
 //! [`Event::Tick`] when it fires. The key `K` is anything `Copy + PartialEq` (a row id).
 
+use serde::{Deserialize, Serialize};
+
 /// The three durations of one use, in milliseconds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Timing {
@@ -37,6 +39,15 @@ pub const TAB_CARD: Timing = Timing {
     show_ms: 500,
     warm_ms: 300,
     sticky_ms: 100,
+};
+
+/// The tab peek (the design's `browser/peek.tsx` `PEEK`, the owner's own): 420 ms of rest before
+/// the first card, 600 ms after leaving during which the next shows at once, and no sticky time (the
+/// card leaves as the pointer does; its 176 ms exit is the shell's).
+pub const TAB_PEEK: Timing = Timing {
+    show_ms: 420,
+    warm_ms: 600,
+    sticky_ms: 0,
 };
 
 /// The link status bubble (Chromium `status_bubble_views.cc`, BSD-3-Clause; numbers only):
@@ -64,7 +75,7 @@ pub const AT_ONCE: Timing = Timing {
     sticky_ms: 0,
 };
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum Hover<K> {
     #[default]
     Idle,
