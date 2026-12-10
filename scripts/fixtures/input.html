@@ -1,0 +1,39 @@
+<!doctype html>
+<!-- The input seam's fixture (lane mac-inputlayer; engine/src/wubble/input.h): what the page received, for checks with
+     real keys and pointer (scripts/shot.py `key`, `pointer`, `button`, `wheel`). `#log` lists keys in order, clicks,
+     wheels, hovers and focus; `#field` takes typing; links for the link hints; a long page for wheel and autoscroll.
+     ?video=URL plays that clip muted and looping (scripts/codec-clips.sh makes clips; serve them on another loopback
+     port), for the video controls over the page. Read the state with shot.py's `page` step: `state()`. -->
+<meta charset="utf-8">
+<title>Input</title>
+<style>
+  body { margin: 0; font: 16px sans-serif; background: #f4f4f4; color: #111; }
+  main { padding: 16px 24px; height: 400vh; }
+  #field { width: 320px; font: 16px sans-serif; }
+  video { display: block; width: 560px; height: 315px; background: #000; margin: 12px 0; }
+  nav a { margin-right: 18px; }
+  #hover { display: inline-block; width: 200px; height: 80px; background: #cde; }
+  #hover:hover { background: #e9a; }
+</style>
+<main>
+  <nav><a id="a1" href="#one">one</a><a id="a2" href="#two">two</a><a id="a3" href="#three">three</a></nav>
+  <p><input id="field" placeholder="type here"> <span id="hover">hover me</span></p>
+  <video id="v" muted loop playsinline></video>
+  <pre id="log"></pre>
+</main>
+<script>
+  const s = { keys: '', clicks: 0, wheels: 0, moves: 0, hovered: false, focus: document.hasFocus(), hash: '' };
+  const log = document.getElementById('log');
+  const say = () => { log.textContent = JSON.stringify(s, null, 1); };
+  window.state = () => ({ ...s, focus: document.hasFocus(), field: document.getElementById('field').value,
+                          scrollY: Math.round(scrollY), hash: location.hash });
+  addEventListener('keydown', e => { s.keys += e.key.length === 1 ? e.key : `[${e.key}]`; say(); }, true);
+  addEventListener('click', () => { s.clicks++; say(); }, true);
+  addEventListener('wheel', () => { s.wheels++; say(); }, { capture: true, passive: true });
+  addEventListener('mousemove', () => { s.moves++; }, true);
+  document.getElementById('hover').addEventListener('mouseenter', () => { s.hovered = true; say(); });
+  addEventListener('hashchange', say);
+  const video = new URLSearchParams(location.search).get('video');
+  if (video) { const v = document.getElementById('v'); v.src = video; v.play(); }
+  say();
+</script>
