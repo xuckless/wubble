@@ -22,6 +22,7 @@
 #include "base/no_destructor.h"
 #include "base/task/single_thread_task_runner.h"
 #include "base/time/time.h"
+#include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/sessions/exit_type_service.h"
@@ -32,6 +33,7 @@
 #include "components/infobars/core/infobar.h"
 #include "components/infobars/core/infobar_delegate.h"
 #include "content/public/browser/web_contents.h"
+#include "ui/base/window_open_disposition.h"
 #include "wubble/hooks.h"
 #include "wubble/host_view.h"
 #include "wubble/store.h"
@@ -71,6 +73,36 @@ std::map<int, Bar>& Bars() {
   return *bars;
 }
 int g_next_bar = 0;
+
+// What an infobar's toast buttons press, a row each, in this order: the toast's button presses the first the infobar
+// has, its second button the next. A link (session restore's "Settings.", which its message ends on: "To turn this
+// off, go to") is pressed as Chrome's InfoBarView presses it (LinkClicked, a new foreground tab), its words without the
+// sentence's stop. With none the button is "OK", the close.
+using Confirm = ConfirmInfoBarDelegate;
+struct Press {
+  bool (*has)(const Confirm& confirm);
+  std::u16string (*label)(const Confirm& confirm);
+  // true: the infobar is done with
+  bool (*press)(Confirm& confirm);
+};
+constexpr Press kPresses[] = {
+    {[](const Confirm& c) { return !!(c.GetButtons() & Confirm::BUTTON_OK); },
+     [](const Confirm& c) { return c.GetButtonLabel(Confirm::BUTTON_OK); }, [](Confirm& c) { return c.Accept(); }},
+    {[](const Confirm& c) { return !!(c.GetButtons() & Confirm::BUTTON_CANCEL); },
+     [](const Confirm& c) { return c.GetButtonLabel(Confirm::BUTTON_CANCEL); }, [](Confirm& c) { return c.Cancel(); }},
+    {[](const Confirm& c) { return !c.GetLinkText().empty(); },
+     [](const Confirm& c) { return std::u16string(base::TrimString(c.GetLinkText(), u" .", base::TRIM_ALL)); },
+     [](Confirm& c) { return c.LinkClicked(WindowOpenDisposition::kNewForegroundTab); }},
+};
+std::vector<const Press*> PressesOf(const Confirm& confirm) {
+  std::vector<const Press*> presses;
+  for (const Press& press : kPresses) {
+    if (press.has(confirm)) {
+      presses.push_back(&press);
+    }
+  }
+  return presses;
+}
 
 // The infobars wubble's own surface already asks: the agent connection's sheet.
 bool Skipped(infobars::InfoBarDelegate::InfoBarIdentifier id) {
@@ -146,19 +178,12 @@ void Answer(const std::string& origin, int id, const std::string& pick) {
   Bars().erase(it);
   infobars::InfoBarDelegate* delegate = bar->delegate();
   ConfirmInfoBarDelegate* confirm = delegate ? delegate->AsConfirmInfoBarDelegate() : nullptr;
-  const int buttons = confirm ? confirm->GetButtons() : 0;
-  // The button with an OK takes Accept; the second, Cancel (Helium's "Do not ask" on the default browser prompt is
-  // its Cancel). An infobar with only a Cancel has that as its one button.
-  if (pick == "Alt" && confirm && (buttons & ConfirmInfoBarDelegate::BUTTON_CANCEL)) {
-    if (confirm->Cancel()) {
-      bar->RemoveSelf();
-    }
-  } else if (accept && confirm && (buttons & ConfirmInfoBarDelegate::BUTTON_OK)) {
-    if (confirm->Accept()) {
-      bar->RemoveSelf();
-    }
-  } else if (accept && confirm && (buttons & ConfirmInfoBarDelegate::BUTTON_CANCEL)) {
-    if (confirm->Cancel()) {
+  const std::vector<const Press*> presses = confirm ? PressesOf(*confirm) : std::vector<const Press*>();
+  // the toast's button presses the first, its second button the next (Helium's "Do not ask" on the default browser
+  // prompt is its Cancel); the close, or a press it has none for, is Chrome's dismissal
+  const size_t at = pick == "Accept" ? 0 : pick == "Alt" ? 1 : presses.size();
+  if (at < presses.size()) {
+    if (presses[at]->press(*confirm)) {
       bar->RemoveSelf();
     }
   } else if (delegate && bar->owner()) {
@@ -204,17 +229,12 @@ void InfoBarWatch::OnInfoBarAdded(infobars::InfoBar* infobar) {
       })) {
     return;
   }
-  const int buttons = confirm->GetButtons();
-  const auto label = [&](auto button) { return base::UTF16ToUTF8(confirm->GetButtonLabel(button)); };
+  const std::vector<const Press*> presses = PressesOf(*confirm);
+  const auto label = [&](size_t at) { return base::UTF16ToUTF8(presses[at]->label(*confirm)); };
   const int id = ++g_next_bar;
   Bars()[id] = {infobar, this, window_, text};
-  const bool ok = buttons & ConfirmInfoBarDelegate::BUTTON_OK;
-  const bool cancel = buttons & ConfirmInfoBarDelegate::BUTTON_CANCEL;
-  Offered(*store_, window_, "InfoBar", id, text,
-          ok       ? label(ConfirmInfoBarDelegate::BUTTON_OK)
-          : cancel ? label(ConfirmInfoBarDelegate::BUTTON_CANCEL)
-                   : "OK",
-          ok && cancel ? label(ConfirmInfoBarDelegate::BUTTON_CANCEL) : std::string());
+  Offered(*store_, window_, "InfoBar", id, text, presses.empty() ? "OK" : label(0),
+          presses.size() > 1 ? label(1) : std::string());
 }
 
 void InfoBarWatch::OnInfoBarRemoved(infobars::InfoBar* infobar, bool) {
