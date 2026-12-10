@@ -65,7 +65,17 @@ fn video_rates_json() -> String;
         /// What `Action::Import` takes of the Arc profile `profile` of `sidebar` (`arc::parse`,
         /// with the routing file when `routing` is not empty), as JSON; empty when `sidebar` is no
         /// sidebar. Pure, so the host runs it beside the file reads.
-        fn arc_import(sidebar: &[u8], routing: &[u8], profile: &[u8]) -> String;
+        fn harness_request(request: &[u8]) -> String {
+    let answer = serde_json::from_slice(request)
+        .map_or_else(|_| serde_json::json!({"error": "not JSON"}), |r| wubble_core::harness::request(&r));
+    answer.to_string()
+}
+
+fn arc_import(sidebar: &[u8], routing: &[u8], profile: &[u8]) -> String;
+
+        /// The agent apps' MCP files (`harness::request`): `{"op": "apps" | "peek" | "step", ..}` as JSON, the
+        /// answer as JSON (`{"error": ..}` for a request that does not parse or an app's file that does not).
+        fn harness_request(request: &[u8]) -> String;
 
         /// The theme the page at `url` is shown as (`pagetools::theme_of`): `auto`, `dark` or
         /// `light`. Chromium asks as it computes a page's web preferences.

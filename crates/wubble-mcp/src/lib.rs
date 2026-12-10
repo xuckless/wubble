@@ -6,12 +6,14 @@
 //!
 //! - [`frame`]: newline-delimited JSON over a byte stream.
 //! - [`tools`]: the v0 tool table as data (name, schema, annotations).
+//! - [`activity`]: the log of the calls, one line each.
 //! - [`call`]: a validated `tools/call` as one [`AgentCall`] value.
 //! - [`server`]: `server/discover`, `tools/list`, `tools/call` and typed errors.
 //! - [`session`]: which tabs each session owns, its sites, where the browser listens.
 //! - [`snapshot`]: `read_page`'s items and `read_text`'s cap.
 //! - [`keys`]: `press_key`'s chords.
 
+pub mod activity;
 pub mod call;
 pub mod frame;
 pub mod keys;

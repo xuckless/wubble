@@ -120,8 +120,19 @@ interface Installed {
   notice: string;
 }
 /** Agents (MCP) beside the store's switch (//wubble/agents.h Info): its status, the relay's command, and the agent apps
- *  wubble knows with whether each is here (`apps` and `command` once the host has looked). */
-interface McpInfo { status: string; command?: string[]; apps?: { id: string; name: string; file: string; found: boolean }[] }
+ *  found here (`apps` and `command` once the host has looked): whether wubble writes the app's file, whether the entry in
+ *  it is wubble's (`added`) or one it did not write (`foreign`), whether the owner took wubble out (`out`), and why a file
+ *  was left as it is. */
+interface McpApp { id: string; name: string; file: string; writable: boolean; added: boolean; foreign: boolean; out: boolean; error: string }
+interface McpInfo { status: string; command?: string[]; apps?: McpApp[] }
+/** What an app's row says (wubble 0.6.6's agents-section: harness.rs render_agents). */
+const appNote = (a: McpApp, on: boolean): string =>
+  a.error ? `${a.file}: ${a.error}`
+  : !a.writable ? `${a.file}: Wubble does not write this app’s file (its format is not verified); copy the entry into it.`
+  : a.added ? `Added: ${a.file}`
+  : a.foreign ? `${a.file}: has its own wubble entry (not managed by Wubble, left as it is)`
+  : a.out ? `Left out: turning hosting on does not add Wubble here (${a.file})`
+  : on ? `Not added: ${a.file}` : `Will be added: ${a.file}`;
 /** The command as a shell takes it, and the server entry any app's MCP settings take (wubble 0.6.6 harness.rs
  *  shell_line, generic_entry). */
 const shellLine = (command: string[]) => command.map(a => /^[\w/.+=:@-]+$/.test(a) ? a : `'${a.replace(/'/g, `'\\''`)}'`).join(' ');
@@ -759,8 +770,9 @@ export function SettingsPage() {
     <span class={`tp-btn-body ${ghost ? 'ghost' : 'wb-thin wb-film'}`}>{ghost ? 'Copy entry' : 'Copy'}</span>
   </button>;
   // each agent app found here: a row under Agent apps (0.6.6's, for an app wubble does not write)
-  const apps = (mcp?.apps ?? []).filter(a => a.found);
-  const appRows: RowDef[] = apps.map(a => ({ id: `mcp-app-${a.id}`, sec: 'agents', title: a.name, note: `${a.file}: copy the entry into it.`, find: 'mcp agent app' }));
+  const apps = mcp?.apps ?? [], hosting = !!value('mcp');
+  const appRows: RowDef[] = apps.map(a => ({ id: `mcp-app-${a.id}`, sec: 'agents', title: a.name, note: appNote(a, hosting), find: 'mcp agent app' }));
+  const dispatchApp = (type: 'AgentAppAdd' | 'AgentAppRemove', id: string) => dispatch({ type, id });
   // the routes, a row each, then the new rule; with containers on, a row per Space for its container
   const routes = st.routes ?? [], spaceList = st.spaces ?? [];
   const [draft, setDraft] = useState<Route>({ pattern: '', matching: 'Contains', space: 0 });
@@ -778,7 +790,15 @@ export function SettingsPage() {
       const on = !!value('mcp');
       return { ctl: <Toggle size="sm" on={on} onChange={v => set('mcp', v)} label={r.title} />, flip: () => set('mcp', !on), note: mcp?.status };
     }
-    if (r.id.startsWith('mcp-app-')) return { ctl: copyButton(command.length ? entryOf(command) : '', true) };
+    if (r.id.startsWith('mcp-app-')) {
+      const a = apps.find(x => `mcp-app-${x.id}` === r.id);
+      if (!a) return {};
+      const entry = copyButton(command.length ? entryOf(command) : '', true);
+      // an app wubble writes: Remove while its entry is wubble's, Add when it is not there (and not someone else's)
+      const button = (label: string, type: 'AgentAppAdd' | 'AgentAppRemove') =>
+        <button class="tp-btn wb-press" onClick={() => dispatchApp(type, a.id)}><span class="tp-btn-body ghost">{label}</span></button>;
+      return { ctl: !a.writable ? entry : a.added ? button('Remove', 'AgentAppRemove') : a.foreign ? undefined : button('Add', 'AgentAppAdd') };
+    }
     if (r.id.startsWith('route-') && r.id !== 'route-new') {
       const i = Number(r.id.slice('route-'.length)), x = routes[i];
       return {
@@ -876,7 +896,7 @@ export function SettingsPage() {
         </> };
       }
       case 'mcp-apps': return { note: !mcp?.apps ? 'Looking…' : apps.length
-        ? 'Found here: copy the entry into each one’s MCP settings. Wubble writes none of their files.'
+        ? 'Turning hosting on adds Wubble to the apps found here that it writes; Remove takes it out, and it stays out.'
         : 'No agent app found on this computer: copy the entry below into yours.' };
       case 'mcp-command': return { ctl: copyButton(shellLine(command)), note: shellLine(command) };
       case 'mcp-entry': return { ctl: copyButton(command.length ? entryOf(command) : ''), note: command.length ? entryOf(command) : '' };

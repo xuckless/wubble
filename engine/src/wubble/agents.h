@@ -59,9 +59,14 @@ void Answer(int64_t ask, bool allow, std::optional<size_t> login);
 // while the subscription lives.
 base::CallbackListSubscription Look(base::RepeatingClosure changed);
 
-// What Settings > Agents (MCP) shows beside the store's switch (pages.cc SettingsState): {status, command, entry, apps:
-// [{id, name, file, found}]}, `on` being the store's setting. Reads which agent apps' folders exist (no file's content).
-base::Value Info(bool on);
+// Reads the agent apps' files again (agent_apps.h), off the UI thread, and runs the Look callbacks once Info has them.
+void Rescan();
+
+// What Settings > Agents (MCP) shows beside the store's switch (pages.cc SettingsState): {status, command, apps: [{id,
+// name, file, writable, added, foreign, out, error}]}, `on` being the store's setting and `mcp_apps` its Saved::mcp_apps
+// (what wubble wrote, the apps it was taken out of); the apps are those Look found: added is an entry wubble wrote,
+// foreign one it did not and leaves alone, out an app the owner took wubble out of.
+base::Value Info(bool on, const base::DictValue* mcp_apps);
 
 }  // namespace wubble::agents
 

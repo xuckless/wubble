@@ -1,13 +1,15 @@
 //! `wubble-mcp`: wubble's agent sessions for an agent app. MCP on stdio (the app starts it, as
 //! `npx -y wubble-mcp` does), Chrome's DevTools protocol on the running browser's private socket
 //! (`<user-data-dir>/mcp.sock`, there while Settings > Agents (MCP) > Host wubble's MCP server is
-//! on). It never starts the browser, never edits a config and makes no network request.
+//! on). It never starts the browser, never edits a config and makes no network request; it appends one line per call
+//! (tool, site, outcome, never an argument) to `mcp-activity.jsonl` beside the socket, for Agent activity.
 //!
 //! The protocol is answered at once; tool calls run one at a time, in order, on a thread of
 //! their own. When stdin closes, the sessions' tabs close and the relay exits.
 
 mod cdp;
 mod exec;
+mod log;
 
 use std::io::{self, Read, Write};
 use std::path::PathBuf;
@@ -15,8 +17,9 @@ use std::process::ExitCode;
 use std::sync::{Arc, Mutex, mpsc};
 
 use serde_json::Value;
+use wubble_mcp::activity::Entry;
 use wubble_mcp::session::socket_path;
-use wubble_mcp::{Incoming, LineFramer, Peer, encode_line, tool_response};
+use wubble_mcp::{AgentCall, CallId, Incoming, LineFramer, Peer, encode_line, tool_response};
 
 const USAGE: &str = "wubble-mcp: Wubble's agent sessions, for an agent app (MCP on stdio).
 
@@ -67,14 +70,21 @@ fn main() -> ExitCode {
     }
     let socket = socket_path(profile.as_deref(), |k| std::env::var(k).ok());
     let out = Arc::new(Out::default());
-    let (calls, queue) = mpsc::channel();
+    let (calls, queue) = mpsc::channel::<(CallId, AgentCall, Option<String>)>();
     let worker = {
         let out = out.clone();
         std::thread::spawn(move || {
+            let log = log::Log::open(socket.as_deref());
             let mut exec = exec::Exec::new(socket, out.clone());
             for (id, call, client) in queue {
                 exec.client = client;
-                let result = exec.run(&id, call);
+                let result = exec.run(&id, call.clone());
+                log.append(&Entry::of(
+                    &call,
+                    exec.client.as_deref(),
+                    log::now_ms(),
+                    &result,
+                ));
                 out.send(&tool_response(&id, &result));
             }
             exec.close();

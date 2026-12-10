@@ -194,6 +194,16 @@ pub struct Agents {
     pub host: bool,
 }
 
+/// The agent apps' MCP files (`harness.rs`): the entries wubble wrote, by app id, as it wrote
+/// them (it removes and refreshes only what is still that), and the apps the owner took wubble
+/// out of (hosting does not add it back).
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct McpApps {
+    pub added: BTreeMap<String, serde_json::Value>,
+    pub left_out: BTreeSet<String>,
+}
+
 /// A closed tab, for undo: the row it was, where it was and what it showed.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(default)]
@@ -260,6 +270,8 @@ pub struct Saved {
     pub sleep: SleepPolicy,
     pub appearance: Appearance,
     pub agents: Agents,
+    /// Where wubble is in the agent apps' MCP files.
+    pub mcp_apps: McpApps,
     /// What was imported, by id, with when (ms since the Unix epoch): each source the host
     /// imported from (its id), and Arc's spaces and Favorites (`arc:` and Arc's id), so importing
     /// the same Arc profile again adds only what is new.
@@ -341,6 +353,7 @@ impl Default for Saved {
             sleep: SleepPolicy::default(),
             appearance: Appearance::default(),
             agents: Agents::default(),
+            mcp_apps: McpApps::default(),
             imported: BTreeMap::new(),
             video: VideoPrefs::default(),
             archive: Archive::default(),

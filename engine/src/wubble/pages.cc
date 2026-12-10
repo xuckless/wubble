@@ -280,7 +280,7 @@ base::Value SettingsState(PageHandler& page) {
                          CONTENT_SETTING_ALLOW);
   // Agents (MCP): the status of the store's switch, the relay's command and the agent apps here (agents::Info).
   const std::optional<bool> host = saved ? saved->FindBoolByDottedPath("agents.host") : std::nullopt;
-  out.Set("mcp", agents::Info(host.value_or(false)));
+  out.Set("mcp", agents::Info(host.value_or(false), saved ? saved->FindDict("mcp_apps") : nullptr));
   // The containers a Space may keep its tabs in (Brave's, as Helium ships them): none while Helium's flag
   // "helium-containers" is off (the service is made only with it), so Settings offers the flag instead.
   if (containers::ContainersService* service = ContainersServiceFactory::GetForProfile(page.profile())) {
@@ -309,7 +309,8 @@ constexpr Op kSettingsOps[] = {
                                                                 "SetSpaceContainer",
                                                                 // Settings > Updates (update.rs)
                                                                 "SetUpdates",  "CheckUpdates",  "GetUpdate",    "RestartToUpdate",
-                                                                "SetWarnQuit"};
+                                                                "SetWarnQuit",
+                                                                "AgentAppAdd", "AgentAppRemove"};
        ASSIGN_OR_RETURN(base::DictValue action, ActionOf(args, kSettingsActions));
        Store::Of(page.profile()).Dispatch(std::move(action));
        return base::Value();

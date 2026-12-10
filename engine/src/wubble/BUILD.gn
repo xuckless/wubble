@@ -22,8 +22,10 @@ rust_static_library("wubble_core") {
     "core/src/boosting.rs",
     "core/src/click_guard.rs",
     "core/src/gesture.rs",
+    "core/src/harness.rs",
     "core/src/hints.rs",
     "core/src/hovercard.rs",
+    "core/src/jsonc.rs",
     "core/src/lib.rs",
     "core/src/media.rs",
     "core/src/media/dash.rs",
@@ -153,6 +155,8 @@ compiled_action_foreach("fonts") {
 
 source_set("wubble") {
   sources = [
+    "agent_apps.cc",
+    "agent_apps.h",
     "agents.cc",
     "agents.h",
     "autoscroll.cc",
