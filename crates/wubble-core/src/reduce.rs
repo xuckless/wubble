@@ -38,8 +38,8 @@ use crate::state::{
     SidebarMode, Space, SpaceId, State, Tab, TabId, WindowId, default_space,
 };
 use crate::surface::{LAYERS, Phase, Surface, SurfaceEvent, transition};
-use crate::tabmenu::Run;
 use crate::tabdrag::Side;
+use crate::tabmenu::Run;
 use crate::video::{
     self, Fold, Over, Slot, StripMenu, Ui, VideoCmd, VideoEffect, VideoInput, VideoState,
 };
@@ -685,16 +685,8 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
                     return Some(());
                 }
                 Shortcut::NewSpace => {
-                    let n = state.saved.spaces.len();
-                    let look = default_space(n, SpaceId::default());
-                    let create = Action::CreateSpace {
-                        window,
-                        name: format!("Space {}", n + 1),
-                        icon: look.icon,
-                        theme: look.theme,
-                        container: ContainerId::default(),
-                    };
-                    return apply(state, create, fx);
+                    let container = ContainerId::default();
+                    return apply(state, Action::CreateSpace { window, container }, fx);
                 }
                 Shortcut::NewFolder => {
                     let create = Action::CreateFolder {
