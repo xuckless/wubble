@@ -1,0 +1,30 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Themes fixture</title>
+<!-- Lane themes' checks (round 5): ?scheme follows prefers-color-scheme live; ?meta has a theme-color (#ff8800);
+     ?bar has a solid top bar and no theme-color; ?own has its own ::selection. Text is selected by #pick. -->
+<style>
+  body { font: 18px sans-serif; margin: 0; }
+  main { padding: 2em; }
+  #scheme { font-size: 32px; padding: 1em; border-radius: 12px; }
+  @media (prefers-color-scheme: dark) { .scheme body, .scheme #scheme { background: #111; color: #eee; } .scheme #scheme::after { content: "dark"; } }
+  @media (prefers-color-scheme: light) { .scheme body, .scheme #scheme { background: #fff; color: #111; } .scheme #scheme::after { content: "light"; } }
+  .bar header { background: #1e7a3c; color: white; height: 64px; padding: 0 2em; display: flex; align-items: center; }
+  .own ::selection { background: #00e5ff; color: black; }
+</style>
+<script>
+  const kind = location.search.slice(1) || 'scheme';
+  document.documentElement.className = kind;
+  if (kind === 'meta') document.write('<meta name="theme-color" content="#ff8800">');
+</script>
+<body>
+<header>Top bar</header>
+<main>
+<p id="scheme">prefers-color-scheme: </p>
+<p id="pick">Select this sentence: its highlight shows whose colour the selection takes.</p>
+<p>A second paragraph, so the page has more than one line of text to look at.</p>
+</main>
+<script>
+  // ?select: selects #pick on load (the shot shows the highlight without a drag)
+  if (location.hash === '#select') { const r = document.createRange(); r.selectNodeContents(document.getElementById('pick')); getSelection().addRange(r); }
+</script>
