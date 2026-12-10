@@ -1,0 +1,44 @@
+wubble's own sheet for an agent app's connection (//wubble/agents.h): in approval mode, the request for DevTools'
+browser target goes to g_wubble_accept_debugging (//wubble/hooks.h) with its path first, whose query names the agent
+app (the relay's `client`). //wubble keeps the callback and shows the sheet, a row of the store (Action::AgentAsked,
+Surface::AgentSheet), or hands it back when no wubble window can ask: Chrome's "Allow remote debugging?" dialog then
+asks, as stock. Without the hook (--wubble-stock) it runs as stock.
+--- a/content/browser/devtools/devtools_http_handler.cc
++++ b/content/browser/devtools/devtools_http_handler.cc
+@@ -61,6 +61,7 @@
+ #include "net/traffic_annotation/network_traffic_annotation.h"
+ #include "url/origin.h"
+ #include "v8/include/v8-version-string.h"
++#include "wubble/hooks.h"  // nogncheck
+ 
+ #if BUILDFLAG(IS_ANDROID)
+ #include "base/android/apk_info.h"
+@@ -70,6 +71,10 @@
+ extern const int kCcompressedProtocolJSON;
+ #endif
+ 
++content::DevToolsManagerDelegate::AcceptCallback (*g_wubble_accept_debugging)(
++    const std::string& path,
++    content::DevToolsManagerDelegate::AcceptCallback callback) = nullptr;
++
+ namespace content {
+ 
+ namespace {
+@@ -873,9 +878,15 @@
+       DevToolsAgentHost::RemoteDebuggingServerMode::kWithApprovalOnly) {
+     if (base::StartsWith(request.path, kBrowserUrlPrefix,
+                          base::CompareCase::SENSITIVE)) {
+-      delegate_->AcceptDebugging(
++      DevToolsManagerDelegate::AcceptCallback callback =
+           base::BindOnce(&DevToolsHttpHandler::HandleDebuggingApproval,
+-                         weak_factory_.GetWeakPtr(), connection_id, request));
++                         weak_factory_.GetWeakPtr(), connection_id, request);
++      if (g_wubble_accept_debugging) {
++        callback = g_wubble_accept_debugging(request.path, std::move(callback));
++      }
++      if (callback) {
++        delegate_->AcceptDebugging(std::move(callback));
++      }
+ 
+       return;
+     }
