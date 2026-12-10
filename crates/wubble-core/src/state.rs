@@ -126,7 +126,7 @@ impl Page {
 /// A space's tint: its accent and the three dyes of its backdrop on wubble's dark shell (`#rrggbb`), the same for the
 /// light appearance, how strongly the tint shows and its grain, and the colour editor's record once the Space has
 /// colours of its own (`palette`, else its accent is a Space colour's or Arc's). The store derives `dye` (from the
-/// accent or the palette), `light` and `handles` (theme.rs `Theme::edited`, `Theme::shaded`).
+/// accent or the palette), `light`, `strength` and `handles` (theme.rs `Theme::edited`, `Theme::shaded`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Theme {
@@ -135,6 +135,8 @@ pub struct Theme {
     pub light: Shade,
     /// How strongly the tint shows, 0..1 (`palette::alpha`): 0.5 is the design's.
     pub intensity: f64,
+    /// The tint's alpha at `intensity` over the design's (theme.rs `shaded`): what the liquid's strength is multiplied by.
+    pub strength: f64,
     /// The grain over the tint, 0..1: none by default.
     pub grain: f64,
     pub palette: Option<crate::palette::Palette>,
@@ -149,6 +151,7 @@ impl Default for Theme {
             dye: Default::default(),
             light: Shade::default(),
             intensity: 0.5,
+            strength: 1.0,
             grain: 0.0,
             palette: None,
             handles: Vec::new(),

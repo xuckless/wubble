@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::action::Effect;
 use crate::dye::{dye, hex, rgb};
-use crate::palette::{Harmony, Palette};
+use crate::palette::{Harmony, Palette, alpha};
 use crate::state::{Appearance, Handle, Holder, Node, Shade, State, TabId, Theme};
 use crate::url::is_web;
 
@@ -120,10 +120,11 @@ impl Theme {
         Some(self.shaded())
     }
 
-    /// The theme with its light shade and the editor's handles derived from what it has: its palette, else its accent
+    /// The theme with its strength, light shade and the editor's handles derived from what it has: its palette, else its accent
     /// (the table's light accent, or the palette maths') and its dyes (each placed in the dark range and shown in the
     /// light one, Phi's one record for both appearances).
     pub fn shaded(mut self) -> Theme {
+        self.strength = alpha(self.intensity) / alpha(Theme::default().intensity);
         let p = self.editing();
         self.handles = (0..p.count())
             .map(|i| {
@@ -311,7 +312,7 @@ mod tests {
             y,
             snap: true,
         };
-        let cases: [(&str, Theme, Edit, Check); 9] = [
+        let cases: [(&str, Theme, Edit, Check); 10] = [
             (
                 "a swatch: the table's dyes",
                 sky(),
@@ -373,7 +374,18 @@ mod tests {
                 "intensity, clamped; the colours stay",
                 sky(),
                 Edit::Intensity(1.5),
-                |t| t.intensity == 1.0 && t.dye == sky().dye && t.palette.is_none(),
+                |t| {
+                    t.intensity == 1.0
+                        && t.dye == sky().dye
+                        && t.palette.is_none()
+                        && (t.strength - 0.75 / 0.475).abs() < 1e-9
+                },
+            ),
+            (
+                "no intensity: the floor, never gone",
+                sky(),
+                Edit::Intensity(0.0),
+                |t| (t.strength - 0.2 / 0.475).abs() < 1e-9,
             ),
             ("grain, clamped", sky(), Edit::Grain(-1.0), |t| {
                 t.grain == 0.0
