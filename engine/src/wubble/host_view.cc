@@ -235,10 +235,13 @@ struct ToolKey {
   int window = 0;
   // or the docked DevTools pane's event (devtools.rs Event, as serde writes it)
   std::string_view dock = {};
+  // or an action of the store with only {window, now}
+  std::string_view action = {};
 };
 // Also 0.6.6's keys (crates/wubble-core/src/keys.rs DEFAULTS, Linux) that Chrome has no command for: Alt+1-9, Alt+0
 // the Spaces (over Chrome's own Alt+1-8 tabs), Ctrl+Alt+arrows around them, Ctrl+\ and Ctrl+| the split, Ctrl+Alt+Z and
-// Ctrl+Alt+S the sidebar, Ctrl+, Settings, Ctrl+Z undo close, Ctrl+` and Ctrl+~ the windows.
+// Ctrl+Alt+S the sidebar, Ctrl+, Settings, Ctrl+Z undo close, Ctrl+` and Ctrl+~ the windows; Ctrl+Q quits through the
+// store's guard (quit.rs), as Chrome's Exit does (on Linux Chrome has no key for it: its Ctrl+Q is Android's).
 constexpr int kCtrl = ui::EF_CONTROL_DOWN;
 constexpr int kAlt = ui::EF_ALT_DOWN;
 constexpr ToolKey kToolKeys[] = {
@@ -266,6 +269,7 @@ constexpr ToolKey kToolKeys[] = {
     {ui::VKEY_OEM_3, kCtrl | ui::EF_SHIFT_DOWN, {}, {}, {}, -1},
     {ui::VKEY_LEFT, kCtrl | kAlt | ui::EF_SHIFT_DOWN, {}, {}, {}, 0, "Wider"},
     {ui::VKEY_RIGHT, kCtrl | kAlt | ui::EF_SHIFT_DOWN, {}, {}, {}, 0, "Narrower"},
+    {ui::VKEY_Q, kCtrl, {}, {}, {}, 0, {}, "QuitPressed"},
 };
 // Those of the transient layer (surface.rs LAYERS), in the order Escape closes them: they take TOP's focus and lie over
 // the peek.
@@ -2352,6 +2356,8 @@ bool WubbleHostView::AcceleratorPressed(const ui::Accelerator& accelerator) {
                .Set("now", NowMs()));
     } else if (!key->url.empty()) {
       OpenPage(key->url);
+    } else if (!key->action.empty()) {
+      Report(Action(key->action).Set("window", window_).Set("now", NowMs()));
     } else {
       CycleWindow(key->window);
     }
