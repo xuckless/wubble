@@ -55,6 +55,7 @@ rust_static_library("wubble_core") {
     "core/src/tests/tabs.rs",
     "core/src/tidy.rs",
     "core/src/touch.rs",
+    "core/src/update.rs",
     "core/src/url.rs",
     "core/src/video.rs",
   ]
@@ -62,6 +63,10 @@ rust_static_library("wubble_core") {
     "//third_party/rust/serde/v1:lib",
     "//third_party/rust/serde_json/v1:lib",
   ]
+
+  # wubble's version (update.rs current), as Cargo gives it: the workspace's, which engine/apply.sh writes to
+  # core/VERSION.
+  rustenv = [ "CARGO_PKG_VERSION=" + read_file("core/VERSION", "trim string") ]
 }
 
 # The store across the C++ line (cxx, JSON in and out): wubble/bridge.rs.h.
@@ -192,6 +197,8 @@ source_set("wubble") {
     "sponsor.h",
     "store.cc",
     "store.h",
+    "updates.cc",
+    "updates.h",
     "video.cc",
     "video.h",
     "webui.cc",
@@ -216,6 +223,7 @@ source_set("wubble") {
     "//chrome/browser/extensions/api/passwords_private",
     "//chrome/browser/history",
     "//chrome/browser/importer",
+    "//chrome/browser/lifetime",
     "//chrome/browser/password_manager/factories",
     "//chrome/browser/profiles:profile",
     "//chrome/browser/resource_coordinator:mojo_bindings",

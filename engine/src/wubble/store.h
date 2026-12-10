@@ -29,6 +29,7 @@
 #include "ui/base/page_transition_types.h"
 #include "wubble/bridge.rs.h"
 #include "wubble/busy.h"
+#include "wubble/updates.h"
 
 class GURL;
 class Profile;
@@ -172,6 +173,8 @@ class Store : public base::SupportsUserData::Data,
   std::unique_ptr<MutedSites> muted_sites_;
   // Running downloads keep their tabs awake (TabBusy Download).
   busy::Downloads downloads_{profile_, *this};
+  // The updater: Wubble opened, and whether the program on disk is still this one (//wubble/updates.h).
+  updates::Watch updates_{*this};
   base::WeakPtrFactory<Store> weak_factory_{this};
 };
 

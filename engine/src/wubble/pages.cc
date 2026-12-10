@@ -218,7 +218,8 @@ constexpr Op kStartOps[] = {
 // ----- the settings page
 
 // The settings the store owns, as Settings shows them: a row here and in settings.tsx WRITE.
-constexpr std::string_view kSettings[] = {"sidebar", "sleep", "appearance", "agents", "archive", "boosting", "sponsor", "pagetools", "media"};
+constexpr std::string_view kSettings[] = {"sidebar", "sleep", "appearance", "agents", "archive", "boosting", "sponsor", "pagetools", "media",
+                                          "update"};
 
 // The start page's slice (the Space, for the accent; appearance) with {sidebar, sleep}, the same from a new store
 // (`defaults`, what Reset goes back to), Chrome's version (About) and the profile import's status (Import,
@@ -254,6 +255,10 @@ base::Value SettingsState(PageHandler& page) {
   // Agents (MCP): the status of the store's switch, the relay's command and the agent apps here (agents::Info).
   const std::optional<bool> host = saved ? saved->FindBoolByDottedPath("agents.host") : std::nullopt;
   out.Set("mcp", agents::Info(host.value_or(false)));
+  // Updates: Wubble's version and the updater in this run (update.rs Status), beside the switch (`update`).
+  out.Set("wubbleVersion", std::string(core::wubble_version()));
+  const base::Value* status = page.store() ? page.store()->FindByDottedPath("session.update") : nullptr;
+  out.Set("updateStatus", status ? status->Clone() : base::Value());
   return base::Value(std::move(out));
 }
 
@@ -264,7 +269,9 @@ constexpr Op kSettingsOps[] = {
      [](PageHandler& page, const base::DictValue& args) -> Result {
        static constexpr std::string_view kSettingsActions[] = {"SetAgents",   "SetAppearance", "SetPageTools", "SetSidebarMode",
                                                                "SetSleep",    "SetArchive",    "SetBoosting",  "SetSponsor",
-                                                               "SetMedia"};
+                                                               "SetMedia",
+                                                               // Settings > Updates (update.rs)
+                                                               "SetUpdates",  "CheckUpdates",  "GetUpdate",    "RestartToUpdate"};
        ASSIGN_OR_RETURN(base::DictValue action, ActionOf(args, kSettingsActions));
        Store::Of(page.profile()).Dispatch(std::move(action));
        return base::Value();
