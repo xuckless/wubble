@@ -183,6 +183,7 @@ source_set("wubble") {
     "hooks.h",
     "import.cc",
     "import.h",
+    "import_keys.h",
     "install_hooks.h",
     "media.cc",
     "media.h",
@@ -355,4 +356,12 @@ source_set("wubble") {
     "//ui/views/controls/webview",
     "//url",
   ]
+
+  # The key store of other browsers' saved passwords (import_keys.h): one file per platform.
+  if (is_linux) {
+    sources += [ "import_keys_posix.cc" ]
+  } else if (is_win) {
+    sources += [ "import_keys_win.cc" ]
+    libs = [ "crypt32.lib" ]
+  }
 }
