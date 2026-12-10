@@ -28,6 +28,7 @@ import { K, Loop, Stretch, spring, squashOf, step } from '../core/physics';
 import { act, address, addressOf, current, OPEN, PAGE_TITLES, PAGE_URLS, splitShown, type Command, type PageId, type SidebarMode, type State, type Store } from './model';
 import { Favicon, Icon, faviconOf } from './icons';
 import { titleOf } from './tabs';
+import { pageInfo } from './site';
 
 /** `stay`: the bar stays open after it runs. */
 interface Item { key: string; label: string; hint: string; icon: ComponentChildren; run(): unknown; stay?: boolean }
@@ -44,6 +45,8 @@ const COMMANDS: [string, string, (s: State) => unknown][] = [
   // wubble 0.6.6's command-bar actions (tidy.rs)
   ['Tidy tabs by site', 'folder', act.tidy],
   ['Close duplicate tabs', 'duplicate', act.dedupe],
+  // Chrome's page info, as from the address field's site icon (./site.ts)
+  ['Site information', 'lock', pageInfo],
   ...([['Sidebar: icons only', 'rail', 'rail'], ['Sidebar: hide', 'sidebar', 'hidden'], ['Sidebar: full', 'sidebar', 'extended']] as const)
     .map(([label, icon, mode]): [string, string, (s: State) => unknown] => [label, icon, () => act.sidebar(mode as SidebarMode)]),
   // wubble 0.6.6's page tools (crates/wubble-core/src/action.rs ActionInfo titles), on the selected page

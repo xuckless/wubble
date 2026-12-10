@@ -42,6 +42,7 @@ import { Seam, SEAM } from './seam';
 import { SPLIT, Split, paneEdges, stringLine, stringRect, type Bow, type PaneRect } from './split';
 import { edgeAt } from './bow';
 import { Extensions, follow } from './extensions';
+import { SITE, followSite, pageInfo } from './site';
 import { PipCard } from './pip-card';
 import { SiteButton } from './boosts';
 import { DesktopLayer, useGlass } from './layer';
@@ -84,7 +85,11 @@ function Address({ s, onOpen }: { s: State; onOpen: (from: { x: number; y: numbe
   return <div class="wb-address-wrap">
     <button ref={ref} class="wb-address" data-squeeze="" aria-label={`Address: ${a.host}${a.path}. Search or type an address`}
       onPointerEnter={() => { surface.film = 1; layer?.wake(); }} onPointerLeave={() => { surface.film = 0; layer?.wake(); }}
-      onClick={e => { const r = e.currentTarget.getBoundingClientRect(); onOpen({ x: r.left + 40, y: r.top + r.height / 2 }); }}>
+      onClick={e => {
+        // the site icon is Chrome's location icon (./site.ts): its page info
+        if ((e.target as Element).closest(SITE)) { pageInfo(); return; }
+        const r = e.currentTarget.getBoundingClientRect(); onOpen({ x: r.left + 40, y: r.top + r.height / 2 });
+      }}>
       <Icon name={secure ? 'lock' : 'bubble'} size={13} stroke={1.9} class="wb-address-icon" />
       <span class="wb-address-text">{a.host}<span>{a.path}</span></span>
     </button>
@@ -311,6 +316,7 @@ export function Chrome({ store }: { store: Store }) {
     const key = JSON.stringify(report);
     if (key !== reported.current) { reported.current = key; request<string[]>('layout.content', report).then(g => { grounds.current = g ?? []; }); }
     follow();
+    followSite(side.current);
     if (moving) layer?.wake();
     return moving;
   }), []);
