@@ -23,17 +23,34 @@
 /* sidebar: inset 8, rows 34, gap 8 between groups.
    One grid: the content edge is 13 px from the window (inset 8 + padding 5, both sides); every
    icon and label inside starts 8 px further in, at 21. Tiles are concentric: window 21 − inset 8 =
-   13 for the web view; controls inside the sidebar use 8 (13 − the 5 px they sit inside). */
-.wb-side { position: absolute; left: var(--wb-inset); top: var(--wb-inset); bottom: var(--wb-inset); display: flex; flex-direction: column; gap: var(--wb-s-4); padding: var(--wb-s-3); min-width: 0; z-index: 2; }
+   13 for the web view; controls inside the sidebar use 8 (13 − the 5 px they sit inside).
+   wubble: the glyphs of different sizes line up by their centres, on one column each side, 16 in from the content edge
+   (--wb-col: where a row's 16 px icon starting at 8 has its centre); a control centres its glyph there (the nav's last
+   button, the address's site button and star, the foot's first and last). A pixel-rounded inset keeps them crisp.
+   The sidebar is a size container (`side`): its top row narrows with it (below). */
+.wb-side { position: absolute; left: var(--wb-inset); top: var(--wb-inset); bottom: var(--wb-inset); display: flex; flex-direction: column; gap: var(--wb-s-4); padding: var(--wb-s-3); min-width: 0; z-index: 2;
+  container: side / inline-size; --wb-col: calc(var(--wb-s-4) + var(--wb-icon) / 2); }
 .wb-side > * { flex: none; }
-.wb-side-top { display: flex; align-items: center; justify-content: space-between; height: var(--wb-control); padding-left: var(--wb-s-4); margin-right: calc(-1 * var(--wb-s-2)); }
+/* the top row: the lights at the grid's 8, the nav's buttons at the right, their last glyph on the column, at least 8
+   from the lights. The lights' box never shrinks: macOS's own buttons are always 60 wide. As the sidebar narrows (the
+   widths below are the row's needs with macOS's box, the wider, so every platform switches at the same width: 8 + 60
+   + 8 + the nav + its end) the buttons go from 26 to 21 wide, then onto a row of their own under the lights, spread
+   across it with their first and last glyphs on the columns; it wraps anyway before anything could overlap. */
+.wb-side-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--wb-s-2) var(--wb-s-4); --wb-nav-b: var(--wb-control); }
+.wb-side-top > .wb-lights { flex: none; margin-left: var(--wb-s-4); }
 .wb-side-rail { padding: var(--wb-s-3) 0; align-items: center; }
-.wb-side-rail .wb-side-top { padding: 0; justify-content: center; }
+.wb-side-rail .wb-side-top { justify-content: center; }
+.wb-side-rail .wb-side-top > .wb-lights { margin-left: 0; }
+@container side (width < 189px) { .wb-side-top { --wb-nav-b: var(--wb-controlSm); } }
+@container side (width < 171px) {
+  .wb-side-top { --wb-nav-b: var(--wb-control); }
+  .wb-nav { flex-basis: 100%; justify-content: space-between; padding-left: var(--wb-nav-end); }
+}
 
 /* @source traffic-lights */
 /* macOS traffic lights, on the scale: 13 px across, 21 px centre to centre (8 px gaps; the owner's reference
    measured 14 and 23). Always in colour, a little lighter toward the bottom; the glyphs show when the pointer is on the group. */
-.wb-lights { display: flex; gap: var(--wb-s-4); }
+.wb-lights { display: flex; align-items: center; gap: var(--wb-s-4); height: var(--wb-control); }
 .wb-light { width: var(--wb-iconSm); height: var(--wb-iconSm); padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; cursor: pointer; color: transparent;
   background: linear-gradient(var(--l-a), var(--l-b)); box-shadow: inset 0 0 0 .5px rgb(0 0 0 / .22), inset 0 1px 1px rgb(0 0 0 / .12);
   transition: color .15s, filter .15s; }
@@ -47,27 +64,26 @@
    a rail tile (3 × 13 + 2 × 2 = 43, --wb-rail-tile) */
 .wb-side-rail .wb-lights { gap: var(--wb-s-1); }
 /* macOS (state.rs Lights Native): its own window buttons stand in BOTTOM's box (//wubble frame_mac.mm centres them in
-   it), so the box is empty and as big as theirs: Chrome's caption-button bounds on macOS 26, the larger of its two
-   (browser_frame_view_mac.mm GetCaptionButtonBounds, 60 × 14; 52 × 12 before 26). TOP's peek of a hidden sidebar keeps
-   the drawn ones: the system's hide with BOTTOM's sidebar. */
-.wb-bottom .wb-lights-native { width: 60px; height: 14px; }
+   it), so the box is empty and as wide as theirs (tokens.ts chrome.lightsNative, 60), whatever the sidebar's width: it
+   never shrinks (.wb-side-top), and the rail is wider to hold it (chrome.railNative). It is a control high: they
+   centre in it. TOP's peek of a hidden sidebar keeps the drawn ones: the system's hide with BOTTOM's sidebar. */
+.wb-bottom .wb-lights-native { width: var(--wb-lights-native); }
 .wb-bottom .wb-lights-native > .wb-light { display: none; }
 
-.wb-nav { display: flex; gap: var(--wb-s-1); }
-.wb-ib { position: relative; width: var(--wb-control); height: var(--wb-control); display: grid; place-items: center; border: 0; border-radius: var(--wb-r-md); background: transparent;
+.wb-nav { display: flex; gap: var(--wb-s-1); --wb-nav-end: round(down, calc(var(--wb-col) - var(--wb-nav-b) / 2), 1px); padding-right: var(--wb-nav-end); }
+.wb-nav > .wb-ib { width: var(--wb-nav-b); }
+.wb-ib { position: relative; width: var(--wb-control); height: var(--wb-control); display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--wb-r-md); background: transparent;
   color: var(--wb-mist); cursor: pointer; transition: color .15s, background-color .15s, transform .2s var(--wb-ease-out); }
 .wb-ib:hover:not(:disabled) { background: rgb(255 255 255 / .07); color: var(--wb-ink); }
 .wb-ib:disabled { opacity: .35; cursor: default; }
 .wb-ib-on { color: var(--wb-ink); background: rgb(255 255 255 / .1); }
 .wb-rail-addr { width: var(--wb-rail-tile); height: var(--wb-rail-tile); }
 
-/* address: a row high, radius 8 */
-.wb-address { position: relative; display: flex; align-items: center; gap: var(--wb-s-4); width: 100%; height: var(--wb-row); padding: 0 calc(var(--wb-s-4) + var(--wb-end-w, 0px)) 0 var(--wb-s-4); border: 0; border-radius: var(--wb-r-md);
-  background: transparent; text-align: left; cursor: text; }
-.wb-address-icon { flex: none; color: var(--wb-mint); }
-/* wubble: the site button beside the address (browser/boosts.tsx) */
-.wb-address-row { display: flex; align-items: center; gap: var(--wb-s-2); }
-.wb-address-row > .wb-address-wrap { flex: 1; min-width: 0; }
+/* address: a row high, radius 8; wubble: its site button and chips lie over its ends, the text between them, starting
+   where a tab row's title does */
+.wb-address { position: relative; display: flex; align-items: center; width: 100%; height: var(--wb-row);
+  padding: 0 calc(var(--wb-chip-inset) + var(--wb-end-w, 0px) + var(--wb-s-3)) 0 calc(var(--wb-col) + var(--wb-icon) / 2 + var(--wb-s-4));
+  border: 0; border-radius: var(--wb-r-md); background: transparent; text-align: left; cursor: text; }
 .wb-address-text { min-width: 0; font-size: var(--wb-t-body); color: var(--wb-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .wb-address-text span { color: var(--wb-haze); }
 
@@ -108,7 +124,7 @@
 .wb-newtab:hover { background: rgb(255 255 255 / .045); color: var(--wb-ink); }
 .wb-newtab-rail { width: var(--wb-rail-tile); height: var(--wb-rail-tile); padding: 0; justify-content: center; align-self: center; }
 
-.wb-side-bottom { margin-top: auto; display: flex; align-items: center; justify-content: space-between; gap: var(--wb-s-2); padding: 0; }
+.wb-side-bottom { margin-top: auto; display: flex; align-items: center; justify-content: space-between; gap: var(--wb-s-2); padding: 0 calc(var(--wb-col) - var(--wb-control) / 2); }
 .wb-side-bottom-rail { flex-direction: column; gap: var(--wb-s-4); padding: 0; }
 .wb-side-bottom-rail .wb-ib, .wb-side-bottom-rail .wb-space, .wb-side-bottom-rail .wb-spaces-ind { width: var(--wb-rail-tile); height: var(--wb-rail-tile); }
 /* Source and Settings sit together at the end of the row (wubble: the extensions button just before Settings) */
@@ -367,12 +383,12 @@
 
 /* wubble: the picture-in-picture card (pip-card.tsx), at the sidebar's foot over its bottom bar, as Arc's mini player:
    the tab's icon and title, play or pause, back to the tab, close */
-.wb-pip { display: flex; align-items: center; gap: var(--wb-s-2); margin: 0 0 var(--wb-s-4); padding: var(--wb-s-3) var(--wb-s-2) var(--wb-s-3) var(--wb-s-4); border-radius: var(--wb-r-md); background: rgb(255 255 255 / .06); }
+.wb-pip { display: flex; align-items: center; gap: var(--wb-s-2); padding: var(--wb-s-3) var(--wb-s-2) var(--wb-s-3) var(--wb-s-4); border-radius: var(--wb-r-md); background: rgb(255 255 255 / .06); }
 .wb-pip-title { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--wb-s-4); padding: 0; border: 0; background: transparent; color: var(--wb-ink);
   font: 500 var(--wb-t-label)/1.3 var(--wb-font-ui); text-align: left; cursor: pointer; }
 .wb-pip-title > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .wb-pip-title small { display: block; color: var(--wb-mist); font-size: var(--wb-t-tiny); }
-.wb-pip-rail { flex-direction: column; padding: var(--wb-s-3) 0; margin: 0 0 var(--wb-s-4); }
+.wb-pip-rail { flex-direction: column; padding: var(--wb-s-3) 0; }
 .wb-pip-rail .wb-ib, .wb-pip-rail .wb-pip-title { width: var(--wb-rail-tile); height: var(--wb-rail-tile); flex: none; justify-content: center; }
 
 /* wubble (owner, 2026-12-09): the rail's tiles are --wb-rail-tile (43, tokens chrome.railTile), their glyphs and
@@ -406,18 +422,34 @@
 /* wubble: the toast (no design: wubble 0.6.6's, crates/wubble-ui/ui/components/toast.slint): a thick glass capsule at the
    top of the page, 46 high, 16 in, radius 14, at most 520 wide; it takes no pointer. */
 
-/* wubble: the address pill's reader chip (0.6.6 kit/chrome/address-pill.slint: haze, ink on hover, sky while on) */
-.wb-address-wrap { position: relative; }
-.wb-address-reader { width: var(--wb-controlSm); height: var(--wb-controlSm); color: var(--wb-haze); }
-.wb-address-reader:hover { color: var(--wb-ink); }
-.wb-address-reader.on { color: var(--wb-sky); }
-
-/* wubble: the address pill's bookmark star (0.6.6 kit/chrome/address-pill.slint): haze, ink on hover, sky and filled while bookmarked;
-   in the field's end row (prompt.css .wb-address-end), before the reader chip */
-.wb-address-star { width: var(--wb-controlSm); height: var(--wb-controlSm); color: var(--wb-haze); }
-.wb-address-star:hover { color: var(--wb-ink); }
-.wb-address-star.on { color: var(--wb-sky); }
-.wb-address-star.on svg { fill: currentColor; }
+/* wubble: the address pill's site button and chips (chrome.tsx Address; 0.6.6 kit/chrome/address-pill.slint's, one
+   size): round, a small control (21) in a glyph of 13, centred in the pill's height and, across, on the sidebar's
+   icon column (--wb-col). Quiet at rest (haze, no fill), ink on a fill on hover; on, their tone on a tint of it;
+   Reader, while the page reads as an article, stands out as the badges do (Safari's). The site button always has its
+   fill: it is the site's controls, its glyph mint over https, amber over plain http, and a dot while the page has
+   something to say (a permission's badge; amber while Chrome blocked something). A chip that comes springs in. */
+.wb-address-wrap { position: relative; --wb-chip-inset: round(down, calc(var(--wb-col) - var(--wb-controlSm) / 2), 1px); }
+.wb-chip { position: relative; flex: none; display: grid; place-items: center; width: var(--wb-controlSm); height: var(--wb-controlSm); padding: 0;
+  border: 0; border-radius: var(--wb-r-pill); background: transparent; color: var(--wb-haze); cursor: pointer; --tone: var(--wb-sky);
+  transition: background-color .15s, color .15s; }
+.wb-chip:hover, .wb-chip-open { background: rgb(255 255 255 / .12); color: var(--wb-ink); }
+.wb-chip[data-state="ready"] { background: rgb(255 255 255 / .08); color: var(--wb-mist); }
+.wb-chip[data-state="ready"]:hover { background: rgb(255 255 255 / .14); color: var(--wb-ink); }
+.wb-chip[data-state="on"] { background: color-mix(in srgb, var(--tone) 16%, transparent); color: var(--tone); }
+.wb-chip[data-state="on"]:hover { background: color-mix(in srgb, var(--tone) 26%, transparent); }
+.wb-chip[data-chip="boost"] { --tone: var(--wb-lilac); }
+.wb-chip[data-chip="star"][data-state="on"] svg { fill: currentColor; }
+@keyframes wb-chip-in { from { opacity: 0; transform: scale(.4); filter: blur(3px); } }
+.wb-address-wrap:not([data-calm]) :is(.wb-chip, .wb-badge) { animation: wb-chip-in .24s var(--wb-ease-spring) backwards; }
+.wb-address-site { position: absolute; left: var(--wb-chip-inset); top: 50%; translate: 0 -50%; background: rgb(255 255 255 / .07); color: var(--wb-mint); }
+.wb-address-site[data-security="plain"] { color: var(--wb-amber); }
+.wb-address-site:hover, .wb-address-site.wb-chip-open { background: rgb(255 255 255 / .14); color: var(--wb-ink); }
+.wb-address-site[data-security="plain"]:hover { color: var(--wb-amber); }
+/* the site menu's page info row says it too */
+.tp-mrow[data-security="plain"] > svg { color: var(--wb-amber); }
+.wb-address-site[data-dot]::after { content: ""; position: absolute; top: 0; right: 0; width: var(--wb-s-3); height: var(--wb-s-3); border-radius: 50%;
+  background: var(--wb-sky); box-shadow: 0 0 0 1.5px var(--wb-shell); }
+.wb-address-site[data-dot="blocked"]::after { background: var(--wb-amber); }
 
 /* wubble: the downloads popover (downloads-popover.tsx), 0.6.6's rows on the one popover: icon, name, Chrome's status line,
    the progress rail, the row's buttons; a row is φ rows tall, the warning of a held-back file takes the lines it needs and

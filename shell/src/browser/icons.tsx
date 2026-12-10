@@ -20,6 +20,8 @@ import {
 // the address field's badges and the site menu's rows for them (./prompt.tsx)
 import { CreditCard, IdCard, Landmark, Mail } from 'lucide-preact';
 import { Activity, Ban, BellOff, Clipboard, CodeXml, Cookie, Database, ImageOff, KeyboardMusic, MapPin, Mic, ShieldOff, Video } from 'lucide-preact';
+// the address field's site button (./site.ts SECURITY) and its Boost button
+import { LockOpen, Zap } from 'lucide-preact';
 import { radius, size as SIZE, stroke } from '../core/tokens';
 import { pageOf, type PageId, type Tab } from './model';
 
@@ -43,6 +45,8 @@ const GLYPHS: Record<string, LucideIcon> = {
   // the address field's badges and the site menu's rows for them (./prompt.tsx)
   video: Video, mic: Mic, location: MapPin, cookie: Cookie, imageOff: ImageOff, script: CodeXml, shieldOff: ShieldOff, ban: Ban,
   midi: KeyboardMusic, sensors: Activity, clipboard: Clipboard, database: Database, bellOff: BellOff,
+  // the address field's site button (./site.ts SECURITY) and its Boost button
+  lockOpen: LockOpen, boost: Zap,
 };
 
 /** wubble's own glyphs, lucide's 24 grid: the bubble (wubble:// pages, About). */

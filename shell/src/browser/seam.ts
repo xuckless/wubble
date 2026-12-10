@@ -39,9 +39,11 @@ export class Seam {
   px = 0; py = 0;
   saved: number = chrome.sidebarDefault;
   mode: SidebarMode = 'extended';
+  /** the rail's width: wider where the system's own traffic lights stand in it (macOS, chrome.railNative) */
+  rail: number = SEAM.rail;
   private heldMode: SidebarMode = 'extended';
 
-  targetFor(mode: SidebarMode) { return mode === 'extended' ? this.saved : mode === 'rail' ? SEAM.rail : 0; }
+  targetFor(mode: SidebarMode) { return mode === 'extended' ? this.saved : mode === 'rail' ? this.rail : 0; }
 
   setMode(mode: SidebarMode, kick = true) {
     if (mode === this.mode) return;
@@ -70,7 +72,7 @@ export class Seam {
       const raw = this.px - chrome.inset;
       // while held: past the minimum it resists, and beyond the snap point it's already the rail
       const want = raw < (this.heldMode === 'rail' ? SEAM.fromRail : SEAM.toRail)
-        ? bandClamp(raw, SEAM.rail, SEAM.rail, SEAM.bandK)
+        ? bandClamp(raw, this.rail, this.rail, SEAM.bandK)
         : bandClamp(raw, SEAM.min, SEAM.max, SEAM.bandK);
       step(this.w, want, SEAM.held[0], SEAM.held[1], dt);
       // the string bows toward the pointer at the grab height

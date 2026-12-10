@@ -1,0 +1,26 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>The keeper's log</title>
+<!--
+  A plain article for the address field's Reader chip: enough paragraphs in an <article> that Readability's probe
+  (isProbablyReaderable) finds it readable, so the store's reader mode is "available". Loopback only:
+    python3 -m http.server PORT --bind 127.0.0.1 -d scripts/fixtures
+    wubble "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost" http://127.0.0.1:PORT/article.html
+-->
+<style>body { max-width: 40em; margin: 3em auto; font: 18px/1.6 Georgia, serif; color: #222; background: #fafaf7; }</style>
+<body>
+<header><a href="#">The Coast Review</a> · <a href="#">Essays</a> · <a href="#">About</a></header>
+<article>
+  <h1>The keeper's log</h1>
+  <p class="byline">A short story, seven paragraphs long.</p>
+  <div class="content">
+    <p>The lighthouse keeper woke before the gulls, as he had every morning for thirty years, and climbed the hundred and twelve steps with a tin of oil in one hand and a rag in the other. The lamp did not need him any more; it had not needed him since the electric beam came, but he kept the brass bright all the same.</p>
+    <p>Down in the village the bakery opened its shutters at six. The smell of rye and caraway reached the harbour before the first boats went out, and the fishermen bought their loaves warm and carried them under their arms like small sleeping animals, tucked against the cold that came off the water.</p>
+    <p>Nobody could remember when the ferry had last run on time. The timetable on the quay promised a crossing every two hours, but the ferry kept its own counsel, leaving when the captain had finished his coffee and arriving when the tide allowed, and the islanders had long since stopped complaining about it.</p>
+    <p>In the autumn the light changed. It came in low across the bay and turned the slate roofs the colour of pewter, and for an hour every afternoon the whole village seemed to hold its breath, as if waiting for something that never quite arrived. Painters came for that hour and left disappointed by the rain.</p>
+    <p>The school had eleven pupils and one teacher, who taught all of them everything she knew and a few things she did not, learning them the night before from books ordered by post. The children did not mind; they learned the names of the stars and the knots that hold in a gale, and that seemed to them enough.</p>
+    <p>When the storm came in November it took the end of the pier and three of the boats, and for a week the ferry did not run at all. The village ate what was in its cupboards and burned what was in its sheds, and when the sea finally lay down again everyone went out to the beach to see what it had brought back.</p>
+    <p>Afterwards the keeper wrote it all down in the log, in the same careful hand he used for the weather and the ships that passed: the height of the waves, the hour the lamp flickered, the names of the boats that were lost. Nobody would read it, he knew, but that had never been the point of keeping it.</p>
+  </div>
+</article>
+<footer>© The Coast Review</footer>

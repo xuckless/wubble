@@ -39,7 +39,8 @@ export const TIPS = {
   address: ['Search or type an address', 'Ctrl+L'],
   stop: ['Stop loading', 'Esc'],
   downloads: ['Downloads', 'Ctrl+J'],
-  devtools: ['Developer tools', 'F12'],
+  reader: ['Reader', 'Ctrl+Alt+R'],
+  bookmark: ['Bookmark this page', 'Ctrl+D'],
 } as const;
 
 const rectOf = (el: Element): Rect4 => { const r = el.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; };
