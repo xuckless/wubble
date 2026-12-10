@@ -1,0 +1,18 @@
+--- a/chrome/browser/ui/tabs/BUILD.gn
++++ b/chrome/browser/ui/tabs/BUILD.gn
+@@ -433,6 +433,7 @@ if (!is_android) {
+   source_set("tabs") {
+     sources = [
+       "features.h",
++      "helium_pins_drag_tracker.h",
+       "helium_pins_list.h",
+       "helium_pins_service.h",
+       "helium_pins_tab_controller.h",
+@@ -508,6 +509,7 @@ if (!is_android) {
+     ]
+ 
+     sources = [
++      "helium_pins_drag_tracker.cc",
+       "helium_pins_list.cc",
+       "helium_pins_service.cc",
+       "helium_pins_tab_controller.cc",

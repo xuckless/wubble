@@ -1,0 +1,23 @@
+--- a/tools/licenses/licenses.py
++++ b/tools/licenses/licenses.py
+@@ -1157,8 +1157,8 @@ def GenerateCredits(args, metadatas):
+   reciprocal_contents = EvaluateTemplate(
+     reciprocal_template,
+     {
+-      'opensource_project': 'ungoogled-chromium',
+-      'opensource_link': 'https://github.com/ungoogled-software/ungoogled-chromium',
++      'opensource_project': 'Helium',
++      'opensource_link': 'https://github.com/imputnet/helium',
+     },
+     escape=False,
+   )
+--- a/components/webui/about/resources/about_credits.css
++++ b/components/webui/about/resources/about_credits.css
+@@ -33,6 +33,7 @@ body {
+   color: var(--primary-color);
+   font-size: 84%;
+   max-width: 1020px;
++  margin: 16px auto;
+ }
+ 
+ a {

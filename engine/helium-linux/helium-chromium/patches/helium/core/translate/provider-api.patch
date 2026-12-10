@@ -1,0 +1,32 @@
+--- a/components/translate/core/browser/BUILD.gn
++++ b/components/translate/core/browser/BUILD.gn
+@@ -54,6 +54,8 @@ static_library("browser") {
+     "translate_url_fetcher.h",
+     "translate_url_util.cc",
+     "translate_url_util.h",
++    "translation_provider.cc",
++    "translation_provider.h",
+   ]
+ 
+   deps = [
+--- a/components/translate/core/common/translate_features.cc
++++ b/components/translate/core/common/translate_features.cc
+@@ -40,4 +40,6 @@ bool IsTranslateTriggerEnabled() {
+       kTranslateTrigger.name, base::FeatureList::OVERRIDE_ENABLE_FEATURE);
+ }
+ 
++BASE_FEATURE(kHeliumTranslate, base::FEATURE_DISABLED_BY_DEFAULT);
++
+ }  // namespace translate
+--- a/components/translate/core/common/translate_features.h
++++ b/components/translate/core/common/translate_features.h
+@@ -40,6 +40,9 @@ BASE_DECLARE_FEATURE(kPartialTranslateUs
+ BASE_DECLARE_FEATURE(kTranslateTrigger);
+ bool IsTranslateTriggerEnabled();
+ 
++// Enables translation through registered TranslationProviders.
++BASE_DECLARE_FEATURE(kHeliumTranslate);
++
+ }  // namespace translate
+ 
+ #endif  // COMPONENTS_TRANSLATE_CORE_COMMON_TRANSLATE_FEATURES_H_

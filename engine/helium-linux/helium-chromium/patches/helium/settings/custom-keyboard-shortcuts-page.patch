@@ -1,0 +1,467 @@
+--- a/chrome/app/settings_strings.grdp
++++ b/chrome/app/settings_strings.grdp
+@@ -3969,6 +3969,45 @@
+       <message name="IDS_SETTINGS_SYSTEM_FEATURE_NOTIFICATIONS_LABEL" desc="Label for the toggle that enables Chrome system notifications about features.">
+         Show system notifications about Chrome features and tips
+       </message>
++      <message name="IDS_SETTINGS_SHORTCUTS_TITLE" desc="Title of the keyboard shortcuts Settings subpage and row.">
++        Keyboard shortcuts
++      </message>
++      <message name="IDS_SETTINGS_SHORTCUTS_SEARCH_LABEL" desc="Placeholder for the search/filter field on the browser shortcuts Settings page.">
++        Search shortcuts
++      </message>
++      <message name="IDS_SETTINGS_SHORTCUTS_REMOVE_A11Y_LABEL" desc="Accessibility label for removing a browser keyboard shortcut.">
++        Remove <ph name="SHORTCUT">$1<ex>Ctrl+T</ex></ph> from <ph name="COMMAND">$2<ex>New tab</ex></ph>
++      </message>
++      <message name="IDS_SETTINGS_SHORTCUTS_RESET_ALL" desc="Button label for resetting all browser command shortcuts.">
++        Reset all to defaults
++      </message>
++      <message name="IDS_SETTINGS_SHORTCUTS_ADD_DIALOG_TITLE" desc="Title of the dialog for recording a new browser keyboard shortcut." meaning="Dialog title for adding a keyboard shortcut in Settings.">
++        Add shortcut
++      </message>
++      <message name="IDS_SETTINGS_SHORTCUTS_RESET_DIALOG_DESCRIPTION" desc="Description of the confirmation dialog shown when user resets their shortcuts to default.">
++        All keyboard shortcuts will be reset to their default values. Any custom shortcuts you've set will be lost.
++      </message>
++      <message name="IDS_SETTINGS_SHORTCUTS_PRESS_SHORTCUT" desc="Prompt shown while waiting for the user to press keys to create a shortcut.">
++        Press a combination of keys to create a new shortcut
++      </message>
++      <message name="IDS_SETTINGS_SHORTCUTS_NEED_KEY" desc="Validation message shown when a shortcut recording contains only modifier keys.">
++        Include a key that is not a modifier.
++      </message>
++      <message name="IDS_SETTINGS_SHORTCUTS_WILL_OVERRIDE" desc="Warning shown when a shortcut is already assigned to another modifiable browser command.">
++        Saving will remove this shortcut from <ph name="COMMAND">$1<ex>New tab</ex></ph>.
++      </message>
++      <message name="IDS_SETTINGS_SHORTCUTS_SYSTEM_CONFLICT" desc="Error shown when a shortcut is already assigned to a browser command that cannot be modified.">
++        This shortcut is managed by <ph name="COMMAND">$1<ex>Full screen</ex></ph> and cannot be changed.
++      </message>
++      <message name="IDS_SETTINGS_SHORTCUTS_INVALID" desc="Error shown when a shortcut cannot be saved.">
++        This shortcut cannot be saved.
++      </message>
++      <message name="IDS_SETTINGS_SHORTCUTS_MAC_SYSTEM_SETTINGS_NOTICE" desc="macOS-only note shown on the browser shortcuts Settings page explaining that some keyboard shortcuts are protected and/or managed outside the browser.">
++        Some keyboard shortcuts are protected and can't be changed here. To change them, go to:
++      </message>
++      <message name="IDS_SETTINGS_SHORTCUTS_MAC_SYSTEM_SETTINGS_LINK" desc="macOS-only link on the browser shortcuts Settings page that opens the system keyboard shortcuts settings.">
++        System Settings &gt; Keyboard &gt; Keyboard Shortcuts &gt; App Shortcuts
++      </message>
+       <message name="IDS_SETTINGS_SYSTEM_PROXY_SETTINGS_LABEL" desc="Label for the control that opens the system network proxy settings. These settings apply to the entire computer.">
+         Open your computer's proxy settings
+       </message>
+--- a/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc
++++ b/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc
+@@ -20,6 +20,7 @@
+ #include "build/build_config.h"
+ #include "build/buildflag.h"
+ #include "chrome/browser/autofill/personal_data_manager_factory.h"
++#include "chrome/browser/browser_features.h"
+ #include "chrome/browser/browser_process.h"
+ #include "chrome/browser/browser_process_platform_part.h"
+ #include "chrome/browser/content_settings/host_content_settings_map_factory.h"
+@@ -4422,12 +4423,35 @@ void AddSystemStrings(content::WebUIData
+       {"isolationStateSubLabel", IDS_SETTINGS_SYSTEM_ISOLATION_STATE_SUBLABEL},
+ #endif  // BUILDFLAG(IS_WIN)
+       {"proxySettingsLabel", IDS_SETTINGS_SYSTEM_PROXY_SETTINGS_LABEL},
++      {"shortcutsPageTitle", IDS_SETTINGS_SHORTCUTS_TITLE},
++      {"shortcutsSearchLabel", IDS_SETTINGS_SHORTCUTS_SEARCH_LABEL},
++      {"shortcutsRemoveA11yLabel", IDS_SETTINGS_SHORTCUTS_REMOVE_A11Y_LABEL},
++      {"shortcutsReset", IDS_SETTINGS_SITE_SETTINGS_SITE_RESET_ALL},
++      {"shortcutsResetAll", IDS_SETTINGS_SHORTCUTS_RESET_ALL},
++      {"shortcutsAddDialogTitle", IDS_SETTINGS_SHORTCUTS_ADD_DIALOG_TITLE},
++      {"shortcutsResetDialogTitle", IDS_SETTINGS_SHORTCUTS_RESET_ALL},
++      {"shortcutsResetDialogDescription",
++       IDS_SETTINGS_SHORTCUTS_RESET_DIALOG_DESCRIPTION},
++      {"shortcutsPressShortcut", IDS_SETTINGS_SHORTCUTS_PRESS_SHORTCUT},
++      {"shortcutsNeedKey", IDS_SETTINGS_SHORTCUTS_NEED_KEY},
++      {"shortcutsWillOverride", IDS_SETTINGS_SHORTCUTS_WILL_OVERRIDE},
++      {"shortcutsSystemConflict", IDS_SETTINGS_SHORTCUTS_SYSTEM_CONFLICT},
++      {"shortcutsInvalid", IDS_SETTINGS_SHORTCUTS_INVALID},
++#if BUILDFLAG(IS_MAC)
++      {"shortcutsMacSystemSettingsNotice",
++       IDS_SETTINGS_SHORTCUTS_MAC_SYSTEM_SETTINGS_NOTICE},
++      {"shortcutsMacSystemSettingsLink",
++       IDS_SETTINGS_SHORTCUTS_MAC_SYSTEM_SETTINGS_LINK},
++#endif
+ #if BUILDFLAG(IS_WIN) && BUILDFLAG(GOOGLE_CHROME_BRANDING)
+       {"featureNotificationsLabel",
+        IDS_SETTINGS_SYSTEM_FEATURE_NOTIFICATIONS_LABEL},
+ #endif  // BUILDFLAG(IS_WIN) && BUILDFLAG(GOOGLE_CHROME_BRANDING)
+   };
+   html_source->AddLocalizedStrings(kLocalizedStrings);
++  html_source->AddBoolean(
++      "showCustomizableBrowserShortcuts",
++      base::FeatureList::IsEnabled(features::kCustomizableBrowserShortcuts));
+ 
+ #if BUILDFLAG(IS_WIN)
+   html_source->AddString("isolationStateLearnMoreUrl",
+--- a/chrome/browser/resources/settings/system_page/system_page.html.ts
++++ b/chrome/browser/resources/settings/system_page/system_page.html.ts
+@@ -11,7 +11,15 @@ import type {SettingsSystemPageElement}
+ export function getHtml(this: SettingsSystemPageElement) {
+   return html`<!--_html_template_start_-->
+ <settings-section page-title="$i18n{systemPageTitle}"
+-    class="cr-centered-card-container">
++    class="cr-centered-card-container"
++    ?hidden="${this.isShortcutsSubpage_(this.currentRoute_)}">
++  ${this.showShortcuts_ ? html`
++    <cr-link-row id="shortcutsPageTrigger"
++        label="$i18n{shortcutsPageTitle}"
++        @click="${this.onShortcutsClick_}">
++    </cr-link-row>
++    <div class="hr"></div>
++  ` : ''}
+ <if expr="not is_macosx">
+   <settings-toggle-button pref-key="background_mode.enabled"
+       label="$i18n{backgroundAppsLabel}">
+@@ -137,5 +145,11 @@ export function getHtml(this: SettingsSy
+     </relaunch-confirmation-dialog>
+   ` : ''}
+ </settings-section>
++${this.isShortcutsSubpage_(this.currentRoute_) ? html`
++  <settings-browser-shortcuts-page
++      class="cr-centered-card-container"
++      route-path="${this.getShortcutsRoutePath_()}">
++  </settings-browser-shortcuts-page>
++` : ''}
+ <!--_html_template_end_-->`;
+ }
+--- a/chrome/browser/resources/settings/system_page/system_page.ts
++++ b/chrome/browser/resources/settings/system_page/system_page.ts
+@@ -9,12 +9,14 @@
+ 
+ import 'chrome://resources/cr_elements/cr_button/cr_button.js';
+ import 'chrome://resources/cr_elements/cr_icon_button/cr_icon_button.js';
++import 'chrome://resources/cr_elements/cr_link_row/cr_link_row.js';
+ import 'chrome://resources/cr_elements/policy/cr_policy_indicator.js';
+ import '/shared/settings/controls/cr_policy_pref_indicator.js';
+ import '/shared/settings/controls/extension_controlled_indicator.js';
+ import '../controls/settings_toggle_button.js';
+ import '../relaunch_confirmation_dialog.js';
+ import '../settings_page/settings_section.js';
++import './browser_shortcuts_page.js';
+ 
+ import {PrefService} from '/shared/settings/prefs2/pref_service.js';
+ import {PrefServiceObserverMixinLit} from '/shared/settings/prefs2/pref_service_observer_mixin_lit.js';
+@@ -28,6 +30,9 @@ import {loadTimeData} from '../i18n_setu
+ import {MetricsBrowserProxyImpl} from '../metrics_browser_proxy.js';
+ // </if>
+ import {RelaunchMixinLit, RestartType} from '../relaunch_mixin_lit.js';
++import {routes} from '../route.js';
++import {RouteObserverMixinLit, Router} from '../router.js';
++import type {Route} from '../router.js';
+ import {getSearchManager} from '../search_settings.js';
+ import type {SettingsPlugin} from '../settings_main/settings_plugin.js';
+ 
+@@ -55,8 +60,9 @@ export interface SettingsSystemPageEleme
+   };
+ }
+ 
+-const SettingsSystemPageElementBase = WebUiListenerMixinLit(
+-    PrefServiceObserverMixinLit(RelaunchMixinLit(CrLitElement)));
++const SettingsSystemPageElementBase = RouteObserverMixinLit(
++    WebUiListenerMixinLit(
++        PrefServiceObserverMixinLit(RelaunchMixinLit(CrLitElement))));
+ 
+ export class SettingsSystemPageElement extends SettingsSystemPageElementBase
+     implements SettingsPlugin {
+@@ -77,6 +83,8 @@ export class SettingsSystemPageElement e
+       isProxyEnforcedByPolicy_: {type: Boolean},
+       isProxyDefault_: {type: Boolean},
+       isProxyEnforcedByMultipleSources_: {type: Boolean},
++      currentRoute_: {type: Object},
++      showShortcuts_: {type: Boolean},
+ 
+       // <if expr="_google_chrome and is_win">
+       showFeatureNotificationsSetting_: {type: Boolean},
+@@ -97,6 +105,9 @@ export class SettingsSystemPageElement e
+   protected accessor isProxyEnforcedByPolicy_: boolean = false;
+   protected accessor isProxyDefault_: boolean = false;
+   protected accessor isProxyEnforcedByMultipleSources_: boolean = false;
++  protected accessor currentRoute_: Route|undefined;
++  protected accessor showShortcuts_: boolean =
++      loadTimeData.getBoolean('showCustomizableBrowserShortcuts');
+ 
+   // <if expr="_google_chrome and is_win">
+   protected accessor showFeatureNotificationsSetting_: boolean =
+@@ -153,6 +164,10 @@ export class SettingsSystemPageElement e
+     }
+   }
+ 
++  override currentRouteChanged(newRoute: Route) {
++    this.currentRoute_ = newRoute;
++  }
++
+   private observeProxyPrefChanged_() {
+     if (!this.proxyPref_ || !this.proxyOverrideRulesPref_) {
+       return;
+@@ -220,6 +235,12 @@ export class SettingsSystemPageElement e
+     }
+   }
+ 
++  protected onShortcutsClick_() {
++    if (routes.SHORTCUTS) {
++      Router.getInstance().navigateTo(routes.SHORTCUTS);
++    }
++  }
++
+   protected onRestartClick_(e: Event) {
+     // Prevent event from bubbling up to the toggle button.
+     e.stopPropagation();
+@@ -262,6 +283,14 @@ export class SettingsSystemPageElement e
+     const searchRequest = await getSearchManager().search(query, this);
+     return searchRequest.getSearchResult();
+   }
++
++  protected isShortcutsSubpage_(route?: Route): boolean {
++    return !!route && !!routes.SHORTCUTS && route === routes.SHORTCUTS;
++  }
++
++  protected getShortcutsRoutePath_(): string {
++    return routes.SHORTCUTS?.path || '';
++  }
+ }
+ 
+ declare global {
+--- a/chrome/browser/resources/settings/route.ts
++++ b/chrome/browser/resources/settings/route.ts
+@@ -312,6 +312,9 @@ function createRoutes(): SettingsRoutes
+   if (!isSettingsRefresh2026Enabled && visibility.system !== false) {
+     r.SYSTEM = r.ADVANCED.createSection(
+         '/system', 'system', loadTimeData.getString('systemPageTitle'));
++    if (loadTimeData.getBoolean('showCustomizableBrowserShortcuts')) {
++      r.SHORTCUTS = r.SYSTEM.createChild('/system/shortcuts');
++    }
+   }
+   // </if>
+ 
+--- a/chrome/browser/resources/settings/router.ts
++++ b/chrome/browser/resources/settings/router.ts
+@@ -118,6 +118,7 @@ export interface SettingsRoutes {
+   SITE_SETTINGS_ZOOM_LEVELS: Route;
+   SITE_SETTINGS_WEB_PRINTING: Route;
+   SKILLS: Route;
++  SHORTCUTS?: Route;
+   SUGGESTIONS_FROM_GEMINI: Route;
+   SYNC: Route;
+   SYNC_ADVANCED: Route;
+--- a/chrome/browser/ui/webui/settings/settings_ui.cc
++++ b/chrome/browser/ui/webui/settings/settings_ui.cc
+@@ -47,6 +47,7 @@
+ #include "chrome/browser/subscription_eligibility/subscription_eligibility_service_factory.h"
+ #include "chrome/browser/sync/sync_service_factory.h"
+ #include "chrome/browser/ui/browser_element_identifiers.h"
++#include "chrome/browser/ui/browser_shortcuts/browser_shortcut_service_factory.h"
+ #include "chrome/browser/ui/hats/hats_service.h"
+ #include "chrome/browser/ui/hats/hats_service_factory.h"
+ #include "chrome/browser/ui/managed_ui.h"
+@@ -66,6 +67,7 @@
+ #include "chrome/browser/ui/webui/settings/appearance_handler.h"
+ #include "chrome/browser/ui/webui/settings/brave_import_data_handler.h"
+ #include "chrome/browser/ui/webui/settings/browser_lifetime_handler.h"
++#include "chrome/browser/ui/webui/settings/browser_shortcuts_handler.h"
+ #include "chrome/browser/ui/webui/settings/device_tab_visibility_handler.h"
+ #include "chrome/browser/ui/webui/settings/dictation_handler.h"
+ #include "chrome/browser/ui/webui/settings/downloads_handler.h"
+@@ -838,6 +840,15 @@ void SettingsUI::BindInterface(
+   help_bubble_handler_factory_receiver_.Bind(std::move(pending_receiver));
+ }
+ 
++void SettingsUI::BindInterface(
++    mojo::PendingReceiver<mojom::BrowserShortcutsHandlerFactory>
++        pending_receiver) {
++  if (browser_shortcuts_handler_factory_receiver_.is_bound()) {
++    browser_shortcuts_handler_factory_receiver_.reset();
++  }
++  browser_shortcuts_handler_factory_receiver_.Bind(std::move(pending_receiver));
++}
++
+ void SettingsUI::AddSettingsPageUIHandler(
+     std::unique_ptr<content::WebUIMessageHandler> handler) {
+   CHECK(handler, base::NotFatalUntil::M162);
+@@ -906,6 +917,18 @@ void SettingsUI::CreateHelpBubbleHandler
+           web_ui()->GetRenderFrameHost()));
+ }
+ 
++void SettingsUI::CreateBrowserShortcutsHandler(
++    mojo::PendingRemote<mojom::BrowserShortcutsPage> page,
++    mojo::PendingReceiver<mojom::BrowserShortcutsHandler> handler) {
++  if (!base::FeatureList::IsEnabled(features::kCustomizableBrowserShortcuts)) {
++    return;
++  }
++  Profile* profile = Profile::FromWebUI(web_ui());
++  browser_shortcuts_handler_ = std::make_unique<BrowserShortcutsHandler>(
++      std::move(page), std::move(handler),
++      browser_shortcuts::BrowserShortcutServiceFactory::GetForProfile(profile));
++}
++
+ void SettingsUI::CreateCustomizeColorSchemeModeHandler(
+     mojo::PendingRemote<
+         customize_color_scheme_mode::mojom::CustomizeColorSchemeModeClient>
+--- a/chrome/browser/ui/webui/settings/settings_ui.h
++++ b/chrome/browser/ui/webui/settings/settings_ui.h
+@@ -11,6 +11,7 @@
+ #include "base/callback_list.h"
+ #include "build/build_config.h"
+ #include "chrome/browser/profiles/profile.h"
++#include "chrome/browser/ui/webui/settings/browser_shortcuts.mojom.h"
+ #include "chrome/browser/ui/webui/settings/search/mojom/settings_search.mojom.h"
+ #include "chrome/common/buildflags.h"
+ #include "chrome/common/webui_url_constants.h"
+@@ -55,6 +56,7 @@ class SettingsSection;
+ 
+ namespace settings {
+ 
++class BrowserShortcutsHandler;
+ class SettingsUI;
+ 
+ class SettingsUIConfig : public content::DefaultWebUIConfig<SettingsUI> {
+@@ -68,6 +70,7 @@ class SettingsUIConfig : public content:
+ class SettingsUI
+     : public ui::MojoWebUIController,
+       public help_bubble::mojom::HelpBubbleHandlerFactory,
++      public mojom::BrowserShortcutsHandlerFactory,
+       public customize_color_scheme_mode::mojom::
+           CustomizeColorSchemeModeHandlerFactory,
+       public settings_search::mojom::SettingsSearchHandlerFactory
+@@ -133,6 +136,10 @@ class SettingsUI
+                      settings_search::mojom::SettingsSearchHandlerFactory>
+                          pending_receiver);
+ 
++  void BindInterface(
++      mojo::PendingReceiver<mojom::BrowserShortcutsHandlerFactory>
++          pending_receiver);
++
+  private:
+   void AddSettingsPageUIHandler(
+       std::unique_ptr<content::WebUIMessageHandler> handler);
+@@ -185,6 +192,14 @@ class SettingsUI
+   mojo::Receiver<help_bubble::mojom::HelpBubbleHandlerFactory>
+       help_bubble_handler_factory_receiver_{this};
+ 
++  void CreateBrowserShortcutsHandler(
++      mojo::PendingRemote<mojom::BrowserShortcutsPage> page,
++      mojo::PendingReceiver<mojom::BrowserShortcutsHandler> handler) override;
++
++  std::unique_ptr<BrowserShortcutsHandler> browser_shortcuts_handler_;
++  mojo::Receiver<mojom::BrowserShortcutsHandlerFactory>
++      browser_shortcuts_handler_factory_receiver_{this};
++
+   void CreateCustomizeColorSchemeModeHandler(
+       mojo::PendingRemote<
+           customize_color_scheme_mode::mojom::CustomizeColorSchemeModeClient>
+--- a/chrome/browser/resources/settings/system_page/system_page_browser_proxy.ts
++++ b/chrome/browser/resources/settings/system_page/system_page_browser_proxy.ts
+@@ -9,6 +9,9 @@ import {loadTimeData} from '../i18n_setu
+ // clang-format off
+ 
+ export interface SystemPageBrowserProxy {
++  /** Shows the native macOS keyboard shortcuts settings. */
++  openKeyboardShortcutsSettings(): void;
++
+   /** Shows the native system proxy settings. */
+   showProxySettings(): void;
+ 
+@@ -20,6 +23,10 @@ export interface SystemPageBrowserProxy
+ }
+ 
+ export class SystemPageBrowserProxyImpl implements SystemPageBrowserProxy {
++  openKeyboardShortcutsSettings() {
++    chrome.send('openKeyboardShortcutsSettings');
++  }
++
+   showProxySettings() {
+     chrome.send('showProxySettings');
+   }
+--- a/chrome/browser/resources/settings/BUILD.gn
++++ b/chrome/browser/resources/settings/BUILD.gn
+@@ -123,6 +123,8 @@ build_webui("build") {
+     web_component_files += [ "site_settings/smart_card_readers_page.ts" ]
+   }
+ 
++  web_component_files += [ "system_page/browser_shortcuts_page.ts" ]
++
+   # -----------------web_component_files end ----------------------------------
+ 
+   # -----------------ts_files start ----------------------------
+@@ -783,10 +785,12 @@ build_webui("build") {
+   ]
+ 
+   mojo_files_deps = [
++    "//chrome/browser/ui/webui/settings:mojo_bindings_ts__generator",
+     "//chrome/browser/ui/webui/settings/search/mojom:mojom_ts__generator",
+     "//components/autofill/core/browser/data_model/autofill_ai:mojo_bindings_ts__generator",
+   ]
+   mojo_files = [
++    "$root_gen_dir/chrome/browser/ui/webui/settings/browser_shortcuts.mojom-webui.ts",
+     "$root_gen_dir/chrome/browser/ui/webui/settings/search/mojom/setting_id.mojom-webui.ts",
+     "$root_gen_dir/chrome/browser/ui/webui/settings/search/mojom/settings_search.mojom-webui.ts",
+     "$root_gen_dir/components/autofill/core/browser/data_model/autofill_ai/autofill_ai_enums.mojom-webui.ts",
+--- a/chrome/browser/chrome_browser_interface_binders_webui_parts_desktop.cc
++++ b/chrome/browser/chrome_browser_interface_binders_webui_parts_desktop.cc
+@@ -603,6 +603,7 @@ void PopulateChromeWebUIFrameInterfaceBr
+       .Add<batch_upload_promo::mojom::PageHandlerFactory>()
+       .Add<customize_color_scheme_mode::mojom::
+                CustomizeColorSchemeModeHandlerFactory>()
++      .Add<settings::mojom::BrowserShortcutsHandlerFactory>()
+       .Add<help_bubble::mojom::HelpBubbleHandlerFactory>()
+       .Add<settings_search::mojom::SettingsSearchHandlerFactory>();
+ 
+--- a/chrome/browser/ui/webui/BUILD.gn
++++ b/chrome/browser/ui/webui/BUILD.gn
+@@ -87,6 +87,7 @@ source_set("configs") {
+     "//chrome/browser/ui/webui/regional_capabilities_internals",
+     "//chrome/browser/ui/webui/saved_tab_groups_unsupported",
+     "//chrome/browser/ui/webui/segmentation_internals",
++    "//chrome/browser/ui/webui/settings:mojo_bindings",
+     "//chrome/browser/ui/webui/subresource_filter",
+     "//chrome/browser/ui/webui/suggest_internals",
+     "//chrome/browser/ui/webui/sync_internals",
+--- a/chrome/browser/ui/webui/settings/BUILD.gn
++++ b/chrome/browser/ui/webui/settings/BUILD.gn
+@@ -5,10 +5,16 @@
+ import("//build/config/ozone.gni")
+ import("//build/config/ui.gni")
+ import("//components/signin/features.gni")
++import("//mojo/public/tools/bindings/mojom.gni")
+ import("//third_party/blink/public/public_features.gni")
+ 
+ assert(is_win || is_mac || is_linux || is_chromeos)
+ 
++mojom("mojo_bindings") {
++  sources = [ "browser_shortcuts.mojom" ]
++  webui_module_path = "/"
++}
++
+ source_set("element_ids") {
+   sources = [
+     "settings_element_ids.cc",
+@@ -29,6 +35,7 @@ source_set("settings") {
+     "brave_import_data_handler.h",
+     "brave_importer_observer.h",
+     "browser_lifetime_handler.h",
++    "browser_shortcuts_handler.h",
+     "captions_handler.h",
+     "custom_home_pages_table_model.h",
+     "device_tab_visibility_handler.h",
+@@ -71,6 +78,7 @@ source_set("settings") {
+ 
+   public_deps = [
+     ":element_ids",
++    ":mojo_bindings",
+     "//base",
+     "//chrome/browser:shell_integration",
+     "//chrome/browser/engagement",
+@@ -84,6 +92,7 @@ source_set("settings") {
+     "//chrome/browser/profiles:profile",
+     "//chrome/browser/speech",
+     "//chrome/browser/themes",
++    "//chrome/browser/ui/browser_shortcuts",
+     "//chrome/browser/ui/safety_hub",
+     "//chrome/browser/ui/search_engines",
+     "//chrome/browser/ui/webui/help",
+@@ -166,6 +175,7 @@ source_set("impl") {
+     "brave_import_data_handler.cc",
+     "brave_importer_observer.cc",
+     "browser_lifetime_handler.cc",
++    "browser_shortcuts_handler.cc",
+     "captions_handler.cc",
+     "custom_home_pages_table_model.cc",
+     "device_tab_visibility_handler.cc",

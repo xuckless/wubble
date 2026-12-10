@@ -1,0 +1,314 @@
+--- a/chrome/browser/ui/page_info/chrome_page_info_ui_delegate.cc
++++ b/chrome/browser/ui/page_info/chrome_page_info_ui_delegate.cc
+@@ -19,6 +19,7 @@
+ #include "chrome/browser/ui/ui_features.h"
+ #include "chrome/common/chrome_features.h"
+ #include "chrome/common/pref_names.h"
++#include "chrome/common/webui_url_constants.h"
+ #include "components/content_settings/core/common/content_settings_types.h"
+ #include "components/page_info/core/about_this_site_service.h"
+ #include "components/page_info/core/features.h"
+@@ -198,6 +199,12 @@ void ChromePageInfoUiDelegate::ShowPriva
+   chrome::ShowPrivacySandboxSettings(browser);
+ }
+ 
++void ChromePageInfoUiDelegate::ShowNoiseSettings() {
++  BrowserWindowInterface* browser =
++      GlobalBrowserCollection::GetInstance()->FindBrowserWithTab(web_contents_);
++  chrome::ShowSettingsSubPage(browser, chrome::kNoiseSubPage);
++}
++
+ std::u16string ChromePageInfoUiDelegate::GetPermissionDetail(
+     ContentSettingsType type) {
+   switch (type) {
+--- a/chrome/browser/ui/page_info/chrome_page_info_ui_delegate.h
++++ b/chrome/browser/ui/page_info/chrome_page_info_ui_delegate.h
+@@ -76,6 +76,9 @@ class ChromePageInfoUiDelegate : public
+   // Opens Privacy Sandbox settings page.
+   void ShowPrivacySandboxSettings();
+ 
++  // Opens Noise settings page.
++  void ShowNoiseSettings();
++
+   // PageInfoUiDelegate implementation
+   bool IsBlockAutoPlayEnabled() override;
+   bool IsMultipleTabsOpen() override;
+--- a/components/page_info/page_info.cc
++++ b/components/page_info/page_info.cc
+@@ -858,6 +858,10 @@ void PageInfo::OnSitePermissionChanged(
+   PresentSitePermissions();
+ }
+ 
++void PageInfo::OnHeliumNoiseSettingChanged() {
++  show_info_bar_ = true;
++}
++
+ void PageInfo::OnSiteChosenObjectDeleted(const ChooserUIInfo& ui_info,
+                                          const base::Value& object) {
+   permissions::ObjectPermissionContextBase* context =
+--- a/components/page_info/page_info.h
++++ b/components/page_info/page_info.h
+@@ -213,6 +213,10 @@ class PageInfo : private content_setting
+                                std::optional<url::Origin> requesting_origin,
+                                bool is_one_time);
+ 
++  // Marks the current page for a reload prompt after its Helium Noise setting
++  // changes. The setting itself is owned by the Chrome-layer Noise helper.
++  void OnHeliumNoiseSettingChanged();
++
+   // This method is called whenever access to an object is revoked.
+   void OnSiteChosenObjectDeleted(const ChooserUIInfo& ui_info,
+                                  const base::Value& object);
+--- a/components/page_info_strings.grdp
++++ b/components/page_info_strings.grdp
+@@ -1065,4 +1065,23 @@
+     Your organization has blocked this site because it violates a policy.
+   </message>
+ 
++  <!-- Helium Noise strings -->
++  <message name="IDS_PAGE_INFO_HELIUM_NOISE_HEADER" desc="The title of the fingerprinting protection row and subpage in Page Info.">
++    Fingerprinting protection
++  </message>
++  <message name="IDS_PAGE_INFO_HELIUM_NOISE_TOOLTIP" desc="Tooltip for the fingerprinting protection row in Page Info.">
++    Manage fingerprinting protection for this site
++  </message>
++  <message name="IDS_PAGE_INFO_HELIUM_NOISE_DESCRIPTION" desc="Explanation of how Helium fingerprinting protection works.">
++    When fingerprinting protection is enabled, Helium adds noise to certain browser features to make it harder for sites to track and profile you.
++  </message>
++  <message name="IDS_PAGE_INFO_HELIUM_NOISE_BREAKAGE" desc="Explanation of how disabling Helium's fingerprinting protection may fix privacy-invasive websites, but will reduce user's privacy.">
++    Turning off the protection will reduce your privacy, but may fix site features that require fingerprinting.
++  </message>
++  <message name="IDS_PAGE_INFO_HELIUM_NOISE_GLOBALLY_DISABLED" desc="Explanation shown when the site toggle is unavailable because fingerprinting protection is disabled globally.">
++    Fingerprinting protection is turned off in Helium settings.
++  </message>
++  <message name="IDS_PAGE_INFO_HELIUM_NOISE_SETTINGS_BUTTON" desc="A button label that opens Helium's global fingerprinting protection settings page.">
++    Manage fingerprinting protection
++  </message>
+ </grit-part>
+--- a/chrome/browser/ui/views/page_info/BUILD.gn
++++ b/chrome/browser/ui/views/page_info/BUILD.gn
+@@ -21,6 +21,7 @@ source_set("page_info") {
+     "page_info_merchant_trust_controller.h",
+     "page_info_merchant_trust_coordinator.h",
+     "page_info_navigation_handler.h",
++    "page_info_noise_content_view.h",
+     "page_info_permission_content_view.h",
+     "page_info_security_content_view.h",
+     "page_info_view_factory.h",
+@@ -71,6 +72,7 @@ source_set("impl") {
+     "page_info_merchant_trust_content_view.cc",
+     "page_info_merchant_trust_controller.cc",
+     "page_info_merchant_trust_coordinator.cc",
++    "page_info_noise_content_view.cc",
+     "page_info_permission_content_view.cc",
+     "page_info_security_content_view.cc",
+     "page_info_view_factory.cc",
+--- a/components/vector_icons/BUILD.gn
++++ b/components/vector_icons/BUILD.gn
+@@ -419,6 +419,8 @@ if (current_toolchain == default_toolcha
+       "settings_old.icon",
+       "settings_outline_old.icon",
+       "shield.icon",
++      "shield_check.icon",
++      "shield_cross.icon",
+       "shield_question.icon",
+       "shopping_bag.icon",
+       "shopping_bag_old.icon",
+--- a/chrome/browser/ui/views/page_info/page_info_view_factory.cc
++++ b/chrome/browser/ui/views/page_info/page_info_view_factory.cc
+@@ -18,6 +18,7 @@
+ #include "chrome/browser/ui/views/page_info/page_info_main_view.h"
+ #include "chrome/browser/ui/views/page_info/page_info_merchant_trust_content_view.h"
+ #include "chrome/browser/ui/views/page_info/page_info_navigation_handler.h"
++#include "chrome/browser/ui/views/page_info/page_info_noise_content_view.h"
+ #include "chrome/browser/ui/views/page_info/page_info_permission_content_view.h"
+ #include "chrome/browser/ui/views/page_info/page_info_security_content_view.h"
+ #include "components/content_settings/core/browser/permission_settings_registry.h"
+@@ -177,6 +178,14 @@ std::unique_ptr<views::View> PageInfoVie
+       std::make_unique<PageInfoCookiesContentView>(presenter_));
+ }
+ 
++std::unique_ptr<views::View> PageInfoViewFactory::CreateNoisePageView() {
++  return std::make_unique<PageInfoSubpageView>(
++      CreateSubpageHeader(
++          l10n_util::GetStringUTF16(IDS_PAGE_INFO_HELIUM_NOISE_HEADER),
++          presenter_->GetSubjectNameForDisplay()),
++      std::make_unique<PageInfoNoiseContentView>(presenter_, ui_delegate_));
++}
++
+ std::unique_ptr<views::View>
+ PageInfoViewFactory::CreateMerchantTrustPageView() {
+   return std::make_unique<PageInfoSubpageView>(
+@@ -895,6 +904,12 @@ const ui::ImageModel PageInfoViewFactory
+ }
+ 
+ // static
++const ui::ImageModel PageInfoViewFactory::GetNoiseIcon(bool enabled) {
++  return GetImageModel(enabled ? vector_icons::kShieldCheckIcon
++                               : vector_icons::kShieldCrossIcon);
++}
++
++// static
+ const ui::ImageModel PageInfoViewFactory::GetOpenSubpageIcon() {
+   // GetIconSize() does not work for subpage icons because the default size of
+   // features::IsRoundedIconsEnabled() ? vector_icons::kArrowRightFlippableIcon
+--- a/chrome/browser/ui/views/page_info/page_info_view_factory.h
++++ b/chrome/browser/ui/views/page_info/page_info_view_factory.h
+@@ -45,6 +45,7 @@ class PageInfoViewFactory {
+     VIEW_ID_PAGE_INFO_BLOCK_THIRD_PARTY_COOKIES_SUBTITLE,
+     VIEW_ID_PAGE_INFO_LINK_OR_BUTTON_COOKIE_DIALOG,
+     VIEW_ID_PAGE_INFO_LINK_OR_BUTTON_COOKIES_SUBPAGE,
++    VIEW_ID_PAGE_INFO_LINK_OR_BUTTON_NOISE_SUBPAGE,
+     VIEW_ID_PAGE_INFO_LINK_OR_BUTTON_PRIVACY_SITE_DATA_SUBPAGE,
+     VIEW_ID_PAGE_INFO_COOKIES_DESCRIPTION_LABEL,
+     VIEW_ID_PAGE_INFO_LINK_OR_BUTTON_RWS_SETTINGS,
+@@ -82,6 +83,7 @@ class PageInfoViewFactory {
+     VIEW_ID_PAGE_INFO_SUSPICIOUS_SITE_BACK_TO_SAFETY_BUTTON,
+     VIEW_ID_PAGE_INFO_ONE_QWAC_INFORMATION,
+     VIEW_ID_PAGE_INFO_LINK_OR_BUTTON_TWO_QWAC_CERTIFICATE_VIEWER,
++    VIEW_ID_PAGE_INFO_HELIUM_NOISE_TOGGLE,
+   };
+ 
+   // Creates a separator view with padding on top and bottom. Use with flex
+@@ -123,6 +125,9 @@ class PageInfoViewFactory {
+   // Returns the icon for the secure connection button.
+   static const ui::ImageModel GetConnectionSecureIcon();
+ 
++  // Returns the Helium Noise icon for the given enabled state.
++  static const ui::ImageModel GetNoiseIcon(bool enabled);
++
+   // Returns the icon for a button which opens a subpage within page info.
+   static const ui::ImageModel GetOpenSubpageIcon();
+ 
+@@ -139,6 +144,7 @@ class PageInfoViewFactory {
+       ContentSettingsType type,
+       content::WebContents* web_contents);
+   [[nodiscard]] std::unique_ptr<views::View> CreateCookiesPageView();
++  [[nodiscard]] std::unique_ptr<views::View> CreateNoisePageView();
+   [[nodiscard]] std::unique_ptr<views::View> CreateMerchantTrustPageView();
+ 
+  private:
+--- a/chrome/browser/ui/views/page_info/page_info_navigation_handler.h
++++ b/chrome/browser/ui/views/page_info/page_info_navigation_handler.h
+@@ -19,6 +19,7 @@ class PageInfoNavigationHandler {
+   virtual void OpenSecurityPage() = 0;
+   virtual void OpenPermissionPage(ContentSettingsType type) = 0;
+   virtual void OpenCookiesPage() = 0;
++  virtual void OpenNoisePage() = 0;
+   virtual void OpenMerchantTrustPage() = 0;
+   virtual void CloseBubble() = 0;
+ };
+--- a/chrome/browser/ui/views/page_info/page_info_bubble_view.cc
++++ b/chrome/browser/ui/views/page_info/page_info_bubble_view.cc
+@@ -317,6 +317,15 @@ void PageInfoBubbleView::OpenCookiesPage
+   AnnouncePageOpened(l10n_util::GetStringUTF16(IDS_PAGE_INFO_COOKIES));
+ }
+ 
++void PageInfoBubbleView::OpenNoisePage() {
++  std::unique_ptr<views::View> noise_page_view =
++      view_factory_->CreateNoisePageView();
++  noise_page_view->SetID(PageInfoViewFactory::VIEW_ID_PAGE_INFO_CURRENT_VIEW);
++  page_container_->SwitchToPage(std::move(noise_page_view));
++  AnnouncePageOpened(
++      l10n_util::GetStringUTF16(IDS_PAGE_INFO_HELIUM_NOISE_HEADER));
++}
++
+ void PageInfoBubbleView::OpenMerchantTrustPage() {
+   CHECK(merchant_trust_coordinator_);
+   auto title = l10n_util::GetStringUTF16(IDS_PAGE_INFO_MERCHANT_TRUST_HEADER);
+--- a/chrome/browser/ui/views/page_info/page_info_bubble_view.h
++++ b/chrome/browser/ui/views/page_info/page_info_bubble_view.h
+@@ -45,6 +45,7 @@ class PageInfoBubbleView : public PageIn
+   void OpenSecurityPage() override;
+   void OpenPermissionPage(ContentSettingsType type) override;
+   void OpenCookiesPage() override;
++  void OpenNoisePage() override;
+   void OpenMerchantTrustPage() override;
+   void CloseBubble() override;
+ 
+--- a/chrome/browser/ui/views/page_info/page_info_main_view.cc
++++ b/chrome/browser/ui/views/page_info/page_info_main_view.cc
+@@ -11,6 +11,7 @@
+ #include "base/strings/utf_string_conversions.h"
+ #include "build/build_config.h"
+ #include "chrome/browser/browser_process.h"
++#include "chrome/browser/helium_noise/helium_noise_settings.h"
+ #include "chrome/browser/lookalikes/safety_tip_ui_helper.h"
+ #include "chrome/browser/page_info/page_info_features.h"
+ #include "chrome/browser/ui/color/chrome_color_id.h"
+@@ -40,6 +41,7 @@
+ #include "components/vector_icons/vector_icons.h"
+ #include "content/public/browser/browser_task_traits.h"
+ #include "content/public/browser/browser_thread.h"
++#include "content/public/browser/web_contents.h"
+ #include "ui/base/l10n/l10n_util.h"
+ #include "ui/base/metadata/metadata_impl_macros.h"
+ #include "ui/base/models/image_model.h"
+@@ -173,6 +175,7 @@ PageInfoMainView::PageInfoMainView(
+ #endif
+ 
+   security_container_view_ = AddChildView(CreateContainerView());
++  MaybeAddNoiseButton();
+ 
+   permissions_view_ = AddChildView(std::make_unique<views::View>());
+   permissions_view_->SetLayoutManager(std::make_unique<views::FlexLayout>())
+@@ -294,6 +297,39 @@ void PageInfoMainView::OnSeeExtensionsCl
+   }
+ }
+ 
++void PageInfoMainView::MaybeAddNoiseButton() {
++  content::WebContents* web_contents = ui_delegate_->GetWebContents();
++  if (!web_contents ||
++      !helium_noise::CanSetHeliumNoiseForOrigin(presenter_->site_url())) {
++    return;
++  }
++
++  const helium_noise::HeliumNoiseState noise_state =
++      helium_noise::GetHeliumNoiseState(web_contents->GetBrowserContext(),
++                                        presenter_->site_url());
++  if (noise_state == helium_noise::HeliumNoiseState::kUnavailable) {
++    return;
++  }
++  const bool noise_enabled =
++      noise_state == helium_noise::HeliumNoiseState::kEnabled;
++
++  noise_container_view_ = AddChildView(CreateContainerView());
++  auto* noise_button =
++      noise_container_view_->AddChildView(std::make_unique<RichHoverButton>(
++          base::BindRepeating(&PageInfoNavigationHandler::OpenNoisePage,
++                              base::Unretained(navigation_handler_)),
++          PageInfoViewFactory::GetNoiseIcon(noise_enabled),
++          l10n_util::GetStringUTF16(IDS_PAGE_INFO_HELIUM_NOISE_HEADER),
++          /*subtitle_text=*/std::u16string(),
++          PageInfoViewFactory::GetOpenSubpageIcon()));
++  noise_button->SetTooltipText(
++      l10n_util::GetStringUTF16(IDS_PAGE_INFO_HELIUM_NOISE_TOOLTIP));
++  noise_button->SetID(
++      PageInfoViewFactory::VIEW_ID_PAGE_INFO_LINK_OR_BUTTON_NOISE_SUBPAGE);
++  noise_button->SetTitleTextStyleAndColor(views::style::STYLE_BODY_3_MEDIUM,
++                                          kColorPageInfoForeground);
++}
++
+ void PageInfoMainView::SetPermissionInfo(
+     const PermissionInfoList& permission_info_list,
+     ChosenObjectInfoList chosen_object_info_list) {
+--- a/chrome/browser/ui/views/page_info/page_info_main_view.h
++++ b/chrome/browser/ui/views/page_info/page_info_main_view.h
+@@ -139,6 +139,8 @@ class PageInfoMainView : public views::V
+   // Handles clicks on the "Extensions" button in the site settings section.
+   void OnSeeExtensionsClicked();
+ 
++  void MaybeAddNoiseButton();
++
+   void OnMerchantTrustDataFetched(
+       const GURL& url,
+       std::optional<page_info::MerchantData> merchant_data);
+@@ -233,6 +235,8 @@ class PageInfoMainView : public views::V
+ 
+   raw_ptr<views::View> security_container_view_ = nullptr;
+ 
++  raw_ptr<views::View> noise_container_view_ = nullptr;
++
+   raw_ptr<views::LabelButton> reset_button_ = nullptr;
+ 
+   base::RepeatingClosure open_extensions_menu_callback_;

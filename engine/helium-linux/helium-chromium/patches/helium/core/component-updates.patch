@@ -1,0 +1,414 @@
+--- a/components/component_updater/component_updater_url_constants.cc
++++ b/components/component_updater/component_updater_url_constants.cc
+@@ -15,9 +15,9 @@ namespace component_updater {
+ // The value of |kDefaultUrlSource| can be overridden with
+ // --component-updater=url-source=someurl.
+ const char kUpdaterJSONDefaultUrl[] =
+-    "https://update.googleapis.com/service/update2/json";
++    "trk:345:https://update.googleapis.com/service/update2/json";
+ 
+ const char kUpdaterJSONFallbackUrl[] =
+-    "http://update.googleapis.com/service/update2/json";
++    "trk:346:http://update.googleapis.com/service/update2/json";
+ 
+ }  // namespace component_updater
+--- a/chrome/browser/component_updater/chrome_component_updater_configurator.cc
++++ b/chrome/browser/component_updater/chrome_component_updater_configurator.cc
+@@ -26,11 +26,15 @@
+ #include "chrome/browser/component_updater/component_updater_utils.h"
+ #include "chrome/browser/component_updater/updater_state.h"
+ #include "chrome/browser/net/system_network_context_manager.h"
++#include "chrome/browser/profiles/profile.h"
++#include "chrome/browser/profiles/profile_manager.h"
+ #include "chrome/browser/update_client/chrome_update_query_params_delegate.h"
+ #include "chrome/common/channel_info.h"
+ #include "chrome/common/chrome_paths.h"
+ #include "components/component_updater/component_updater_command_line_config_policy.h"
+ #include "components/component_updater/configurator_impl.h"
++#include "components/helium_services/component_keys.h"
++#include "components/helium_services/helium_services_helpers.h"
+ #include "components/prefs/pref_service.h"
+ #include "components/services/patch/content/patch_service.h"
+ #include "components/services/unzip/content/unzip_service.h"
+@@ -59,6 +63,26 @@
+ namespace component_updater {
+ namespace {
+ 
++PrefService* GetProfilePrefs() {
++  // Browser process and profile manager are usually
++  // not null, but they may be during tests.
++  if (!g_browser_process) {
++    return nullptr;
++  }
++
++  ProfileManager* pm = g_browser_process->profile_manager();
++  if (!pm) {
++    return nullptr;
++  }
++
++  Profile* profile = pm->GetLastUsedProfileIfLoaded();
++  if (!profile) {
++    return nullptr;
++  }
++
++  return profile->GetPrefs();
++}
++
+ class ChromeConfigurator : public update_client::Configurator {
+  public:
+   ChromeConfigurator(const base::CommandLine* cmdline,
+@@ -87,6 +111,8 @@ class ChromeConfigurator : public update
+   scoped_refptr<update_client::PatcherFactory> GetPatcherFactory() override;
+   bool EnabledBackgroundDownloader() const override;
+   bool EnabledCupSigning() const override;
++  std::optional<update_client::CupKey> GetCupKey(
++      const GURL& url) const override;
+   PrefService* GetPrefService() const override;
+   update_client::PersistedData* GetPersistedData() const override;
+   bool IsPerUserInstall() const override;
+@@ -162,12 +188,12 @@ base::TimeDelta ChromeConfigurator::Upda
+ 
+ std::vector<GURL> ChromeConfigurator::UpdateUrl() const {
+   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+-  return configurator_impl_.UpdateUrl();
++  return {helium::GetComponentUpdateURL(GetProfilePrefs())};
+ }
+ 
+ std::vector<GURL> ChromeConfigurator::PingUrl() const {
+   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+-  return configurator_impl_.PingUrl();
++  return {helium::GetComponentUpdateURL(GetProfilePrefs())};
+ }
+ 
+ std::string ChromeConfigurator::GetProdId() const {
+@@ -273,7 +299,18 @@ bool ChromeConfigurator::EnabledBackgrou
+ 
+ bool ChromeConfigurator::EnabledCupSigning() const {
+   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+-  return configurator_impl_.EnabledCupSigning();
++  // Only Helium's component server signs, see GetCupKey().
++  return false;
++}
++
++std::optional<update_client::CupKey> ChromeConfigurator::GetCupKey(
++    const GURL& url) const {
++  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
++  // Other servers can't sign with Helium's key.
++  if (!helium::IsHeliumComponentServerURL(url)) {
++    return std::nullopt;
++  }
++  return update_client::CupKey{helium::kCupKeyVersion, helium::kCupPublicKey};
+ }
+ 
+ PrefService* ChromeConfigurator::GetPrefService() const {
+--- a/components/component_updater/component_installer.cc
++++ b/components/component_updater/component_installer.cc
+@@ -10,6 +10,7 @@
+ #include <utility>
+ #include <vector>
+ 
++#include "base/containers/fixed_flat_set.h"
+ #include "base/files/file_enumerator.h"
+ #include "base/files/file_path.h"
+ #include "base/files/file_util.h"
+@@ -107,10 +108,22 @@ void ComponentInstaller::Register(Compon
+   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+   CHECK(cus);
+ 
++  static constexpr auto kAllowedComponents =
++      base::MakeFixedFlatSet<std::string_view>({
++          "djdljekfdkmgooegnajndfmbnjnalnlj",  // opencrlset
++          "efniojlnjndmcbiieegkicadnoecjjef",  // PKI Metadata
++          "giekcmmlnklenlaomppkphknjmnnpneh",  // SSL Error Assistant
++          "oimompecagnajdejgnnjijobebaeigek",  // WidevineCdm
++      });
+   auto registration_info = base::MakeRefCounted<RegistrationInfo>();
+   installer_policy_->GetHash(&registration_info->public_key_hash);
+   registration_info->crx_id = update_client::GetCrxIdFromPublicKeyHash(
+       registration_info->public_key_hash);
++
++  if (!kAllowedComponents.contains(registration_info->crx_id)) {
++    return;
++  }
++
+   RegisterWithInfo(
+       registration_info,
+       base::BindOnce(&ComponentUpdateService::RegisterComponent,
+--- a/chrome/app/generated_resources.grd
++++ b/chrome/app/generated_resources.grd
+@@ -6636,6 +6636,9 @@ Keep your key file in a safe place. You
+       <message name="IDS_COMPONENTS_SVC_STATUS_UPDATE_ERROR" desc="Service Status">
+         Update error
+       </message>
++      <message name="IDS_COMPONENTS_SVC_STATUS_ERROR_HELIUM_SERVICES" desc="Service Status">
++        Component updates are disabled. See Helium services in settings.
++      </message>
+       <message name="IDS_COMPONENTS_UNKNOWN" desc="Service Status">
+         Unknown
+       </message>
+--- a/chrome/browser/ui/webui/components/components_handler.cc
++++ b/chrome/browser/ui/webui/components/components_handler.cc
+@@ -13,9 +13,13 @@
+ #include "base/notreached.h"
+ #include "base/values.h"
+ #include "build/build_config.h"
++#include "chrome/browser/profiles/profile.h"
+ #include "chrome/grit/generated_resources.h"
++#include "components/helium_services/helium_services_helpers.h"
++#include "components/prefs/pref_service.h"
+ #include "components/component_updater/component_updater_switches.h"
+ #include "components/update_client/crx_update_item.h"
++#include "content/public/browser/web_contents.h"
+ #include "ui/base/l10n/l10n_util.h"
+ 
+ ComponentsHandler::ComponentsHandler(
+@@ -100,6 +104,20 @@ void ComponentsHandler::OnEvent(const up
+ 
+ std::u16string ComponentsHandler::ServiceStatusToString(
+     update_client::ComponentState state) {
++
++  if (state == update_client::ComponentState::kUpdateError) {
++    Profile* profile = Profile::FromBrowserContext(
++        web_ui()->GetWebContents()->GetBrowserContext());
++
++    if (profile) {
++      PrefService* prefs = profile->GetPrefs();
++      if (prefs && !helium::ShouldAccessComponentUpdateService(*prefs)) {
++        return l10n_util::GetStringUTF16(
++          IDS_COMPONENTS_SVC_STATUS_ERROR_HELIUM_SERVICES);
++      }
++    }
++  }
++
+   switch (state) {
+     case update_client::ComponentState::kNew:
+       return l10n_util::GetStringUTF16(IDS_COMPONENTS_SVC_STATUS_NEW);
+--- a/chrome/browser/ui/webui/components/components_handler.h
++++ b/chrome/browser/ui/webui/components/components_handler.h
+@@ -43,7 +43,7 @@ class ComponentsHandler : public content
+   void OnEvent(const update_client::CrxUpdateItem& item) override;
+ 
+  private:
+-  static std::u16string ServiceStatusToString(
++  std::u16string ServiceStatusToString(
+       update_client::ComponentState state);
+ 
+   base::ListValue LoadComponents();
+--- a/components/update_client/request_sender.cc
++++ b/components/update_client/request_sender.cc
+@@ -177,7 +177,10 @@ const std::string& SelectCupServerProof(
+   return response_cup_server_proof;
+ }
+ 
+-client_update_protocol::Cup BuildSigner() {
++client_update_protocol::Cup BuildSigner(std::optional<CupKey> cup_key) {
++  if (cup_key) {
++    return client_update_protocol::Cup(cup_key->version, cup_key->public_key);
++  }
+   return client_update_protocol::Cup(kCupKeyVersion,
+                                      base::as_byte_span(kCupPublicKey));
+ }
+@@ -185,8 +188,9 @@ client_update_protocol::Cup BuildSigner(
+ }  // namespace
+ 
+ RequestSender::RequestSender(
+-    scoped_refptr<NetworkFetcherFactory> fetcher_factory)
+-    : fetcher_factory_(fetcher_factory), signer_(BuildSigner()) {}
++    scoped_refptr<NetworkFetcherFactory> fetcher_factory,
++    std::optional<CupKey> cup_key)
++    : fetcher_factory_(fetcher_factory), signer_(BuildSigner(cup_key)) {}
+ 
+ RequestSender::~RequestSender() = default;
+ 
+--- a/chrome/browser/component_updater/crl_set_component_installer.cc
++++ b/chrome/browser/component_updater/crl_set_component_installer.cc
+@@ -22,6 +22,7 @@
+ #include "base/threading/scoped_blocking_call.h"
+ #include "components/component_updater/component_installer.h"
+ #include "components/component_updater/component_updater_service.h"
++#include "components/helium_services/component_keys.h"
+ #include "content/public/browser/browser_thread.h"
+ #include "content/public/browser/network_service_instance.h"
+ #include "net/cert/crl_set.h"
+@@ -32,14 +33,6 @@ namespace component_updater {
+ 
+ namespace {
+ 
+-// kCrlSetPublicKeySHA256 is the SHA256 hash of the SubjectPublicKeyInfo of the
+-// key that's used to sign generated CRL sets.
+-constexpr uint8_t kCrlSetPublicKeySHA256[32] = {
+-    0x75, 0xda, 0xf8, 0xcb, 0x77, 0x68, 0x40, 0x33, 0x65, 0x4c, 0x97,
+-    0xe5, 0xc5, 0x1b, 0xcd, 0x81, 0x7b, 0x1e, 0xeb, 0x11, 0x2c, 0xe1,
+-    0xa4, 0x33, 0x8c, 0xf5, 0x72, 0x5e, 0xed, 0xb8, 0x43, 0x97,
+-};
+-
+ constexpr base::FilePath::CharType kCRLSetFile[] = FILE_PATH_LITERAL("crl-set");
+ 
+ // Returns the contents of the file at |crl_path|.
+@@ -140,7 +133,7 @@ base::FilePath CRLSetPolicy::GetRelative
+ }
+ 
+ void CRLSetPolicy::GetHash(std::vector<uint8_t>* hash) const {
+-  hash->assign_range(kCrlSetPublicKeySHA256);
++  hash->assign_range(helium::kOpenCRLSetPublicKeySHA256);
+ }
+ 
+ std::string CRLSetPolicy::GetName() const {
+--- a/components/component_updater/component_updater_service.cc
++++ b/components/component_updater/component_updater_service.cc
+@@ -33,6 +33,7 @@
+ #include "components/component_updater/component_updater_utils.h"
+ #include "components/component_updater/pref_names.h"
+ #include "components/component_updater/required_components_controller.h"
++#include "components/helium_services/component_keys.h"
+ #include "components/prefs/pref_registry_simple.h"
+ #include "components/prefs/pref_service.h"
+ #include "components/update_client/configurator.h"
+@@ -340,8 +341,11 @@ update_client::CrxComponent CrxUpdateSer
+       component.allow_updates_on_metered_connection;
+ 
+   crx.brand = brand_;
++  // Helium signs its own components, which carry no Google publisher proof.
+   crx.crx_format_requirement =
+-      crx_file::VerifierFormat::CRX3_WITH_PUBLISHER_PROOF;
++      helium::IsSignedByHelium(component.public_key_hash)
++          ? crx_file::VerifierFormat::CRX3
++          : crx_file::VerifierFormat::CRX3_WITH_PUBLISHER_PROOF;
+ 
+   bool component_updates_enabled =
+       config_->GetPrefService()->GetBoolean(prefs::kComponentUpdatesEnabled);
+--- a/components/component_updater/BUILD.gn
++++ b/components/component_updater/BUILD.gn
+@@ -54,6 +54,7 @@ static_library("component_updater") {
+     "//base",
+     "//build:branding_buildflags",
+     "//components/crx_file",
++    "//components/helium_services",
+     "//components/prefs",
+     "//components/update_client",
+     "//components/version_info",
+--- a/chrome/browser/component_updater/BUILD.gn
++++ b/chrome/browser/component_updater/BUILD.gn
+@@ -168,6 +168,7 @@ source_set("impl") {
+     "//components/commerce/core:commerce_heuristics_data",
+     "//components/commerce/core:feature_list",
+     "//components/embedder_support/origin_trials",
++    "//components/helium_services",
+     "//components/on_device_translation/buildflags",
+     "//components/optimization_guide/core",
+     "//components/optimization_guide/proto:optimization_guide_proto",
+--- a/components/update_client/BUILD.gn
++++ b/components/update_client/BUILD.gn
+@@ -97,6 +97,7 @@ static_library("update_client") {
+     "command_line_config_policy.h",
+     "component.cc",
+     "component.h",
++    "configurator.cc",
+     "configurator.h",
+     "crx_cache.cc",
+     "crx_cache.h",
+--- a/components/update_client/configurator.h
++++ b/components/update_client/configurator.h
+@@ -5,6 +5,8 @@
+ #ifndef COMPONENTS_UPDATE_CLIENT_CONFIGURATOR_H_
+ #define COMPONENTS_UPDATE_CLIENT_CONFIGURATOR_H_
+ 
++#include <stdint.h>
++
+ #include <memory>
+ #include <optional>
+ #include <string>
+@@ -14,6 +16,7 @@
+ #include "base/containers/flat_map.h"
+ #include "base/files/file_path.h"
+ #include "base/functional/callback_forward.h"
++#include "base/memory/raw_span.h"
+ #include "base/memory/ref_counted.h"
+ #include "base/time/time.h"
+ #include "build/branding_buildflags.h"
+@@ -39,6 +42,12 @@ using UpdaterStateAttributes = base::fla
+ using UpdaterStateProvider =
+     base::RepeatingCallback<UpdaterStateAttributes(bool is_machine)>;
+ 
++// A CUP key: its version and its ML-DSA-44 SubjectPublicKeyInfo.
++struct CupKey {
++  int version;
++  base::raw_span<const uint8_t> public_key;
++};
++
+ // Controls the component updater behavior.
+ class Configurator : public base::RefCountedThreadSafe<Configurator> {
+  public:
+@@ -114,6 +123,10 @@ class Configurator : public base::RefCou
+   // True if signing of update checks is enabled.
+   virtual bool EnabledCupSigning() const = 0;
+ 
++  // The key that update checks sent to `url` are always signed with, or
++  // nullopt to follow EnabledCupSigning() with Chromium's key.
++  virtual std::optional<CupKey> GetCupKey(const GURL& url) const;
++
+   // Returns a PrefService that the update_client can use to store persistent
+   // update information. The PrefService must outlive the entire update_client,
+   // and be safe to access from the sequence the update_client is constructed
+--- a/components/update_client/request_sender.h
++++ b/components/update_client/request_sender.h
+@@ -17,6 +17,7 @@
+ #include "base/memory/ref_counted.h"
+ #include "base/sequence_checker.h"
+ #include "components/client_update_protocol/cup.h"
++#include "components/update_client/configurator.h"
+ #include "components/update_client/network.h"
+ #include "url/gurl.h"
+ 
+@@ -37,7 +38,8 @@ class RequestSender : public base::RefCo
+   using RequestSenderCallback = base::OnceCallback<
+       void(int error, const std::string& response, int retry_after_sec)>;
+ 
+-  explicit RequestSender(scoped_refptr<NetworkFetcherFactory> fetcher_factory);
++  explicit RequestSender(scoped_refptr<NetworkFetcherFactory> fetcher_factory,
++                         std::optional<CupKey> cup_key = std::nullopt);
+ 
+   RequestSender(const RequestSender&) = delete;
+   RequestSender& operator=(const RequestSender&) = delete;
+--- a/components/update_client/update_checker.cc
++++ b/components/update_client/update_checker.cc
+@@ -261,8 +261,10 @@ void UpdateCheckerImpl::CheckForUpdatesH
+       config_->GetDownloadPreference(), config_->IsMachineExternallyManaged(),
+       additional_attributes, updater_state_attributes, std::move(apps));
+ 
++  const std::optional<CupKey> cup_key = config_->GetCupKey(url);
+   cancellation_->OnCancel(
+-      base::MakeRefCounted<RequestSender>(config_->GetNetworkFetcherFactory())
++      base::MakeRefCounted<RequestSender>(config_->GetNetworkFetcherFactory(),
++                                          cup_key)
+           ->Send({url},
+                  BuildUpdateCheckExtraRequestHeaders(
+                      config_->GetProdId(), config_->GetBrowserVersion(),
+@@ -270,7 +272,7 @@ void UpdateCheckerImpl::CheckForUpdatesH
+                  config_->GetProtocolHandlerFactory()
+                      ->CreateSerializer()
+                      ->Serialize(request),
+-                 config_->EnabledCupSigning(),
++                 cup_key.has_value() || config_->EnabledCupSigning(),
+                  base::BindOnce(
+                      &UpdateCheckerImpl::OnRequestSenderComplete,
+                      weak_factory_.GetWeakPtr(), context,
+--- a/components/component_updater/DEPS
++++ b/components/component_updater/DEPS
+@@ -1,5 +1,6 @@
+ include_rules = [
+   "+components/crx_file",
++  "+components/helium_services/component_keys.h",
+   "+components/prefs",
+   "+components/update_client",
+   "+components/version_info",
+--- a/chrome/browser/component_updater/DEPS
++++ b/chrome/browser/component_updater/DEPS
+@@ -4,6 +4,7 @@ include_rules = [
+   "+components/private_verification_tokens/common",
+   "+components/fingerprinting_protection_filter/common",
+   "+components/cdm/common",
++  "+components/helium_services",
+   "+components/live_caption",
+   "+components/webapps/isolated_web_apps",
+   "+components/soda",

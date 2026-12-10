@@ -1,0 +1,77 @@
+--- a/third_party/blink/public/common/features.h
++++ b/third_party/blink/public/common/features.h
+@@ -44,6 +44,8 @@ BLINK_COMMON_EXPORT extern const base::F
+ // type of ad such as popup, sticky, or video.
+ BLINK_COMMON_EXPORT BASE_DECLARE_FEATURE(kAdHighlightLabel);
+ 
++BLINK_COMMON_EXPORT BASE_DECLARE_FEATURE(kHeliumMiddleClickAutoscroll);
++
+ // Controls whether to include information about the page's open popup in
+ // AIPageContent.
+ BLINK_COMMON_EXPORT BASE_DECLARE_FEATURE(kAIPageContentIncludePopupWindows);
+--- a/third_party/blink/common/features.cc
++++ b/third_party/blink/common/features.cc
+@@ -19,6 +19,15 @@
+ 
+ namespace blink::features {
+ 
++BASE_FEATURE(kHeliumMiddleClickAutoscroll,
++             "HeliumMiddleClickAutoscroll",
++#if BUILDFLAG(IS_WIN)
++             base::FEATURE_ENABLED_BY_DEFAULT
++#else
++             base::FEATURE_DISABLED_BY_DEFAULT
++#endif
++);
++
+ BASE_FEATURE(kDisableLinkDrag, "DisableLinkDrag", base::FEATURE_DISABLED_BY_DEFAULT);
+ BASE_FEATURE(kReducedSystemInfo, "ReducedSystemInfo", base::FEATURE_DISABLED_BY_DEFAULT);
+ BASE_FEATURE(kRemoveClientHints, "RemoveClientHints", base::FEATURE_DISABLED_BY_DEFAULT);
+--- a/third_party/blink/renderer/core/exported/web_view_impl.cc
++++ b/third_party/blink/renderer/core/exported/web_view_impl.cc
+@@ -1995,13 +1995,9 @@ void WebView::ApplyWebPreferences(const
+       prefs.default_maximum_page_scale_factor);
+ #endif
+ 
+-#if BUILDFLAG(IS_WIN)
+-  RuntimeEnabledFeatures::SetMiddleClickAutoscrollEnabled(true);
+-#elif BUILDFLAG(IS_LINUX)
+-  if (base::FeatureList::IsEnabled(features::kMiddleClickAutoscroll)) {
+-    RuntimeEnabledFeatures::SetMiddleClickAutoscrollEnabled(true);
+-  }
+-#endif
++  RuntimeEnabledFeatures::SetMiddleClickAutoscrollEnabled(
++    base::FeatureList::IsEnabled(features::kHeliumMiddleClickAutoscroll)
++  );
+ 
+   RuntimeEnabledFeatures::SetTranslateServiceEnabled(
+       prefs.translate_service_available);
+--- a/chrome/browser/about_flags.cc
++++ b/chrome/browser/about_flags.cc
+@@ -14434,12 +14434,6 @@ const FeatureEntry kFeatureEntries[] = {
+      flag_descriptions::kChroMenuSearchDescription, kOsDesktop,
+      FEATURE_VALUE_TYPE(features::kChroMenuSearch)},
+ 
+-#if BUILDFLAG(IS_LINUX)
+-    {"middle-click-autoscroll", flag_descriptions::kMiddleClickAutoscrollName,
+-     flag_descriptions::kMiddleClickAutoscrollDescription, kOsLinux,
+-     FEATURE_VALUE_TYPE(blink::features::kMiddleClickAutoscroll)},
+-#endif  // BUILDFLAG(IS_LINUX)
+-
+     {"change-password-tool", flag_descriptions::kChangePasswordToolName,
+      flag_descriptions::kChangePasswordToolDescription, kOsAll,
+      FEATURE_VALUE_TYPE(password_manager::features::kChangePasswordTool)},
+--- a/chrome/browser/flag-metadata.json
++++ b/chrome/browser/flag-metadata.json
+@@ -7083,11 +7083,6 @@
+     "expiry_milestone": 94
+   },
+   {
+-    "name": "middle-click-autoscroll",
+-    "owners": [ "input-dev@chromium.org" ],
+-    "expiry_milestone": 170
+-  },
+-  {
+     "name": "migrate-account-manager-delegate",
+     "owners": ["mlbipin@google.com", "chrome-signin-mobile-team@google.com"],
+     "expiry_milestone": 160

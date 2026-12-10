@@ -1,0 +1,3 @@
+is_official_build=true
+is_debug=false
+use_kerberos=false

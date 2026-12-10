@@ -1,0 +1,13 @@
+--- a/components/sync/engine/BUILD.gn
++++ b/components/sync/engine/BUILD.gn
+@@ -94,6 +94,10 @@ static_library("engine") {
+     "events/protocol_event_buffer.cc",
+     "events/protocol_event_buffer.h",
+     "events/protocol_event_observer.h",
++    "sync_vault/sync_vault_backend.cc",
++    "sync_vault/sync_vault_backend.h",
++    "sync_vault/sync_vault_connection_manager.cc",
++    "sync_vault/sync_vault_connection_manager.h",
+     "sync_vault/sync_vault_store.cc",
+     "sync_vault/sync_vault_store.h",
+     "forwarding_data_type_processor.cc",

@@ -1,0 +1,30 @@
+--- a/components/enterprise/encryption/cache/utils.cc
++++ b/components/enterprise/encryption/cache/utils.cc
+@@ -4,6 +4,7 @@
+ 
+ #include "components/enterprise/encryption/cache/utils.h"
+ 
++#include "base/command_line.h"
+ #include "base/feature_list.h"
+ #include "base/metrics/histogram_functions.h"
+ #include "components/enterprise/connectors/core/connectors_prefs.h"
+@@ -13,6 +14,10 @@
+ namespace enterprise_encryption {
+ 
+ bool ShouldEncryptHttpCache(const PrefService* prefs) {
++  bool is_flag_enabled =
++      base::CommandLine::ForCurrentProcess()->HasSwitch(
++           "enable-cache-encryption");
++
+   bool is_testing_flag_enabled =
+       base::FeatureList::IsEnabled(kEnableCacheEncryptionForTesting);
+ 
+@@ -26,7 +31,7 @@ bool ShouldEncryptHttpCache(const PrefSe
+   base::UmaHistogramBoolean("Enterprise.CacheEncryptionPolicyEnabled",
+                             is_policy_enabled || is_testing_flag_enabled);
+ 
+-  return is_testing_flag_enabled ||
++  return is_flag_enabled || is_testing_flag_enabled ||
+          (base::FeatureList::IsEnabled(kEnableCacheEncryption) &&
+           is_policy_enabled);
+ }

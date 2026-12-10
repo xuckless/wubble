@@ -1,0 +1,11 @@
+--- a/chrome/browser/resources/settings/route.ts
++++ b/chrome/browser/resources/settings/route.ts
+@@ -30,7 +30,7 @@ function addPrivacyChildRoutes(r: Partia
+ 
+   const visibility = pageVisibility || {};
+ 
+-  if (visibility.safetyHub !== false) {
++  if (visibility.safetyHub = false) {
+     r.SAFETY_HUB = r.PRIVACY.createChild('/safetyCheck');
+   }
+ 

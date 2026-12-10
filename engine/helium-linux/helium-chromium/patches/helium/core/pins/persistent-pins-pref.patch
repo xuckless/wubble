@@ -1,0 +1,127 @@
+--- a/chrome/app/settings_strings.grdp
++++ b/chrome/app/settings_strings.grdp
+@@ -321,6 +321,12 @@
+     <message name="IDS_SETTINGS_CYCLE_TABS_IN_MRU_ORDER" desc="Label for the checkbox which enables or disables cycling through tabs in MRU order when using Ctrl+Tab.">
+       Cycle through tabs in most recently used order with Ctrl+Tab
+     </message>
++    <message name="IDS_SETTINGS_KEEP_PINS" desc="Label for the toggle which makes all windows and sessions keep the same pinned tabs.">
++      Keep pinned tabs across windows and sessions
++    </message>
++    <message name="IDS_SETTINGS_KEEP_PINS_DESCRIPTION" desc="Description for the toggle which makes all windows and sessions keep the same pinned tabs.">
++      Pinned tabs show up in every window and stay pinned when closed. When disabled, each window keeps its own pinned tabs.
++    </message>
+     <message name="IDS_SETTINGS_SHIFT_RIGHT_CLICK_CONTEXT_MENU" desc="Label for the checkbox which makes Shift+right click show the browser context menu even when a page blocks it.">
+       Force context menu with Shift+Right Click
+     </message>
+--- a/chrome/common/pref_names.h
++++ b/chrome/common/pref_names.h
+@@ -783,6 +783,11 @@ inline constexpr char kPartitionPerHostZ
+ 
+ #if !BUILDFLAG(IS_ANDROID)
+ inline constexpr char kPinnedTabs[] = "pinned_tabs";
++
++// A boolean pref set to true if all windows share their pinned tabs, which are
++// hibernated instead of closed. When false, each window has its own.
++inline constexpr char kHeliumPersistentPins[] =
++    "helium.browser.persistent_pins";
+ #endif  // !BUILDFLAG(IS_ANDROID)
+ 
+ // Preference to disable 3D APIs (WebGL).
+--- a/chrome/browser/ui/tabs/pinned_tab_codec.cc
++++ b/chrome/browser/ui/tabs/pinned_tab_codec.cc
+@@ -6,6 +6,8 @@
+ 
+ #include <stddef.h>
+ 
++#include <set>
++#include <string>
+ #include <utility>
+ 
+ #include "base/values.h"
+@@ -14,6 +16,8 @@
+ #include "chrome/browser/profiles/profile.h"
+ #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
+ #include "chrome/browser/ui/browser_window/public/browser_window_interface_iterator.h"
++#include "chrome/browser/ui/tabs/helium_pins_tab_controller.h"
++#include "chrome/browser/ui/tabs/helium_pins_util.h"
+ #include "chrome/browser/ui/tabs/tab_strip_model.h"
+ #include "chrome/common/pref_names.h"
+ #include "components/pref_registry/pref_registry_syncable.h"
+@@ -39,18 +43,28 @@ base::DictValue EncodeTab(const GURL& ur
+ 
+ // Encodes all the pinned tabs from `browser` into `serialized_tabs`.
+ void EncodePinnedTabs(BrowserWindowInterface* browser,
+-                      base::ListValue& serialized_tabs) {
++                      base::ListValue& serialized_tabs,
++                      std::set<std::string>& pin_ids) {
+   const TabStripModel* const tab_model = browser->GetTabStripModel();
+-  for (const tabs::TabInterface* tab : *tab_model) {
++  for (tabs::TabInterface* tab : *tab_model) {
+     if (!tab->IsPinned()) {
+       break;
+     }
+ 
++    // Copies of a persistent pin in several windows are only reopened once.
++    const helium_pins::HeliumPinsTabController* const controller =
++        helium_pins::HeliumPinsTabController::From(tab);
++    if (controller && controller->IsLinkedPin() &&
++        !pin_ids.insert(controller->pin_id()).second) {
++      continue;
++    }
++
+     content::WebContents* web_contents = tab->GetContents();
+     NavigationEntry* entry =
+         web_contents->GetController().GetLastCommittedEntry();
+     if (entry) {
+-      serialized_tabs.Append(EncodeTab(entry->GetURL()));
++      serialized_tabs.Append(
++          EncodeTab(helium_pins::GetPinnableUrl(web_contents)));
+       containers::SerializeContainerSpecifier(web_contents,
+                                               serialized_tabs.back());
+     }
+@@ -72,6 +86,7 @@ std::optional<StartupTab> DecodeTab(cons
+ void PinnedTabCodec::RegisterProfilePrefs(
+     user_prefs::PrefRegistrySyncable* registry) {
+   registry->RegisterListPref(prefs::kPinnedTabs);
++  registry->RegisterBooleanPref(prefs::kHeliumPersistentPins, true);
+ }
+ 
+ // static
+@@ -82,11 +97,12 @@ void PinnedTabCodec::WritePinnedTabs(Pro
+   }
+ 
+   base::ListValue values;
++  std::set<std::string> pin_ids;
+   ForEachCurrentBrowserWindowInterfaceOrderedByActivation(
+-      [profile, &values](BrowserWindowInterface* browser) {
++      [profile, &values, &pin_ids](BrowserWindowInterface* browser) {
+         if (browser->GetType() == BrowserWindowInterface::TYPE_NORMAL &&
+             browser->GetProfile() == profile) {
+-          EncodePinnedTabs(browser, values);
++          EncodePinnedTabs(browser, values, pin_ids);
+         }
+         return true;
+       });
+--- a/chrome/browser/extensions/api/settings_private/prefs_util.cc
++++ b/chrome/browser/extensions/api/settings_private/prefs_util.cc
+@@ -308,6 +308,8 @@ const PrefsUtil::TypedPrefMap& PrefsUtil
+       settings_api::PrefType::kBoolean;
+   (*s_allowlist)[::prefs::kTabCyclingMRU] =
+       settings_api::PrefType::kBoolean;
++  (*s_allowlist)[::prefs::kHeliumPersistentPins] =
++      settings_api::PrefType::kBoolean;
+   (*s_allowlist)[::prefs::kShiftRightClickContextMenu] =
+       settings_api::PrefType::kBoolean;
+ 
+--- a/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc
++++ b/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc
+@@ -564,6 +564,9 @@ void AddAppearanceStrings(content::WebUI
+       {"appearancePageTitle", IDS_SETTINGS_APPEARANCE},
+       {"appearanceBehaviorPageTitle", IDS_SETTINGS_APPEARANCE_AND_BEHAVIOR},
+       {"behaviorPageTitle", IDS_SETTINGS_BEHAVIOR},
++      {"keepPins", IDS_SETTINGS_KEEP_PINS},
++      {"keepPinsDescription",
++       IDS_SETTINGS_KEEP_PINS_DESCRIPTION},
+       {"ctrlTabMru", IDS_SETTINGS_CTRL_TAB_MRU},
+       {"glassEffect", IDS_SETTINGS_TAB_STYLING},
+       {"glassEffectClassic", IDS_SETTINGS_TAB_STYLING_CLASSIC},

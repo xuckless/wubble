@@ -1,0 +1,335 @@
+--- a/chrome/browser/ui/layout_constants.cc
++++ b/chrome/browser/ui/layout_constants.cc
+@@ -225,7 +225,8 @@ int GetLayoutConstant(LayoutConstant con
+     case LayoutConstant::kVerticalTabStripTopContainerButtonSize:
+       return 28;
+     case LayoutConstant::kVerticalTabPinnedBorderThickness:
+-      return 1;
++      // Pinned tabs are outlined by their container instead.
++      return 0;
+     default:
+       break;
+   }
+--- a/chrome/browser/ui/views/tabs/common/dragged_tabs_container.h
++++ b/chrome/browser/ui/views/tabs/common/dragged_tabs_container.h
+@@ -110,6 +110,9 @@ class DraggedTabsContainer : public TabD
+     bool should_float = false;
+   };
+ 
++  // How much wider than the dragged view the squashed drag layout is.
++  static constexpr int kSquashedDragHorizontalPadding = 2;
++
+   // Returns the expected visual data, relative to the host view, for a dragged
+   // view. Returns std::nullopt if the view is not being dragged.
+   std::optional<DraggedViewVisualData> GetVisualDataForDraggedView(
+@@ -195,7 +198,7 @@ class DraggedTabsContainer : public TabD
+ 
+   // Returns the bounds in `host_view_` coordinates to which dragged views
+   // should be clamped.
+-  gfx::Rect GetDraggingViewsClampingBounds() const;
++  virtual gfx::Rect GetDraggingViewsClampingBounds() const;
+ 
+   // Returns the bounds of the box containing all dragged views, adjusted to
+   // the point `point_in_container` and clamped to the bounds of the
+--- a/chrome/browser/ui/views/tabs/common/dragged_tabs_container.cc
++++ b/chrome/browser/ui/views/tabs/common/dragged_tabs_container.cc
+@@ -483,9 +483,8 @@ void DraggedTabsContainer::AddViewToSqua
+   if (is_source_dragged_view) {
+     dragging_views_bounds_.set_size(view_bounds.size());
+ 
+-    static constexpr int kDraggedViewHorizontalPadding = 4;
+     dragging_views_bounds_.set_width(view_bounds.width() +
+-                                     kDraggedViewHorizontalPadding);
++                                     kSquashedDragHorizontalPadding);
+ 
+     extremal_view_bounds_ = {dragging_views_bounds_, dragging_views_bounds_};
+   }
+--- a/chrome/browser/ui/views/tabs/common/pinned_tab_container_view.h
++++ b/chrome/browser/ui/views/tabs/common/pinned_tab_container_view.h
+@@ -58,7 +58,10 @@ class PinnedTabContainerView
+   friend class PinnedTabContainerViewVerticalLayout;
+   friend class PinnedTabContainerViewHorizontalLayout;
+ 
+-  static constexpr int kTabPadding = 4;
++  static constexpr int kTabPadding = 2;
++
++  // The minimum width of a pin in the uncollapsed vertical tab strip.
++  static constexpr int kUncollapsedTabMinWidth = 42;
+ 
+   // DraggedTabsContainer:
+   views::ScrollView* GetScrollViewForContainer() const override;
+@@ -67,6 +70,7 @@ class PinnedTabContainerView
+   const views::ProposedLayout& GetLayoutForDrag() const override;
+   const TabCollectionNode* GetCollectionNodeFromView(
+       const views::View& view) const override;
++  gfx::Rect GetDraggingViewsClampingBounds() const override;
+ 
+   // While in horizontal orientation, the x-coordinate of the single row is
+   // used to determine the drop index.
+--- a/chrome/browser/ui/views/tabs/common/pinned_tab_container_view.cc
++++ b/chrome/browser/ui/views/tabs/common/pinned_tab_container_view.cc
+@@ -5,6 +5,8 @@
+ #include "chrome/browser/ui/views/tabs/common/pinned_tab_container_view.h"
+ 
+ #include "base/i18n/rtl.h"
++#include "chrome/browser/ui/color/chrome_color_id.h"
++#include "chrome/browser/ui/layout_constants.h"
+ #include "chrome/browser/ui/views/tabs/common/dragged_tabs_container.h"
+ #include "chrome/browser/ui/views/tabs/common/pinned_tab_container_view_horizontal_layout.h"
+ #include "chrome/browser/ui/views/tabs/common/pinned_tab_container_view_vertical_layout.h"
+@@ -16,7 +18,9 @@
+ #include "chrome/browser/ui/views/tabs/common/tab_view.h"
+ #include "content/public/browser/navigation_controller.h"
+ #include "ui/base/metadata/metadata_impl_macros.h"
++#include "ui/gfx/geometry/insets.h"
+ #include "ui/gfx/geometry/rect.h"
++#include "ui/views/border.h"
+ #include "ui/views/controls/scroll_view.h"
+ #include "ui/views/layout/layout_types.h"
+ #include "ui/views/layout/proposed_layout.h"
+@@ -26,6 +30,10 @@
+ 
+ namespace {
+ 
++// The outline around the pins of the vertical tab strip.
++constexpr int kBorderThickness = 1;
++constexpr int kBorderPadding = 2;
++
+ std::unique_ptr<PinnedTabContainerView::LayoutManager>
+ CreatePinnedTabContainerViewLayout(TabStripOrientation orientation) {
+   if (orientation == TabStripOrientation::kVertical) {
+@@ -73,6 +81,16 @@ PinnedTabContainerView::PinnedTabContain
+                      base::Unretained(this)));
+ 
+   if (orientation_ == TabStripOrientation::kVertical) {
++    // The pins are outlined like the contents of the window. The outline
++    // follows the corners of the pins inside it.
++    const int corner_radius =
++        GetLayoutConstant(LayoutConstant::kVerticalTabCornerRadius) +
++        kBorderPadding + kBorderThickness;
++    SetBorder(views::CreatePaddedBorder(
++        views::CreateRoundedRectBorder(kBorderThickness, corner_radius,
++                                       kColorToolbarContentAreaSeparator),
++        gfx::Insets(kBorderPadding)));
++
+     auto* state_controller =
+         collection_node_->GetController()->GetStateController();
+     CHECK(state_controller);
+@@ -163,6 +181,7 @@ PinnedTabContainerView::GetLinkDropIndex
+   const bool is_vertical = orientation_ == TabStripOrientation::kVertical;
+   const int padding = is_vertical ? kTabPadding : 0;
+   const int logical_x = GetMirroredXInView(loc_in_container.x());
++  const TabCollectionNode* node_before_point = nullptr;
+ 
+   for (auto& child_node : collection_node_->children()) {
+     auto* view = child_node->view();
+@@ -175,6 +194,12 @@ PinnedTabContainerView::GetLinkDropIndex
+       continue;
+     }
+ 
++    // A point past the end of its row goes after the row's last child.
++    if (node_before_point && node_before_point->view()->y() != view->y()) {
++      return GetDragHandler().GetLinkDropIndexForNode(*node_before_point,
++                                                      DragPositionHint::kAfter);
++    }
++
+     // If the point is to the right of the child, then let the next child
+     // be the candidate.
+     // For vertical multi-row grids, the full padding amount is used here,
+@@ -184,6 +209,7 @@ PinnedTabContainerView::GetLinkDropIndex
+     // be inserted before/after, so the cutoff point between tabs in a row
+     // doesn't have to be exact.
+     if (logical_x >= view->bounds().right() + padding) {
++      node_before_point = child_node.get();
+       continue;
+     }
+ 
+@@ -284,6 +310,23 @@ views::ScrollView* PinnedTabContainerVie
+       const_cast<PinnedTabContainerView*>(this));
+ }
+ 
++gfx::Rect PinnedTabContainerView::GetDraggingViewsClampingBounds() const {
++  // Unlike the unpinned container, this one already leaves out the side
++  // padding of the tab strip, and its pins stay within its outline.
++  const auto* scroll_view = GetScrollViewForContainer();
++  CHECK(scroll_view);
++  gfx::Rect clamping_bounds = views::View::ConvertRectToTarget(
++      scroll_view, this, scroll_view->GetLocalBounds());
++  clamping_bounds.Inset(GetInsets());
++  // The squashed drag layout is wider than the dragged pin, which would
++  // otherwise stop short of the end of a row.
++  if (orientation_ == TabStripOrientation::kVertical) {
++    clamping_bounds.set_width(clamping_bounds.width() +
++                              kSquashedDragHorizontalPadding);
++  }
++  return clamping_bounds;
++}
++
+ void PinnedTabContainerView::SnapViewsToTargetLayout(
+     const std::vector<const views::View*>& views_to_snap) {
+   layout_manager_->SnapViewsToTargetLayout(views_to_snap);
+--- a/chrome/browser/ui/views/tabs/common/tab_strip_view_layout.cc
++++ b/chrome/browser/ui/views/tabs/common/tab_strip_view_layout.cc
+@@ -22,6 +22,10 @@
+ 
+ namespace {
+ 
++// The gap that the vertical tab strip region adds above the new tab button,
++// kBottomContainerGap in vertical_tab_strip_region_view.cc.
++constexpr int kNewTabButtonTopGap = 2;
++
+ // The pinned container main axis size should not be larger than half the
+ // available space unless the unpinned container will not fill that space.
+ // When pinned tabs are present, the size must be at least as large as the min
+@@ -255,14 +259,22 @@ views::ProposedLayout TabStripViewLayout
+   const int region_horizontal_padding =
+       GetLayoutConstant(LayoutConstant::kVerticalTabStripHorizontalPadding);
+ 
+-  const int region_vertical_padding = GetLayoutConstant(
+-      LayoutConstant::kVerticalTabStripCollapsedVerticalPadding);
++  // Pins are spaced from the unpinned tabs like from the sides.
++  const int region_vertical_padding = region_horizontal_padding;
++
++  // While collapsed, the outline around the pins extends into the side
++  // padding, so that the pins stay as wide as the unpinned tabs.
++  int pinned_horizontal_padding = region_horizontal_padding;
++  const auto* pinned_container = tab_strip_view->GetPinnedTabsContainer();
++  if (tab_strip_view->is_collapsed_ && pinned_container) {
++    pinned_horizontal_padding -= pinned_container->GetInsets().left();
++  }
+ 
+   int y = 0;
+ 
+   // Determine container preferred heights.
+   views::SizeBounds pinned_tab_container_size_bounds =
+-      size_bounds.Inset(gfx::Insets::TLBR(0, region_horizontal_padding, 0, 0));
++      size_bounds.Inset(gfx::Insets::VH(0, pinned_horizontal_padding));
+   const int pinned_preferred_height =
+       pinned_tabs_scroll_view
+           ->GetPreferredSize(pinned_tab_container_size_bounds)
+@@ -270,13 +282,20 @@ views::ProposedLayout TabStripViewLayout
+   const int unpinned_preferred_height =
+       unpinned_tabs_scroll_view->GetPreferredSize(size_bounds).height();
+ 
++  // Without unpinned tabs, the pins are spaced from the new tab button, which
++  // already has a gap above it.
++  const int pinned_bottom_padding =
++      unpinned_preferred_height != 0
++          ? region_vertical_padding
++          : region_vertical_padding - kNewTabButtonTopGap;
++
+   // If the height is bounded, calculate the available space for laying out the
+   // pinned and unpinned containers.
+   int remaining_height = 0;
+   if (size_bounds.height().is_bounded()) {
+     remaining_height = size_bounds.height().value();
+-    if (pinned_preferred_height != 0 && unpinned_preferred_height != 0) {
+-      remaining_height -= region_vertical_padding;
++    if (pinned_preferred_height != 0) {
++      remaining_height -= pinned_bottom_padding;
+     }
+     // Clamp the remaining height to 0 if we have less space.
+     remaining_height = std::max(remaining_height, 0);
+@@ -285,18 +304,15 @@ views::ProposedLayout TabStripViewLayout
+   // Place the pinned container.
+   int pinned_container_height = pinned_preferred_height;
+   if (size_bounds.height().is_bounded()) {
+-    int min_pinned_height = 0;
+-    if (const auto* pinned_container =
+-            tab_strip_view->GetPinnedTabsContainer()) {
+-      min_pinned_height = pinned_container->GetMinimumSize().height();
+-    }
++    const int min_pinned_height =
++        pinned_container ? pinned_container->GetMinimumSize().height() : 0;
+     pinned_container_height = CalculatePinnedContainerMainAxisSize(
+         pinned_preferred_height, unpinned_preferred_height, remaining_height,
+         min_pinned_height);
+     remaining_height -= pinned_container_height;
+   }
+   gfx::Rect pinned_container_bounds(
+-      region_horizontal_padding, y,
++      pinned_horizontal_padding, y,
+       pinned_tab_container_size_bounds.width().value(),
+       pinned_container_height);
+   layouts.child_layouts.emplace_back(pinned_tabs_scroll_view,
+@@ -304,11 +320,7 @@ views::ProposedLayout TabStripViewLayout
+                                      pinned_container_bounds);
+ 
+   if (pinned_container_bounds.height()) {
+-    y += pinned_container_bounds.height();
+-    // Add padding only if there are pinned and unpinned tabs.
+-    if (unpinned_preferred_height != 0) {
+-      y += region_vertical_padding;
+-    }
++    y += pinned_container_bounds.height() + pinned_bottom_padding;
+   }
+ 
+   // Place the unpinned container using the entire available width, we do not
+--- a/chrome/browser/ui/views/tabs/common/tab_view.cc
++++ b/chrome/browser/ui/views/tabs/common/tab_view.cc
+@@ -1315,19 +1315,8 @@ void TabView::UpdateBorder() {
+     return;
+   }
+ 
+-  if (pinned_) {
+-    if (split_) {
+-      // Insets for border handled by the `SplitTabView`.
+-      SetBorder(views::CreateEmptyBorder(gfx::Insets(GetLayoutConstant(
+-          LayoutConstant::kVerticalTabPinnedBorderThickness))));
+-    } else {
+-      SetBorder(views::CreateRoundedRectBorder(
+-          GetLayoutConstant(LayoutConstant::kVerticalTabPinnedBorderThickness),
+-          GetLayoutConstant(LayoutConstant::kVerticalTabCornerRadius),
+-          IsFrameActive() ? kColorVerticalTabPinnedOutline
+-                          : kColorTabDividerFrameInactive));
+-    }
+-  } else if (GetBorder()) {
++  // Pinned tabs are outlined by their container instead.
++  if (GetBorder()) {
+     SetBorder(nullptr);
+   }
+ }
+--- a/chrome/browser/ui/views/tabs/common/split_tab_view.cc
++++ b/chrome/browser/ui/views/tabs/common/split_tab_view.cc
+@@ -7,7 +7,6 @@
+ #include <algorithm>
+ #include <vector>
+ 
+-#include "chrome/browser/ui/color/chrome_color_id.h"
+ #include "chrome/browser/ui/layout_constants.h"
+ #include "chrome/browser/ui/tabs/tab_style.h"
+ #include "chrome/browser/ui/views/tabs/common/child_view_targeter_delegate.h"
+@@ -256,15 +255,8 @@ void SplitTabView::OnDataChanged() {
+ }
+ 
+ void SplitTabView::UpdateBorder() {
+-  if (orientation_ == TabStripOrientation::kVertical && pinned_) {
+-    const bool is_frame_active =
+-        GetWidget() ? GetWidget()->ShouldPaintAsActive() : true;
+-    SetBorder(views::CreateRoundedRectBorder(
+-        GetLayoutConstant(LayoutConstant::kVerticalTabPinnedBorderThickness),
+-        GetLayoutConstant(LayoutConstant::kVerticalTabCornerRadius),
+-        is_frame_active ? kColorTabDividerFrameActive
+-                        : kColorTabDividerFrameInactive));
+-  } else if (GetBorder()) {
++  // Pinned splits are outlined by their container instead.
++  if (GetBorder()) {
+     SetBorder(nullptr);
+   }
+ }
+--- a/chrome/browser/ui/views/tabs/common/BUILD.gn
++++ b/chrome/browser/ui/views/tabs/common/BUILD.gn
+@@ -50,12 +50,12 @@ source_set("impl") {
+     "child_view_targeter_delegate.cc",
+     "child_view_targeter_delegate.h",
+     "dragged_tabs_container.cc",
++    "helium_pinned_tab_container_view_vertical_layout.cc",
+     "horizontal_tab_style_views.cc",
+     "horizontal_tab_style_views.h",
+     "pinned_tab_container_view.cc",
+     "pinned_tab_container_view_horizontal_layout.cc",
+     "pinned_tab_container_view_horizontal_layout.h",
+-    "pinned_tab_container_view_vertical_layout.cc",
+     "pinned_tab_container_view_vertical_layout.h",
+     "root_tab_collection_node.cc",
+     "split_tab_view.cc",

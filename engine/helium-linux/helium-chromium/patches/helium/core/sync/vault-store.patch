@@ -1,0 +1,19 @@
+--- a/components/sync/engine/BUILD.gn
++++ b/components/sync/engine/BUILD.gn
+@@ -94,6 +94,8 @@ static_library("engine") {
+     "events/protocol_event_buffer.cc",
+     "events/protocol_event_buffer.h",
+     "events/protocol_event_observer.h",
++    "sync_vault/sync_vault_store.cc",
++    "sync_vault/sync_vault_store.h",
+     "forwarding_data_type_processor.cc",
+     "forwarding_data_type_processor.h",
+     "get_updates_delegate.cc",
+@@ -181,6 +183,7 @@ static_library("engine") {
+     "//base",
+     "//components/signin/public/identity_manager",
+     "//components/sync/base",
++    "//components/sync/engine/sync_vault",
+     "//components/sync/protocol",
+     "//components/sync/protocol:util",
+     "//net",

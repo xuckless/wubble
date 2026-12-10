@@ -1,0 +1,8 @@
+--- a/components/resources/translate_resources.grdp
++++ b/components/resources/translate_resources.grdp
+@@ -1,4 +1,5 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <grit-part>
+   <include name="IDR_TRANSLATE_JS" file="../translate/core/browser/resources/translate.js" type="BINDATA" />
++  <include name="IDR_HELIUM_TRANSLATE_JS" file="../translate/core/browser/resources/helium_translate.js" type="BINDATA" />
+ </grit-part>

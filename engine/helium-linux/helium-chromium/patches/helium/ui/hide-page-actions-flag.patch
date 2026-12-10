@@ -1,0 +1,33 @@
+--- a/chrome/browser/ui/ui_features.cc
++++ b/chrome/browser/ui/ui_features.cc
+@@ -28,6 +28,8 @@ BASE_FEATURE(kUseActionsForBrowserComman
+ 
+ BASE_FEATURE(kHeliumNativeFrameMaterials, base::FEATURE_DISABLED_BY_DEFAULT);
+ 
++BASE_FEATURE(kHeliumHidePageActions, base::FEATURE_DISABLED_BY_DEFAULT);
++
+ bool HeliumNativeFrameAvailable() {
+ #if BUILDFLAG(IS_MAC)
+   return base::FeatureList::IsEnabled(kHeliumNativeFrameMaterials);
+--- a/chrome/browser/ui/ui_features.h
++++ b/chrome/browser/ui/ui_features.h
+@@ -27,6 +27,8 @@ bool ShouldUseActionsForBrowserCommands(
+ BASE_DECLARE_FEATURE(kHeliumNativeFrameMaterials);
+ bool HeliumNativeFrameAvailable();
+ 
++BASE_DECLARE_FEATURE(kHeliumHidePageActions);
++
+ BASE_DECLARE_FEATURE(kAllowEyeDropperWGCScreenCapture);
+ 
+ BASE_DECLARE_FEATURE(kBrowserWindowListenerObservation);
+--- a/chrome/browser/ui/views/location_bar/location_bar_view.cc
++++ b/chrome/browser/ui/views/location_bar/location_bar_view.cc
+@@ -563,6 +563,8 @@ void LocationBarView::Init() {
+       AddChildView(std::make_unique<page_actions::PageActionContainerView>(
+           page_action_items, page_actions::PageActionPropertiesProvider(),
+           page_action_params));
++  page_action_container_->SetVisible(
++      !base::FeatureList::IsEnabled(features::kHeliumHidePageActions));
+   if (base::FeatureList::IsEnabled(
+           omnibox::kComposeboxPersistentAimButtonOmnibox)) {
+     if (auto* ai_mode_page_action_view =

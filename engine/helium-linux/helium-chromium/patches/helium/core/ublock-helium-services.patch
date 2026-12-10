@@ -1,0 +1,165 @@
+--- a/chrome/browser/extensions/api/settings_private/prefs_util.cc
++++ b/chrome/browser/extensions/api/settings_private/prefs_util.cc
+@@ -453,6 +453,8 @@ const PrefsUtil::TypedPrefMap& PrefsUtil
+       settings_api::PrefType::kBoolean;
+   (*s_allowlist)[::prefs::kHeliumUpdateFetchingEnabled] =
+       settings_api::PrefType::kBoolean;
++  (*s_allowlist)[::prefs::kHeliumUBlockAssetsEnabled] =
++      settings_api::PrefType::kBoolean;
+   (*s_allowlist)[::prefs::kHeliumServicesOrigin] =
+       settings_api::PrefType::kString;
+   (*s_allowlist)[::prefs::kHeliumServicesConsented] =
+--- a/chrome/browser/ui/browser_ui_prefs.cc
++++ b/chrome/browser/ui/browser_ui_prefs.cc
+@@ -240,6 +240,7 @@ void RegisterBrowserUserPrefs(user_prefs
+     registry->RegisterBooleanPref(prefs::kHeliumDidOnboarding, false);
+     registry->RegisterBooleanPref(prefs::kHeliumServicesConsented, false);
+     registry->RegisterBooleanPref(prefs::kHeliumUpdateFetchingEnabled, true);
++    registry->RegisterBooleanPref(prefs::kHeliumUBlockAssetsEnabled, true);
+   }
+ 
+   registry->RegisterBooleanPref(
+--- a/chrome/browser/extensions/extension_service.cc
++++ b/chrome/browser/extensions/extension_service.cc
+@@ -67,6 +67,9 @@
+ #include "chrome/common/pref_names.h"
+ #include "chrome/common/url_constants.h"
+ #include "components/crx_file/id_util.h"
++#include "components/helium_services/extension_ids.h"
++#include "components/helium_services/helium_services_helpers.h"
++#include "components/helium_services/pref_names.h"
+ #include "components/policy/core/common/policy_pref_names.h"
+ #include "components/supervised_user/core/browser/supervised_user_preferences.h"
+ #include "content/public/browser/browser_thread.h"
+@@ -212,6 +215,7 @@ ExtensionService::ExtensionService(
+       ready_(ready),
+       updater_(ExtensionUpdater::Get(profile)),
+       component_loader_(ComponentLoader::Get(profile_)),
++      can_access_ublock_assets_(helium::ShouldAccessUBlockAssets(*profile_->GetPrefs())),
+       error_controller_(error_controller),
+       external_install_manager_(ExternalInstallManager::Get(profile)),
+       extension_registrar_delegate_(
+@@ -290,6 +294,29 @@ ExtensionService::ExtensionService(
+       prefs::kExtensionsUIDeveloperMode,
+       base::BindRepeating(&ExtensionService::OnDeveloperModePrefChanged,
+                           base::Unretained(this)));
++  helium::ConfigurePrefChangeRegistrarFor(
++    prefs::kHeliumUBlockAssetsEnabled,
++    pref_change_registrar_,
++    base::BindRepeating(&ExtensionService::ToggleUBlockExtension,
++                        base::Unretained(this)));
++}
++
++void ExtensionService::ToggleUBlockExtension() {
++  if (!extension_registrar_) {
++    return;
++  }
++
++  bool has_permission_now = helium::ShouldAccessUBlockAssets(*profile_->GetPrefs());
++  if (can_access_ublock_assets_ == has_permission_now) {
++    return;
++  }
++
++  can_access_ublock_assets_ = has_permission_now;
++
++  content::GetUIThreadTaskRunner({})->PostTask(
++      FROM_HERE, base::BindOnce(&ExtensionRegistrar::ReloadExtension,
++                                extension_registrar_->GetWeakPtr(),
++                                helium::kUBlockOriginComponentId));
+ }
+ 
+ base::WeakPtr<ExtensionServiceInterface> ExtensionService::AsWeakPtr() {
+--- a/chrome/browser/extensions/extension_service.h
++++ b/chrome/browser/extensions/extension_service.h
+@@ -168,6 +168,8 @@ class ExtensionService : public Extensio
+   // KeyedService two-phase shutdown.
+   void Shutdown();
+ 
++  void ToggleUBlockExtension();
++
+   // Performs action based on verdicts received from the Extension Telemetry
+   // server. Currently, these verdicts are limited to off-store extensions.
+   void PerformActionBasedOnExtensionTelemetryServiceVerdicts(
+@@ -360,6 +362,8 @@ class ExtensionService : public Extensio
+   // Used in test to ensure the service's shutdown method has been called.
+   bool is_shut_down_executed_ = false;
+ 
++  bool can_access_ublock_assets_;
++
+   // The controller for the UI that alerts the user about any blocklisted
+   // extensions. Not owned.
+   raw_ptr<ExtensionErrorController> error_controller_ = nullptr;
+--- a/extensions/browser/api/storage/BUILD.gn
++++ b/extensions/browser/api/storage/BUILD.gn
+@@ -54,6 +54,7 @@ source_set("storage") {
+     ":settings_namespace",
+     ":settings_observer",
+     "//base",
++    "//components/helium_services",
+     "//components/keyed_service/content",
+     "//components/value_store",
+     "//content/public/browser",
+--- a/extensions/browser/api/storage/storage_frontend.cc
++++ b/extensions/browser/api/storage/storage_frontend.cc
+@@ -21,6 +21,8 @@
+ #include "base/strings/string_util.h"
+ #include "base/strings/stringprintf.h"
+ #include "base/trace_event/trace_event.h"
++#include "chrome/browser/profiles/profile.h"
++#include "components/helium_services/helium_services_helpers.h"
+ #include "components/value_store/value_store_factory.h"
+ #include "content/public/browser/browser_context.h"
+ #include "content/public/browser/browser_thread.h"
+@@ -278,6 +280,24 @@ void StorageFrontend::OnReadFinished(
+ 
+   if (success) {
+     get_result.data = result.PassSettings();
++
++    Profile* profile_ = Profile::FromBrowserContext(browser_context_);
++
++    if (Manifest::IsUBlockComponent(extension_id)
++        && storage_area == StorageAreaNamespace::kManaged
++        && helium::ShouldAccessUBlockAssets(*profile_->GetPrefs())) {
++
++      if (!get_result.data->FindDict("adminSettings")) {
++        get_result.data->Set("adminSettings", base::DictValue());
++      }
++
++      base::DictValue* adminSettings = get_result.data->FindDict("adminSettings");
++
++      if (!adminSettings->Find("assetsBootstrapLocation")) {
++        adminSettings->Set("assetsBootstrapLocation",
++          base::Value(helium::GetUBlockAssetsURL(*profile_->GetPrefs()).spec()));
++      }
++    }
+   }
+ 
+   std::move(callback).Run(std::move(get_result));
+--- a/chrome/app/settings_strings.grdp
++++ b/chrome/app/settings_strings.grdp
+@@ -1716,6 +1716,12 @@
+         Helium will automatically check for component updates and install them. We recommend keeping this setting enabled. On Linux, browser updates are handled by your distro's package manager. Please check for Helium package updates at least every week.
+       </message>
+     </if>
++    <message name="IDS_SETTINGS_HELIUM_SERVICES_UBO" desc="Description of the toggle for uBO filter lists">
++      Allow downloading filter lists for uBlock Origin
++    </message>
++    <message name="IDS_SETTINGS_HELIUM_SERVICES_UBO_DESCRIPTION" desc="Description of the toggle for automatic update downloads">
++      Helium will fetch fresh filter lists for uBlock Origin. All requests to lists are proxied to protect your privacy. When disabled, default filter lists will be loaded from local storage, which are only updated along with Helium. Optional filter lists will be requested without proxying.
++    </message>
+     <message name="IDS_SETTINGS_HELIUM_SERVICES_OVERRIDE" desc="Text input for overriding the Helium services server">
+       Use your own instance of Helium services
+     </message>
+--- a/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc
++++ b/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc
+@@ -2673,6 +2673,10 @@ void AddPrivacyStrings(content::WebUIDat
+       {"heliumUpdatesToggle", IDS_SETTINGS_HELIUM_SERVICES_UPDATE},
+       {"heliumUpdatesToggleDescription",
+         IDS_SETTINGS_HELIUM_SERVICES_UPDATE_DESCRIPTION},
++      {"heliumUboToggle",
++        IDS_SETTINGS_HELIUM_SERVICES_UBO},
++      {"heliumUboToggleDescription",
++        IDS_SETTINGS_HELIUM_SERVICES_UBO_DESCRIPTION},
+       {"heliumOriginOverride", IDS_SETTINGS_HELIUM_SERVICES_OVERRIDE},
+       {"heliumOriginOverrideDescription",
+         IDS_SETTINGS_HELIUM_SERVICES_OVERRIDE_DESCRIPTION},

@@ -1,0 +1,207 @@
+--- a/components/sync/engine/loopback_server/loopback_server.cc
++++ b/components/sync/engine/loopback_server/loopback_server.cc
+@@ -56,7 +56,7 @@ namespace {
+ 
+ constexpr char kHistogramSuffix[] = "LoopBackServer";
+ 
+-constexpr int kCurrentLoopbackServerProtoVersion = 1;
++constexpr int kCurrentLoopbackServerProtoVersion = 1;  // Patch guard.
+ constexpr int kKeystoreKeyLength = 16;
+ 
+ // Properties of the bookmark bar permanent folders.
+@@ -266,14 +266,19 @@ bool SortByVersion(const LoopbackServerE
+ 
+ }  // namespace
+ 
++LoopbackServer::LoopbackServer() {
++  Init();
++}
++
+ LoopbackServer::LoopbackServer(
+     const base::FilePath& persistent_file,
+     base::ImportantFileWriter::TaskRunnerOrBlockCurrentSequence
+         writer_task_runner)
+     : persistent_file_(persistent_file),
+-      writer_(persistent_file_,
+-              std::move(writer_task_runner),
+-              kHistogramSuffix) {
++      writer_(std::make_unique<base::ImportantFileWriter>(
++          persistent_file_,
++          std::move(writer_task_runner),
++          kHistogramSuffix)) {
+   DCHECK(!persistent_file_.empty());
+   Init();
+ }
+@@ -466,8 +471,8 @@ void LoopbackServer::AddNewKeystoreKeyFo
+ }
+ 
+ void LoopbackServer::FlushToDisk() {
+-  if (writer_.HasPendingWrite()) {
+-    writer_.DoScheduledWrite();
++  if (writer_ && writer_->HasPendingWrite()) {
++    writer_->DoScheduledWrite();
+   }
+ }
+ 
+@@ -1000,17 +1005,23 @@ std::optional<std::string> LoopbackServe
+ 
+ bool LoopbackServer::ScheduleSaveStateToFile() {
+   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
++  if (!writer_) {
++    return true;
++  }
+   if (!base::CreateDirectory(persistent_file_.DirName())) {
+     DVLOG(1) << "Loopback sync could not create the storage directory.";
+     return false;
+   }
+ 
+-  writer_.ScheduleWrite(this);
++  writer_->ScheduleWrite(this);
+   return true;
+ }
+ 
+ bool LoopbackServer::LoadStateFromFile() {
+   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
++  if (persistent_file_.empty()) {
++    return false;
++  }
+ 
+   // Ensures local sync file can be opened, read, and is not being written to.
+   // Also makes sure file will not be written to during serialization.
+--- a/components/sync/engine/loopback_server/loopback_server.h
++++ b/components/sync/engine/loopback_server/loopback_server.h
+@@ -37,6 +37,8 @@ class FakeServer;
+ 
+ namespace syncer {
+ 
++class LoopbackServerVaultState;
++
+ // A loopback version of the Sync server used for local profile serialization.
+ class LoopbackServer : public base::ImportantFileWriter::DataSerializer {
+  public:
+@@ -54,6 +56,8 @@ class LoopbackServer : public base::Impo
+         const sync_pb::DeletionOrigin& deletion_origin) = 0;
+   };
+ 
++  // Creates a server that is not backed by a file.
++  LoopbackServer();
+   LoopbackServer(const base::FilePath& persistent_file,
+                  base::ImportantFileWriter::TaskRunnerOrBlockCurrentSequence
+                      writer_task_runner);
+@@ -111,6 +115,7 @@ class LoopbackServer : public base::Impo
+  private:
+   // Allow the FakeServer decorator to inspect the internals of this class.
+   friend class fake_server::FakeServer;
++  friend class LoopbackServerVaultState;
+ 
+   using EntityMap =
+       std::map<std::string, std::unique_ptr<LoopbackServerEntity>>;
+@@ -290,7 +295,7 @@ class LoopbackServer : public base::Impo
+   const base::FilePath persistent_file_;
+ 
+   // Used to limit the rate of file rewrites due to updates.
+-  base::ImportantFileWriter writer_;
++  std::unique_ptr<base::ImportantFileWriter> writer_;
+ 
+   // Used to verify that LoopbackServer is only used from one sequence.
+   SEQUENCE_CHECKER(sequence_checker_);
+--- a/components/sync/engine/BUILD.gn
++++ b/components/sync/engine/BUILD.gn
+@@ -2,6 +2,14 @@
+ # Use of this source code is governed by a BSD-style license that can be
+ # found in the LICENSE file.
+ 
++import("//third_party/protobuf/proto_library.gni")
++
++proto_library("loopback_server_state_delta_proto") {
++  proto_in_dir = "//"
++  sources = [ "loopback_server/loopback_server_state_delta.proto" ]
++  extra_configs = [ "//build/config/compiler:wexit_time_destructors" ]
++}
++
+ static_library("engine") {
+   sources = [
+     "active_devices_invalidation_info.cc",
+@@ -101,6 +109,8 @@ static_library("engine") {
+     "loopback_server/loopback_server_bookmark_migration.h",
+     "loopback_server/loopback_server_entity.cc",
+     "loopback_server/loopback_server_entity.h",
++    "loopback_server/loopback_server_state_delta.cc",
++    "loopback_server/loopback_server_state_delta.h",
+     "loopback_server/persistent_bookmark_entity.cc",
+     "loopback_server/persistent_bookmark_entity.h",
+     "loopback_server/persistent_permanent_entity.cc",
+@@ -179,6 +189,7 @@ static_library("engine") {
+   ]
+ 
+   deps = [
++    ":loopback_server_state_delta_proto",
+     "//base:i18n",
+     "//build:branding_buildflags",
+     "//components/autofill/core/browser:payments_sync_utils",
+--- a/components/sync/engine/loopback_server/loopback_server_entity.cc
++++ b/components/sync/engine/loopback_server/loopback_server_entity.cc
+@@ -8,6 +8,7 @@
+ #include <string_view>
+ #include <vector>
+ 
++#include "base/check.h"
+ #include "base/memory/ref_counted.h"
+ #include "base/notreached.h"
+ #include "base/strings/string_number_conversions.h"
+@@ -97,11 +98,18 @@ void LoopbackServerEntity::SetName(const
+ 
+ void LoopbackServerEntity::SetSpecifics(
+     const sync_pb::EntitySpecifics& updated_specifics) {
+-  specifics_ = updated_specifics;
++  CHECK(updated_specifics.SerializePartialToString(&serialized_specifics_));
++  history_visit_time_ =
++      updated_specifics.has_history()
++          ? std::make_optional(
++                updated_specifics.history().visit_time_windows_epoch_micros())
++          : std::nullopt;
+ }
+ 
+ sync_pb::EntitySpecifics LoopbackServerEntity::GetSpecifics() const {
+-  return specifics_;
++  sync_pb::EntitySpecifics specifics;
++  CHECK(specifics.ParsePartialFromString(serialized_specifics_));
++  return specifics;
+ }
+ 
+ bool LoopbackServerEntity::IsDeleted() const {
+@@ -215,7 +223,7 @@ LoopbackServerEntity::LoopbackServerEnti
+ void LoopbackServerEntity::SerializeBaseProtoFields(
+     sync_pb::SyncEntity* sync_entity) const {
+   sync_pb::EntitySpecifics* specifics = sync_entity->mutable_specifics();
+-  specifics->CopyFrom(specifics_);
++  CHECK(specifics->ParsePartialFromString(serialized_specifics_));
+ 
+   // LoopbackServerEntity fields
+   sync_entity->set_id_string(id_);
+--- a/components/sync/engine/loopback_server/loopback_server_entity.h
++++ b/components/sync/engine/loopback_server/loopback_server_entity.h
+@@ -59,6 +59,9 @@ class LoopbackServerEntity {
+   // used to mimic a client commit.
+   void SetSpecifics(const sync_pb::EntitySpecifics& updated_specifics);
+   sync_pb::EntitySpecifics GetSpecifics() const;
++  std::optional<int64_t> GetHistoryVisitTime() const {
++    return history_visit_time_;
++  }
+ 
+   // Common data items needed by server
+   virtual bool RequiresParentId() const = 0;
+@@ -106,8 +109,11 @@ class LoopbackServerEntity {
+   // The name of the entity.
+   std::string name_;
+ 
+-  // The EntitySpecifics for the entity.
+-  sync_pb::EntitySpecifics specifics_;
++  // Most EntitySpecifics fields are absent. Keep their encoded bytes rather
++  // than a parsed message with space for every supported datatype.
++  std::string serialized_specifics_;
++  // Expiration scans must not parse every history record.
++  std::optional<int64_t> history_visit_time_;
+ };
+ 
+ }  // namespace syncer

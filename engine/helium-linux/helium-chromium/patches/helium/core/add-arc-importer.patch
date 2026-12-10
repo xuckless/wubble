@@ -1,0 +1,11 @@
+--- a/chrome/utility/BUILD.gn
++++ b/chrome/utility/BUILD.gn
+@@ -100,6 +100,8 @@ static_library("utility") {
+       "importer/brave_external_process_importer_bridge.h",
+       "importer/brave_profile_import_impl.cc",
+       "importer/brave_profile_import_impl.h",
++      "importer/arc_sidebar_importer.cc",
++      "importer/arc_sidebar_importer.h",
+       "importer/chrome_importer.cc",
+       "importer/chrome_importer.h",
+       "importer/external_process_importer_bridge.cc",

@@ -1,0 +1,124 @@
+--- a/tools/gritsettings/resource_ids.spec
++++ b/tools/gritsettings/resource_ids.spec
+@@ -232,7 +232,7 @@
+     "META": {"sizes": {"includes": [20]}},
+     "includes": [2820],
+   },
+-  "<(SHARED_INTERMEDIATE_DIR)/chrome/browser/resources/ash/inline_login/resources.grd": {
++  "<(SHARED_INTERMEDIATE_DIR)/components/extstore_fixups/resources.grd": {
+     "META": {"sizes": {"includes": [20]}},
+     "includes": [2840],
+   },
+--- a/chrome/chrome_paks.gni
++++ b/chrome/chrome_paks.gni
+@@ -151,6 +151,7 @@ template("chrome_extra_paks") {
+       "$root_gen_dir/components/chrome_urls_resources.pak",
+       "$root_gen_dir/components/components_resources.pak",
+       "$root_gen_dir/components/crashes_resources.pak",
++      "$root_gen_dir/components/extstore_fixups/resources/extstore_fixups_resources.pak",
+       "$root_gen_dir/components/flags_ui_resources.pak",
+       "$root_gen_dir/components/internal_debug_pages_disabled_resources.pak",
+       "$root_gen_dir/components/metrics/metrics_server_urls.pak",
+@@ -194,6 +195,7 @@ template("chrome_extra_paks") {
+       "//chrome/browser/resources",
+       "//chrome/common:resources",
+       "//components/resources",
++      "//components/extstore_fixups",
+       "//content:content_resources",
+       "//content/browser/resources",
+       "//mojo/public/js:resources",
+--- a/chrome/browser/extensions/BUILD.gn
++++ b/chrome/browser/extensions/BUILD.gn
+@@ -627,6 +627,7 @@ source_set("extensions") {
+     "//components/update_client:common_impl",
+     "//components/user_prefs",
+     "//components/vector_icons",
++    "//components/extstore_fixups",
+     "//content/public/browser",
+     "//extensions/browser",
+     "//extensions/browser:crx_installer",
+--- a/chrome/browser/extensions/chrome_component_extension_resource_manager.cc
++++ b/chrome/browser/extensions/chrome_component_extension_resource_manager.cc
+@@ -23,6 +23,7 @@
+ #include "chrome/grit/contextual_tasks_extension_resources_map.h"
+ #include "chrome/grit/theme_resources.h"
+ #include "components/contextual_tasks/public/features.h"
++#include "components/extstore_fixups/resources/grit/extstore_fixups_resources_map.h"
+ #include "components/omnibox/common/omnibox_features.h"
+ #include "content/public/browser/browser_thread.h"
+ #include "extensions/browser/extension_config_map.h"
+@@ -142,6 +143,7 @@ ChromeComponentExtensionResourceManager:
+     AddComponentResourceEntries(kContextualTasksExtensionResources);
+   }
+   AddComponentResourceEntries(kUblockResources);
++  AddComponentResourceEntries(kExtstoreFixupsResources);
+ 
+ #if !BUILDFLAG(IS_ANDROID)
+   if (base::FeatureList::IsEnabled(features::kIndigo)) {
+--- a/chrome/browser/extensions/component_loader.h
++++ b/chrome/browser/extensions/component_loader.h
+@@ -249,6 +249,7 @@ class ComponentLoader : public KeyedServ
+                                  const std::string& description_string);
+   void AddWebStoreApp();
+   void AddUBlock();
++  void AddExtstoreFixups();
+ 
+ #if BUILDFLAG(IS_CHROMEOS)
+   void AddChromeApp();
+--- a/chrome/browser/extensions/component_loader.cc
++++ b/chrome/browser/extensions/component_loader.cc
+@@ -49,6 +49,7 @@
+ #include "components/omnibox/common/omnibox_features.h"
+ #include "components/prefs/pref_service.h"
+ #include "components/version_info/version_info.h"
++#include "components/extstore_fixups/resources/grit/extstore_fixups_resources.h"
+ #include "content/public/browser/browser_thread.h"
+ #include "content/public/common/content_switches.h"
+ #include "extensions/browser/extension_file_task_runner.h"
+@@ -659,6 +660,11 @@ void ComponentLoader::AddUBlock() {
+   }
+ }
+ 
++void ComponentLoader::AddExtstoreFixups() {
++  Add(IDR_EXTSTORE_FIXUPS_MANIFEST_JSON,
++      base::FilePath(FILE_PATH_LITERAL("extstore_fixups")));
++}
++
+ #if BUILDFLAG(IS_CHROMEOS)
+ void ComponentLoader::AddChromeApp() {
+   AddWithNameAndDescription(
+@@ -737,6 +743,7 @@ void ComponentLoader::AddDefaultComponen
+   if (!skip_session_components) {
+     AddWebStoreApp();
+     AddUBlock();
++    AddExtstoreFixups();
+ #if BUILDFLAG(IS_CHROMEOS)
+     AddChromeApp();
+ #endif  // BUILDFLAG(IS_CHROMEOS)
+--- a/chrome/browser/extensions/component_extensions_allowlist/allowlist.cc
++++ b/chrome/browser/extensions/component_extensions_allowlist/allowlist.cc
+@@ -18,6 +18,8 @@
+ #include "chrome/grit/browser_resources.h"
+ #include "chrome/grit/component_extension_resources.h"
+ #include "chrome/grit/contextual_tasks_extension_resources.h"
++#include "components/extstore_fixups/extension_ids.h"
++#include "components/extstore_fixups/resources/grit/extstore_fixups_resources.h"
+ #include "components/helium_services/extension_ids.h"
+ #include "extensions/buildflags/buildflags.h"
+ #include "extensions/common/constants.h"
+@@ -51,6 +53,7 @@ bool IsComponentExtensionAllowlisted(con
+ #endif  // BUILDFLAG(ENABLE_WEBUI_NTP)
+       extension_misc::kPdfExtensionId,
+       helium::kUBlockOriginComponentId,
++      helium::kExtstoreFixupsExtensionId,
+ #if BUILDFLAG(IS_CHROMEOS)
+       extension_misc::kAssessmentAssistantExtensionId,
+       extension_misc::kAccessibilityCommonExtensionId,
+@@ -113,6 +116,7 @@ bool IsComponentExtensionAllowlisted(int
+     case IDR_NETWORK_SPEECH_SYNTHESIS_MANIFEST_MV3:
+     case IDR_WEBSTORE_MANIFEST:
+     case IDR_UBLOCK_MANIFEST_JSON:
++    case IDR_EXTSTORE_FIXUPS_MANIFEST_JSON:
+ 
+ #if BUILDFLAG(IS_CHROMEOS)
+     // Separate ChromeOS list, as it is quite large.

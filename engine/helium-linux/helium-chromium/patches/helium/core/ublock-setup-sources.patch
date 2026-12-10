@@ -1,0 +1,67 @@
+--- a/tools/gritsettings/resource_ids.spec
++++ b/tools/gritsettings/resource_ids.spec
+@@ -240,7 +240,7 @@
+     "META": {"sizes": {"includes": [500]}},
+     "includes": [2850],
+   },
+-  "<(SHARED_INTERMEDIATE_DIR)/chrome/browser/resources/ash/settings/resources.grd": {
++  "<(SHARED_INTERMEDIATE_DIR)/third_party/ublock/ublock_resources.grd": {
+     "META": {"sizes": {"includes": [1000],}},
+     "includes": [2860],
+   },
+--- a/chrome/browser/extensions/BUILD.gn
++++ b/chrome/browser/extensions/BUILD.gn
+@@ -648,6 +648,7 @@ source_set("extensions") {
+     "//services/device/public/mojom",
+     "//services/metrics/public/cpp:ukm_builders",
+     "//storage/browser",
++    "//third_party/ublock",
+     "//third_party/zlib/google:zip",
+     "//ui/base/accelerators/global_accelerator_listener",
+     "//ui/base/unowned_user_data",
+--- a/chrome/chrome_paks.gni
++++ b/chrome/chrome_paks.gni
+@@ -165,6 +165,7 @@ template("chrome_extra_paks") {
+       "$root_gen_dir/third_party/blink/public/resources/blink_resources.pak",
+       "$root_gen_dir/third_party/blink/public/resources/inspector_overlay_resources.pak",
+       "$root_gen_dir/third_party/blink/public/strings/permission_element_generated_strings.pak",
++      "$root_gen_dir/third_party/ublock/resources/ublock_resources.pak",
+       "$root_gen_dir/ui/resources/ui_lottie_resources.pak",
+       "$root_gen_dir/ui/webui/resources/webui_resources.pak",
+     ]
+@@ -201,6 +202,7 @@ template("chrome_extra_paks") {
+       "//third_party/blink/public:devtools_inspector_resources",
+       "//third_party/blink/public:resources",
+       "//third_party/blink/public/strings:permission_element_generated_strings",
++      "//third_party/ublock",
+       "//ui/resources:ui_lottie_resources_grd",
+       "//ui/webui/resources",
+     ]
+--- a/chrome/browser/extensions/chrome_component_extension_resource_manager.cc
++++ b/chrome/browser/extensions/chrome_component_extension_resource_manager.cc
+@@ -32,6 +32,7 @@
+ #include "extensions/common/extension_id.h"
+ #include "pdf/buildflags.h"
+ #include "ui/base/resource/resource_bundle.h"
++#include "third_party/ublock/resources/grit/ublock_resources_map.h"
+ #include "ui/webui/buildflags.h"
+ 
+ #if BUILDFLAG(ENABLE_WEBUI_NTP)
+@@ -140,6 +141,7 @@ ChromeComponentExtensionResourceManager:
+           extensions_features::kApiContextualTasksPrivateAba)) {
+     AddComponentResourceEntries(kContextualTasksExtensionResources);
+   }
++  AddComponentResourceEntries(kUblockResources);
+ 
+ #if !BUILDFLAG(IS_ANDROID)
+   if (base::FeatureList::IsEnabled(features::kIndigo)) {
+--- a/third_party/ublock/manifest.json
++++ b/third_party/ublock/manifest.json
+@@ -115,5 +115,6 @@
+   "version": "1.77.4",
+   "web_accessible_resources": [
+     "/web_accessible_resources/*"
+-  ]
++  ],
++  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAyqQYDhKkM6NlQjOgb11DpHQHsqvK4IMPDIDhvmR47JDGOrf/UyI6+wmx9MfMuqzUBFigip+57UUr+mWoWtI4eNga1zKb8wEphTDmm0Oo0NHInSlN5t8FmUEPjJ0WVf+CiwA3ucf32OAe+1akOLtMAgHqe4jax7k/b69miKDz3gvi7lEPmP+H4XDoQ3dOSgEHyjyP4Nf7QgPPrvK2zkB+8q17T0w2bTApETDDkr45K563pxBqb7i9JmYPP+sXQEB8qDevA5BlPAYBAINFZPOO+SOPpMUguOSA/eb1mjNcfLMGwJs1Zn5ejxqT3RgceqjrN86AgpQvCVeqFtcal/LZFwIDAQAB"
+ }

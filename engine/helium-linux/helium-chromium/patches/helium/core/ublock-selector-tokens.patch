@@ -1,0 +1,88 @@
+--- a/third_party/blink/renderer/core/dom/build.gni
++++ b/third_party/blink/renderer/core/dom/build.gni
+@@ -161,6 +161,8 @@ blink_core_sources_dom = [
+   "geometry_utils.cc",
+   "geometry_utils.h",
+   "has_invalidation_flags.h",
++  "helium_selector_token_collector.cc",
++  "helium_selector_token_collector.h",
+   "icon_url.cc",
+   "icon_url.h",
+   "id_target_observer.cc",
+--- a/third_party/blink/renderer/core/dom/element.cc
++++ b/third_party/blink/renderer/core/dom/element.cc
+@@ -139,6 +139,7 @@
+ #include "third_party/blink/renderer/core/dom/focus_params.h"
+ #include "third_party/blink/renderer/core/dom/focusable.h"
+ #include "third_party/blink/renderer/core/dom/geometry_utils.h"
++#include "third_party/blink/renderer/core/dom/helium_selector_token_collector.h"
+ #include "third_party/blink/renderer/core/dom/indexed_pseudo_element.h"
+ #include "third_party/blink/renderer/core/dom/interest_invoker_target_data.h"
+ #include "third_party/blink/renderer/core/dom/invalidate_node_list_caches_scope.h"
+@@ -3870,6 +3871,7 @@ void Element::AttributeChanged(const Att
+     }
+ 
+     ProcessElementRenderBlocking(new_id);
++    HeliumSelectorTokenCollector::DidChangeId(*this, params.new_value);
+ 
+     if (GetDocument().HasPendingExpectLinkElements() &&
+         IsFinishedParsingChildren()) {
+@@ -3887,6 +3889,7 @@ void Element::AttributeChanged(const Att
+     }
+     ClassAttributeChanged(params.new_value);
+     UpdateClassList(params.old_value, params.new_value);
++    HeliumSelectorTokenCollector::DidChangeClass(*this, params.new_value);
+     SoftNavigationHeuristics::ModifiedAttribute(this, name);
+   } else if (name == html_names::kNameAttr) {
+     SetHasName(!params.new_value.IsNull());
+@@ -4332,6 +4335,7 @@ Node::InsertionNotificationRequest Eleme
+   // by the time we reach updateId
+   ContainerNode::InsertedInto(insertion_point);
+   UpdateSubtreeBloomFilterAfterInsert();
++  HeliumSelectorTokenCollector::DidInsertElement(*this);
+ 
+   DCHECK(!RareData() || !RareData()->HasPseudoElements() ||
+          GetDocument().StatePreservingAtomicMoveInProgress());
+--- a/third_party/blink/renderer/bindings/core/v8/local_window_proxy.cc
++++ b/third_party/blink/renderer/bindings/core/v8/local_window_proxy.cc
+@@ -47,6 +47,7 @@
+ #include "third_party/blink/renderer/bindings/core/v8/v8_initializer.h"
+ #include "third_party/blink/renderer/bindings/core/v8/v8_page_popup_controller_binding.h"
+ #include "third_party/blink/renderer/bindings/core/v8/v8_window.h"
++#include "third_party/blink/renderer/core/dom/helium_selector_token_collector.h"
+ #include "third_party/blink/renderer/core/execution_context/agent.h"
+ #include "third_party/blink/renderer/core/frame/csp/content_security_policy.h"
+ #include "third_party/blink/renderer/core/frame/local_dom_window.h"
+@@ -322,6 +323,10 @@ void LocalWindowProxy::Initialize() {
+ 
+   InstallConditionalFeatures();
+ 
++  if (world_->IsIsolatedWorld()) {
++    HeliumSelectorTokenCollector::InstallIfAllowed(script_state_, origin.get());
++  }
++
+   if (World().IsMainWorld()) {
+     probe::DidCreateMainWorldContext(GetFrame());
+     GetFrame()->Loader().DispatchDidClearWindowObjectInMainWorld();
+--- a/third_party/blink/renderer/core/svg/svg_element.cc
++++ b/third_party/blink/renderer/core/svg/svg_element.cc
+@@ -41,6 +41,7 @@
+ #include "third_party/blink/renderer/core/dom/events/event.h"
+ #include "third_party/blink/renderer/core/dom/events/simulated_click_options.h"
+ #include "third_party/blink/renderer/core/dom/flat_tree_traversal.h"
++#include "third_party/blink/renderer/core/dom/helium_selector_token_collector.h"
+ #include "third_party/blink/renderer/core/dom/shadow_root.h"
+ #include "third_party/blink/renderer/core/frame/csp/content_security_policy.h"
+ #include "third_party/blink/renderer/core/frame/settings.h"
+@@ -777,8 +778,9 @@ void SVGElement::BaseValueChanged(const
+   SvgAttributeChanged({property, property.AttributeName(),
+                        AttributeModificationReason::kDirectly});
+   if (class_name_ && class_name_ == &property) {
+-    UpdateClassList(g_null_atom,
+-                    AtomicString(class_name_->BaseValue()->Value()));
++    const AtomicString class_value(class_name_->BaseValue()->Value());
++    UpdateClassList(g_null_atom, class_value);
++    HeliumSelectorTokenCollector::DidChangeClass(*this, class_value);
+   }
+   InvalidateInstances();
+ }

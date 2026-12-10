@@ -1,0 +1,298 @@
+--- a/chrome/common/pref_names.h
++++ b/chrome/common/pref_names.h
+@@ -547,6 +547,11 @@ inline constexpr char kHeliumCenteredLoc
+ inline constexpr char kHeliumMinimalLocationBar[] =
+     "helium.browser.minimal_location_bar";
+ 
++// A boolean pref set to true if loading progress should be shown in the
++// location bar.
++inline constexpr char kHeliumShowProgressBar[] =
++    "helium.browser.show_progress_bar";
++
+ // A boolean pref set to true if a Home button to open the Home pages should be
+ // visible on the toolbar.
+ inline constexpr char kShowHomeButton[] = "browser.show_home_button";
+--- a/chrome/browser/ui/browser_ui_prefs.cc
++++ b/chrome/browser/ui/browser_ui_prefs.cc
+@@ -146,6 +146,8 @@ void RegisterBrowserUserPrefs(user_prefs
+ 
+   registry->RegisterBooleanPref(prefs::kHeliumMinimalLocationBar, false);
+ 
++  registry->RegisterBooleanPref(prefs::kHeliumShowProgressBar, true);
++
+   registry->RegisterBooleanPref(prefs::kHomePageIsNewTabPage, true,
+                                 pref_registration_flags);
+   registry->RegisterBooleanPref(prefs::kShowHomeButton, false,
+--- a/chrome/app/settings_strings.grdp
++++ b/chrome/app/settings_strings.grdp
+@@ -387,6 +387,9 @@
+     <message name="IDS_SETTINGS_MINIMAL_LOCATION_BAR" desc="Label for the toggle that enables the minimal URL in the address bar, showing only the site origin.">
+       Minimal URL in the address bar
+     </message>
++    <message name="IDS_SETTINGS_SHOW_PROGRESS_BAR" desc="Label for the toggle that shows loading progress in the address bar.">
++      Show loading progress in the address bar
++    </message>
+     <message name="IDS_SETTINGS_BROWSER_ZEN_MODE" desc="Label for the toggle that enables zen mode, hiding browser chrome until hover.">
+       Frameless mode
+     </message>
+--- a/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc
++++ b/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc
+@@ -616,6 +616,7 @@ void AddAppearanceStrings(content::WebUI
+       {"centeredLocationBar", IDS_SETTINGS_CENTERED_LOCATION_BAR},
+       {"verticalCollapseShortcut", IDS_SETTINGS_VERTICAL_COLLAPSE_SHORTCUT},
+       {"minimalLocationBar", IDS_SETTINGS_MINIMAL_LOCATION_BAR},
++      {"showProgressBar", IDS_SETTINGS_SHOW_PROGRESS_BAR},
+       {"shiftRightClickContextMenu",
+        IDS_SETTINGS_SHIFT_RIGHT_CLICK_CONTEXT_MENU},
+       {"showZoomIndicator", IDS_SETTINGS_SHOW_ZOOM_INDICATOR},
+--- a/chrome/browser/extensions/api/settings_private/prefs_util.cc
++++ b/chrome/browser/extensions/api/settings_private/prefs_util.cc
+@@ -230,6 +230,8 @@ const PrefsUtil::TypedPrefMap& PrefsUtil
+       settings_api::PrefType::kBoolean;
+   (*s_allowlist)[::prefs::kHeliumMinimalLocationBar] =
+       settings_api::PrefType::kBoolean;
++  (*s_allowlist)[::prefs::kHeliumShowProgressBar] =
++      settings_api::PrefType::kBoolean;
+   (*s_allowlist)[::prefs::kHeliumZenMode] = settings_api::PrefType::kBoolean;
+   (*s_allowlist)[::prefs::kHeliumZenModeSidebarPinned] =
+       settings_api::PrefType::kBoolean;
+--- a/chrome/browser/ui/views/location_bar/BUILD.gn
++++ b/chrome/browser/ui/views/location_bar/BUILD.gn
+@@ -92,6 +92,8 @@ source_set("impl") {
+       "lens_overlay_homework_page_action_controller.cc",
+       "location_bar_bubble_delegate_view.cc",
+       "location_bar_layout.cc",
++      "location_bar_progress_view.cc",
++      "location_bar_progress_view.h",
+       "location_bar_view.cc",
+       "location_icon_state_helper.cc",
+       "location_icon_view.cc",
+@@ -107,6 +109,7 @@ source_set("impl") {
+     ]
+ 
+     deps += [
++      "//cc/paint",
+       "//chrome/app:generated_resources",
+       "//chrome/app/vector_icons",
+       "//chrome/browser:primitives",
+@@ -167,6 +170,7 @@ source_set("impl") {
+       "//chrome/browser/ui/window_metadata",
+       "//chrome/browser/web_applications",
+       "//chrome/browser/web_applications:features",
++      "//chrome/common",
+       "//components/autofill/core/common:features",
+       "//components/commerce/core:feature_list",
+       "//components/contextual_search:public",
+@@ -179,6 +183,7 @@ source_set("impl") {
+       "//components/omnibox/common",
+       "//components/omnibox/common:features",
+       "//components/performance_manager",
++      "//components/prefs",
+       "//components/record_replay/core/browser",
+       "//components/record_replay/core/common",
+       "//components/safe_browsing/core/common:features",
+@@ -203,6 +208,7 @@ source_set("impl") {
+       "//ui/gfx",
+       "//ui/native_theme",
+       "//ui/strings:ui_strings_grit",
++      "//url",
+     ]
+     if (is_mac) {
+       deps += [ "//chrome/browser/ui:fullscreen_util_mac" ]
+--- a/chrome/browser/ui/views/location_bar/location_bar_view.h
++++ b/chrome/browser/ui/views/location_bar/location_bar_view.h
+@@ -55,6 +55,7 @@
+ class BrowserWindowInterface;
+ class CommandUpdater;
+ class ContentSettingBubbleModelDelegate;
++class LocationBarProgressView;
+ class OmniboxController;
+ class OmniboxContextMenu;
+ enum class OmniboxPart;
+@@ -645,6 +646,9 @@ class LocationBarView
+   // A label to show the AI Mode hint text.
+   raw_ptr<views::Label> ai_mode_hint_label_ = nullptr;
+ 
++  // Progress bar painted over the bottom of the location bar.
++  raw_ptr<LocationBarProgressView> loading_progress_view_ = nullptr;
++
+   // Animation to change whole location bar background color on hover.
+   gfx::SlideAnimation hover_animation_{this};
+ 
+--- a/chrome/browser/ui/views/location_bar/location_bar_view.cc
++++ b/chrome/browser/ui/views/location_bar/location_bar_view.cc
+@@ -65,6 +65,7 @@
+ #include "chrome/browser/ui/views/location_bar/content_setting_image_view.h"
+ #include "chrome/browser/ui/views/location_bar/extension_debugger_warning_view.h"
+ #include "chrome/browser/ui/views/location_bar/location_bar_layout.h"
++#include "chrome/browser/ui/views/location_bar/location_bar_progress_view.h"
+ #include "chrome/browser/ui/views/location_bar/location_icon_state_helper.h"
+ #include "chrome/browser/ui/views/location_bar/location_icon_view.h"
+ #include "chrome/browser/ui/views/location_bar/omnibox_popup_file_selector.h"
+@@ -591,6 +592,10 @@ void LocationBarView::Init() {
+             *profile_, this, omnibox_chip_font_list));
+   }
+ 
++  loading_progress_view_ = AddChildView(
++      std::make_unique<LocationBarProgressView>(profile_->GetPrefs()));
++  loading_progress_view_->SetLocationBarFocused(IsFocusWithin());
++
+   // Initialize the location entry. We do this to avoid a black flash which is
+   // visible when the location entry has just been initialized.
+   Update(nullptr);
+@@ -748,10 +753,13 @@ const OmniboxController* LocationBarView
+ }
+ 
+ void LocationBarView::AddedToWidget() {
+-  if (browser_ && GetFocusManager()) {
++  if (GetFocusManager()) {
+     CHECK(!focus_manager_);
+     focus_manager_ = GetFocusManager();
+     focus_manager_->AddFocusChangeListener(this);
++    if (loading_progress_view_) {
++      loading_progress_view_->SetLocationBarFocused(IsFocusWithin());
++    }
+   }
+ }
+ 
+@@ -764,13 +772,17 @@ void LocationBarView::RemovedFromWidget(
+ }
+ 
+ void LocationBarView::OnDidChangeFocus(views::View* before, views::View* now) {
++  if (loading_progress_view_) {
++    loading_progress_view_->SetLocationBarFocused(now && Contains(now));
++  }
++
+   if (Contains(before) != Contains(now)) {
+     NotifyFocusChanged();
+   }
+ 
+   // TODO(crbug.com/376283383): Remove things below once Lens Overlay is
+   // migrated to the new page actions design.
+-  if (!lens::features::IsOmniboxEntryPointEnabled()) {
++  if (!lens::features::IsOmniboxEntryPointEnabled() || !browser_) {
+     return;
+   }
+ 
+@@ -1110,6 +1122,8 @@ void LocationBarView::Layout(PassKey) {
+     position_view(omnibox_additional_text_view_, omnibox_additional_text_width);
+   }
+ 
++  loading_progress_view_->SetBoundsRect(GetLocalBounds());
++
+   LayoutSuperclass<View>(this);
+ }
+ 
+@@ -1136,6 +1150,7 @@ bool LocationBarView::HasSecurityStateCh
+ 
+ void LocationBarView::Update(WebContents* contents) {
+   TRACE_EVENT("omnibox", "LocationBarView::Update");
++  loading_progress_view_->SetWebContents(GetWebContents());
+ 
+   const bool skip_redundant_updates = base::FeatureList::IsEnabled(
+       omnibox::kOmniboxSkipRedundantLocationBarUpdates);
+@@ -2349,6 +2364,8 @@ const LocationBarModel* LocationBarView:
+ }
+ 
+ void LocationBarView::OnOmniboxFocused() {
++  loading_progress_view_->SetLocationBarFocused(true);
++
+   if (views::FocusRing::Get(this)) {
+     views::FocusRing::Get(this)->Refresh();
+   }
+@@ -2384,6 +2401,8 @@ void LocationBarView::OpenOmniboxPopup(b
+ }
+ 
+ void LocationBarView::OnOmniboxBlurred() {
++  loading_progress_view_->SetLocationBarFocused(IsFocusWithin());
++
+   if (views::FocusRing::Get(this)) {
+     views::FocusRing::Get(this)->Refresh();
+   }
+--- a/chrome/browser/ui/BUILD.gn
++++ b/chrome/browser/ui/BUILD.gn
+@@ -233,6 +233,7 @@ if (!is_android) {
+     public_deps = [
+       "//base",
+       "//chrome/browser/ui/tabs:tabs_public",
++      "//components/prefs",
+       "//components/tabs:enum",
+       "//content/public/browser",
+       "//ui/base/unowned_user_data",
+@@ -254,6 +255,7 @@ if (!is_android) {
+       "//components/favicon_base",
+       "//components/security_interstitials/content:security_interstitial_page",
+       "//components/tabs:public",
++      "//components/user_prefs",
+       "//content/public/common",
+       "//ui/base",
+       "//ui/gfx",
+--- a/chrome/browser/ui/tab_ui_helper.cc
++++ b/chrome/browser/ui/tab_ui_helper.cc
+@@ -31,15 +31,19 @@
+ #include "chrome/browser/ui/tabs/tab_strip_model.h"
+ #include "chrome/browser/ui/web_applications/app_browser_controller.h"
+ #include "chrome/browser/ui/web_applications/web_app_browser_controller.h"
++#include "chrome/common/pref_names.h"
+ #include "chrome/common/webui_url_constants.h"
+ #include "chrome/grit/generated_resources.h"
+ #include "components/favicon/content/content_favicon_driver.h"
+ #include "components/favicon/content/content_favicon_util.h"
+ #include "components/favicon/core/favicon_service.h"
+ #include "components/favicon_base/favicon_types.h"
++#include "components/prefs/pref_service.h"
+ #include "components/security_interstitials/content/security_interstitial_tab_helper.h"
+ #include "components/tabs/public/tab_interface.h"
+ #include "components/tabs/public/tab_network_state.h"
++#include "components/user_prefs/user_prefs.h"
++#include "content/public/browser/browser_context.h"
+ #include "content/public/browser/navigation_controller.h"
+ #include "content/public/browser/navigation_entry.h"
+ #include "content/public/browser/render_frame_host.h"
+@@ -120,6 +124,13 @@ TabUIHelper::TabUIHelper(tabs::TabInterf
+   pin_tab_subscription_ = tab().RegisterPinnedStateChanged(base::BindRepeating(
+       &TabUIHelper::OnTabPinnedStatusChange, base::Unretained(this)));
+ 
++  pref_change_registrar_.Init(
++      user_prefs::UserPrefs::Get(tab().GetContents()->GetBrowserContext()));
++  pref_change_registrar_.Add(
++      prefs::kHeliumShowProgressBar,
++      base::BindRepeating(&base::RepeatingClosureList::Notify<>,
++                          base::Unretained(&tab_ui_change_callbacks_)));
++
+   if (!base::FeatureList::IsEnabled(
+           tabs::kSessionRestoreShowThrobberOnVisible)) {
+     tab_did_activate_subscription_ = tab().RegisterDidActivate(
+@@ -300,6 +311,12 @@ ui::ImageModel TabUIHelper::GetFavicon()
+ }
+ 
+ bool TabUIHelper::ShouldHideThrobber() const {
++  // The location bar shows loading progress instead when it's enabled.
++  if (pref_change_registrar_.prefs()->GetBoolean(
++          prefs::kHeliumShowProgressBar)) {
++    return true;
++  }
++
+   // We want to hide a background tab's throbber during page load if it is
+   // created by session restore. A restored tab's favicon is already fetched
+   // by |SessionRestoreDelegate|.
+--- a/chrome/browser/ui/tab_ui_helper.h
++++ b/chrome/browser/ui/tab_ui_helper.h
+@@ -15,6 +15,7 @@
+ #include "base/functional/callback_forward.h"
+ #include "base/types/pass_key.h"
+ #include "chrome/browser/ui/tabs/contents_observing_tab_feature.h"
++#include "components/prefs/pref_change_registrar.h"
+ #include "components/tabs/public/tab_network_state.h"
+ #include "content/public/browser/web_contents_observer.h"
+ #include "ui/base/models/image_model.h"
+@@ -170,6 +171,9 @@ class TabUIHelper : public tabs::Content
+ 
+   base::RepeatingClosureList tab_ui_change_callbacks_;
+ 
++  // Refreshes the throbber when the location bar progress is toggled.
++  PrefChangeRegistrar pref_change_registrar_;
++
+   ui::ScopedUnownedUserData<TabUIHelper> scoped_unowned_user_data_;
+ };
+ 

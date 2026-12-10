@@ -1,0 +1,946 @@
+--- a/chrome/browser/ui/tabs/tab_style.cc
++++ b/chrome/browser/ui/tabs/tab_style.cc
+@@ -19,13 +19,33 @@ namespace {
+ 
+ // Thickness in DIPs of the separator painted on the left and right edges of
+ // the tab.
+-constexpr int kSeparatorThickness = 2;
+-constexpr int kSeparatorHorizontalMargin = 2;
++constexpr int kSeparatorThickness = 1;
++constexpr int kSeparatorHorizontalMargin = 5;
+ constexpr int kSeparatorHeight = 16;
+ 
+ 
+-// The standard tab width is 232 DIP, excluding separators and overlap.
+-constexpr int kTabWidth = 232;
++// The standard tab width is 190 DIP, excluding separators and overlap.
++constexpr int kTabWidth = 190;
++
++// Spacious density uses the upstream tab width.
++constexpr int kSpaciousTabWidth = 232;
++
++// Split tabs need more space to be readable.
++constexpr int kSplitTabWidth = 250;
++
++constexpr int kTabHorizontalPadding = 2;
++
++// The horizontal distance from the tab bounds to the visible tab shape, see
++// HorizontalTabStyleViews::GetPath().
++constexpr int kTabShapeHorizontalInset = 4;
++
++// The horizontal padding of the tab contents. Spacious density matches the
++// padding of vertical tabs.
++int GetTabHorizontalPadding() {
++  return IsSpaciousUiDensity()
++             ? GetLayoutConstant(LayoutConstant::kTabHorizontalPadding)
++             : kTabHorizontalPadding;
++}
+ 
+ }  // namespace
+ 
+@@ -39,10 +59,11 @@ int TabStyle::GetStandardWidth(const boo
+   if (is_split) {
+     // Split tabs appear as half width with one bottom extension. They also must
+     // include half the tab overlap as the tabs fill the space between them.
+-    return kTabWidth / 2 + GetBottomExtensionWidth() + GetTabOverlap() / 2;
++    return kSplitTabWidth / 2 + GetBottomExtensionWidth() + GetTabOverlap() / 2;
+   } else {
+     // The full width includes two extensions widths.
+-    return kTabWidth + 2 * GetBottomExtensionWidth();
++    const int width = IsSpaciousUiDensity() ? kSpaciousTabWidth : kTabWidth;
++    return width + 2 * GetBottomExtensionWidth();
+   }
+ }
+ 
+@@ -76,7 +97,7 @@ int TabStyle::GetMinimumActiveWidth(cons
+   if (is_split) {
+     // Only have one set of horizontal padding between tabs in an active split.
+     return min_active_width -
+-           GetLayoutConstant(LayoutConstant::kTabHorizontalPadding) / 2;
++           GetTabHorizontalPadding() / 2;
+   }
+ 
+   return min_active_width;
+@@ -95,11 +116,11 @@ int TabStyle::GetMinimumInactiveWidth()
+ }
+ 
+ int TabStyle::GetTopCornerRadius() const {
+-  return 10;
++  return 8;
+ }
+ 
+ int TabStyle::GetBottomCornerRadius() const {
+-  return 12;
++  return 8;
+ }
+ 
+ int TabStyle::GetBottomExtensionWidth() const {
+@@ -140,9 +161,14 @@ std::tuple<float, float, float, SkColor>
+   const SkColor inactive_bg =
+       GetTabBackgroundColor(TabStyle::TabSelectionState::kInactive,
+                             /*hovered=*/false, frame_active, color_provider);
+-  const auto get_blend = [inactive_bg](SkColor target, float contrast) {
+-    return color_utils::BlendForMinContrast(inactive_bg, inactive_bg, target,
+-                                            contrast);
++  const SkColor inactive_contrast_bg = color_utils::GetResultingPaintColor(
++      inactive_bg,
++      color_provider->GetColor(frame_active ? ui::kColorFrameActive
++                                            : ui::kColorFrameInactive));
++  const auto get_blend = [inactive_contrast_bg](SkColor target,
++                                                float contrast) {
++    return color_utils::BlendForMinContrast(
++        inactive_contrast_bg, inactive_contrast_bg, target, contrast);
+   };
+ 
+   const SkColor active_bg =
+@@ -329,15 +355,18 @@ SkColor TabStyle::GetCurrentTabBackgroun
+ }
+ 
+ gfx::Insets TabStyle::GetContentsInsets() const {
+-  return gfx::Insets::TLBR(
+-      GetLayoutConstant(LayoutConstant::kTabVerticalPadding) +
+-          GetLayoutConstant(LayoutConstant::kTabStripPadding),
+-      GetBottomExtensionWidth() +
+-          GetLayoutConstant(LayoutConstant::kTabHorizontalPadding),
+-      GetLayoutConstant(LayoutConstant::kTabVerticalPadding) +
+-          GetLayoutConstant(LayoutConstant::kTabStripPadding),
+-      GetBottomExtensionWidth() +
+-          GetLayoutConstant(LayoutConstant::kTabHorizontalPadding));
++  int vertical_padding = GetLayoutConstant(LayoutConstant::kTabVerticalPadding);
++  int horizontal_padding = GetBottomExtensionWidth();
++  if (IsSpaciousUiDensity()) {
++    // Spacious density uses the upstream vertical padding, which includes the
++    // tab strip padding, and measures the horizontal padding from the visible
++    // tab shape, like vertical tabs.
++    vertical_padding += GetLayoutConstant(LayoutConstant::kTabStripPadding);
++    horizontal_padding = kTabShapeHorizontalInset;
++  }
++  horizontal_padding += GetTabHorizontalPadding();
++  return gfx::Insets::TLBR(vertical_padding, horizontal_padding,
++                           vertical_padding, horizontal_padding);
+ }
+ 
+ float TabStyle::GetSelectedTabOpacity() const {
+--- a/chrome/browser/ui/views/tabs/common/horizontal_tab_style_views.cc
++++ b/chrome/browser/ui/views/tabs/common/horizontal_tab_style_views.cc
+@@ -81,15 +81,14 @@ SkPath HorizontalTabStyleViews::GetPath(
+   // tab width (in DIP), not our new, scaled-and-aligned bounds.
+   float content_corner_radius =
+       GetTopCornerRadiusForWidth(delegate_->GetView()->width()) * scale;
+-  float extension_corner_radius = tab_style()->GetBottomCornerRadius() * scale;
++  float extension_corner_radius = 4 * scale;
+ 
+   const float separator_overlap = (tab_style()->GetSeparatorMargins().width() +
+                                    tab_style()->GetSeparatorSize().width()) *
+                                   scale;
+ 
+   // Selected, hover, and inactive tab fills are a detached squarcle tab.
+-  if (path_type == TabStyle::PathType::kHighlight ||
+-      path_type == TabStyle::PathType::kHitTest) {
++  if ((true)) {
+     float top_left_corner_radius = content_corner_radius;
+     float top_right_corner_radius = content_corner_radius;
+     float bottom_left_corner_radius = content_corner_radius;
+@@ -130,39 +129,6 @@ SkPath HorizontalTabStyleViews::GetPath(
+       top_right_corner_radius = 0;
+     }
+ 
+-    // While the tab is closing do not add extra space as it degrades the close
+-    // tab animation.
+-    if (!delegate_->IsClosing()) {
+-      // If the size of the space for the path is smaller than the size of a
+-      // favicon, if we are building a path for the hit test, or if we are
+-      // building a path for a split tab, expand to take the entire width of the
+-      // separator margins AND the separator.
+-      const bool limited_tab_space =
+-          (right - left) < (gfx::kFaviconSize * scale);
+-      const bool expand_into_left_separator =
+-          limited_tab_space || path_type == TabStyle::PathType::kHitTest ||
+-          delegate_->IsRightSplitTab();
+-      const bool expand_into_right_separator =
+-          limited_tab_space || path_type == TabStyle::PathType::kHitTest ||
+-          delegate_->IsLeftSplitTab();
+-      if (expand_into_left_separator) {
+-        left -= separator_overlap / 2.0;
+-      }
+-      if (expand_into_right_separator) {
+-        right += separator_overlap / 2.0;
+-      }
+-    }
+-
+-    if (delegate_->IsSplit()) {
+-      if (delegate_->IsLeftSplitTab()) {
+-        top_right_corner_radius = 0;
+-        bottom_right_corner_radius = 0;
+-      } else if (delegate_->IsRightSplitTab()) {
+-        top_left_corner_radius = 0;
+-        bottom_left_corner_radius = 0;
+-      }
+-    }
+-
+     // Radii are clockwise from top left.
+     const SkVector radii[4] = {
+         SkVector(top_left_corner_radius, top_left_corner_radius),
+@@ -408,19 +374,6 @@ gfx::Insets HorizontalTabStyleViews::Get
+   gfx::Insets base_style_insets = tab_style()->GetContentsInsets();
+   gfx::Insets split_insets = gfx::Insets(0);
+ 
+-  // For split tabs, remove insets equal to the total separator width between
+-  // them.
+-  const float total_separator_width =
+-      tab_style()->GetSeparatorMargins().left() +
+-      tab_style()->GetSeparatorSize().width() +
+-      tab_style()->GetSeparatorMargins().right();
+-  if (delegate_->IsRightSplitTab()) {
+-    split_insets.set_left(total_separator_width / -2);
+-  }
+-  if (delegate_->IsLeftSplitTab()) {
+-    split_insets.set_right(total_separator_width / -2);
+-  }
+-
+   gfx::Insets insets =
+       gfx::Insets::TLBR(
+           0, 0, GetLayoutConstant(LayoutConstant::kTabstripToolbarOverlap), 0) +
+@@ -656,25 +609,13 @@ float HorizontalTabStyleViews::GetHoverO
+ }
+ 
+ int HorizontalTabStyleViews::GetStrokeThickness() const {
+-  if (delegate_->GetGroup().has_value() && !delegate_->IsInFocusedGroup() &&
+-      delegate_->IsActive()) {
+-    return TabGroupStyle::GetUnderlineStrokeThickness();
+-  }
+-
+-  if (delegate_->IsActive()) {
+-    return delegate_->GetStrokeThickness();
+-  }
+-
+-  if (delegate_->IsPinned() && tabs::IsNewHorizontalPinnedTabStylingEnabled()) {
+-    return 1;
+-  }
+-
+   return 0;
+ }
+ 
+ SkPath HorizontalTabStyleViews::GetOverlinePath(float scale) const {
+-  return GetPath(TabStyle::PathType::kBorder, scale,
+-                 {.should_paint_extension = false});
++  // Tabs are detached from the toolbar, so the tab group line stays below the
++  // active tab instead of going over it.
++  return SkPath();
+ }
+ 
+ bool HorizontalTabStyleViews::ShouldPaintTabBackgroundColor(
+@@ -781,7 +722,7 @@ void HorizontalTabStyleViews::PaintTabBa
+     cc::PaintFlags flags;
+     flags.setAntiAlias(true);
+ 
+-    flags.setColor(GetCurrentTabBackgroundColor(selection_state, false));
++    flags.setColor(GetCurrentTabBackgroundColor(selection_state, hovered));
+     canvas->DrawRect(gfx::ScaleToEnclosingRect(
+                          delegate_->GetView()->GetLocalBounds(), scale),
+                      flags);
+@@ -805,9 +746,6 @@ void HorizontalTabStyleViews::PaintTabBa
+                                              browser_view, image);
+   }
+ 
+-  if (hovered) {
+-    PaintBackgroundHover(canvas, scale);
+-  }
+ }
+ 
+ void HorizontalTabStyleViews::PaintBackgroundHover(gfx::Canvas* canvas,
+--- a/chrome/browser/ui/views/tabs/tab.cc
++++ b/chrome/browser/ui/views/tabs/tab.cc
+@@ -115,10 +115,7 @@ namespace {
+ // transitioning a tab from normal to pinned tab.
+ constexpr int kPinnedTabExtraWidthToRenderAsNormal = 30;
+ 
+-// Additional padding of close button to the right of the tab
+-// indicator when `extra_alert_indicator_padding_` is true.
+-constexpr int kTabAlertIndicatorCloseButtonPaddingAdjustmentTouchUI = 8;
+-constexpr int kTabAlertIndicatorCloseButtonPaddingAdjustment = 4;
++constexpr int kIndicatorPadding = 2;
+ 
+ bool g_show_hover_card_on_mouse_hover = true;
+ 
+@@ -517,7 +514,10 @@ void Tab::Layout(PassKey) {
+ 
+   // The bounds for the favicon will include extra width for the attention
+   // indicator, but visually it will be smaller at kFaviconSize wide.
+-  gfx::Rect favicon_bounds(start, contents_rect.y(), 0, 0);
++  gfx::Rect favicon_bounds(
++      start,
++      contents_rect.y() + Center(contents_rect.height(), gfx::kFaviconSize),
++      0, 0);
+   if (showing_icon_) {
+     if (center_icon_) {
+       // When centering the favicon, the favicon is allowed to escape the normal
+@@ -574,19 +574,15 @@ void Tab::Layout(PassKey) {
+   }
+   close_button_->SetVisible(showing_close_button_);
+ 
++  int alert_indicator_right = contents_rect.right();
+   if (showing_alert_indicator_) {
+-    int right = contents_rect.right();
+-    if (showing_close_button_) {
+-      right = close_x;
+-      if (extra_alert_indicator_padding_) {
+-        right -= ui::TouchUiController::Get()->touch_ui()
+-                     ? kTabAlertIndicatorCloseButtonPaddingAdjustmentTouchUI
+-                     : kTabAlertIndicatorCloseButtonPaddingAdjustment;
+-      }
++    int alert_left = start;
++    if (showing_icon_) {
++      alert_left = favicon_bounds.right() + kIndicatorPadding;
+     }
+     const gfx::Size image_size = alert_indicator_button_->GetPreferredSize();
+     gfx::Rect bounds(
+-        std::max(contents_rect.x(), right - image_size.width()),
++        alert_left,
+         contents_rect.y() + Center(contents_rect.height(), image_size.height()),
+         image_size.width(), image_size.height());
+     if (center_icon_) {
+@@ -597,6 +593,7 @@ void Tab::Layout(PassKey) {
+       MaybeAdjustLeftForPinnedTab(&bounds, bounds.width());
+     }
+     alert_indicator_button_->SetBoundsRect(bounds);
++    alert_indicator_right = bounds.right();
+   }
+   alert_indicator_button_->UpdateAlertIndicatorAnimation();
+   alert_indicator_button_->SetVisible(showing_alert_indicator_);
+@@ -610,7 +607,9 @@ void Tab::Layout(PassKey) {
+ 
+   if (show_title) {
+     int title_left = start;
+-    if (showing_icon_) {
++    if (showing_alert_indicator_) {
++      title_left = alert_indicator_right + kIndicatorPadding;
++    } else if (showing_icon_) {
+       // When computing the spacing from the favicon, don't count the actual
+       // icon view width (which will include extra room for the alert
+       // indicator), but rather the normal favicon width which is what it will
+@@ -621,9 +620,7 @@ void Tab::Layout(PassKey) {
+       title_left = std::max(title_left, after_favicon);
+     }
+     int title_right = contents_rect.right();
+-    if (showing_alert_indicator_) {
+-      title_right = alert_indicator_button_->x() - after_title_padding;
+-    } else if (showing_close_button_) {
++    if (showing_close_button_) {
+       // Allow the title to overlay the close button's empty border padding.
+       title_right = close_x - after_title_padding;
+     }
+@@ -1364,7 +1361,7 @@ void Tab::UpdateIconVisibility() {
+   const int close_button_width =
+       GetLayoutConstant(LayoutConstant::kTabCloseButtonSize) +
+       GetLayoutConstant(LayoutConstant::kTabAfterTitlePadding);
+-  const bool large_enough_for_close_button =
++  const bool large_enough_for_close_button = mouse_hovered_ &&
+       available_width >= (touch_ui ? kTouchMinimumContentsWidthForCloseButtons
+                                    : kMinimumContentsWidthForCloseButtons);
+ 
+@@ -1426,7 +1423,7 @@ void Tab::UpdateIconVisibility() {
+     }
+ 
+     showing_close_button_ =
+-        should_show_close_button && large_enough_for_close_button &&
++        !closing_ && should_show_close_button && large_enough_for_close_button &&
+         !(declutter_eligible &&
+           features::kTabStripDeclutterInactiveTabCloseHideEnabled.Get() &&
+           available_width <=
+@@ -1461,10 +1458,6 @@ void Tab::UpdateIconVisibility() {
+       center_icon_ = true;
+     }
+   }
+-
+-  extra_alert_indicator_padding_ = showing_alert_indicator_ &&
+-                                   showing_close_button_ &&
+-                                   large_enough_for_close_button;
+ }
+ 
+ bool Tab::ShouldRenderAsNormalTab() const {
+@@ -1484,15 +1477,29 @@ void Tab::UpdateTabIconAttention() {
+ }
+ 
+ int Tab::GetWidthOfLargestSelectableRegion() const {
+-  // Assume the entire region to the left of the alert indicator and/or close
+-  // buttons is available for click-to-select.  If neither are visible, the
+-  // entire tab region is available.
+-  const int indicator_left = alert_indicator_button_->GetVisible()
+-                                 ? alert_indicator_button_->x()
+-                                 : width();
+-  const int close_button_left =
+-      close_button_->GetVisible() ? close_button_->x() : width();
+-  return std::min(indicator_left, close_button_left);
++  // Returns the rightmost boundary of the selectable region, aka
++  // the space where the user can click to select the tab.
++  //
++  // This area is between the alert indicator (if visible) and the close
++  // button (if visible). It's used by AlertIndicatorButton to determine
++  // if there's enough safe click area to enable the mute toggle on
++  // inactive tabs.
++
++  int selectable_region = width();
++
++  if (!ShouldRenderAsNormalTab()) {
++    return selectable_region;
++  }
++
++  if (alert_indicator_button_->GetVisible()) {
++    selectable_region = alert_indicator_button_->bounds().right();
++  }
++
++  if (close_button_->GetVisible()) {
++    selectable_region = std::min(selectable_region, close_button_->x());
++  }
++
++  return selectable_region;
+ }
+ 
+ void Tab::UpdateForegroundColors() {
+--- a/chrome/browser/ui/views/tabs/tab.h
++++ b/chrome/browser/ui/views/tabs/tab.h
+@@ -76,7 +76,7 @@ class Tab : public gfx::AnimationDelegat
+   // When the content's width of the tab shrinks to below this size we should
+   // hide the close button on inactive tabs. Any smaller and they're too easy
+   // to hit on accident.
+-  static constexpr int kMinimumContentsWidthForCloseButtons = 68;
++  static constexpr int kMinimumContentsWidthForCloseButtons = 56;
+   static constexpr int kTouchMinimumContentsWidthForCloseButtons = 100;
+ 
+   // Sets whether hover cards should appear on mouse hover. Used in browser
+--- a/chrome/browser/ui/views/tabs/tab_group_highlight.cc
++++ b/chrome/browser/ui/views/tabs/tab_group_highlight.cc
+@@ -50,35 +50,7 @@ void TabGroupHighlight::OnPaint(gfx::Can
+ }
+ 
+ SkPath TabGroupHighlight::GetPath() const {
+-  // This path imitates the shape of a tab (see GM2TabStyle::GetPath()). It
+-  // doesn't reuse the exact same GetPath() function because it doesn't need
+-  // much of the complexity there. Group highlights only appear on group drag,
+-  // which is a well-scoped interaction. A dragging group doesn't nestle in with
+-  // the tabs around it, so there are no special cases needed when determining
+-  // its shape.
+-  const int corner_radius = TabStyle::Get()->GetBottomCornerRadius();
+-  const int top = GetLayoutConstant(LayoutConstant::kTabStripPadding);
+-
+-  return SkPathBuilder()
+-      .moveTo(0, bounds().height())
+-      .arcTo(SkVector(corner_radius, corner_radius), 0,
+-             SkPathBuilder::kSmall_ArcSize, SkPathDirection::kCCW,
+-             SkPoint(corner_radius, bounds().height() - corner_radius))
+-      .lineTo(corner_radius, top + corner_radius)
+-      .arcTo(SkVector(corner_radius, corner_radius), 0,
+-             SkPathBuilder::kSmall_ArcSize, SkPathDirection::kCW,
+-             SkPoint(2 * corner_radius, top))
+-      .lineTo(bounds().width() - 2 * corner_radius, top)
+-      .arcTo(SkVector(corner_radius, corner_radius), 0,
+-             SkPathBuilder::kSmall_ArcSize, SkPathDirection::kCW,
+-             SkPoint(bounds().width() - corner_radius, top + corner_radius))
+-      .lineTo(bounds().width() - corner_radius,
+-              bounds().height() - corner_radius)
+-      .arcTo(SkVector(corner_radius, corner_radius), 0,
+-             SkPathBuilder::kSmall_ArcSize, SkPathDirection::kCCW,
+-             SkPoint(bounds().width(), bounds().height()))
+-      .close()
+-      .detach();
++  return {};
+ }
+ 
+ BEGIN_METADATA(TabGroupHighlight)
+--- a/chrome/browser/ui/views/tabs/tab/tab_close_button.cc
++++ b/chrome/browser/ui/views/tabs/tab/tab_close_button.cc
+@@ -42,6 +42,15 @@ gfx::Size GetButtonSize() {
+   return gfx::Size(button_size, button_size);
+ }
+ 
++const gfx::Insets kInkDropInsets = gfx::Insets::VH(1, 0);
++constexpr int kCornerRadius = 4;
++
++// Spacious density uses the whole button, including its padding, as the hit
++// target and the highlight. The button is square, so keep the highlight square
++// too.
++gfx::Insets GetInkDropInsets() {
++  return IsSpaciousUiDensity() ? gfx::Insets(1) : kInkDropInsets;
++}
+ }  // namespace
+ 
+ TabCloseButton::TabCloseButton(PressedCallback pressed_callback,
+@@ -76,9 +85,10 @@ TabCloseButton::TabCloseButton(PressedCa
+   // but needs to be explicitly mirrored for RTL.
+   // TODO(http://crbug.com/40120351): Make ink drops in RTL work the same way as
+   // focus rings.
++
+   auto ink_drop_highlight_path =
+-      std::make_unique<views::CircleHighlightPathGenerator>(gfx::Insets());
+-  ink_drop_highlight_path->set_use_contents_bounds(true);
++      std::make_unique<views::RoundRectHighlightPathGenerator>(GetInkDropInsets(), kCornerRadius);
++  ink_drop_highlight_path->set_use_contents_bounds(!IsSpaciousUiDensity());
+   ink_drop_highlight_path->set_use_mirrored_rect(true);
+   views::HighlightPathGenerator::Install(this,
+                                          std::move(ink_drop_highlight_path));
+@@ -87,8 +97,8 @@ TabCloseButton::TabCloseButton(PressedCa
+   // TODO(http://crbug.com/40120351): Once this bug is solved and explicit
+   // mirroring for ink drops is not needed, we can combine these two.
+   auto ring_highlight_path =
+-      std::make_unique<views::CircleHighlightPathGenerator>(gfx::Insets());
+-  ring_highlight_path->set_use_contents_bounds(true);
++      std::make_unique<views::RoundRectHighlightPathGenerator>(GetInkDropInsets(), kCornerRadius);
++  ring_highlight_path->set_use_contents_bounds(!IsSpaciousUiDensity());
+   views::FocusRing::Get(this)->SetPathGenerator(std::move(ring_highlight_path));
+ 
+   UpdateIcon();
+@@ -179,8 +189,10 @@ views::View* TabCloseButton::TargetForRe
+     return ViewTargeterDelegate::TargetForRect(root, rect);
+   }
+ 
+-  // Ignore the padding set on the button.
+-  gfx::Rect contents_bounds = GetMirroredRect(GetContentsBounds());
++  // Ignore the padding set on the button, except in spacious density.
++  gfx::Rect contents_bounds = IsSpaciousUiDensity()
++                                  ? GetLocalBounds()
++                                  : GetMirroredRect(GetContentsBounds());
+ 
+ #if defined(USE_AURA)
+   // Include the padding in hit-test for touch events.
+@@ -201,8 +213,12 @@ views::View* TabCloseButton::TargetForRe
+ }
+ 
+ bool TabCloseButton::GetHitTestMask(SkPath* mask) const {
+-  // We need to define this so hit-testing won't include the border region.
+-  *mask = SkPath::Rect(gfx::RectToSkRect(GetMirroredRect(GetContentsBounds())));
++  // We need to define this so hit-testing won't include the border region,
++  // except in spacious density.
++  const gfx::Rect bounds = IsSpaciousUiDensity()
++                               ? GetLocalBounds()
++                               : GetMirroredRect(GetContentsBounds());
++  *mask = SkPath::Rect(gfx::RectToSkRect(bounds));
+   return true;
+ }
+ void TabCloseButton::UpdateIcon() {
+--- a/chrome/browser/ui/views/tabs/common/tab_group_style.cc
++++ b/chrome/browser/ui/views/tabs/common/tab_group_style.cc
+@@ -112,7 +112,7 @@ gfx::Point TabGroupStyle::GetTitleChipOf
+       GetLayoutConstant(LayoutConstant::kTabStripHeight) -
+       chip_height.value_or(GetEmptyChipSize()) -
+       GetLayoutConstant(LayoutConstant::kTabstripToolbarOverlap);
+-  return gfx::Point(GetLeadingGroupHeaderPadding(), total_space / 2);
++  return gfx::Point(TabStyle::Get()->GetTabOverlap() + 2, total_space / 2);
+ }
+ 
+ // static
+@@ -155,6 +155,9 @@ int TabGroupStyle::GetUnderlineStrokeThi
+ 
+ // static
+ int TabGroupStyle::GetUnderlineStrokeInset() {
+-  return TabStyle::Get()->GetTabOverlap() - GetTabGroupOverlapAdjustment() +
++  // The underline perfectly aligns when it starts 1px outside of the
++  // tab overlap area (6px).
++  const int visual_alignment = 7;
++  return TabStyle::Get()->GetTabOverlap() - visual_alignment +
+          GetUnderlineStrokeThickness();
+ }
+--- a/chrome/browser/ui/views/tabs/tab_group_underline.cc
++++ b/chrome/browser/ui/views/tabs/tab_group_underline.cc
+@@ -73,22 +73,20 @@ gfx::Insets TabGroupUnderline::GetInsets
+   // the group, and may be the right boundary if the group is collapsed.
+   const TabGroupHeader* const header =
+       views::AsViewClass<TabGroupHeader>(sibling_view);
++
++  const int left_offset = 8;
++  const int right_offset = left_offset - 3;
+   if (header) {
+-    return gfx::Insets::TLBR(0, TabGroupUnderline::GetStrokeInset(), 0,
+-                             TabGroupUnderline::GetStrokeInset());
++    return gfx::Insets::TLBR(0, TabGroupUnderline::GetStrokeInset() + left_offset,
++                             0, TabGroupUnderline::GetStrokeInset() + right_offset);
+   }
+ 
+   const Tab* const tab = views::AsViewClass<Tab>(sibling_view);
+   CHECK(tab, base::NotFatalUntil::M162);
+ 
+-  // Active tabs need the rounded bits of the underline poking out the sides.
+-  if (tab->IsActive()) {
+-    return gfx::Insets::TLBR(0, -kStrokeThickness, 0, -kStrokeThickness);
+-  }
+-
+   // Inactive tabs are inset like group headers.
+-  const int left_inset = TabGroupUnderline::GetStrokeInset();
+-  const int right_inset = TabGroupUnderline::GetStrokeInset();
++  const int left_inset = TabGroupUnderline::GetStrokeInset() + left_offset;
++  const int right_inset = TabGroupUnderline::GetStrokeInset() + right_offset;
+ 
+   return gfx::Insets::TLBR(0, left_inset, 0, right_inset);
+ }
+--- a/chrome/browser/ui/views/tabs/tab_group_underline.h
++++ b/chrome/browser/ui/views/tabs/tab_group_underline.h
+@@ -25,8 +25,7 @@ class TabGroupUnderline : public views::
+   METADATA_HEADER(TabGroupUnderline, views::View)
+ 
+  public:
+-  static constexpr int kStrokeThickness =
+-      views::FocusRing::kDefaultHaloThickness;
++  static constexpr int kStrokeThickness = 2;
+ 
+   static int GetStrokeInset();
+ 
+--- a/chrome/browser/ui/views/tabs/tab_group_header.cc
++++ b/chrome/browser/ui/views/tabs/tab_group_header.cc
+@@ -29,6 +29,7 @@
+ #include "chrome/browser/ui/tabs/tab_group_attention_indicator.h"
+ #include "chrome/browser/ui/tabs/tab_group_data.h"
+ #include "chrome/browser/ui/tabs/tab_group_features.h"
++#include "chrome/browser/ui/tabs/tab_group_theme.h"
+ #include "chrome/browser/ui/tabs/tab_style.h"
+ #include "chrome/browser/ui/tabs/vertical_tab_strip_state_controller.h"
+ #include "chrome/browser/ui/ui_features.h"
+@@ -651,13 +652,18 @@ std::u16string_view TabGroupHeader::GetT
+ 
+ int TabGroupHeader::GetDesiredWidth() const {
+   const int overlap_margin = group_style_->GetTabGroupViewOverlap() * 2;
+-  return overlap_margin + GetUnfocusChipWidthWithGap() + title_chip_->width();
++  const int extra_padding = 8;
++  return overlap_margin + extra_padding + GetUnfocusChipWidthWithGap() +
++         title_chip_->width();
+ }
+ 
+ int TabGroupHeader::GetChipHeight() const {
+   const bool is_focused =
+       is_ephemeral_ ||
+       tab_slot_controller_->GetFocusedGroup() == group().value();
++  if (!is_focused && IsSpaciousUiDensity()) {
++    return 24;
++  }
+   return is_focused ? TabGroupStyle::GetFocusedChipHeight()
+                     : TabGroupStyle::GetEmptyChipSize();
+ }
+@@ -762,15 +768,19 @@ void TabGroupHeader::UpdateIsCollapsed()
+ }
+ 
+ void TabGroupHeader::CreateHeaderWithoutTitle() {
+-  const int chip_height = GetChipHeight();
+-  const int chip_y = GetChipY();
+-  const int empty_width = chip_height;
+-  const gfx::Point empty_origin =
+-      TabGroupStyle::GetTitleChipOffset(std::nullopt);
+-
+   const bool is_focused =
+       is_ephemeral_ ||
+       tab_slot_controller_->GetFocusedGroup() == group().value();
++  const gfx::Point empty_origin =
++      TabGroupStyle::GetTitleChipOffset(std::nullopt);
++  // Unfocused empty chips stay square in spacious density.
++  const bool use_empty_chip_size = !is_focused && IsSpaciousUiDensity();
++  const int chip_height = use_empty_chip_size
++                              ? TabGroupStyle::GetEmptyChipSize()
++                              : GetChipHeight();
++  const int chip_y = use_empty_chip_size ? empty_origin.y() : GetChipY();
++  const int empty_width = chip_height;
++
+   const float radius = is_focused ? TabGroupStyle::GetFocusedChipCornerRadius()
+                                   : TabGroupStyle::GetChipCornerRadius();
+   const gfx::RoundedCornersF radii =
+--- a/media/base/media_switches.cc
++++ b/media/base/media_switches.cc
+@@ -557,7 +557,7 @@ BASE_FEATURE(kDocumentPictureInPictureRe
+ BASE_FEATURE(kEnableRtcpReporting, base::FEATURE_ENABLED_BY_DEFAULT);
+ 
+ // Enables user control over muting tab audio from the tab strip.
+-BASE_FEATURE(kEnableTabMuting, base::FEATURE_DISABLED_BY_DEFAULT);
++BASE_FEATURE(kEnableTabMuting, base::FEATURE_ENABLED_BY_DEFAULT);
+ 
+ // Enables tracking the occlusion of HW secure encrypted video elements.
+ // The HW secure check is OS agnostic, but this switch is currently only
+--- a/chrome/browser/ui/views/tabs/tab/alert_indicator_button.cc
++++ b/chrome/browser/ui/views/tabs/tab/alert_indicator_button.cc
+@@ -236,27 +236,8 @@ void AlertIndicatorButton::TransitionToA
+     UpdateIconForAlertState(next_state.value());
+   }
+ 
+-  if ((alert_state_ == tabs::TabAlert::kAudioPlaying &&
+-       next_state == tabs::TabAlert::kAudioMuting) ||
+-      (alert_state_ == tabs::TabAlert::kAudioMuting &&
+-       next_state == tabs::TabAlert::kAudioPlaying)) {
+-    // Instant user feedback: No fade animation.
+-    showing_alert_state_ = next_state;
+-    fade_animation_.reset();
+-  } else {
+-    if (!next_state) {
+-      showing_alert_state_ = alert_state_;  // Fading-out indicator.
+-    } else {
+-      showing_alert_state_ = next_state;  // Fading-in to next indicator.
+-    }
+-    fade_animation_ = CreateTabAlertIndicatorFadeAnimation(next_state);
+-    if (!fade_animation_delegate_) {
+-      fade_animation_delegate_ = std::make_unique<FadeAnimationDelegate>(this);
+-    }
+-    fade_animation_->set_delegate(fade_animation_delegate_.get());
+-    fade_animation_->Start();
+-  }
+-
++  showing_alert_state_ = next_state;
++  fade_animation_.reset();
+   alert_state_ = next_state;
+ 
+   if (previous_alert_showing_state != showing_alert_state_) {
+@@ -427,20 +408,7 @@ bool AlertIndicatorButton::IsTriggerable
+ }
+ 
+ void AlertIndicatorButton::PaintButtonContents(gfx::Canvas* canvas) {
+-  double opaqueness = 1.0;
+-  if (fade_animation_) {
+-    opaqueness = fade_animation_->GetCurrentValue();
+-    if (!alert_state_) {
+-      opaqueness = 1.0 - opaqueness;  // Fading out, not in.
+-    }
+-  }
+-  if (opaqueness < 1.0) {
+-    canvas->SaveLayerAlpha(opaqueness * SK_AlphaOPAQUE);
+-  }
+   ImageButton::PaintButtonContents(canvas);
+-  if (opaqueness < 1.0) {
+-    canvas->Restore();
+-  }
+ }
+ 
+ gfx::ImageSkia AlertIndicatorButton::GetImageToPaint() {
+--- a/chrome/browser/ui/views/tabs/shared/tab_strip_flat_edge_button.cc
++++ b/chrome/browser/ui/views/tabs/shared/tab_strip_flat_edge_button.cc
+@@ -201,13 +201,9 @@ void TabStripFlatEdgeButton::OnThemeChan
+   if (should_show_label_) {
+     UpdateLabelColor();
+   }
+-  const bool frame_active = GetWidget() && GetWidget()->ShouldPaintAsActive();
+   ConfigureToolbarInkdropForRefresh2023(
+-      this,
+-      frame_active ? kColorTabStripControlButtonInkDrop
+-                   : kColorTabStripControlButtonInkDropFrameInactive,
+-      frame_active ? kColorTabStripControlButtonInkDropRipple
+-                   : kColorTabStripControlButtonInkDropRippleFrameInactive);
++      this, kColorTabBackgroundInactiveHoverFrameActive,
++      kColorTabBackgroundActiveFrameActive);
+ }
+ 
+ bool TabStripFlatEdgeButton::GetHitTestMask(SkPath* mask) const {
+@@ -291,14 +287,14 @@ void TabStripFlatEdgeButton::RemovedFrom
+ 
+ ui::ColorId TabStripFlatEdgeButton::GetForegroundColor() const {
+   return GetWidget() && GetWidget()->ShouldPaintAsActive()
+-             ? kColorTabSearchButtonCRForegroundFrameActive
+-             : kColorTabSearchButtonCRForegroundFrameInactive;
++             ? kColorNewTabButtonCRForegroundFrameActive
++             : kColorNewTabButtonCRForegroundFrameInactive;
+ }
+ 
+ ui::ColorId TabStripFlatEdgeButton::GetBackgroundColor() const {
+   return GetWidget() && GetWidget()->ShouldPaintAsActive()
+-             ? kColorNewTabButtonCRBackgroundFrameActive
+-             : kColorNewTabButtonCRBackgroundFrameInactive;
++             ? kColorTabBackgroundInactiveFrameActive
++             : kColorTabBackgroundInactiveFrameInactive;
+ }
+ 
+ gfx::RoundedCornersF TabStripFlatEdgeButton::GetButtonCornerRadii() const {
+--- a/chrome/browser/ui/views/tabs/tab_strip_control_button.cc
++++ b/chrome/browser/ui/views/tabs/tab_strip_control_button.cc
+@@ -104,20 +104,20 @@ TabStripControlButton::TabStripControlBu
+   SetImageCentered(true);
+   SetEventTargeter(std::make_unique<views::ViewTargeter>(this));
+ 
+-  foreground_frame_active_color_id_ = kColorTabForegroundInactiveFrameActive;
++  foreground_frame_active_color_id_ = kColorNewTabButtonCRForegroundFrameActive;
+   foreground_frame_inactive_color_id_ =
+       kColorNewTabButtonCRForegroundFrameInactive;
+-  background_frame_active_color_id_ = kColorNewTabButtonBackgroundFrameActive;
++  background_frame_active_color_id_ = kColorTabBackgroundInactiveFrameActive;
+   background_frame_inactive_color_id_ =
+-      kColorNewTabButtonBackgroundFrameInactive;
++      kColorTabBackgroundInactiveFrameInactive;
+ 
+-  inkdrop_hover_frame_active_color_id_ = kColorTabStripControlButtonInkDrop;
++  inkdrop_hover_frame_active_color_id_ =
++      kColorTabBackgroundInactiveHoverFrameActive;
+   inkdrop_hover_frame_inactive_color_id_ =
+-      kColorTabStripControlButtonInkDropFrameInactive;
+-  inkdrop_ripple_frame_active_color_id_ =
+-      kColorTabStripControlButtonInkDropRipple;
++      kColorTabBackgroundInactiveHoverFrameInactive;
++  inkdrop_ripple_frame_active_color_id_ = kColorTabBackgroundActiveFrameActive;
+   inkdrop_ripple_frame_inactive_color_id_ =
+-      kColorTabStripControlButtonInkDropRippleFrameInactive;
++      kColorTabBackgroundActiveFrameInactive;
+ 
+   UpdateIcon();
+   SetHorizontalAlignment(gfx::ALIGN_CENTER);
+--- a/chrome/browser/ui/views/tabs/common/tab_view_horizontal_layout.cc
++++ b/chrome/browser/ui/views/tabs/common/tab_view_horizontal_layout.cc
+@@ -4,6 +4,7 @@
+ 
+ #include "chrome/browser/ui/views/tabs/common/tab_view_horizontal_layout.h"
+ 
++#include "base/command_line.h"
+ #include "chrome/browser/glic/browser_ui/tab_underline_view.h"
+ #include "chrome/browser/ui/layout_constants.h"
+ #include "chrome/browser/ui/ui_features.h"
+@@ -25,13 +26,9 @@ namespace {
+ // When the content's width of the tab shrinks to below this size we should
+ // hide the close button on inactive tabs. Any smaller and they're too easy
+ // to hit on accident.
+-static constexpr int kMinimumContentsWidthForCloseButtons = 68;
+ static constexpr int kTouchMinimumContentsWidthForCloseButtons = 100;
+ 
+-// Additional padding of close button to the right of the tab
+-// indicator when `extra_alert_indicator_padding` is true.
+-constexpr int kTabAlertIndicatorCloseButtonPaddingAdjustmentTouchUI = 8;
+-constexpr int kTabAlertIndicatorCloseButtonPaddingAdjustment = 4;
++constexpr int kIndicatorPadding = 2;
+ 
+ // Returns the coordinate for an object of size `item_size` centered in a region
+ // of size `size`, biasing towards placing any extra space ahead of the object.
+@@ -122,7 +119,10 @@ views::ProposedLayout TabViewHorizontalL
+ 
+   // The bounds for the favicon will include extra width for the attention
+   // indicator, but visually it will be smaller at kFaviconSize wide.
+-  gfx::Rect favicon_bounds(start, contents_rect.y(), 0, 0);
++  gfx::Rect favicon_bounds(
++      start,
++      contents_rect.y() + Center(contents_rect.height(), gfx::kFaviconSize),
++      0, 0);
+   if (showing_icon) {
+     if (center_icon) {
+       // When centering the favicon, the favicon is allowed to escape the normal
+@@ -180,18 +180,13 @@ views::ProposedLayout TabViewHorizontalL
+ 
+   gfx::Rect alert_indicator_bounds;
+   if (showing_alert_indicator) {
+-    int right = contents_rect.right();
+-    if (showing_close_button) {
+-      right = close_x;
+-      if (extra_alert_indicator_padding) {
+-        right -= ui::TouchUiController::Get()->touch_ui()
+-                     ? kTabAlertIndicatorCloseButtonPaddingAdjustmentTouchUI
+-                     : kTabAlertIndicatorCloseButtonPaddingAdjustment;
+-      }
++    int alert_left = start;
++    if (showing_icon) {
++      alert_left = favicon_bounds.right() + kIndicatorPadding;
+     }
+     const gfx::Size image_size = TabView().alert_indicator_->GetPreferredSize();
+     alert_indicator_bounds = gfx::Rect(
+-        std::max(contents_rect.x(), right - image_size.width()),
++        alert_left,
+         contents_rect.y() + Center(contents_rect.height(), image_size.height()),
+         image_size.width(), image_size.height());
+     if (center_icon) {
+@@ -209,7 +204,9 @@ views::ProposedLayout TabViewHorizontalL
+   gfx::Rect title_bounds;
+   if (show_title) {
+     int title_left = start;
+-    if (showing_icon) {
++    if (showing_alert_indicator) {
++      title_left = alert_indicator_bounds.right() + kIndicatorPadding;
++    } else if (showing_icon) {
+       // When computing the spacing from the favicon, don't count the actual
+       // icon view width (which will include extra room for the alert
+       // indicator), but rather the normal favicon width which is what it will
+@@ -221,11 +218,9 @@ views::ProposedLayout TabViewHorizontalL
+       title_left = std::max(title_left, after_favicon);
+     }
+     int title_right = contents_rect.right();
+-    if (showing_alert_indicator) {
+-      title_right = alert_indicator_bounds.x() - after_title_padding;
+-    } else if (showing_close_button) {
++    if (showing_close_button) {
+       // Allow the title to overlay the close button's empty border padding.
+-      title_right = close_x;
++      title_right = close_x - after_title_padding;
+     }
+     const int title_width = std::max(title_right - title_left, 0);
+     // The Label will automatically center the font's cap height within the
+@@ -300,13 +295,19 @@ TabViewHorizontalLayout::CalculateChildV
+   const bool large_enough_for_close_button =
+       available_width >= (touch_ui ? kTouchMinimumContentsWidthForCloseButtons
+                                    : kMinimumContentsWidthForCloseButtons);
++  // Inactive tabs only show the close button while hovered or focused.
++  const bool hovered_or_focused =
++      TabView().hovered_ || TabView().HasFocus() ||
++      (TabView().close_button_ && TabView().close_button_->HasFocus());
+ 
+   const bool declutter_eligible =
+       features::IsTabStripDeclutterEnabled() &&
+       !(TabView().hovered_ || TabView().HasFocus() ||
+         (TabView().close_button_ && TabView().close_button_->HasFocus()));
+ 
+-  bool should_show_close_button = true;
++  bool should_show_close_button =
++      !base::CommandLine::ForCurrentProcess()->HasSwitch(
++          "hide-tab-close-buttons");
+ #if BUILDFLAG(IS_CHROMEOS)
+   // Hide tab close button for OnTask if locked. Only applicable for non-web
+   // browser scenarios.
+@@ -360,7 +361,8 @@ TabViewHorizontalLayout::CalculateChildV
+       available_width -= favicon_width;
+     }
+     showing_close_button =
+-        should_show_close_button && large_enough_for_close_button &&
++        !TabView().IsClosing() && should_show_close_button &&
++        hovered_or_focused && large_enough_for_close_button &&
+         !(declutter_eligible &&
+           features::kTabStripDeclutterInactiveTabCloseHideEnabled.Get() &&
+           available_width <=
+@@ -377,13 +379,13 @@ TabViewHorizontalLayout::CalculateChildV
+       showing_icon = !showing_alert_indicator && has_favicon;
+ 
+       // See comments near top of function on why this conditional is here.
+-      if (showing_alert_indicator || showing_icon) {
++      if (!TabView().IsClosing() && (showing_alert_indicator || showing_icon)) {
+         center_icon = true;
+       }
+     }
+   }
+ 
+-  if (features::IsTabStripDeclutterEnabled()) {
++  if (!TabView().IsClosing() && features::IsTabStripDeclutterEnabled()) {
+     const int max_width_to_center_icon =
+         GetLayoutConstant(LayoutConstant::kTabPreTitlePadding) +
+         GetLayoutConstant(LayoutConstant::kTabAfterTitlePadding);
+--- a/chrome/browser/ui/views/tabs/common/tab_view.cc
++++ b/chrome/browser/ui/views/tabs/common/tab_view.cc
+@@ -576,6 +576,9 @@ SkPath TabView::GetPath() const {
+ void TabView::Layout(PassKey) {
+   LayoutSuperclass<views::View>(this);
+   alert_indicator_->UpdateAlertIndicatorAnimation();
++  // Click-to-mute depends on the tab width and the close button, which can
++  // change without moving the alert indicator on the leading edge.
++  alert_indicator_->UpdateEnabledForMuteToggle();
+   if (orientation_ == TabStripOrientation::kHorizontal) {
+     icon_->ResizeDiscardIndicatorRadiusForWidth(
+         width() - 2 * tab_styling()->tab_style()->GetBottomExtensionWidth());
+@@ -1031,7 +1034,13 @@ bool TabView::ShouldEnableMuteToggle(int
+     return false;
+   }
+ 
+-  return alert_indicator_->x() >= required_width;
++  // The alert indicator is on the leading edge, after the favicon. Measure
++  // the selectable title area between it and the trailing close button (or
++  // the tab edge when the close button is hidden).
++  const int selectable_region_end =
++      close_button_->GetVisible() ? close_button_->x() : width();
++  return selectable_region_end - alert_indicator_->bounds().right() >=
++         required_width;
+ }
+ 
+ void TabView::ToggleTabAudioMute() {
+--- a/chrome/browser/ui/views/tabs/common/tab_view_horizontal_layout.h
++++ b/chrome/browser/ui/views/tabs/common/tab_view_horizontal_layout.h
+@@ -10,6 +10,10 @@
+ class TabViewHorizontalLayout : public TabView::LayoutManager,
+                                 public gfx::AnimationDelegate {
+  public:
++  // Inactive tabs hide the close button when their contents are narrower than
++  // this.
++  static constexpr int kMinimumContentsWidthForCloseButtons = 56;
++
+   TabViewHorizontalLayout();
+   TabViewHorizontalLayout(const TabViewHorizontalLayout&) = delete;
+   TabViewHorizontalLayout& operator=(const TabViewHorizontalLayout&) = delete;

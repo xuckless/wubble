@@ -1,0 +1,48 @@
+This Source Code Form is subject to the terms of the Mozilla Public
+License, v. 2.0. If a copy of the MPL was not distributed with this file,
+You can obtain one at https://mozilla.org/MPL/2.0/.
+
+Copyright (c) 2019, The Brave Authors
+Copyright (c) 2025, The Helium Authors
+
+Alternatively, the contents of this file may be used under the terms
+of the GNU General Public License Version 3, as described below:
+
+Copyright (C) 2025 The Helium Authors
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with this program.  If not, see <http://www.gnu.org/licenses/>.
+
+--- a/chrome/app/generated_resources.grd
++++ b/chrome/app/generated_resources.grd
+@@ -11115,6 +11115,20 @@ Check your passwords anytime in <ph name
+         <message name="IDS_IMPORT_FROM_SAFARI" desc="browser combo box: Safari">
+           Safari
+         </message>
++        <if expr="is_macosx">
++          <message name="IDS_IMPORT_FULL_DISK_ACCESS_DIALOG_TITLE" desc="Title for the dialog shown when Full Disk Access is needed to import from Safari.">
++            Full Disk Access required
++          </message>
++          <message name="IDS_IMPORT_FULL_DISK_ACCESS_DIALOG_MESSAGE" desc="Message for the dialog shown when Full Disk Access is needed to import bookmarks from Safari.">
++            Helium needs Full Disk Access to import your Bookmarks from Safari.
++          </message>
++          <message name="IDS_IMPORT_FULL_DISK_ACCESS_DIALOG_LINK" desc="Help link text in the dialog shown when Full Disk Access is needed to import from Safari.">
++            Learn how to grant Full Disk Access from your System Preferences.
++          </message>
++          <message name="IDS_IMPORT_FULL_DISK_ACCESS_DIALOG_OPEN_SETTINGS" desc="Accept button text for opening System Preferences from the Full Disk Access import dialog.">
++            Open System Preferences
++          </message>
++        </if>
+         <message name="IDS_IMPORT_FROM_BOOKMARKS_HTML_FILE" desc="browser combo box: Bookmarks HTML File">
+           Bookmarks HTML File
+         </message>

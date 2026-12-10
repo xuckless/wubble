@@ -1,0 +1,270 @@
+--- a/chrome/browser/ui/views/location_bar/icon_label_bubble_view.cc
++++ b/chrome/browser/ui/views/location_bar/icon_label_bubble_view.cc
+@@ -81,9 +81,7 @@ void IconLabelBubbleView::SeparatorView:
+   const SkColor separator_color = SkColorSetA(
+       owner_->delegate_->GetIconLabelBubbleSurroundingForegroundColor(),
+       owner_->delegate_->GetIconLabelBubbleSeparatorAlpha());
+-  const float x = GetLocalBounds().right() -
+-                  owner_->GetEndPaddingWithSeparator() -
+-                  1.0f / canvas->image_scale();
++  const float x = 0.5f;
+   canvas->DrawLine(gfx::PointF(x, GetLocalBounds().y()),
+                    gfx::PointF(x, GetLocalBounds().bottom()), separator_color);
+ }
+@@ -602,7 +600,9 @@ gfx::RoundedCornersF IconLabelBubbleView
+   if (radii_.has_value()) {
+     return radii_.value();
+   }
+-  return gfx::RoundedCornersF(GetPreferredSize().height() / 2);
++
++  // location bar rounding is 8px and padding is 2px, so inner rounding is 6px
++  return gfx::RoundedCornersF(6.0f);
+ }
+ 
+ void IconLabelBubbleView::SetCornerRadii(const gfx::RoundedCornersF& radii) {
+@@ -628,8 +628,14 @@ gfx::Size IconLabelBubbleView::GetSizeFo
+ 
+   const int min_width =
+       shrinking ? image_size.width() : grow_animation_starting_width_;
++  // Match the icon-to-label spacing without shifting collapsed icons.
++  const int expanded_label_trailing_padding =
++      ShouldShowSeparator()
++          ? 0
++          : std::max(0, GetInternalSpacing() - GetInsets().right());
+   const int max_width = image_size.width() + GetInternalSpacing() +
+-                        label_width + expanded_label_additional_insets_.size();
++                        label_width + expanded_label_additional_insets_.size() +
++                        expanded_label_trailing_padding;
+ 
+   return gfx::Size(GetWidthBetween(min_width, max_width), image_size.height());
+ }
+@@ -813,8 +819,10 @@ SkPath IconLabelBubbleView::GetHighlight
+   }
+   highlight_bounds = GetMirroredRect(highlight_bounds);
+ 
+-  return SkPath::RRect(
+-      RoundedRectToSkRRect(highlight_bounds, GetCornerRadii()));
++  const float layout_radius = static_cast<float>(
++      GetLayoutConstant(LayoutConstant::kLocationBarChildCornerRadius));
++  return SkPath::RRect(RoundedRectToSkRRect(
++      highlight_bounds, gfx::RoundedCornersF(layout_radius)));
+ }
+ 
+ bool IconLabelBubbleView::PaintedOnSolidBackground() const {
+--- a/chrome/browser/ui/views/location_bar/location_bar_view.cc
++++ b/chrome/browser/ui/views/location_bar/location_bar_view.cc
+@@ -5,6 +5,7 @@
+ #include "chrome/browser/ui/views/location_bar/location_bar_view.h"
+ 
+ #include <algorithm>
++#include <array>
+ #include <memory>
+ #include <ranges>
+ #include <string_view>
+@@ -181,8 +182,23 @@ int IncrementalMinimumWidth(const views:
+   return (view && view->GetVisible()) ? view->GetMinimumSize().width() : 0;
+ }
+ 
++// The padding between intent chips and other trailing decorations.
++constexpr int kIntentChipIntraItemPadding = 4;
++
+ // The padding between the content setting icons and other trailing decorations.
+-constexpr int kContentSettingIntraItemPadding = 8;
++constexpr int kContentSettingIntraItemPadding = kIntentChipIntraItemPadding;
++
++constexpr auto kHiddenPageActionIds = std::to_array<actions::ActionId>({
++    kActionAiMode,
++    kActionAutofillMandatoryReauth,
++    kActionFilledCardInformation,
++    kActionLensOverlayHomework,
++    kActionOffersAndRewardsForPage,
++    kActionShowCookieControls,
++    kActionShowPaymentsBubbleOrPage,
++    kActionSidePanelShowLensOverlayResults,
++    kActionVirtualCardEnroll,
++});
+ 
+ // Capsule dimensions and padding for the elevated page action toolbar.
+ constexpr int kPageActionCapsuleEdgePadding = 2;
+@@ -272,7 +288,10 @@ LocationBarView::LocationBarView(Browser
+                  !full_popup_completed_first_paint;
+         }));
+     views::FocusRing::Get(this)->SetOutsetFocusRingDisabled(true);
+-    views::InstallPillHighlightPathGenerator(this);
++
++    // Same radius as the location bar.
++    views::InstallRoundRectHighlightPathGenerator(
++        this, gfx::Insets(), GetBorderRadius());
+ 
+ #if BUILDFLAG(OS_LEVEL_GEOLOCATION_PERMISSION_SUPPORTED)
+     if (features::IsOsLevelGeolocationPermissionSupportEnabled()) {
+@@ -342,9 +361,9 @@ void LocationBarView::Init() {
+       CONTEXT_OMNIBOX_PRIMARY, views::style::STYLE_PRIMARY);
+ 
+   const gfx::FontList& omnibox_chip_font_list = typography_provider.GetFont(
+-      CONTEXT_OMNIBOX_PRIMARY, views::style::STYLE_BODY_4_EMPHASIS);
++      CONTEXT_OMNIBOX_PRIMARY, views::style::STYLE_PRIMARY);
+   const gfx::FontList& page_action_font_list = typography_provider.GetFont(
+-      CONTEXT_OMNIBOX_PRIMARY, views::style::STYLE_BODY_3_EMPHASIS);
++      CONTEXT_OMNIBOX_PRIMARY, views::style::STYLE_PRIMARY);
+ 
+   auto location_icon_view =
+       std::make_unique<LocationIconView>(omnibox_chip_font_list, this, this);
+@@ -519,7 +538,13 @@ void LocationBarView::Init() {
+     page_action_items = page_actions::GetActivePageActionItems(*browser_);
+   }
+ 
+-  static constexpr int kBetweenIconSpacing = 8;
++  std::erase_if(page_action_items, [](const actions::ActionItem* action_item) {
++    return std::ranges::find(kHiddenPageActionIds,
++                             action_item->GetActionId().value()) !=
++           kHiddenPageActionIds.end();
++  });
++
++  static constexpr int kBetweenIconSpacing = kIntentChipIntraItemPadding;
+   const page_actions::PageActionViewParams page_action_params{
+       .icon_size =
+           GetLayoutConstant(LayoutConstant::kLocationBarTrailingIconSize),
+@@ -576,7 +601,7 @@ int LocationBarView::GetBorderRadius() c
+ // static
+ int LocationBarView::ComputeBorderRadius(gfx::Size size) {
+   return ChromeLayoutProvider::Get()->GetCornerRadiusMetric(
+-      views::Emphasis::kMaximum, size);
++      views::Emphasis::kHigh, size);
+ }
+ 
+ // static
+@@ -1504,7 +1529,7 @@ int LocationBarView::GetMinimumTrailingW
+ }
+ 
+ gfx::Rect LocationBarView::GetLocalBoundsWithoutEndcaps() const {
+-  const int border_radius = height() / 2;
++  const int border_radius = GetBorderRadius();
+   gfx::Rect bounds_without_endcaps(GetLocalBounds());
+   bounds_without_endcaps.Inset(gfx::Insets::VH(0, border_radius));
+   return bounds_without_endcaps;
+@@ -1562,9 +1587,8 @@ void LocationBarView::RefreshBackground(
+         /*antialias=*/true, /*should_border_scale=*/true));
+   }
+ 
+-  // Keep the views::Textfield in sync. It needs an opaque background to
+-  // correctly enable subpixel AA.
+-  omnibox_view_->SetBackgroundColor(background_color_);
++  // The location bar already paints the background behind the text field.
++  omnibox_view_->SetBackgroundColor(SK_ColorTRANSPARENT);
+ 
+   // The divider between indicators and request chips should have the same color
+   // as the omnibox.
+--- a/chrome/browser/ui/views/location_bar/location_icon_view.cc
++++ b/chrome/browser/ui/views/location_bar/location_icon_view.cc
+@@ -111,7 +111,7 @@ SkColor LocationIconView::GetForegroundC
+ }
+ 
+ bool LocationIconView::ShouldShowSeparator() const {
+-  return false;
++  return ShouldShowLabel();
+ }
+ 
+ bool LocationIconView::ShouldShowLabelAfterAnimation() const {
+@@ -464,7 +464,8 @@ gfx::Size LocationIconView::GetMinimumSi
+ }
+ 
+ void LocationIconView::SetBackgroundColor(SkColor color) {
+-  SetBackground(views::CreateRoundedRectBackground(color, GetCornerRadii()));
++  SetBackground(views::CreateRoundedRectBackground(SK_ColorTRANSPARENT,
++      GetCornerRadii()));
+ }
+ 
+ BEGIN_METADATA(LocationIconView)
+--- a/chrome/browser/ui/views/location_bar/location_icon_state_helper.cc
++++ b/chrome/browser/ui/views/location_bar/location_icon_state_helper.cc
+@@ -87,22 +87,13 @@ bool ShouldShowSecurityChipText(const Lo
+     return false;
+   }
+ 
+-  const GURL& url = model->GetURL();
+-  if (url.SchemeIs(content::kChromeUIScheme) ||
+-      url.SchemeIs(extensions::kExtensionScheme) ||
+-      url.SchemeIs(url::kFileScheme) ||
+-      url.SchemeIs(web_distiller::kWebDistillerScheme) ||
+-      (model->IsContextualTasksPage() &&
+-       contextual_tasks::ShouldShowExpandedSecurityChip())) {
+-    return true;
+-  }
+-
+   // Generic MIME handler indicator: show the chip even when no security
+   // text is available, so the chip can carry the extension name. The
+   // chrome-extension:// scheme is already covered by the scheme test above;
+   // this branch covers https:// URLs handled by a generic MIME handler.
+   if (web_contents &&
+-      !extensions::ui_util::GetEnabledExtensionNameForUrl(url, *web_contents)
++      !extensions::ui_util::GetEnabledExtensionNameForUrl(model->GetURL(),
++                                                          *web_contents)
+            .empty()) {
+     return true;
+   }
+--- a/chrome/browser/ui/layout_constants.cc
++++ b/chrome/browser/ui/layout_constants.cc
+@@ -93,17 +93,19 @@ int GetLayoutConstant(LayoutConstant con
+     case LayoutConstant::kLocationBarPageInfoIconDangerousTrailingPadding:
+       return 10;
+     case LayoutConstant::kLocationBarLeadingDecorationEdgePadding:
+-      return 5;
++      // Matches the vertical padding, so that the icon is evenly spaced.
++      return GetLayoutConstant(
++          LayoutConstant::kLocationBarPageInfoIconVerticalPadding);
+     case LayoutConstant::kLocationBarLeadingDecorationInnerPadding:
+-      return 8;
++      return spacious ? 8 : 5;
+     case LayoutConstant::kLocationBarInputIconIndent:
+-      return 7;
++      return 0;
+     case LayoutConstant::kLocationBarInputTextIndent:
+-      return 6;
++      return 0;
+     case LayoutConstant::kLocationBarKeywordInputIconIndent:
+-      return 9;
++      return 0;
+     case LayoutConstant::kLocationBarKeywordInputTextIndent:
+-      return -9;
++      return 0;
+     case LayoutConstant::kLocationBarTrailingDecorationEdgePadding:
+       return touch_ui ? 3 : 2;
+     case LayoutConstant::kLocationBarTrailingDecorationAimEdgePadding:
+@@ -117,7 +119,7 @@ int GetLayoutConstant(LayoutConstant con
+       return touch_ui ? 20 : 16;
+     // LINT.ThenChange(//chrome/browser/ui/omnibox/omnibox_edit_model.cc:SuperGIconSize)
+     case LayoutConstant::kLocationBarIconLabelBubbleSpaceBesideSeparator:
+-      return 8;
++      return spacious ? 8 : 6;
+     case LayoutConstant::kLocationBarIconLabelBubbleSeparatorWidth:
+       return 1;
+     case LayoutConstant::kLocationBarLeadingIconSize:
+--- a/chrome/browser/ui/views/location_bar/standard_icon_label_bubble_layout_strategy.cc
++++ b/chrome/browser/ui/views/location_bar/standard_icon_label_bubble_layout_strategy.cc
+@@ -104,9 +104,8 @@ StandardIconLabelBubbleAnimationLayoutSt
+   // value to be, since it won't be visible.
+   const int label_x =
+       image_bounds_with_label.right() + host->GetInternalSpacing();
+-  const int available_label_width = std::max(
+-      0, layout.host_size.width() - label_x - bubble_trailing_padding -
+-             host->GetWidthBetweenIconAndSeparator());
++  const int available_label_width =
++      std::max(0, layout.host_size.width() - label_x - bubble_trailing_padding);
+   gfx::Rect label_bounds(label_x, image_y, available_label_width, height);
+   layout.child_layouts.emplace_back(
+       host->label(),
+@@ -130,10 +129,9 @@ StandardIconLabelBubbleAnimationLayoutSt
+   gfx::Rect separator_bounds(label_bounds);
+   separator_bounds.Inset(
+       gfx::Insets::VH((separator_bounds.height() - separator_height) / 2, 0));
+-  float separator_width = host->GetWidthBetweenIconAndSeparator() +
+-                          host->GetEndPaddingWithSeparator();
+-  int separator_x = host->label()->GetText().empty() ? image_bounds.right()
+-                                                     : label_bounds.right();
++  float separator_width = 2;
++  int separator_x = host->label()->GetText().empty() ? image_bounds.right() + 2
++                                                     : label_bounds.right() + 2;
+ 
+   layout.child_layouts.emplace_back(
+       const_cast<views::View*>(host->separator_view()),

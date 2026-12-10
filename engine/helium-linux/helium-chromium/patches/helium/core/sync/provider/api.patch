@@ -1,0 +1,189 @@
+--- a/extensions/common/extension_features.cc
++++ b/extensions/common/extension_features.cc
+@@ -90,6 +90,8 @@ BASE_FEATURE(kApiRuntimeGetPlatformInfoN
+ 
+ BASE_FEATURE(kApiRuntimeGetDocumentId, base::FEATURE_DISABLED_BY_DEFAULT);
+ 
++BASE_FEATURE(kApiSyncVaultProvider, base::FEATURE_DISABLED_BY_DEFAULT);
++
+ BASE_FEATURE(kWebRequestSecurityInfo, base::FEATURE_DISABLED_BY_DEFAULT);
+ 
+ BASE_FEATURE(kWebRequestPerContextEventDispatch,
+--- a/extensions/common/extension_features.h
++++ b/extensions/common/extension_features.h
+@@ -136,6 +136,9 @@ BASE_DECLARE_FEATURE(kApiDesktopAndroidN
+ // messaging extension IDs.
+ BASE_DECLARE_FEATURE(kApiDesktopAndroidNativeMessagingBypassExtensionAllowlist);
+ 
++// Controls the availability of the experimental syncVaultProvider API.
++BASE_DECLARE_FEATURE(kApiSyncVaultProvider);
++
+ ///////////////////////////////////////////////////////////////////////////////
+ // Other Features
+ ///////////////////////////////////////////////////////////////////////////////
+--- a/extensions/common/features/feature_flags.cc
++++ b/extensions/common/features/feature_flags.cc
+@@ -27,6 +27,7 @@ const base::Feature* kFeatureFlags[] = {
+     &extensions_features::kApiGlicAccessFromGoogleWebpage,
+     &extensions_features::kApiMimeHandler,
+     &extensions_features::kApiGlicPrivate,
++    &extensions_features::kApiSyncVaultProvider,
+     &extensions_features::kApiContextualTasksPrivate,
+     &extensions_features::kApiContextualTasksPrivateAba,
+     &extensions_features::kApiOdfsConfigPrivate,
+--- a/extensions/common/mojom/api_permission_id.mojom
++++ b/extensions/common/mojom/api_permission_id.mojom
+@@ -305,4 +305,5 @@ enum APIPermissionID {
+   // "ExtensionPermission3" enum in
+   // tools/metrics/histograms/metadata/extensions/enums.xml (by running
+   // update_extension_permission.py).
++  kSyncVaultProvider = 1000,
+ };
+--- a/chrome/common/extensions/api/_api_features.json
++++ b/chrome/common/extensions/api/_api_features.json
+@@ -855,6 +855,11 @@
+     "dependencies": ["permission:virtualKeyboardPrivate"],
+     "contexts": ["privileged_extension"]
+   },
++  "syncVaultProvider": {
++    "dependencies": ["permission:syncVaultProvider"],
++    "contexts": ["privileged_extension"],
++    "feature_flag": "ApiSyncVaultProvider"
++  },
+   "webAuthenticationProxy": {
+     "dependencies": ["permission:webAuthenticationProxy"],
+     "contexts": ["privileged_extension"]
+--- a/chrome/common/extensions/api/_permission_features.json
++++ b/chrome/common/extensions/api/_permission_features.json
+@@ -932,5 +932,12 @@
+       "4AC2B6C63C6480D150DFDA13E4A5956EB1D0DDBB",  // http://crbug.com/40546373
+       "81986D4F846CEDDDB962643FA501D1780DD441BB"   // http://crbug.com/40546373
+     ]
++  },
++  "syncVaultProvider": {
++    "channel": "stable",
++    "extension_types": ["extension"],
++    "min_manifest_version": 3,
++    "platforms": ["linux", "mac", "win"],
++    "feature_flag": "ApiSyncVaultProvider"
+   }
+ }
+--- a/chrome/common/extensions/api/api_sources.gni
++++ b/chrome/common/extensions/api/api_sources.gni
+@@ -99,7 +99,10 @@ if (enable_extensions) {
+   ]
+ 
+   if (is_win || is_mac || is_linux) {
+-    schema_sources_ += [ "web_authentication_proxy.webidl" ]
++    schema_sources_ += [
++      "sync_vault_provider.webidl",
++      "web_authentication_proxy.webidl",
++    ]
+   }
+ 
+   if (is_win || is_mac || is_linux || is_chromeos) {
+--- a/chrome/app/generated_resources.grd
++++ b/chrome/app/generated_resources.grd
+@@ -5359,6 +5359,9 @@ are declared in tools/grit/grit_args.gni
+         <message name="IDS_EXTENSION_PROMPT_WARNING_VPN" desc="Permission string for access to VPN API.">
+           Access your network traffic
+         </message>
++        <message name="IDS_EXTENSION_PROMPT_WARNING_SYNC_VAULT_PROVIDER" desc="Permission string for extensions that store encrypted browser synchronization data.">
++          Act as a storage provider for your encrypted browser synchronization data
++        </message>
+ 
+         <message name="IDS_EXTENSION_PROMPT_WARNING_CONTENT_SETTINGS" desc="Permission string for access to content settings.">
+           Change and grant access to features such as geolocation, microphone, camera, cookies, etc., for all your websites and extensions, including this extension.
+--- a/chrome/common/extensions/permissions/chrome_api_permissions.cc
++++ b/chrome/common/extensions/permissions/chrome_api_permissions.cc
+@@ -54,6 +54,9 @@ constexpr APIPermissionInfo::InitInfo pe
+     {APIPermissionID::kIdentityEmail, "identity.email"},
+     {APIPermissionID::kNotifications, "notifications",
+      APIPermissionInfo::kFlagDoesNotRequireManagedSessionFullLoginWarning},
++    {APIPermissionID::kSyncVaultProvider, "syncVaultProvider",
++     APIPermissionInfo::kFlagCannotBeOptional |
++         APIPermissionInfo::kFlagRequiresManagementUIWarning},
+ 
+     // Register extension permissions.
+     {APIPermissionID::kAccessibilityFeaturesModify,
+--- a/chrome/common/extensions/permissions/chrome_permission_message_rules.cc
++++ b/chrome/common/extensions/permissions/chrome_permission_message_rules.cc
+@@ -705,6 +705,9 @@ ChromePermissionMessageRule::GetAllRules
+       {IDS_EXTENSION_PROMPT_WARNING_SYNCFILESYSTEM,
+        {APIPermissionID::kSyncFileSystem},
+        {}},
++      {IDS_EXTENSION_PROMPT_WARNING_SYNC_VAULT_PROVIDER,
++       {APIPermissionID::kSyncVaultProvider},
++       {}},
+       {IDS_EXTENSION_PROMPT_WARNING_TAB_GROUPS,
+        {APIPermissionID::kTabGroups},
+        {}},
+--- a/tools/metrics/histograms/metadata/extensions/enums.xml
++++ b/tools/metrics/histograms/metadata/extensions/enums.xml
+@@ -826,6 +826,7 @@ Called by update_extension_histograms.py
+   <int value="582" label="ENTERPRISE_WEBRTC_ON_PEER_CONNECTION_REMOVED"/>
+   <int value="583" label="RUNTIME_ON_EXTENSION_LOADED"/>
+   <int value="584" label="ENTERPRISE_WEBRTC_ON_SNAPSHOT_TRUNCATED"/>
++  <int value="585" label="SYNC_VAULT_PROVIDER_REQUEST"/>
+ </enum>
+ 
+ <!-- LINT.ThenChange(//extensions/browser/extension_event_histogram_value.h:HistogramValue) -->
+@@ -3348,6 +3349,7 @@ Called by update_extension_permission.py
+   <int value="273" label="kPublicSuffix"/>
+   <int value="274" label="kEnterpriseWebrtc"/>
+   <int value="275" label="kMimeTypesHandlerPdf"/>
++  <int value="1000" label="kSyncVaultProvider"/>
+ </enum>
+ 
+ <enum name="ExtensionPinReason">
+--- a/extensions/browser/extension_event_histogram_value.h
++++ b/extensions/browser/extension_event_histogram_value.h
+@@ -607,6 +607,7 @@ enum HistogramValue {
+   ENTERPRISE_WEBRTC_ON_PEER_CONNECTION_REMOVED = 582,
+   RUNTIME_ON_EXTENSION_LOADED = 583,
+   ENTERPRISE_WEBRTC_ON_SNAPSHOT_TRUNCATED = 584,
++  SYNC_VAULT_PROVIDER_REQUEST = 585,
+   // Last entry: Add new entries above, then run:
+   // tools/metrics/histograms/update_extension_histograms.py
+   ENUM_BOUNDARY
+--- a/extensions/browser/extension_function_histogram_value.h
++++ b/extensions/browser/extension_function_histogram_value.h
+@@ -58,6 +58,10 @@ namespace extensions::functions {
+ //
+ // LINT.IfChange(HistogramValue)
+ enum HistogramValue {
++  SYNCVAULTPROVIDER_RESPOND = 10000,
++  SYNCVAULTPROVIDER_NOTIFYVAULTCHANGED = 10001,
++  SYNCVAULTPROVIDER_NOTIFYPROVIDERSTATECHANGED = 10002,
++
+   UNKNOWN = 0,
+   WEBNAVIGATION_GETALLFRAMES = 1,
+   BROWSINGDATA_REMOVEWEBSQL = 2,
+--- a/chrome/browser/extensions/api/BUILD.gn
++++ b/chrome/browser/extensions/api/BUILD.gn
+@@ -54,6 +54,7 @@ group("api_implementations") {
+     "//chrome/browser/extensions/api/runtime",
+     "//chrome/browser/extensions/api/search",
+     "//chrome/browser/extensions/api/side_panel",
++    "//chrome/browser/extensions/api/sync_vault_provider",
+     "//chrome/browser/extensions/api/tab_capture",
+     "//chrome/browser/extensions/api/tab_groups",
+     "//chrome/browser/extensions/api/web_navigation",
+--- a/chrome/browser/extensions/api/api_browser_context_keyed_service_factories.cc
++++ b/chrome/browser/extensions/api/api_browser_context_keyed_service_factories.cc
+@@ -45,6 +45,7 @@
+ #include "chrome/browser/extensions/api/passwords_private/passwords_private_event_router_factory.h"
+ #include "chrome/browser/extensions/api/settings_overrides/settings_overrides_api.h"
+ #include "chrome/browser/extensions/api/settings_private/settings_private_event_router_factory.h"
++#include "chrome/browser/extensions/api/sync_vault_provider/sync_vault_provider_service.h"
+ #include "components/safe_browsing/buildflags.h"
+ #include "extensions/browser/api/networking_private/networking_private_delegate_factory.h"
+ #include "pdf/buildflags.h"
+@@ -140,6 +141,7 @@ void EnsureApiBrowserContextKeyedService
+ #endif
+   extensions::SettingsPrivateEventRouterFactory::GetInstance();
+   extensions::SettingsOverridesAPI::GetFactoryInstance();
++  extensions::SyncVaultProviderServiceFactory::GetInstance();
+ #if BUILDFLAG(IS_CHROMEOS)
+   extensions::TerminalPrivateAPI::GetFactoryInstance();
+   extensions::VerifyTrustApiService::GetFactoryInstance();

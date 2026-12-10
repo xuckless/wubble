@@ -1,0 +1,108 @@
+--- a/chrome/browser/ui/views/tabs/tab_strip_control_button.cc
++++ b/chrome/browser/ui/views/tabs/tab_strip_control_button.cc
+@@ -8,6 +8,7 @@
+ #include <utility>
+ 
+ #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
++#include "chrome/browser/ui/layout_constants.h"
+ #include "chrome/browser/ui/views/frame/browser_frame_view.h"
+ #include "chrome/browser/ui/views/frame/browser_view.h"
+ #include "chrome/browser/ui/views/frame/glass_frame_service.h"
+@@ -63,6 +64,13 @@ class ControlButtonHighlightPathGenerato
+ const int TabStripControlButton::kIconSize = 16;
+ const gfx::Size TabStripControlButton::kButtonSize{28, 28};
+ 
++// static
++gfx::Size TabStripControlButton::GetButtonSize() {
++  // Matches the visible tab height, which follows the location bar height.
++  const int size = GetLayoutConstant(LayoutConstant::kLocationBarHeight);
++  return gfx::Size(size, size);
++}
++
+ TabStripControlButton::TabStripControlButton(
+     BrowserWindowInterface* browser_window_interface,
+     PressedCallback callback,
+@@ -203,7 +211,7 @@ void TabStripControlButton::UpdateIcon()
+ }
+ 
+ int TabStripControlButton::GetCornerRadius() const {
+-  return TabStripControlButton::kButtonSize.width() / 2;
++  return 8;
+ }
+ 
+ int TabStripControlButton::GetFlatCornerRadius() const {
+@@ -246,7 +254,7 @@ void TabStripControlButton::AnimateToSta
+ 
+ gfx::Size TabStripControlButton::CalculatePreferredSize(
+     const views::SizeBounds& available_size) const {
+-  gfx::Size size = TabStripControlButton::kButtonSize;
++  gfx::Size size = TabStripControlButton::GetButtonSize();
+   const auto insets = GetInsets();
+   size.Enlarge(insets.width(), insets.height());
+   return size;
+--- a/chrome/browser/ui/views/tabs/shared/tab_strip_flat_edge_button.cc
++++ b/chrome/browser/ui/views/tabs/shared/tab_strip_flat_edge_button.cc
+@@ -299,7 +299,7 @@ ui::ColorId TabStripFlatEdgeButton::GetB
+ 
+ gfx::RoundedCornersF TabStripFlatEdgeButton::GetButtonCornerRadii() const {
+   constexpr float kFlatRadius = 2.0f;
+-  const float rounded_radius = corner_radius_.value_or(10.0f);
++  const float rounded_radius = corner_radius_.value_or(8.0f);
+   float flat_radius = kFlatRadius + ((rounded_radius - kFlatRadius) *
+                                      (1.0f - flat_edge_factor_));
+ 
+--- a/chrome/browser/ui/views/tabs/tab_strip_control_button.h
++++ b/chrome/browser/ui/views/tabs/tab_strip_control_button.h
+@@ -35,6 +35,9 @@ class TabStripControlButton : public vie
+   static const int kIconSize;
+   static const gfx::Size kButtonSize;
+ 
++  // Returns the button size, which matches the visible tab height.
++  static gfx::Size GetButtonSize();
++
+   TabStripControlButton(BrowserWindowInterface* browser_window_interface,
+                         PressedCallback callback,
+                         const gfx::VectorIcon& icon,
+--- a/chrome/browser/ui/views/tabs/BUILD.gn
++++ b/chrome/browser/ui/views/tabs/BUILD.gn
+@@ -343,6 +343,7 @@ source_set("tab_strip_button_impl") {
+     ":tab_strip_button",
+     "//chrome/app:generated_resources",
+     "//chrome/app/vector_icons",
++    "//chrome/browser/ui:layout_constants",
+     "//chrome/browser/ui/browser_window",
+     "//chrome/browser/ui/color:color_headers",
+     "//chrome/browser/ui/views/frame:browser_frame_view",
+--- a/chrome/browser/ui/views/frame/horizontal_tab_strip_region_view.cc
++++ b/chrome/browser/ui/views/frame/horizontal_tab_strip_region_view.cc
+@@ -753,10 +753,8 @@ HorizontalTabStripRegionViewNew::Horizon
+ 
+   if (browser && ShouldShowNewTabButton(browser)) {
+     auto new_tab_button = std::make_unique<shared::NewTabButton>(
+-        browser, TabStripControlButton::kButtonSize.width(),
+-        TabStripControlButton::kIconSize,
+-        TabStripControlButton::kButtonSize.width() / 2.0f);
+-    new_tab_button->SetPaintTransparent(true);
++        browser, TabStripControlButton::GetButtonSize().width(),
++        TabStripControlButton::kIconSize);
+     new_tab_button_pressed_subscription_ =
+         new_tab_button->RegisterWillInvokeActionCallback(base::BindRepeating(
+             &HorizontalTabStripRegionViewNew::RecordNewTabButtonPressed,
+@@ -866,7 +864,7 @@ void HorizontalTabStripRegionViewNew::La
+     AdjustViewBoundsRect(combo_button_, 0);
+   }
+ 
+-  if (new_tab_button_ && tab_strip_view()) {
++  if (new_tab_button_ && new_tab_button_->GetVisible() && tab_strip_view()) {
+     const gfx::Size button_size = new_tab_button_->GetPreferredSize();
+     const int x =
+         tab_strip_view()->bounds().right() - GetNewTabButtonTrailingOverlap();
+@@ -1063,7 +1061,7 @@ void HorizontalTabStripRegionViewNew::Up
+ 
+   std::optional<int> tab_strip_right_margin;
+   int trailing_overlap = 0;
+-  if (new_tab_button_) {
++  if (new_tab_button_ && new_tab_button_->GetVisible()) {
+     trailing_overlap =
+         TabStyle::Get()->GetBottomExtensionWidth() -
+         GetLayoutConstant(LayoutConstant::kNewTabButtonLeadingMargin);

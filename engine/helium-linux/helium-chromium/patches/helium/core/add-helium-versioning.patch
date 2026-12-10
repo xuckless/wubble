@@ -1,0 +1,246 @@
+--- a/build/apple/tweak_info_plist.py
++++ b/build/apple/tweak_info_plist.py
+@@ -123,7 +123,7 @@ def _AddVersionKeys(
+                 '-f',
+                 VERSION_FILE,
+                 '-t',
+-                '@MAJOR@.@MINOR@.@BUILD@.@PATCH@',
++                '@HELIUM_MAJOR@.@HELIUM_MINOR@.@HELIUM_PATCH@.@HELIUM_PLATFORM@',
+             ]
+         )
+ 
+@@ -482,7 +482,7 @@ def Main(argv):
+             # http://lists.apple.com/archives/carbon-dev/2006/Jun/msg00139.html
+             # BUILD will always be an increasing value, so BUILD_PATH gives us
+             # something unique that meetings what LS wants.
+-            'CFBundleVersion': '@BUILD@.@PATCH@',
++            'CFBundleVersion': '@MAJOR@.@MINOR@.@BUILD@.@PATCH@',
+         }
+     else:
+         version_format_for_key = {
+--- a/base/version_info/version_info_values.h.version
++++ b/base/version_info/version_info_values.h.version
+@@ -11,6 +11,7 @@
+ #if !BUILDFLAG(IS_ANDROID)
+ #define PRODUCT_VERSION "@MAJOR@.@MINOR@.@BUILD@.@PATCH@"
+ #endif
++#define HELIUM_PRODUCT_VERSION "@HELIUM_MAJOR@.@HELIUM_MINOR@.@HELIUM_PATCH@.@HELIUM_PLATFORM@"
+ #define LAST_CHANGE "@LASTCHANGE@"
+ #define IS_OFFICIAL_BUILD @OFFICIAL_BUILD@
+ 
+--- a/base/version_info/version_info.h
++++ b/base/version_info/version_info.h
+@@ -25,6 +25,10 @@ constexpr std::string_view GetProductNam
+   return PRODUCT_NAME;
+ }
+ 
++constexpr std::string_view GetHeliumVersionNumber() {
++  return HELIUM_PRODUCT_VERSION;
++}
++
+ // Returns the version number, e.g. "6.0.490.1".
+ #if BUILDFLAG(IS_ANDROID)
+ std::string_view GetVersionNumber();
+--- a/chrome/browser/ui/webui/version/version_ui.cc
++++ b/chrome/browser/ui/webui/version/version_ui.cc
+@@ -247,6 +247,8 @@ void VersionUI::AddVersionDetailStrings(
+                                   VersionProcessorVariation());
+ 
+   // Data strings.
++  html_source->AddString(version_ui::kHeliumVersion,
++                         version_info::GetHeliumVersionNumber());
+   html_source->AddString(version_ui::kVersion,
+                          version_info::GetVersionNumber());
+   html_source->AddString(version_ui::kVersionSuffix,
+@@ -340,12 +342,14 @@ void VersionUI::AddVersionDetailStrings(
+ std::u16string VersionUI::GetAnnotatedVersionStringForUi() {
+   return l10n_util::GetStringFUTF16(
+       IDS_SETTINGS_ABOUT_PAGE_BROWSER_VERSION,
++      {base::UTF8ToUTF16(version_info::GetHeliumVersionNumber()),
+       base::UTF8ToUTF16(version_info::GetVersionNumber()),
+       base::UTF8ToUTF16(GetVersionInformationalSuffix()),
+       l10n_util::GetStringUTF16(version_info::IsOfficialBuild()
+                                     ? IDS_VERSION_UI_OFFICIAL
+                                     : IDS_VERSION_UI_UNOFFICIAL),
+       base::UTF8ToUTF16(GetProductModifier()),
+-      l10n_util::GetStringUTF16(VersionUI::VersionProcessorVariation()));
++      l10n_util::GetStringUTF16(VersionUI::VersionProcessorVariation()),
++      u"Chromium"}, nullptr);
+ }
+ #endif  // !BUILDFLAG(IS_ANDROID)
+--- a/components/webui/version/version_ui_constants.cc
++++ b/components/webui/version/version_ui_constants.cc
+@@ -88,6 +88,7 @@ const char kVariationsSourceName[] = "va
+ const char kVariationsSeed[] = "variations_seed";
+ const char kVariationsSeedName[] = "variations_seed_name";
+ const char kVersion[] = "version";
++const char kHeliumVersion[] = "helium_version";
+ const char kVersionSuffix[] = "version_suffix";
+ const char kVersionModifier[] = "version_modifier";
+ const char kVersionProcessorVariation[] = "version_processor_variation";
+--- a/components/webui/version/version_ui_constants.h
++++ b/components/webui/version/version_ui_constants.h
+@@ -92,6 +92,7 @@ extern const char kVariationsSourceName[
+ extern const char kVariationsSeed[];
+ extern const char kVariationsSeedName[];
+ extern const char kVersion[];
++extern const char kHeliumVersion[];
+ extern const char kVersionSuffix[];
+ extern const char kVersionModifier[];
+ extern const char kVersionProcessorVariation[];
+--- a/chrome/app/settings_strings.grdp
++++ b/chrome/app/settings_strings.grdp
+@@ -51,7 +51,7 @@
+ 
+     <!-- About Page -->
+     <message name="IDS_SETTINGS_ABOUT_PAGE_BROWSER_VERSION" desc="The text label describing the version of the browser, example: Version 57.0.2937.0-r123456 (Developer Build) unknown (64-bit). The suffix of the version (eg. '-r123456') exists only in limited cases.)">
+-      Version <ph name="PRODUCT_VERSION">$1<ex>15.0.865.0</ex></ph><ph name="PRODUCT_VERSION_SUFFIX">$2<ex>-r123456</ex></ph>  (<ph name="PRODUCT_CHANNEL">$3<ex>Developer Build</ex></ph>) <ph name="PRODUCT_MODIFIER">$4</ph> <ph name="PRODUCT_VERSION_BITS">$5</ph>
++      Version <ph name="HELIUM_PRODUCT_VERSION">$1<ex>0.0.0.0</ex></ph> (<ph name="PRODUCT_CHANNEL">$4<ex>Developer Build</ex></ph>, <ph name="CHROMIUM_NAME">$7</ph> <ph name="PRODUCT_VERSION">$2<ex>15.0.865.0</ex></ph><ph name="PRODUCT_VERSION_SUFFIX">$3<ex>-r123456</ex></ph>) <ph name="PRODUCT_MODIFIER">$5</ph> <ph name="PRODUCT_VERSION_BITS">$6</ph>
+     </message>
+     <message name="IDS_SETTINGS_ABOUT_PAGE_LEARN_MORE_UPDATE_ERRORS" desc="The accessibility label for a 'Learn more' link next to an error message about how an update has failed.">
+       Learn more about fixing update errors
+--- a/components/webui/version/resources/about_version.html
++++ b/components/webui/version/resources/about_version.html
+@@ -54,11 +54,22 @@ about:version template page
+       <table id="inner" cellpadding="0" cellspacing="0" border="0">
+         <tr><td class="label">$i18n{application_label}</td>
+           <td class="version" id="version">
++            <span id="copy-content-helium">
++              <span>$i18n{helium_version}</span>
++              (<span>$i18n{official}</span>)
++              <span>$i18n{version_processor_variation}</span>
++            </span>
++            <button id="copy-to-clipboard-helium" class="copy-button"
++                    aria-label="$i18n{copy_label}">
++              <div id="copy-to-clipboard-icon"></div>
++            </button>
++          </td>
++        </tr>
++        <tr><td class="label">Chromium</td>
++          <td class="version" id="version">
+             <span id="copy-content">
+               <span>$i18n{version}$i18n{version_suffix}</span>
+-              (<span>$i18n{official}</span>)
+               <span>$i18n{version_modifier}</span>
+-              <span>$i18n{version_processor_variation}</span>
+   <if expr="is_win">
+               <span>$i18n{update_cohort_name}</span>
+   </if>
+--- a/components/webui/version/resources/about_version.ts
++++ b/components/webui/version/resources/about_version.ts
+@@ -138,6 +138,12 @@ async function copyVersionToClipboard()
+   announceCopy('copy_notice');
+ }
+ 
++async function copyHeliumVersionToClipboard() {
++  await navigator.clipboard.writeText(
++      getRequiredElement('copy-content-helium').innerText);
++  announceCopy('copy_notice');
++}
++
+ async function copyVariationsToClipboard() {
+   const cmdLine =
+       getRequiredElement('variations-cmd').dataset['value'] as string;
+@@ -214,6 +220,9 @@ function initialize() {
+   getRequiredElement('copy-to-clipboard')
+       .addEventListener('click', copyVersionToClipboard);
+ 
++  getRequiredElement('copy-to-clipboard-helium')
++      .addEventListener('click', copyHeliumVersionToClipboard);
++
+   getRequiredElement('copy-variations-to-clipboard')
+       .addEventListener('click', copyVariationsToClipboard);
+ 
+--- a/chrome/app/chrome_main_delegate.cc
++++ b/chrome/app/chrome_main_delegate.cc
+@@ -73,6 +73,7 @@
+ #include "components/variations/service/variations_network_clock.h"
+ #include "components/variations/variations_ids_provider.h"
+ #include "components/version_info/channel.h"
++#include "components/version_info/version_info.h"
+ #include "content/public/app/initialize_mojo_core.h"
+ #include "content/public/common/content_client.h"
+ #include "content/public/common/content_constants.h"
+@@ -435,10 +436,11 @@ bool HandleVersionSwitches(const base::C
+ #endif
+ 
+   if (print_product_version) {
+-    printf("%s\n", CHROME_VERSION_STRING);
++    UNSAFE_TODO(printf("%s\n", version_info::GetHeliumVersionNumber().data()));
+   } else {
+-    printf("%s %s %s\n", PRODUCT_FULLNAME_STRING, CHROME_VERSION_STRING,
+-           chrome::GetChannelName(chrome::WithExtendedStable(true)).c_str());
++    UNSAFE_TODO(printf("%s %s (Chromium %s)\n", PRODUCT_FULLNAME_STRING,
++                       version_info::GetHeliumVersionNumber().data(),
++                       CHROME_VERSION_STRING));
+   }
+   fflush(stdout);
+   return true;
+--- a/chrome/app/chrome_crash_reporter_client.cc
++++ b/chrome/app/chrome_crash_reporter_client.cc
+@@ -20,6 +20,7 @@
+ #include "base/path_service.h"
+ #include "base/strings/string_split.h"
+ #include "base/strings/utf_string_conversions.h"
++#include "base/version_info/version_info.h"
+ #include "build/branding_buildflags.h"
+ #include "build/build_config.h"
+ #include "chrome/common/channel_info.h"
+@@ -54,6 +55,7 @@
+ namespace {
+ 
+ #if !BUILDFLAG(IS_ANDROID)
++[[maybe_unused]]
+ constexpr const char* UpdaterVersion() {
+ #if BUILDFLAG(IS_CHROMEOS) && CHROMIUM_COMMIT_POSITION_IS_MAIN
+   // Adds the revision number as a suffix to the version number if the chrome
+@@ -144,7 +146,7 @@ void ChromeCrashReporterClient::GetProdu
+ #if BUILDFLAG(IS_ANDROID)
+   std::string_view version = version_info::GetVersionNumber();
+ #else
+-  std::string_view version = UpdaterVersion();
++  std::string_view version = version_info::GetHeliumVersionNumber();
+ #endif
+ 
+   *product_info =
+--- a/components/crash/core/app/crashpad_win.cc
++++ b/components/crash/core/app/crashpad_win.cc
+@@ -20,6 +20,7 @@
+ #include "base/strings/string_split.h"
+ #include "base/strings/string_util.h"
+ #include "base/strings/utf_string_conversions.h"
++#include "base/version_info/version_info.h"
+ #include "base/win/windows_version.h"
+ #include "build/branding_buildflags.h"
+ #include "build/build_config.h"
+@@ -43,7 +44,7 @@ void GetPlatformCrashpadAnnotations(
+   crash_reporter_client->GetProductNameAndVersion(
+       exe_file, &product_name, &version, &special_build, &channel_name);
+   (*annotations)["prod"] = base::WideToUTF8(product_name);
+-  (*annotations)["ver"] = base::WideToUTF8(version);
++  (*annotations)["ver"] = version_info::GetHeliumVersionNumber();
+ #if BUILDFLAG(GOOGLE_CHROME_BRANDING)
+   // Empty means stable.
+   const bool allow_empty_channel = true;
+--- a/components/crash/core/app/crashpad_mac.mm
++++ b/components/crash/core/app/crashpad_mac.mm
+@@ -23,6 +23,7 @@
+ #include "base/no_destructor.h"
+ #include "base/strings/string_number_conversions.h"
+ #include "base/strings/sys_string_conversions.h"
++#include "base/version_info/version_info.h"
+ #include "build/branding_buildflags.h"
+ #include "components/crash/core/app/crash_reporter_client.h"
+ #include "components/crash/core/app/shared_memory_user_stream_mach_port.h"
+@@ -82,10 +83,7 @@ std::map<std::string, std::string> GetPr
+         }
+       }
+ 
+-      NSString* version =
+-          base::apple::ObjCCast<NSString>([base::apple::FrameworkBundle()
+-              objectForInfoDictionaryKey:@"CFBundleShortVersionString"]);
+-      process_annotations["ver"] = base::SysNSStringToUTF8(version);
++      process_annotations["ver"] = version_info::GetHeliumVersionNumber();
+ 
+       process_annotations["plat"] = std::string("OS X");
+     }  // @autoreleasepool

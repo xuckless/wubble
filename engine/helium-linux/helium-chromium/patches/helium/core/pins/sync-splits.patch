@@ -1,0 +1,42 @@
+--- a/chrome/browser/ui/tabs/tab_strip_model.h
++++ b/chrome/browser/ui/tabs/tab_strip_model.h
+@@ -513,6 +513,12 @@ class TabStripModel {
+   // tabstrip).)
+   int SetTabPinned(int index, bool pinned);
+ 
++  // Changes the pinned state of all tabs at `indices`, moving them in the
++  // process if necessary. If indices contains all tabs in a split, the whole
++  // split is pinned/unpinned. Otherwise, the tabs will be individually
++  // processed, resulting in the split being unsplit.
++  void SetTabsPinned(const std::vector<int> indices, bool pinned);
++
+   // Returns true if the tab at `index` is pinned.
+   // See description above class for details on pinned tabs.
+   bool IsTabPinned(int index) const;
+@@ -1452,12 +1458,6 @@ class TabStripModel {
+       const std::vector<int>& tab_indices,
+       int destination_index) const;
+ 
+-  // Changes the pinned state of all tabs at `indices`, moving them in the
+-  // process if necessary. If indices contains all tabs in a split, the whole
+-  // split is pinned/unpinned. Otherwise, the tabs will be individually
+-  // processed, resulting in the split being unsplit.
+-  void SetTabsPinned(const std::vector<int> indices, bool pinned);
+-
+   // Implementation for setting the pinned state of the tab at `index`.
+   int SetTabPinnedImpl(int indices, bool pinned);
+ 
+--- a/chrome/browser/ui/tabs/tab_strip_model.cc
++++ b/chrome/browser/ui/tabs/tab_strip_model.cc
+@@ -2097,7 +2097,10 @@ void TabStripModel::UpdateSplitRatio(spl
+                                      bool is_intermediate) {
+   ReentrancyCheck reentrancy_check(&reentrancy_guard_);
+   split_tabs::SplitTabData* split_data = GetSplitData(split_id);
+-  if (split_data->visual_data()->split_ratio() == split_ratio) {
++  // The final update of a resize is sent even without a change, so that
++  // observers waiting for it see the ratio of the last intermediate update.
++  if (split_data->visual_data()->split_ratio() == split_ratio &&
++      is_intermediate) {
+     return;
+   }
+ 

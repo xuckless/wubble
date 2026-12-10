@@ -1,0 +1,15 @@
+--- a/chrome/browser/ui/browser_commands.cc
++++ b/chrome/browser/ui/browser_commands.cc
+@@ -1280,6 +1280,12 @@ base::WeakPtr<content::NavigationHandle>
+   NavigateParams params(browser, url,
+                         location_bar->navigation_params().transition);
+   params.disposition = location_bar->navigation_params().disposition;
++  // Leaving a pin opens a new tab. Choosing it here rather than in the pin's
++  // navigation throttle keeps what was typed, e.g. an explicit http:// scheme.
++  if (params.disposition == WindowOpenDisposition::kCurrentTab &&
++      helium_pins::IsOutsidePin(browser->GetActiveTabInterface(), url)) {
++    params.disposition = WindowOpenDisposition::kNewForegroundTab;
++  }
+   // Use ADD_INHERIT_OPENER so that all pages opened by the omnibox at least
+   // inherit the opener. In some cases the tabstrip will determine the group
+   // should be inherited, in which case the group is inherited instead of the

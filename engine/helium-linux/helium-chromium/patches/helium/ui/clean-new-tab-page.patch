@@ -1,0 +1,849 @@
+--- a/chrome/browser/resources/new_tab_page/app.css
++++ b/chrome/browser/resources/new_tab_page/app.css
+@@ -598,6 +598,7 @@ ntp-lens-upload-dialog {
+   display: flex;
+   flex-direction: column;
+   height: 100%;
++  justify-content: safe center;
+   min-width: fit-content; /* Prevents OneGoogleBar cutoff at 500% zoom. */
+   overflow: auto;
+   padding-top: var(--ntp-one-google-bar-height);
+--- a/chrome/browser/resources/new_tab_page/app.html
++++ b/chrome/browser/resources/new_tab_page/app.html
+@@ -1,121 +1,10 @@
+-<!-- #html_wrapper_imports_start
+-import {SubmitButtonIconType} from 'chrome://resources/cr_components/composebox/common.js';
+-#html_wrapper_imports_end -->
+ <div id="content">
+-  ${this.enableThreadsRail_ ? html`
+-    <cr-left-hand-side id="lhsWrapper"
+-        .isDark="${this.theme_?.isDark}"
+-        @open-composebox="${this.onOpenComposebox_}">
+-    </cr-left-hand-side>` : ''}
+   <div id="rhsWrapper">
+     <div id="backgroundImageContainer"
+         data-position-x="${this.theme_?.backgroundImage?.positionX || ''}">
+       <slot name="backgroundImage"></slot>
+     </div>
+     <div id="rhsContent" @scroll="${this.onRhsContentScroll_}">
+-      ${this.lazyRender_ && this.microsoftModuleEnabled_ ? html`
+-        <iframe id="microsoftAuth" src="${this.microsoftAuthIframePath_}"></iframe>
+-      ` : ''}
+-      ${this.lazyRender_ && this.oneGoogleBarEnabled_ ? html`
+-        ${this.ntpRealboxNextEnabled_ ? html`
+-          <div id="oneGoogleBarStackingContext">
+-            <div id="oneGoogleBarScrim" ?hidden="${!this.showBackgroundImage_}"
+-                ?fixed="${this.scrolledToTop_}"></div>
+-            <ntp-iframe id="oneGoogleBar" src="${this.oneGoogleBarIframePath_}"
+-                ?hidden="${!this.oneGoogleBarLoaded_}">
+-            </ntp-iframe>
+-          </div>
+-        ` : html`
+-          <div id="oneGoogleBarScrim" ?hidden="${!this.showBackgroundImage_}"
+-              ?fixed="${this.scrolledToTop_}"></div>
+-          <ntp-iframe id="oneGoogleBar" src="${this.oneGoogleBarIframePath_}"
+-              ?hidden="${!this.oneGoogleBarLoaded_}">
+-          </ntp-iframe>
+-        `}
+-      ` : ''}
+-      <!-- TODO(crbug.com/40743294): Instead of ?hidden="\${!this.logoEnabled_}" it would
+-          be nicer to use Lit's conditional rendering. However, that breaks
+-          StartupBrowserCreatorPickerNoParamsTest.ShowPickerWhenAlreadyLaunched on
+-          the msan builder. See crbug.com/40743659. -->
+-      <ntp-logo id="logo" ?single-colored="${this.singleColoredLogo_}"
+-          .theme="${this.theme_}" ?hidden="${!this.logoEnabled_}">
+-      </ntp-logo>
+-      ${this.ntpRealboxNextEnabled_ ? html`
+-        <div id="scrim"
+-            @click="${this.onScrimClick_}"
+-            ?hidden="${!this.showScrim_}"></div>
+-      ` : ''}
+-      <div id="searchboxContainer"
+-          @focusin="${this.onSearchboxContainerFocusin_}"
+-          @focusout="${this.onSearchboxContainerFocusout_}">
+-        <ntp-searchbox id="searchbox" ?is-dark="${this.isThemeDark_()}"
+-            placeholder-text="$i18n{searchBoxPlaceholder}"
+-            ?color-source-is-baseline="${this.colorSourceIsBaseline}"
+-            @open-composebox="${this.onOpenComposebox_}"
+-            @open-lens-search="${this.onOpenLensSearch_}"
+-            @open-voice-search="${this.onOpenVoiceSearch_}" ?shown="${this.realboxShown_}"
+-            @context-menu-entrypoint-click="${this.onContextMenuEntrypointClick_}"
+-            ?can-show-secondary-side="${this.realboxCanShowSecondarySide}"
+-            ?compose-button-enabled="${this.composeButtonEnabled}"
+-            ?composebox-enabled="${this.composeboxEnabled}"
+-            .hasVoiceSearchError="${this.hasVoiceSearchError}"
+-            searchbox-layout-mode="${this.ntpRealboxNextEnabled_ ? 'Compact' : ''}"
+-            .inVoiceSearchMode="${this.showVoiceSearchOverlay_}"
+-            ?ntp-realbox-next-enabled="${this.ntpRealboxNextEnabled_}"
+-            ?cycling-placeholders="${this.searchboxCyclingPlaceholders_}"
+-            context-menu-glif-animation-state="${this.contextMenuGlifAnimationState_}"
+-            .energyEffectAnimationEnabled="${this.energyEffectAnimationEnabled_}"
+-            .contextManagementInComposeboxEnabled="${this.contextManagementInComposeboxEnabled_}"
+-            ?multi-line-enabled="${this.multiLineEnabled_}"
+-            ?inert="${!this.realboxShown_}">
+-        </ntp-searchbox>
+-        <div id="dialogAnchor"></div>
+-        ${this.showComposebox_ ? html`
+-          <div id="composeboxDialog">
+-            <ntp-composebox id="composebox"
+-                  searchbox-layout-mode="Compact"
+-                  searchbox-next-enabled
+-                  ?disable-caret-color-animation="${!this.caretAnimationsEnabled_}"
+-                  .usePecApi="${this.usePecApi_}"
+-                  .showVoiceSearch="${true}"
+-                  .smartTabSharingVisible="${this.smartTabSharingVisible_}"
+-                  .contextManagementInComposeboxEnabled="${this.contextManagementInComposeboxEnabled_}"
+-                  @context-menu-opened="${this.onComposeboxContextMenuOpened_}"
+-                  @close-composebox="${this.onCloseComposebox_}"
+-                  .focused="${this.composeboxFocused_}"
+-                  @voice-search-action="${this.onComposeVoiceSearchAction_}"
+-                  .submitButtonIconType="${SubmitButtonIconType.FORWARD}"
+-                  .clearAllInputsWhenSubmittingQuery="${true}"
+-                  .closeOnEscape="${false}"
+-                  .energyEffectEnabled="${this.energyEffectEnabled_}"
+-                  .energyEffectAnimationEnabled="${this.energyEffectAnimationEnabled_}"
+-                  >
+-              </ntp-composebox>
+-          </div>
+-        ` : ''}
+-        ${this.showLensUploadDialog_ ? html`
+-          <ntp-lens-upload-dialog id="lensUploadDialog"
+-              @close-lens-search="${this.onCloseLensSearch_}">
+-          </ntp-lens-upload-dialog>
+-        ` : ''}
+-      </div>
+-      ${this.lazyRender_ && this.ntpNextFeaturesEnabled_
+-      && this.isActionChipsVisible_ && this.composeboxEnabled ? html`
+-        <ntp-action-chips
+-            ?show-background="${this.showActionChipsBackground_()}"
+-            @action-chip-click="${this.onActionChipClick_}"
+-            @action-chips-retrieval-state-changed="${this.onActionChipsRetrievalStateChanged_}"
+-            @action-chips-disabled="${this.onActionChipsDisabled_}">
+-        </ntp-action-chips>
+-      ` : ''}
+-      ${this.lazyRender_ ? html`
+-        <cr-toast id="webstoreToast" duration="10000" hidden>
+-          <div>$i18n{webstoreThemesToastMessage}</div>
+-          <cr-button @click="${this.onWebstoreToastButtonClick_}">
+-            $i18n{webstoreThemesToastButtonText}
+-          </cr-button>
+-        </cr-toast>
+-      ` : ''}
+       ${this.lazyRender_ ? html`
+         ${this.shortcutsEnabled_ ? html`
+           <cr-most-visited id="mostVisited" .theme="${this.theme_?.mostVisited || null}"
+@@ -126,50 +15,10 @@ import {SubmitButtonIconType} from 'chro
+               max-most-visited-tiles-in-expanded-state="${this.maxMostVisitedTilesInExpandedState_}"
+               max-enterprise-shortcuts="${this.maxEnterpriseShortcuts_}"
+               ?shortcuts-reorder-enabled="${this.shortcutsReorderEnabled_}"
+-              .containerWidth="${this.rhsWidth_}"
+-              @most-visited-auto-removed="${this.onMostVisitedAutoRemoved_}">
++              .containerWidth="${this.rhsWidth_}">
+           </cr-most-visited>
+         ` : ''}
+-        ${this.modulesEnabled_ ? html`
+-          <ntp-modules id="modules"
+-              ?modules-shown-to-user="${this.modulesShownToUser}"
+-              .containerWidth="${this.rhsWidth_}"
+-              @modules-shown-to-user-changed="${this.onModulesShownToUserChanged_}"
+-              @customize-module="${this.onCustomizeModule_}"
+-              @modules-loaded="${this.onModulesLoaded_}"
+-              @modules-auto-removed="${this.onModulesAutoRemoved_}"
+-              ?hidden="${!this.modulesLoaded_}">
+-          </ntp-modules>
+-        ` : ''}
+-        ${this.shortcutsEnabled_ || this.modulesEnabled_ ||
+-          this.ntpNextFeaturesEnabled_ ? html`
+-          <cr-toast id="undoToast" duration="10000">
+-            <div id="undoToastMessage">${this.undoToastMessage_ || ''}</div>
+-            <cr-button id="undoButton"
+-                aria-label="$i18n{undoDescription}"
+-                @click="${this.onUndoButtonClick_}">
+-              $i18n{undo}
+-            </cr-button>
+-          </cr-toast>
+-        ` : ''}
+-        ${ this.showBrowserPromo_ && this.browserPromoType_ === 'simple' ? html`
+-            <individual-promos></individual-promos>
+-        ` : '' }
+       ${!this.isFooterVisible_ ? html`
+-          <a id="backgroundImageAttribution"
+-              href="${this.backgroundImageAttributionUrl_}"
+-              ?hidden="${!this.backgroundImageAttribution1_}">
+-            <div id="backgroundImageAttribution1Container">
+-              <div id="linkIcon" ?hidden="${!this.backgroundImageAttributionUrl_}"></div>
+-              <div id="backgroundImageAttribution1">
+-                ${this.backgroundImageAttribution1_}
+-              </div>
+-            </div>
+-            <div id="backgroundImageAttribution2"
+-                ?hidden="${!this.backgroundImageAttribution2_}">
+-              ${this.backgroundImageAttribution2_}
+-            </div>
+-          </a>
+           ${this.showCustomizeButton_ ? html`
+             <ntp-customize-buttons id="customizeButtons"
+                 ?modules-shown-to-user="${this.modulesShownToUser}"
+@@ -192,78 +41,6 @@ import {SubmitButtonIconType} from 'chro
+         ` : ''}
+       ` : ''}
+       <div id="contentBottomSpacer"></div>
+-      ${this.voiceSearchCoherenceAnySearchboxExperimentEnabled_ &&
+-          this.showVoiceSearchOverlay_ ? html`
+-        <dialog id="voiceSearchDialog" tabindex="-1" autofocus
+-            @close="${this.onVoiceSearchOverlayClose}"
+-            @click="${this.onVoiceSearchDialogClick_}">
+-          <div id="voiceSearchCardContainer">
+-            ${this.showVoiceSearchGlow_() ? html`
+-              <search-animated-glow id="voiceSearchGlow"
+-                  .coloredTicTacVoiceAnimationEnabled="${true}"
+-                  .isListening="${this.voiceSearchListening_}"
+-                  .requiresVoice="${true}"
+-                  .transcript="${this.voiceSearchTranscript_}"
+-                  .receivedSpeech="${this.voiceSearchReceivedSpeech_}">
+-              </search-animated-glow>
+-            ` : ''}
+-            <!-- Pass metricSource synchronously to avoid microtask race in unit tests. -->
+-            <cr-composebox-voice-search id="voiceSearch"
+-                in-voice-search-mode
+-                .audioWaveEnabled="${
+-                  this.voiceSearchCoherenceRealboxHelperTextEnabled_}"
+-                @voice-permission-changed="${this.onVoicePermissionChanged_}"
+-                @voice-search-cancel="${this.onVoiceSearchCancel_}"
+-                @voice-search-final-result="${this.onVoiceSearchFinalResult_}"
+-                @voice-search-error="${this.onVoiceSearchError}"
+-                @voice-search-restart="${this.onVoiceSearchRestart_}"
+-                @transcript-update="${this.onVoiceSearchTranscriptUpdate_}"
+-                @speech-received="${this.onVoiceSearchSpeechReceived_}"
+-                @recording-stopped="${this.onVoiceSearchRecordingStopped_}"
+-                .hasErrorTimer="${true}"
+-                .pageCallbackRouter="${this.searchboxCallbackRouter_}"
+-                .autosubmitEnabled="${
+-                  this.voiceSearchCoherenceRealboxAutoEndpointEnabled_}"
+-                .dynamicTimeoutEnabled="${false}"
+-                .androidContinuousRecognitionEnabled="${
+-                  this.androidSpeechRecognition_}"
+-                .queryLengthLimit="${this.voiceQueryLengthLimit_}"
+-                .idleTimeout="${this.voiceAutoSubmitIdleTimeoutMs_}"
+-                .manualSubmitIdleTimeout="${this.voiceManualSubmitIdleTimeoutMs_}"
+-                .liveTranscriptEnabled="${
+-                  this.voiceSearchCoherenceSearchboxWithLiveTranscriptionEnabled_}"
+-                .helperTextEnabled="${
+-                  this.voiceSearchCoherenceRealboxHelperTextEnabled_}"
+-                .submitStopButtonsEnabled="${true}"
+-                .metricSource="${'NTP_REALBOX'}">
+-            </cr-composebox-voice-search>
+-          </div>
+-        </dialog>
+-      ` : ''}
+     </div>
+   </div>
+ </div>
+-${this.showVoiceSearchOverlay_ &&
+-    !this.voiceSearchCoherenceAnySearchboxExperimentEnabled_ ? html`
+-  <ntp-voice-search-overlay @close="${this.onVoiceSearchOverlayClose}">
+-  </ntp-voice-search-overlay>
+-` : ''}
+-${!this.ntpRealboxNextEnabled_ &&
+-    ((this.composeboxOutsideClickEnabled_ ? this.composeboxFocused_ :
+-                                            this.showComposebox_) ||
+-     this.showVoiceSearchScrim_) ? html`
+-  <div id="scrim"
+-      @click="${this.onScrimClick_}"></div>
+-` : ''}
+-<svg width="0" height="0">
+-  <defs>
+-    <clipPath id="oneGoogleBarClipPath">
+-      <!-- Set an initial non-empty clip-path so the OneGoogleBar resize events
+-           are processed. When the clip-path is empty, it's possible for the
+-           OneGoogleBar to get into a state where it does not send  the
+-           'overlayUpdates' message which is used to populate this
+-           clip-path. -->
+-      <rect x="0" y="0" width="1" height="1"></rect>
+-    </clipPath>
+-  </defs>
+-</svg>
+--- a/chrome/browser/resources/new_tab_shared/customize_buttons/customize_buttons.css
++++ b/chrome/browser/resources/new_tab_shared/customize_buttons/customize_buttons.css
+@@ -48,11 +48,10 @@
+   --cr-button-height: 32px;
+   border: none;
+   border-radius: calc(.5 * var(--cr-button-height));
+-  box-shadow: 0 3px 6px rgba(0, 0, 0, .16), 0 1px 2px rgba(0, 0, 0, .23);
+   font-weight: 400;
+   min-width: 32px;
+-  padding-inline-end: 16px;
+-  padding-inline-start: 16px;
++  padding-inline-end: 0;
++  padding-inline-start: 8px;
+ }
+ 
+ :host(:not([show-shadow])) .customize-button {
+@@ -81,15 +80,8 @@
+   --iron-icon-height: 16px;
+ }
+ 
+-@media (max-width: 550px) {
+-  .customize-button {
+-    padding-inline-end: 0;
+-    padding-inline-start: 8px;
+-  }
+-
+-  .customize-text {
+-    display: none;
+-  }
++.customize-text {
++  display: none;
+ }
+ 
+ @media (max-width: 1110px) {
+--- a/chrome/browser/resources/new_tab_shared/customize_buttons/customize_buttons.html.ts
++++ b/chrome/browser/resources/new_tab_shared/customize_buttons/customize_buttons.html.ts
+@@ -9,29 +9,11 @@ import type {CustomizeButtonsElement} fr
+ export function getHtml(this: CustomizeButtonsElement) {
+   return html`<!--_html_template_start_-->
+ <div id="customizeButtons">
+-  ${this.showWallpaperSearchButton ? html`
+-    <cr-button id="wallpaperSearchButton" class="customize-button"
+-        @click="${this.onWallpaperSearchClick_}"
+-        title="$i18n{customizeThisPageWallpaperSearch}"
+-        aria-pressed="${this.showWallpaperSearch}">
+-      <cr-icon id="wallpaperSearchIcon" class="customize-icon"
+-          slot="prefix-icon" icon="ntp:sparkle-custom">
+-      </cr-icon>
+-      <div id="wallpaperSearchText" class="customize-text"
+-          ?hidden="${this.showWallpaperSearch}">
+-        $i18n{wallpaperSearchButton}
+-      </div>
+-    </cr-button>
+-  ` : ''}
+   <cr-button id="customizeButton" class="customize-button"
+       @click="${this.onCustomizeClick_}" title="$i18n{customizeThisPage}"
+       aria-pressed="${this.showCustomize}">
+     <cr-icon class="customize-icon" slot="prefix-icon" icon="ntp:pencil-custom">
+     </cr-icon>
+-    <div id="customizeText" class="customize-text"
+-        ?hidden="${!this.showCustomizeChromeText}">
+-      $i18n{customizeButton}
+-    </div>
+   </cr-button>
+ </div>
+ <!--_html_template_end_-->`;
+--- a/chrome/browser/resources/new_tab_page/app.ts
++++ b/chrome/browser/resources/new_tab_page/app.ts
+@@ -2,9 +2,6 @@
+ // Use of this source code is governed by a BSD-style license that can be
+ // found in the LICENSE file.
+ 
+-import './logo.js';
+-import './ntp_searchbox.js';
+-import './left_hand_side.js';
+ import '/strings.m.js';
+ 
+ import {ColorChangeUpdater} from 'chrome://resources/cr_components/color_change_listener/colors_css_updater.js';
+@@ -16,8 +13,6 @@ import type {SearchAnimatedGlowElement}
+ import {SearchboxBrowserProxy} from 'chrome://resources/cr_components/searchbox/searchbox_browser_proxy.js';
+ import type {CrToastElement} from 'chrome://resources/cr_elements/cr_toast/cr_toast.js';
+ import {assert, assertNotReached} from 'chrome://resources/js/assert.js';
+-import type {ClickInfo} from 'chrome://resources/js/browser_command.mojom-webui.js';
+-import {browserProxyFactory as browserCommandProxyFactory, Command} from 'chrome://resources/js/browser_command.mojom-webui.js';
+ import {hexColorToSkColor, skColorToRgba} from 'chrome://resources/js/color_utils.js';
+ import {EventTracker} from 'chrome://resources/js/event_tracker.js';
+ import {FocusOutlineManager} from 'chrome://resources/js/focus_outline_manager.js';
+@@ -38,15 +33,12 @@ import type {CustomizeButtonsDocumentCal
+ import {browserProxyFactory as customizeButtonsProxyFactory, SidePanelOpenTrigger} from './customize_buttons.mojom-webui.js';
+ import {CustomizeChromeSection} from './customize_chrome.mojom-webui.js';
+ import {CustomizeDialogPage} from './customize_dialog_types.js';
+-import type {IframeElement} from './iframe.js';
+-import type {LogoElement} from './logo.js';
+ import {recordBoolean, recordDuration, recordEnumeration, recordLinearValue, recordSparseValueWithPersistentHash, recordVoiceAction, VoiceAction} from './metrics_utils.js';
+ import {ParentTrustedDocumentProxy} from './modules/microsoft_auth_frame_connector.js';
+ import type {PageCallbackRouter, PageHandlerInterface, Theme} from './new_tab_page.mojom-webui.js';
+ import {browserProxyFactory as newTabPageProxyFactory, NtpBackgroundImageSource} from './new_tab_page.mojom-webui.js';
+ import type {NtpComposeboxElement} from './ntp_composebox.js';
+ import {ShowNtpPromosResult} from './ntp_promo.mojom-webui.js';
+-import type {NtpSearchboxElement} from './ntp_searchbox.js';
+ import {$$, ActionChipsRetrievalState} from './utils.js';
+ import {WindowProxy} from './window_proxy.js';
+ 
+@@ -56,17 +48,6 @@ enum ModuleLoadStatus {
+   MODULE_LOAD_COMPLETE = 2,
+ }
+ 
+-interface ExecutePromoBrowserCommandData {
+-  commandId: Command;
+-  clickInfo: ClickInfo;
+-}
+-
+-interface CanShowPromoWithBrowserCommandData {
+-  frameType: string;
+-  messageType: string;
+-  commandId: Command;
+-}
+-
+ /**
+  * Elements on the NTP. This enum must match the numbering for NTPElement in
+  * enums.xml. These values are persisted to logs. Entries should not be
+@@ -115,7 +96,6 @@ enum NtpWallpaperSearchButtonHideConditi
+ }
+ 
+ const CUSTOMIZE_URL_PARAM: string = 'customize';
+-const OGB_IFRAME_ORIGIN = 'chrome-untrusted://new-tab-page';
+ const MSAL_IFRAME_ORIGIN = 'chrome-untrusted://ntp-microsoft-auth';
+ const VOICE_QUERY_LENGTH_LIMIT = 120;
+ const VOICE_AUTO_SUBMIT_IDLE_TIMEOUT_MS = 3000;
+@@ -128,8 +108,6 @@ const COMPOSEBOX_INERT_ALLOWLIST = [
+ 
+ export const CUSTOMIZE_CHROME_BUTTON_ELEMENT_ID =
+     'CustomizeButtonsHandler::kCustomizeChromeButtonElementId';
+-export const CONTEXTUAL_ENTRYPOINT_ELEMENT_ID =
+-    'NewTabPageUI::kRealboxContextualEntrypointElementId';
+ 
+ // The minimum width for the realbox to show its secondary side.
+ // 900px ~= 561px (max value for --ntp-search-box-width) * 1.5 + some margin.
+@@ -160,9 +138,6 @@ const AppElementBase = HelpBubbleMixinLi
+ 
+ export interface AppElement {
+   $: {
+-    oneGoogleBarClipPath: HTMLElement,
+-    logo: LogoElement,
+-    searchbox: NtpSearchboxElement,
+     rhsWrapper: HTMLElement,
+     rhsContent: HTMLElement,
+   };
+@@ -205,8 +180,6 @@ export class AppElement extends AppEleme
+       // Protected properties
+       // =======================================================================
+ 
+-      oneGoogleBarIframePath_: {type: String},
+-      oneGoogleBarLoaded_: {type: Boolean},
+       theme_: {type: Object},
+       showCustomize_: {type: Boolean},
+       showCustomizeChromeText_: {type: Boolean},
+@@ -332,7 +305,6 @@ export class AppElement extends AppEleme
+       },
+ 
+       contextMenuGlifAnimationState_: {type: String},
+-      undoToastCallback_: {type: Object},
+       undoToastMessage_: {type: String},
+ 
+       /**
+@@ -369,8 +341,6 @@ export class AppElement extends AppEleme
+   accessor composeboxEnabled: boolean =
+       loadTimeData.getBoolean('searchboxShowComposebox');
+ 
+-  protected accessor oneGoogleBarIframePath_: string|undefined;
+-  protected accessor oneGoogleBarLoaded_: boolean = false;
+   protected accessor theme_: Theme|null = null;
+   protected accessor showCustomize_: boolean = false;
+   protected accessor showCustomizeChromeText_: boolean = false;
+@@ -474,7 +444,6 @@ export class AppElement extends AppEleme
+   private realboxContextMenuAnimationAllowed_: boolean = false;
+   protected accessor contextMenuGlifAnimationState_: GlifAnimationState =
+       GlifAnimationState.INELIGIBLE;
+-  private accessor undoToastCallback_: (() => void)|null = null;
+   protected accessor undoToastMessage_: string|null = null;
+   protected accessor enableThreadsRail_: boolean =
+       loadTimeData.getBoolean('enableThreadsRail');
+@@ -491,7 +460,6 @@ export class AppElement extends AppEleme
+   protected accessor searchboxCallbackRouter_: SearchboxPageCallbackRouter;
+   protected accessor rhsWidth_: number|null = null;
+ 
+-  private voiceSearchActivatedByKeyboard_: boolean = false;
+   private accessor selectedCustomizeDialogPage_: string|null = null;
+   private accessor modulesLoadedStatus_: ModuleLoadStatus =
+       ModuleLoadStatus.MODULE_LOAD_IN_PROGRESS;
+@@ -530,13 +498,6 @@ export class AppElement extends AppEleme
+     this.shouldPrintPerformance_ =
+         new URLSearchParams(location.search).has('print_perf');
+ 
+-    this.oneGoogleBarIframePath_ = (() => {
+-      const params = new URLSearchParams();
+-      params.set(
+-          'paramsencoded', btoa(window.location.search.replace(/^[?]/, '&')));
+-      return `${OGB_IFRAME_ORIGIN}/one-google-bar?${params}`;
+-    })();
+-
+     this.showCustomize_ =
+         WindowProxy.getInstance().url.searchParams.has(CUSTOMIZE_URL_PARAM);
+ 
+@@ -643,28 +604,9 @@ export class AppElement extends AppEleme
+       this.setCustomizeChromeSidePanelVisible_(this.showCustomize_);
+       recordCustomizeChromeOpen(NtpCustomizeChromeEntryPoint.URL);
+     }
+-    this.eventTracker_.add(window, 'message', (event: MessageEvent) => {
+-      const data = event.data;
+-      // Something in OneGoogleBar is sending a message that is received here.
+-      // Need to ignore it.
+-      if (typeof data !== 'object') {
+-        return;
+-      }
+-      if ('frameType' in data && data.frameType === 'one-google-bar' &&
+-          event.origin === OGB_IFRAME_ORIGIN) {
+-        this.handleOneGoogleBarMessage_(event);
+-      }
+-    });
+     this.eventTracker_.add(window, 'keydown', this.onWindowKeydown_.bind(this));
+     this.eventTracker_.add(
+         window, 'click', this.onWindowClick_.bind(this), /*capture=*/ true);
+-    this.eventTracker_.add(
+-        WindowProxy.getInstance().matchMedia('(prefers-color-scheme: dark)'),
+-        'change', (e: MediaQueryListEvent) => {
+-          if (e.matches) {
+-            this.updateOneGoogleBarAppearance_();
+-          }
+-        });
+     if (loadTimeData.getString('backgroundImageUrl')) {
+       this.backgroundManager_.getBackgroundImageLoadTime().then(
+           time => {
+@@ -832,13 +774,6 @@ export class AppElement extends AppEleme
+       this.recordBrowserPromoMetrics_();
+     }
+ 
+-    if (this.ntpRealboxNextEnabled_) {
+-      this.registerHelpBubble(
+-          CONTEXTUAL_ENTRYPOINT_ELEMENT_ID,
+-          ['#searchbox', '#context', '#entrypointButton', '#entrypoint'],
+-          {fixed: true});
+-    }
+-
+     if (this.enableThreadsRail_) {
+       this.observeRhsWrapperWidth_();
+     }
+@@ -881,33 +816,7 @@ export class AppElement extends AppEleme
+       this.onShowComposeboxChange_();
+     }
+ 
+-    if (changedPrivateProperties.has('oneGoogleBarLoaded_') ||
+-        changedPrivateProperties.has('theme_') ||
+-        changedPrivateProperties.has('showComposebox_')) {
+-      this.updateOneGoogleBarAppearance_();
+-    }
+-
+-    if (changedPrivateProperties.has('showVoiceSearchOverlay_') &&
+-        this.voiceSearchCoherenceAnySearchboxExperimentEnabled_) {
+-      if (this.showVoiceSearchOverlay_) {
+-        this.voiceSearchListening_ = true;
+-        this.voiceSearchReceivedSpeech_ = false;
+-        this.voiceSearchTranscript_ = '';
+-
+-        const dialog = this.shadowRoot.querySelector<HTMLDialogElement>(
+-            '#voiceSearchDialog');
+-        assert(dialog);
+-        dialog.showModal();
+-        dialog.focus();
+-
+-        const voiceSearch =
+-            this.shadowRoot.querySelector<ComposeboxVoiceSearchElement>(
+-                '#voiceSearch');
+-        assert(voiceSearch);
+-        voiceSearch.activatedByKeyboard = this.voiceSearchActivatedByKeyboard_;
+-        voiceSearch.start();
+-      }
+-    }
++
+   }
+ 
+   // For voice coherence: when error event is fired, this will run.
+@@ -925,19 +834,6 @@ export class AppElement extends AppEleme
+     this.voiceSearchTranscript_ = '';
+   }
+ 
+-  // Called to update the OGB of relevant NTP state changes.
+-  private updateOneGoogleBarAppearance_() {
+-    if (this.oneGoogleBarLoaded_) {
+-      const isNtpDarkTheme =
+-          this.theme_ && (!!this.theme_.backgroundImage || this.theme_.isDark);
+-      $$<IframeElement>(this, '#oneGoogleBar')!.postMessage({
+-        type: 'updateAppearance',
+-        // We should be using a light OGB for dark themes and vice versa.
+-        applyLightTheme: isNtpDarkTheme,
+-      });
+-    }
+-  }
+-
+   private computeShowCustomizeChromeText_(): boolean {
+     if (this.showWallpaperSearchButton_) {
+       return false;
+@@ -1021,7 +917,6 @@ export class AppElement extends AppEleme
+     }
+     this.pageHandler_.onContextualSearchIPHEngaged();
+     if (this.hasRealboxOverride(detail.fuseboxAction)) {
+-      this.$.searchbox.handleFuseboxAction(detail.fuseboxAction);
+       return;
+     }
+     this.openComposeboxForActionChip_(detail);
+@@ -1129,26 +1024,12 @@ export class AppElement extends AppEleme
+   }
+ 
+   protected onComposeboxContextMenuOpened_() {
+-    this.$.searchbox.closeContextMenu();
+   }
+ 
+-  protected onCloseComposebox_(
+-      e: CustomEvent<{composeboxText?: string, afterSubmit?: boolean}>) {
++  protected onCloseComposebox_() {
+     if (!this.showComposebox_) {
+       return;
+     }
+-    this.$.searchbox.closeContextMenu();
+-    const composeboxText = e.detail.composeboxText;
+-
+-    if (!e.detail.afterSubmit) {
+-      // Composebox initiates the backend reset on close via ComposeboxProxy;
+-      // this only updates the searchbox's local UI state.
+-      this.$.searchbox.resetSmartTabSharing();
+-    }
+-
+-    if (composeboxText && composeboxText.trim()) {
+-      this.$.searchbox.setInputText(composeboxText);
+-    }
+     const composebox =
+         this.shadowRoot.querySelector<NtpComposeboxElement>('#composebox');
+     assert(composebox);
+@@ -1159,11 +1040,10 @@ export class AppElement extends AppEleme
+     this.closeComposebox_();
+     this.logoColor_ = this.computeLogoColor_();
+     this.singleColoredLogo_ = this.computeSingleColoredLogo_();
+-    this.updateOneGoogleBarAppearance_();
+   }
+ 
+   protected onOpenVoiceSearch_() {
+-    this.openVoiceSearch_(/*activatedByKeyboard=*/ false);
++    this.openVoiceSearch_();
+     // When the experiment is enabled, voice search metrics are logged directly
+     // by the shared component instead of NTP to prevent duplicate emissions.
+     if (!this.voiceSearchCoherenceAnySearchboxExperimentEnabled_) {
+@@ -1171,12 +1051,11 @@ export class AppElement extends AppEleme
+     }
+   }
+ 
+-  private async openVoiceSearch_(activatedByKeyboard: boolean) {
++  private async openVoiceSearch_() {
+     // <ntp-voice-search-overlay> and <cr-composebox-voice-search> may be
+     // defined in lazy_load.js, which may not have been loaded yet if voice
+     // search is opened right after the NTP loads.
+     await WindowProxy.getInstance().ensureLazyLoaded();
+-    this.voiceSearchActivatedByKeyboard_ = activatedByKeyboard;
+     this.showVoiceSearchOverlay_ = true;
+   }
+ 
+@@ -1352,33 +1231,10 @@ export class AppElement extends AppEleme
+     WindowProxy.getInstance().navigate(queryUrl.href);
+   }
+ 
+-  protected onVoiceSearchRecordingStopped_(e: CustomEvent<string>) {
+-    const query = e.detail;
+-    const dialog = this.shadowRoot.querySelector<HTMLDialogElement>(
+-        '#voiceSearchDialog');
+-    if (dialog) {
+-      dialog.close();
+-    }
+-    this.onVoiceSearchOverlayClose();
+-
+-    if (query && query.trim().length > 0) {
+-      this.$.searchbox.setInputText(query);
+-      this.$.searchbox.focusInput();
+-      this.$.searchbox.queryAutocomplete(query, false, false);
+-    }
+-  }
+-  /**
+-   * Handles <CTRL> + <SHIFT> + <.> (also <CMD> + <SHIFT> + <.> on mac) to open
+-   * voice search.
+-   */
+   private onWindowKeydown_(e: KeyboardEvent) {
+     if (!this.isConnected) {
+       return;
+     }
+-    let ctrlKeyPressed = e.ctrlKey;
+-    // <if expr="is_macosx">
+-    ctrlKeyPressed = ctrlKeyPressed || e.metaKey;
+-    // </if>
+     if (e.key === 'Escape' &&
+         (this.composeboxOutsideClickEnabled_ ? this.composeboxFocused_ :
+                                                this.showComposebox_)) {
+@@ -1390,12 +1246,6 @@ export class AppElement extends AppEleme
+         return;
+       }
+     }
+-    if (ctrlKeyPressed && e.code === 'Period' && e.shiftKey) {
+-      this.openVoiceSearch_(/*activatedByKeyboard=*/ true);
+-      if (!this.voiceSearchCoherenceAnySearchboxExperimentEnabled_) {
+-        recordVoiceAction(VoiceAction.ACTIVATE_KEYBOARD);
+-      }
+-    }
+   }
+ 
+   private rgbaOrInherit_(skColor: SkColor|null): string {
+@@ -1489,104 +1339,6 @@ export class AppElement extends AppEleme
+     return !!this.theme_ && (!!this.theme_.logoColor || this.theme_.isDark);
+   }
+ 
+-  /**
+-   * Sends the command received from the given source and origin to the browser.
+-   * Relays the browser response to whether or not a promo containing the given
+-   * command can be shown back to the source promo frame. |commandSource| and
+-   * |commandOrigin| are used only to send the response back to the source promo
+-   * frame and should not be used for anything else.
+-   * @param  messageData Data received from the source promo frame.
+-   * @param commandSource Source promo frame.
+-   * @param commandOrigin Origin of the source promo frame.
+-   */
+-  private canShowPromoWithBrowserCommand_(
+-      messageData: CanShowPromoWithBrowserCommandData, commandSource: Window,
+-      commandOrigin: string) {
+-    // Make sure we don't send unsupported commands to the browser.
+-    /** @type {!Command} */
+-    const commandId = Object.values(Command).includes(messageData.commandId) ?
+-        messageData.commandId :
+-        Command.kUnknownCommand;
+-
+-    browserCommandProxyFactory.getInstance()
+-        .handler.canExecuteCommand(commandId)
+-        .then(({canExecute}) => {
+-          const response = {
+-            messageType: messageData.messageType,
+-            [messageData.commandId]: canExecute,
+-          };
+-          WindowProxy.getInstance().postMessage(
+-              commandSource, response, commandOrigin);
+-        });
+-  }
+-
+-  /**
+-   * Sends the command and the accompanying mouse click info received from the
+-   * promo of the given source and origin to the browser. Relays the execution
+-   * status response back to the source promo frame. |commandSource| and
+-   * |commandOrigin| are used only to send the execution status response back to
+-   * the source promo frame and should not be used for anything else.
+-   * @param commandData Command and mouse click info.
+-   * @param commandSource Source promo frame.
+-   * @param commandOrigin Origin of the source promo frame.
+-   */
+-  private executePromoBrowserCommand_(
+-      commandData: ExecutePromoBrowserCommandData, commandSource: Window,
+-      commandOrigin: string) {
+-    // Make sure we don't send unsupported commands to the browser.
+-    const commandId = Object.values(Command).includes(commandData.commandId) ?
+-        commandData.commandId :
+-        Command.kUnknownCommand;
+-
+-    browserCommandProxyFactory.getInstance()
+-        .handler.executeCommand(commandId, commandData.clickInfo)
+-        .then(({commandExecuted}) => {
+-          WindowProxy.getInstance().postMessage(
+-              commandSource, commandExecuted, commandOrigin);
+-        });
+-  }
+-
+-  /**
+-   * Handles messages from the OneGoogleBar iframe. The messages that are
+-   * handled include show bar on load and overlay updates.
+-   *
+-   * 'overlaysUpdated' message includes the updated array of overlay rects that
+-   * are shown.
+-   */
+-  private handleOneGoogleBarMessage_(event: MessageEvent) {
+-    const data = event.data;
+-    if (data.messageType === 'loaded') {
+-      const oneGoogleBar = $$<IframeElement>(this, '#oneGoogleBar')!;
+-      oneGoogleBar.style.clipPath = 'url(#oneGoogleBarClipPath)';
+-      oneGoogleBar.style.zIndex = '1000';
+-      this.oneGoogleBarLoaded_ = true;
+-      this.pageHandler_.onOneGoogleBarRendered(WindowProxy.getInstance().now());
+-    } else if (data.messageType === 'overlaysUpdated') {
+-      this.$.oneGoogleBarClipPath.querySelectorAll('rect').forEach(el => {
+-        el.remove();
+-      });
+-      const overlayRects = data.data as DOMRect[];
+-      overlayRects.forEach(({x, y, width, height}) => {
+-        const rectElement =
+-            document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+-        // Add 8px around every rect to ensure shadows are not cutoff.
+-        rectElement.setAttribute('x', `${x - 8}`);
+-        rectElement.setAttribute('y', `${y - 8}`);
+-        rectElement.setAttribute('width', `${width + 16}`);
+-        rectElement.setAttribute('height', `${height + 16}`);
+-        this.$.oneGoogleBarClipPath.appendChild(rectElement);
+-      });
+-    } else if (data.messageType === 'can-show-promo-with-browser-command') {
+-      this.canShowPromoWithBrowserCommand_(
+-          data, event.source as Window, event.origin);
+-    } else if (data.messageType === 'execute-browser-command') {
+-      this.executePromoBrowserCommand_(
+-          data.data, event.source as Window, event.origin);
+-    } else if (data.messageType === 'click') {
+-      recordClick(NtpElement.ONE_GOOGLE_BAR);
+-    }
+-  }
+-
+   protected onModulesLoaded_(e: CustomEvent<number|null>) {
+     this.modulesLoadedStatus_ = e.detail ?
+         ModuleLoadStatus.MODULE_LOAD_COMPLETE :
+@@ -1696,17 +1448,6 @@ export class AppElement extends AppEleme
+   }
+ 
+   private onWindowClick_(e: Event) {
+-    if (this.ntpRealboxNextEnabled_) {
+-      const searchbox = this.shadowRoot.querySelector('ntp-searchbox');
+-      const isClickOnBubble = e.composedPath().some(
+-          el => (el as HTMLElement)?.tagName === 'HELP-BUBBLE');
+-      const isClickOnSearchbox =
+-          searchbox && e.composedPath().includes(searchbox);
+-      if (!isClickOnBubble && isClickOnSearchbox) {
+-        this.hideHelpBubble(CONTEXTUAL_ENTRYPOINT_ELEMENT_ID);
+-      }
+-    }
+-
+     if (e.composedPath()[0] === $$(this, '#rhsContent')) {
+       recordClick(NtpElement.BACKGROUND);
+       return;
+@@ -1896,35 +1637,14 @@ export class AppElement extends AppEleme
+    * multiple toasts at the same time. Otherwise, the first pending toast is
+    * popped and shown.
+    */
+-  private processPendingUndoToasts_() {
+-    if (this.pendingUndoToasts_.length === 0) {
+-      return;
+-    }
+-
+-    const undoToast =
+-        this.shadowRoot.querySelector<CrToastElement>('#undoToast')!;
+-    if (undoToast.open) {
+-      return;
+-    }
+-
+-    const undoToastContext = this.pendingUndoToasts_.shift()!;
+-    this.undoToastCallback_ = undoToastContext.undo;
+-    this.undoToastMessage_ = undoToastContext.message;
+-    undoToast.show();
+-  }
++  private processPendingUndoToasts_() {}
+ 
+   /**
+    * Processes an auto-removal undo click. It will hide the toast, call the
+    * undo callback, and call the processing function to handle the next queued
+    * toast (if any).
+    */
+-  protected onUndoButtonClick_() {
+-    this.shadowRoot.querySelector<CrToastElement>('#undoToast')!.hide();
+-    this.undoToastCallback_?.();
+-    this.undoToastCallback_ = null;
+-    this.undoToastMessage_ = null;
+-    this.processPendingUndoToasts_();
+-  }
++  protected onUndoButtonClick_() {}
+ 
+   private onShowComposeboxChange_() {
+     const notSelector = (this.composeboxOutsideClickEnabled_ ?
+--- a/chrome/browser/resources/new_tab_page/new_tab_page.ts
++++ b/chrome/browser/resources/new_tab_page/new_tab_page.ts
+@@ -26,7 +26,7 @@ export {getTrustedHTML} from 'chrome://r
+ export type {FuseboxAction} from 'chrome://resources/mojo/components/omnibox/browser/fusebox_action.mojom-webui.js';
+ export {InputSource, QueryActionOverride, SearchboxOverride, SearchboxTutorial, SuggestInventory} from 'chrome://resources/mojo/components/omnibox/browser/fusebox_action.mojom-webui.js';
+ export {IconType} from 'chrome://resources/mojo/components/omnibox/browser/suggest_template_info.mojom-webui.js';
+-export {AppElement, CONTEXTUAL_ENTRYPOINT_ELEMENT_ID, CUSTOMIZE_CHROME_BUTTON_ELEMENT_ID, NtpCustomizeChromeEntryPoint, NtpElement} from './app.js';
++export {AppElement, CUSTOMIZE_CHROME_BUTTON_ELEMENT_ID, NtpCustomizeChromeEntryPoint, NtpElement} from './app.js';
+ export {BackgroundManager} from './background_manager.js';
+ export {CustomizeDialogPage} from './customize_dialog_types.js';
+ export {C2PA_MARKER, hasC2paMetadata, MAX_C2PA_PIXELS, MAX_C2PA_SEARCH_BYTES, processFile, SUPPORTED_C2PA_FILE_TYPES} from './image_processor.js';

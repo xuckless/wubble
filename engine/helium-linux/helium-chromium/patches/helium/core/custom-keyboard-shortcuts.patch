@@ -1,0 +1,351 @@
+--- a/chrome/browser/browser_features.cc
++++ b/chrome/browser/browser_features.cc
+@@ -63,6 +63,10 @@ BASE_FEATURE(kCertVerificationNetworkTim
+ BASE_FEATURE(kClearUserDataUponProfileDestruction,
+              base::FEATURE_ENABLED_BY_DEFAULT);
+ 
++// Enables the desktop Settings page and browser-window registration path for
++// user-customizable browser keyboard shortcuts.
++BASE_FEATURE(kCustomizableBrowserShortcuts, base::FEATURE_ENABLED_BY_DEFAULT);
++
+ #if BUILDFLAG(IS_LINUX)
+ // Enables usage of os_crypt_async::SecretPortalKeyProvider.  Once
+ // `kSecretPortalKeyProviderUseForEncryption` is enabled, this flag cannot be
+--- a/chrome/browser/browser_features.h
++++ b/chrome/browser/browser_features.h
+@@ -39,6 +39,7 @@ BASE_DECLARE_FEATURE(kBookmarkTriggerFor
+ BASE_DECLARE_FEATURE(kCertificateTransparencyAskBeforeEnabling);
+ BASE_DECLARE_FEATURE(kCertVerificationNetworkTime);
+ BASE_DECLARE_FEATURE(kClearUserDataUponProfileDestruction);
++BASE_DECLARE_FEATURE(kCustomizableBrowserShortcuts);
+ 
+ #if BUILDFLAG(IS_LINUX)
+ BASE_DECLARE_FEATURE(kDbusSecretPortal);
+--- a/chrome/app/generated_resources.grd
++++ b/chrome/app/generated_resources.grd
+@@ -1805,6 +1805,123 @@ are declared in tools/grit/grit_args.gni
+       <message name="IDS_IMPORT_SETTINGS_MENU_LABEL" desc="The app menu label to import bookmarks and settings.">
+         Import bookmarks and settings...
+       </message>
++      <message name="IDS_SHORTCUT_COMMAND_SELECT_NEXT_TAB" desc="Command name shown on the Settings shortcuts page for selecting the next tab.">
++        Next tab
++      </message>
++      <message name="IDS_SHORTCUT_COMMAND_SELECT_PREVIOUS_TAB" desc="Command name shown on the Settings shortcuts page for selecting the previous tab.">
++        Previous tab
++      </message>
++      <message name="IDS_SHORTCUT_COMMAND_FOCUS_LOCATION" desc="Command name shown on the Settings shortcuts page for focusing the address bar.">
++        Focus address bar
++      </message>
++      <message name="IDS_SHORTCUT_COMMAND_FIND_NEXT" desc="Command name shown on the Settings shortcuts page for finding the next match in the current page.">
++        Find next
++      </message>
++      <message name="IDS_SHORTCUT_COMMAND_FIND_PREVIOUS" desc="Command name shown on the Settings shortcuts page for finding the previous match in the current page.">
++        Find previous
++      </message>
++      <message name="IDS_SHORTCUT_COMMAND_BACK" desc="Command name shown on the Settings shortcuts page for navigating back.">
++        Back
++      </message>
++      <message name="IDS_SHORTCUT_COMMAND_FORWARD" desc="Command name shown on the Settings shortcuts page for navigating forward.">
++        Forward
++      </message>
++      <message name="IDS_SHORTCUT_COMMAND_HOME" desc="Command name shown on the Settings shortcuts page for opening the home page.">
++        Home
++      </message>
++      <message name="IDS_SHORTCUT_COMMAND_NEW_SPLIT_TAB" desc="Command name shown on the Settings shortcuts page for opening a new split tab.">
++        New split tab
++      </message>
++      <message name="IDS_SHORTCUT_COMMAND_SELECT_LAST_TAB" desc="Command name shown on the Settings shortcuts page for selecting the last tab.">
++        Last tab
++      </message>
++      <message name="IDS_SHORTCUT_COMMAND_SELECT_TAB" desc="Command name shown on the Settings shortcuts page for selecting a tab by number.">
++        Tab <ph name="TAB_NUMBER">$1<ex>1</ex></ph>
++      </message>
++      <message name="IDS_SHORTCUT_COMMAND_DUPLICATE_TAB" desc="Command name shown on the Settings shortcuts page for duplicating the current tab.">
++        Duplicate tab
++      </message>
++      <message name="IDS_SHORTCUT_COMMAND_SWITCH_TO_CLASSIC_LAYOUT" desc="Command name shown on the Settings shortcuts page for switching to the Classic browser layout.">
++        Switch to Classic layout
++      </message>
++      <message name="IDS_SHORTCUT_COMMAND_SWITCH_TO_DYNAMIC_LAYOUT" desc="Command name shown on the Settings shortcuts page for switching to the Dynamic browser layout.">
++        Switch to Dynamic layout
++      </message>
++      <message name="IDS_SHORTCUT_COMMAND_SWITCH_TO_COMPACT_LAYOUT" desc="Command name shown on the Settings shortcuts page for switching to the Compact browser layout.">
++        Switch to Compact layout
++      </message>
++      <message name="IDS_SHORTCUT_COMMAND_SWITCH_TO_VERTICAL_LAYOUT" desc="Command name shown on the Settings shortcuts page for switching to the Vertical browser layout.">
++        Switch to Vertical layout
++      </message>
++      <message name="IDS_SHORTCUT_COMMAND_MOVE_TAB_NEXT" desc="Command name shown on the Settings shortcuts page for moving the current tab to the right.">
++        Move tab right
++      </message>
++      <message name="IDS_SHORTCUT_COMMAND_MOVE_TAB_PREVIOUS" desc="Command name shown on the Settings shortcuts page for moving the current tab to the left.">
++        Move tab left
++      </message>
++      <message name="IDS_SHORTCUT_COMMAND_FOCUS_NEXT_TAB_GROUP" desc="Command name shown on the Settings shortcuts page for focusing the next tab group.">
++        Next tab group
++      </message>
++      <message name="IDS_SHORTCUT_COMMAND_FOCUS_PREVIOUS_TAB_GROUP" desc="Command name shown on the Settings shortcuts page for focusing the previous tab group.">
++        Previous tab group
++      </message>
++      <message name="IDS_SHORTCUT_COMMAND_CLOSE_TAB_GROUP" desc="Command name shown on the Settings shortcuts page for closing the current tab group.">
++        Close tab group
++      </message>
++      <message name="IDS_SHORTCUT_COMMAND_CLOSE_WINDOW" desc="Command name shown on the Settings shortcuts page for closing the current window.">
++        Close window
++      </message>
++      <message name="IDS_SHORTCUT_COMMAND_FOCUS_BOOKMARKS" desc="Command name shown on the Settings shortcuts page for focusing the bookmarks bar.">
++        Focus bookmarks bar
++      </message>
++      <message name="IDS_SHORTCUT_COMMAND_TOGGLE_VERTICAL_TABS" desc="Command name shown on the Settings shortcuts page for toggling vertical tabs with the Ctrl+S shortcut when vertical layout is active.">
++        Toggle vertical tabs
++      </message>
++      <message name="IDS_SHORTCUT_COMMAND_CLOSE_FIND_OR_STOP" desc="Command name shown on the Settings shortcuts page for closing the find bar or stopping page loading.">
++        Close find bar or stop loading
++      </message>
++      <message name="IDS_SHORTCUT_COMMAND_FOCUS_SEARCH" desc="Command name shown on the Settings shortcuts page for focusing search.">
++        Focus search
++      </message>
++      <message name="IDS_SHORTCUT_COMMAND_FOCUS_NEXT_PANE" desc="Command name shown on the Settings shortcuts page for focusing the next browser pane.">
++        Focus next pane
++      </message>
++      <message name="IDS_SHORTCUT_COMMAND_FOCUS_PREVIOUS_PANE" desc="Command name shown on the Settings shortcuts page for focusing the previous browser pane.">
++        Focus previous pane
++      </message>
++      <message name="IDS_SHORTCUT_COMMAND_FOCUS_WEB_CONTENTS_PANE" desc="Command name shown on the Settings shortcuts page for focusing page content.">
++        Focus page content
++      </message>
++      <message name="IDS_SHORTCUT_COMMAND_FOCUS_MENU_BAR" desc="Command name shown on the Settings shortcuts page for focusing the menu bar.">
++        Focus menu bar
++      </message>
++      <message name="IDS_SHORTCUT_COMMAND_FOCUS_TOOLBAR" desc="Command name shown on the Settings shortcuts page for focusing the toolbar.">
++        Focus toolbar
++      </message>
++      <message name="IDS_SHORTCUT_COMMAND_FOCUS_INACTIVE_POPUP" desc="Command name shown on the Settings shortcuts page for focusing an inactive popup for accessibility.">
++        Focus inactive popup
++      </message>
++      <message name="IDS_SHORTCUT_COMMAND_SHOW_AVATAR_MENU" desc="Command name shown on the Settings shortcuts page for opening the profile menu.">
++        Profile menu
++      </message>
++      <message name="IDS_SHORTCUT_COMMAND_SHOW_APP_MENU" desc="Command name shown on the Settings shortcuts page for opening the app menu.">
++        App menu
++      </message>
++      <message name="IDS_SHORTCUT_COMMAND_TOGGLE_ZEN_MODE_TOP_CHROME_PIN" desc="Command name shown on the Settings shortcuts page for pinning or unpinning the top toolbar in zen mode.">
++        Pin top toolbar
++      </message>
++      <message name="IDS_SHORTCUT_COMMAND_TOGGLE_ZEN_MODE" desc="Command name shown on the Settings shortcuts page for turning frameless mode on or off.">
++        Toggle frameless mode
++      </message>
++      <message name="IDS_SHORTCUT_COMMAND_TOGGLE_DEV_TOOLS" desc="Command name shown on the Settings shortcuts page for toggling Developer Tools.">
++        Toggle developer tools
++      </message>
++      <message name="IDS_SHORTCUT_COMMAND_TOGGLE_PIN_TAB" desc="Command name shown on the Settings shortcuts page for pinning or unpinning the active tab.">
++        Pin or unpin tab
++      </message>
++      <message name="IDS_SHORTCUT_COMMAND_TOGGLE_MUTE_SITE" desc="Command name shown on the Settings shortcuts page for muting or unmuting the current site.">
++        Mute or unmute site
++      </message>
+       <if expr="not use_titlecase">
+ 
+         <message name="IDS_PROFILING_ENABLED" desc="The toggle to turn profiling on / off">
+--- a/ui/strings/ui_strings.grd
++++ b/ui/strings/ui_strings.grd
+@@ -758,6 +758,12 @@ need to be translated for each locale.--
+       <message name="IDS_APP_PERIOD_KEY" desc="Period key, which is used to denote the end of a sentence (and not an interval of time).">
+         Period
+       </message>
++      <message name="IDS_APP_PLUS_KEY" desc="Plus key, which is the key labelled with a plus sign.">
++        Plus
++      </message>
++      <message name="IDS_APP_NUMPAD_KEY" desc="Label for a key located on the numeric keypad. $1 is a localized key name or a digit, for example '1' or 'Plus'.">
++        Numpad <ph name="KEY_NAME">$1<ex>1</ex></ph>
++      </message>
+       <message name="IDS_APP_MEDIA_NEXT_TRACK_KEY" desc="Media next track key">
+         Media Next Track
+       </message>
+--- a/chrome/browser/prefs/browser_prefs.cc
++++ b/chrome/browser/prefs/browser_prefs.cc
+@@ -90,6 +90,7 @@
+ #include "chrome/browser/tips/core/tips_prefs.h"
+ #include "chrome/browser/tracing/chrome_tracing_delegate.h"
+ #include "chrome/browser/ttc/core/prefs.h"
++#include "chrome/browser/ui/browser_shortcuts/browser_shortcut_prefs.h"
+ #include "chrome/browser/ui/browser_ui_prefs.h"
+ #include "chrome/browser/ui/network_profile_bubble.h"
+ #include "chrome/browser/ui/performance_controls/performance_controls_metrics.h"
+@@ -2200,6 +2201,7 @@ void RegisterProfilePrefs(user_prefs::Pr
+   PushMessagingUnsubscribedEntry::RegisterProfilePrefs(registry);
+   QuietNotificationPermissionUiState::RegisterProfilePrefs(registry);
+   regional_capabilities::prefs::RegisterProfilePrefs(registry);
++  browser_shortcuts::prefs::RegisterProfilePrefs(registry);
+   RegisterBrowserUserPrefs(registry);
+   registry->RegisterBooleanPref(prefs::kRestrictYouTubeCookiesDeletion, false);
+   RegisterGeminiSettingsPrefs(registry);
+--- a/chrome/browser/profiles/chrome_browser_main_extra_parts_profiles.cc
++++ b/chrome/browser/profiles/chrome_browser_main_extra_parts_profiles.cc
+@@ -656,6 +656,7 @@
+ 
+ #if defined(TOOLKIT_VIEWS)
+ #include "chrome/browser/bookmarks/bookmark_merged_surface_service_factory.h"
++#include "chrome/browser/ui/browser_shortcuts/browser_shortcut_service_factory.h"
+ #endif
+ 
+ #if BUILDFLAG(USE_NSS_CERTS)
+@@ -850,6 +851,9 @@ void ChromeBrowserMainExtraPartsProfiles
+ #if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_WIN)
+   browser_switcher::BrowserSwitcherServiceFactory::GetInstance();
+ #endif
++#if defined(TOOLKIT_VIEWS)
++  browser_shortcuts::BrowserShortcutServiceFactory::GetInstance();
++#endif
+ #if !BUILDFLAG(IS_ANDROID)
+   BrowserManagerServiceFactory::GetInstance();
+ #endif
+--- a/chrome/browser/global_keyboard_shortcuts_mac.mm
++++ b/chrome/browser/global_keyboard_shortcuts_mac.mm
+@@ -79,7 +79,7 @@ bool MatchesEventForKeyboardShortcut(con
+ }
+ 
+ const std::vector<KeyboardShortcutData>&
+-GetDelayedShortcutsNotPresentInMainMenu() {
++GetDelayedShortcutsNotPresentInMainMenuImpl() {
+   // clang-format off
+   static base::NoDestructor<std::vector<KeyboardShortcutData>> keys({
+     // cmd    shift  cntrl  option vkeycode               command
+@@ -181,6 +181,21 @@ const std::vector<KeyboardShortcutData>&
+   return *keys;
+ }
+ 
++const std::vector<KeyboardShortcutAcceleratorData>&
++GetShortcutSettingsAcceleratorsNotPresentInMainMenu() {
++  static const base::NoDestructor<std::vector<KeyboardShortcutAcceleratorData>>
++      accelerators([]() {
++        std::vector<KeyboardShortcutAcceleratorData> result;
++        for (const KeyboardShortcutData& shortcut :
++             GetShortcutsNotPresentInMainMenu()) {
++          result.push_back(
++              {shortcut.chrome_command, AcceleratorFromShortcut(shortcut)});
++        }
++        return result;
++      }());
++  return *accelerators;
++}
++
+ const std::vector<NSMenuItem*>& GetMenuItemsNotPresentInMainMenu() {
+   static base::NoDestructor<std::vector<NSMenuItem*>> menu_items([]() {
+     std::vector<NSMenuItem*> menu_items;
+@@ -239,7 +254,7 @@ int DelayedWebContentsCommandForKeyEvent
+ 
+   // Scan through keycodes and see if it corresponds to one of the non-menu
+   // shortcuts.
+-  for (const auto& shortcut : GetDelayedShortcutsNotPresentInMainMenu()) {
++  for (const auto& shortcut : GetDelayedShortcutsNotPresentInMainMenuImpl()) {
+     if (MatchesEventForKeyboardShortcut(shortcut, cmdKey, shiftKey, cntrlKey,
+                                         optKey, keyCode)) {
+       return shortcut.chrome_command;
+--- a/chrome/browser/global_keyboard_shortcuts_mac.h
++++ b/chrome/browser/global_keyboard_shortcuts_mac.h
+@@ -9,14 +9,12 @@
+ 
+ #include <vector>
+ 
++#include "ui/base/accelerators/accelerator.h"
++
+ #if defined(__OBJC__)
+ @class NSEvent;
+ #endif  // __OBJC__
+ 
+-namespace ui {
+-class Accelerator;
+-}
+-
+ constexpr int NO_COMMAND = -1;
+ 
+ struct KeyboardShortcutData {
+@@ -29,6 +27,11 @@ struct KeyboardShortcutData {
+   int chrome_command;  // The chrome command # to execute for this shortcut.
+ };
+ 
++struct KeyboardShortcutAcceleratorData {
++  int chrome_command;
++  ui::Accelerator accelerator;
++};
++
+ struct CommandForKeyEventResult {
+   bool found() { return chrome_command != NO_COMMAND; }
+ 
+@@ -83,4 +86,8 @@ bool GetDefaultMacAcceleratorForCommandI
+ // For testing purposes.
+ const std::vector<KeyboardShortcutData>& GetShortcutsNotPresentInMainMenu();
+ 
++// Shortcuts dispatched outside the main menu, converted for Settings display.
++const std::vector<KeyboardShortcutAcceleratorData>&
++GetShortcutSettingsAcceleratorsNotPresentInMainMenu();
++
+ #endif  // CHROME_BROWSER_GLOBAL_KEYBOARD_SHORTCUTS_MAC_H_
+--- a/chrome/browser/prefs/BUILD.gn
++++ b/chrome/browser/prefs/BUILD.gn
+@@ -402,6 +402,7 @@ source_set("impl") {
+       "//chrome/browser/search_engines",
+       "//chrome/browser/sharing_hub",
+       "//chrome/browser/speech",
++      "//chrome/browser/ui/browser_shortcuts",
+       "//chrome/browser/ui/commerce",
+       "//chrome/browser/ui/omnibox/omnibox_everywhere:prefs",
+       "//chrome/browser/ui/performance_controls",
+--- a/chrome/browser/profiles/BUILD.gn
++++ b/chrome/browser/profiles/BUILD.gn
+@@ -973,6 +973,7 @@ source_set("profiles_extra_parts_impl")
+       "//chrome/browser/search_engine_choice",
+       "//chrome/browser/sharing_hub",
+       "//chrome/browser/ui:browser_manager_service",
++      "//chrome/browser/ui/browser_shortcuts",
+       "//chrome/browser/ui/desktop_to_mobile_promos:service",
+       "//chrome/browser/ui/global_error",
+       "//chrome/browser/ui/global_media_controls",
+--- a/chrome/browser/ui/cocoa/BUILD.gn
++++ b/chrome/browser/ui/cocoa/BUILD.gn
+@@ -6,9 +6,23 @@ import("//chrome/browser/buildflags.gni"
+ 
+ assert(is_mac)
+ 
++source_set("accelerators_cocoa") {
++  public = [ "accelerators_cocoa.h" ]
++  sources = [ "accelerators_cocoa.mm" ]
++  public_deps = [ "//ui/base" ]
++  deps = [
++    "//base",
++    "//base:i18n",
++    "//build:branding_buildflags",
++    "//chrome/app:command_ids",
++    "//printing/buildflags",
++    "//ui/events",
++    "//ui/events:events_base",
++  ]
++}
++
+ source_set("cocoa") {
+   public = [
+-    "accelerators_cocoa.h",
+     "applescript/apple_event_util.h",
+     "applescript/bookmark_folder_applescript.h",
+     "applescript/bookmark_item_applescript.h",
+@@ -55,7 +69,6 @@ source_set("cocoa") {
+ 
+   sources = [
+     "accelerator_utils_cocoa.mm",
+-    "accelerators_cocoa.mm",
+     "applescript/apple_event_util.mm",
+     "applescript/bookmark_folder_applescript.mm",
+     "applescript/bookmark_item_applescript.mm",
+@@ -115,7 +128,10 @@ source_set("cocoa") {
+     "window_size_autosaver.mm",
+   ]
+ 
+-  public_deps = [ "//chrome/browser/ui:browser_live_tab_context" ]
++  public_deps = [
++    ":accelerators_cocoa",
++    "//chrome/browser/ui:browser_live_tab_context",
++  ]
+ 
+   deps = [
+     "//chrome/app:command_ids",

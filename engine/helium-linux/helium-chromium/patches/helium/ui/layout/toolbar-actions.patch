@@ -1,0 +1,719 @@
+--- a/chrome/common/pref_names.h
++++ b/chrome/common/pref_names.h
+@@ -614,6 +614,16 @@ inline constexpr char kShowMenuButton[]
+ // the toolbar.
+ inline constexpr char kShowMediaButton[] = "helium.browser.show_media_button";
+ 
++// A boolean pref set to true if the Vertical Tabs collapse button should be
++// visible on the toolbar when the vertical Helium layout is active.
++inline constexpr char kShowVerticalTabsCollapseButton[] =
++    "helium.browser.show_vertical_tabs_collapse_button";
++
++// A boolean pref set to true if the New Tab button should be visible on the
++// toolbar when the dynamic Helium layout is active.
++inline constexpr char kShowDynamicNewTabButton[] =
++    "helium.browser.show_dynamic_new_tab_button";
++
+ // An int pref that controls the voice typing feature. This is managed by
+ // enterprise policy.
+ inline constexpr char kVoiceTypingSettings[] = "browser.voice_typing_settings";
+--- a/chrome/browser/ui/browser_ui_prefs.cc
++++ b/chrome/browser/ui/browser_ui_prefs.cc
+@@ -167,6 +167,8 @@ void RegisterBrowserUserPrefs(user_prefs
+   registry->RegisterBooleanPref(prefs::kShowExtensionsButton, true);
+   registry->RegisterBooleanPref(prefs::kShowMenuButton, true);
+   registry->RegisterBooleanPref(prefs::kShowMediaButton, true);
++  registry->RegisterBooleanPref(prefs::kShowVerticalTabsCollapseButton, true);
++  registry->RegisterBooleanPref(prefs::kShowDynamicNewTabButton, true);
+ 
+   registry->RegisterBooleanPref(prefs::kWebAppCreateOnDesktop, true);
+   registry->RegisterBooleanPref(prefs::kWebAppCreateInAppsMenu, true);
+--- a/chrome/browser/ui/browser_element_identifiers.cc
++++ b/chrome/browser/ui/browser_element_identifiers.cc
+@@ -207,6 +207,7 @@ DEFINE_ELEMENT_IDENTIFIER_VALUE(kToolbar
+ DEFINE_ELEMENT_IDENTIFIER_VALUE(kToolbarChromeLabsButtonElementId);
+ DEFINE_ELEMENT_IDENTIFIER_VALUE(kToolbarDownloadBubbleElementId);
+ DEFINE_ELEMENT_IDENTIFIER_VALUE(kToolbarDownloadButtonElementId);
++DEFINE_ELEMENT_IDENTIFIER_VALUE(kToolbarDynamicNewTabButtonElementId);
+ DEFINE_ELEMENT_IDENTIFIER_VALUE(kDownloadBubbleRowElementId);
+ DEFINE_ELEMENT_IDENTIFIER_VALUE(kDownloadBubbleOpenButtonId);
+ DEFINE_CUSTOM_ELEMENT_EVENT_TYPE(kDownloadEndedCustomEventId);
+@@ -224,6 +225,7 @@ DEFINE_ELEMENT_IDENTIFIER_VALUE(kToolbar
+ DEFINE_ELEMENT_IDENTIFIER_VALUE(kToolbarSidePanelButtonElementId);
+ DEFINE_ELEMENT_IDENTIFIER_VALUE(kToolbarSidePanelContainerElementId);
+ DEFINE_ELEMENT_IDENTIFIER_VALUE(kToolbarTabCounterButtonElementId);
++DEFINE_ELEMENT_IDENTIFIER_VALUE(kToolbarVerticalTabsCollapseButtonElementId);
+ DEFINE_ELEMENT_IDENTIFIER_VALUE(kTopContainerElementId);
+ DEFINE_ELEMENT_IDENTIFIER_VALUE(kTranslatePageActionElementId);
+ DEFINE_ELEMENT_IDENTIFIER_VALUE(kUnfocusTabGroupButtonElementId);
+--- a/chrome/browser/ui/browser_element_identifiers.h
++++ b/chrome/browser/ui/browser_element_identifiers.h
+@@ -249,6 +249,7 @@ DECLARE_ELEMENT_IDENTIFIER_VALUE(kToolba
+ DECLARE_ELEMENT_IDENTIFIER_VALUE(kToolbarChromeLabsButtonElementId);
+ DECLARE_ELEMENT_IDENTIFIER_VALUE(kToolbarDownloadBubbleElementId);
+ DECLARE_ELEMENT_IDENTIFIER_VALUE(kToolbarDownloadButtonElementId);
++DECLARE_ELEMENT_IDENTIFIER_VALUE(kToolbarDynamicNewTabButtonElementId);
+ DECLARE_ELEMENT_IDENTIFIER_VALUE(kDownloadBubbleRowElementId);
+ DECLARE_ELEMENT_IDENTIFIER_VALUE(kDownloadBubbleOpenButtonId);
+ DECLARE_CUSTOM_ELEMENT_EVENT_TYPE(kDownloadEndedCustomEventId);
+@@ -267,6 +268,7 @@ DECLARE_ELEMENT_IDENTIFIER_VALUE(kToolba
+ DECLARE_ELEMENT_IDENTIFIER_VALUE(kToolbarSidePanelButtonElementId);
+ DECLARE_ELEMENT_IDENTIFIER_VALUE(kToolbarSidePanelContainerElementId);
+ DECLARE_ELEMENT_IDENTIFIER_VALUE(kToolbarTabCounterButtonElementId);
++DECLARE_ELEMENT_IDENTIFIER_VALUE(kToolbarVerticalTabsCollapseButtonElementId);
+ DECLARE_ELEMENT_IDENTIFIER_VALUE(kTopContainerElementId);
+ DECLARE_ELEMENT_IDENTIFIER_VALUE(kTranslatePageActionElementId);
+ DECLARE_ELEMENT_IDENTIFIER_VALUE(kUnfocusTabGroupButtonElementId);
+--- a/chrome/browser/ui/toolbar/pinned_toolbar/pinned_toolbar_actions_model.cc
++++ b/chrome/browser/ui/toolbar/pinned_toolbar/pinned_toolbar_actions_model.cc
+@@ -220,6 +220,8 @@ void PinnedToolbarActionsModel::ResetToD
+   pref_service_->ClearPref(prefs::kShowExtensionsButton);
+   pref_service_->ClearPref(prefs::kShowMenuButton);
+   pref_service_->ClearPref(prefs::kShowMediaButton);
++  pref_service_->ClearPref(prefs::kShowVerticalTabsCollapseButton);
++  pref_service_->ClearPref(prefs::kShowDynamicNewTabButton);
+ 
+   pref_service_->ClearPref(prefs::kShowHomeButton);
+   pref_service_->ClearPref(prefs::kShowForwardButton);
+@@ -242,7 +244,9 @@ bool PinnedToolbarActionsModel::IsDefaul
+                             prefs::kShowAvatarButton,
+                             prefs::kShowExtensionsButton,
+                             prefs::kShowMenuButton,
+-                            prefs::kShowMediaButton},
++                            prefs::kShowMediaButton,
++                            prefs::kShowVerticalTabsCollapseButton,
++                            prefs::kShowDynamicNewTabButton},
+       is_default_pref_value);
+ }
+ 
+--- a/chrome/browser/ui/view_ids.h
++++ b/chrome/browser/ui/view_ids.h
+@@ -123,6 +123,10 @@ enum ViewID {
+ 
+   // Media Picker screen scroll view.
+   VIEW_ID_MEDIA_PICKER_SCREEN_SCROLL_VIEW,
++
++  // Helium toolbar buttons.
++  VIEW_ID_DYNAMIC_NEW_TAB_BUTTON,
++  VIEW_ID_COLLAPSE_VERTICAL_TABS_BUTTON,
+ };
+ 
+ #endif  // CHROME_BROWSER_UI_VIEW_IDS_H_
+--- a/ui/views/BUILD.gn
++++ b/ui/views/BUILD.gn
+@@ -78,6 +78,8 @@ aggregate_vector_icons("views_vector_ico
+     "radio_button_active_old.icon",
+     "radio_button_checked.icon",
+     "radio_button_normal_old.icon",
++    "sidebar_left.icon",
++    "sidebar_right.icon",
+     "tab.icon",
+     "uninstall_old.icon",
+     "unpin_old.icon",
+--- a/chrome/browser/ui/views/toolbar/toolbar_view.cc
++++ b/chrome/browser/ui/views/toolbar/toolbar_view.cc
+@@ -139,6 +139,7 @@
+ #include "components/send_tab_to_self/features.h"
+ #include "components/signin/public/base/signin_buildflags.h"
+ #include "components/strings/grit/components_strings.h"
++#include "components/vector_icons/vector_icons.h"
+ #include "content/public/browser/render_view_host.h"
+ #include "content/public/browser/web_contents.h"
+ #include "third_party/skia/include/core/SkPath.h"
+@@ -171,6 +172,7 @@
+ #include "ui/views/layout/proposed_layout.h"
+ #include "ui/views/mouse_watcher.h"
+ #include "ui/views/mouse_watcher_view_host.h"
++#include "ui/views/vector_icons.h"
+ #include "ui/views/view.h"
+ #include "ui/views/view_class_properties.h"
+ #include "ui/views/view_utils.h"
+@@ -201,6 +203,18 @@ constexpr int kToolbarActionsFlexOrder =
+ constexpr int kExtensionsFlexOrder = kToolbarFlexOrderOffset + 3;
+ constexpr int kTabStripFlexOrder = kToolbarFlexOrderOffset + 4;
+ 
++constexpr int kDynamicNewTabButtonIconSize = 16;
++
++class DynamicNewTabToolbarButton : public ToolbarButton {
++ public:
++  explicit DynamicNewTabToolbarButton(PressedCallback callback)
++      : ToolbarButton(std::move(callback)) {}
++  ~DynamicNewTabToolbarButton() override = default;
++
++ protected:
++  int GetIconSize() const override { return kDynamicNewTabButtonIconSize; }
++};
++
+ // Gets the display mode for a given browser.
+ ToolbarView::DisplayMode GetDisplayMode(BrowserWindowInterface* browser) {
+   // Checked in this order because even tabbed PWAs use the CUSTOM_TAB
+@@ -223,7 +237,9 @@ auto& GetViewCommandMap() {
+        {VIEW_ID_FORWARD_BUTTON, IDC_FORWARD},
+        {VIEW_ID_HOME_BUTTON, IDC_HOME},
+        {VIEW_ID_RELOAD_BUTTON, IDC_RELOAD},
+-       {VIEW_ID_AVATAR_BUTTON, IDC_SHOW_AVATAR_MENU}});
++       {VIEW_ID_AVATAR_BUTTON, IDC_SHOW_AVATAR_MENU},
++       {VIEW_ID_DYNAMIC_NEW_TAB_BUTTON, IDC_NEW_TAB},
++       {VIEW_ID_COLLAPSE_VERTICAL_TABS_BUTTON, IDC_TOGGLE_VERTICAL_TABS}});
+   return kViewCommandMap;
+ }
+ 
+@@ -517,6 +533,16 @@ void ToolbarView::Init() {
+ #endif
+ 
+   // Always add children in order from left to right, for accessibility.
++
++  vertical_tabs_collapse_button_ = AddChildView(std::make_unique<ToolbarButton>(
++      base::BindRepeating(&ToolbarView::VerticalTabsCollapseButtonPressed,
++                          base::Unretained(this))));
++  vertical_tabs_collapse_button_->SetID(VIEW_ID_COLLAPSE_VERTICAL_TABS_BUTTON);
++  vertical_tabs_collapse_button_->SetVisible(false);
++  vertical_tabs_collapse_button_->SetProperty(
++      views::kElementIdentifierKey,
++      kToolbarVerticalTabsCollapseButtonElementId);
++
+   if (!features::IsWebUIBackForwardButtonEnabled()) {
+     back_ = AddChildView(std::make_unique<BackForwardButton>(
+         BackForwardButton::Direction::kBack,
+@@ -561,6 +587,21 @@ void ToolbarView::Init() {
+     location_bar_ = toolbar_webview_->GetLocationBar();
+   }
+ 
++  if (auto* vertical_tab_strip_state_controller =
++          tabs::VerticalTabStripStateController::From(
++              browser_view_->browser())) {
++    vertical_tab_mode_subscription_ =
++        vertical_tab_strip_state_controller->RegisterOnModeChanged(
++            base::BindRepeating(&ToolbarView::OnVerticalTabStripModeChanged,
++                                base::Unretained(this)));
++    vertical_tab_collapse_subscription_ =
++        vertical_tab_strip_state_controller->RegisterOnCollapseChanged(
++            base::BindRepeating(&ToolbarView::OnVerticalTabStripCollapseChanged,
++                                base::Unretained(this)));
++    should_display_vertical_tabs_ =
++        vertical_tab_strip_state_controller->ShouldDisplayVerticalTabs();
++  }
++
+   bool is_glic_left_of_profile =
+       features::kGlicToolbarButtonLocationParam.Get() ==
+           features::GlicToolbarButtonLocation::kLeftOfProfileChip ||
+@@ -585,6 +626,25 @@ void ToolbarView::Init() {
+     }
+   }
+ 
++  std::unique_ptr<ToolbarButton> dynamic_new_tab_button =
++      std::make_unique<DynamicNewTabToolbarButton>(base::BindRepeating(
++          &ToolbarView::NewTabButtonPressed, base::Unretained(this)));
++  const int dynamic_new_tab_button_size =
++      GetLayoutConstant(LayoutConstant::kToolbarButtonHeight);
++  dynamic_new_tab_button->SetPreferredSize(
++      gfx::Size(dynamic_new_tab_button_size, dynamic_new_tab_button_size));
++  dynamic_new_tab_button_ = AddChildView(std::move(dynamic_new_tab_button));
++  dynamic_new_tab_button_->SetID(VIEW_ID_DYNAMIC_NEW_TAB_BUTTON);
++  dynamic_new_tab_button_->SetTooltipText(
++      l10n_util::GetStringUTF16(IDS_TOOLTIP_NEW_TAB));
++  dynamic_new_tab_button_->GetViewAccessibility().SetName(
++      l10n_util::GetStringUTF16(IDS_ACCNAME_NEWTAB));
++  dynamic_new_tab_button_->SetVectorIcon(vector_icons::kAddWeight500CustomIcon);
++  dynamic_new_tab_button_->SetHorizontalAlignment(gfx::ALIGN_CENTER);
++  dynamic_new_tab_button_->SetVisible(false);
++  dynamic_new_tab_button_->SetProperty(views::kElementIdentifierKey,
++                                       kToolbarDynamicNewTabButtonElementId);
++
+   if (extensions_container) {
+     extensions_container_ = AddChildView(std::move(extensions_container));
+     extensions_toolbar_coordinator_ =
+@@ -751,16 +811,6 @@ void ToolbarView::Init() {
+     home_->SetVisible(show_home_button_.GetValue());
+   }
+ 
+-  auto* vertical_tab_strip_state_controller =
+-      tabs::VerticalTabStripStateController::From(browser_view_->browser());
+-  if (vertical_tab_strip_state_controller) {
+-    vertical_tab_subscription_ =
+-        vertical_tab_strip_state_controller->RegisterOnModeChanged(
+-            base::BindRepeating(&ToolbarView::OnVerticalTabStripModeChanged,
+-                                base::Unretained(this)));
+-    should_display_vertical_tabs_ =
+-        vertical_tab_strip_state_controller->ShouldDisplayVerticalTabs();
+-  }
+   // The toolbar is only part of the window caption while the vertical tab strip
+   // is shown, so the WebUI toolbar only needs its draggable regions then.
+   if (toolbar_webview_) {
+@@ -784,6 +834,16 @@ void ToolbarView::Init() {
+ 
+   reload_->SetVisible(show_reload_button_.GetValue());
+ 
++  show_vertical_tabs_collapse_button_.Init(
++      prefs::kShowVerticalTabsCollapseButton, prefs,
++      base::BindRepeating(&ToolbarView::UpdateToolbarLayout,
++                          base::Unretained(this)));
++
++  show_dynamic_new_tab_button_.Init(
++      prefs::kShowDynamicNewTabButton, prefs,
++      base::BindRepeating(&ToolbarView::UpdateToolbarLayout,
++                          base::Unretained(this)));
++
+   show_avatar_button_.Init(
+       prefs::kShowAvatarButton, prefs,
+       base::BindRepeating(&ToolbarView::OnShowAvatarButtonChanged,
+@@ -834,8 +894,9 @@ void ToolbarView::Init() {
+       views::FlexSpecification(views::MinimumFlexSizeRule::kPreferred,
+                                views::MaximumFlexSizeRule::kPreferred);
+ 
+-  for (auto* button : std::array<views::Button*, 5>{back_, forward_, reload_,
+-                                                    home_, avatar_}) {
++  for (auto* button : std::array<views::Button*, 7>{
++           vertical_tabs_collapse_button_, back_, forward_, reload_, home_,
++           dynamic_new_tab_button_, avatar_}) {
+     if (button) {
+       button->set_tag(GetViewCommandMap().at(button->GetID()));
+       if (button == back_ || button == reload_) {
+@@ -880,12 +941,18 @@ void ToolbarView::OnVerticalTabStripMode
+   }
+   UpdateGlicButtonVisibility();
+   UpdateGlicActorVisibility();
++  UpdateToolbarLayout();
+   // Invalidate the layout cache so responsive buttons (forward, home, split,
+   // etc) re-evaluate their visibility against the final toolbar width, clearing
+   // out any zeroed out state from intermediate layout passes.
+   InvalidateLayout();
+ }
+ 
++void ToolbarView::OnVerticalTabStripCollapseChanged(
++    tabs::VerticalTabStripCollapseState) {
++  UpdateVerticalTabsCollapseButton();
++}
++
+ std::unique_ptr<GlicAndActorButtonsContainer>
+ ToolbarView::CreateGlicActorButtonContainer() {
+   auto glic_actor_button_container =
+@@ -1753,6 +1820,20 @@ void ToolbarView::OnThemeChanged() {
+   }
+ }
+ 
++void ToolbarView::NewTabButtonPressed(const ui::Event& event) {
++  chrome::NewTab(browser_);
++}
++
++void ToolbarView::VerticalTabsCollapseButtonPressed(const ui::Event& event) {
++  auto* controller =
++      tabs::VerticalTabStripStateController::From(browser_view_->browser());
++  if (!controller) {
++    return;
++  }
++
++  controller->RequestCollapse(!controller->IsCollapsed());
++}
++
+ bool ToolbarView::AcceleratorPressed(const ui::Accelerator& accelerator) {
+   const views::View* focused_view = focus_manager()->GetFocusedView();
+   if (focused_view && (focused_view->GetID() == VIEW_ID_OMNIBOX)) {
+@@ -1993,7 +2074,32 @@ void ToolbarView::LayoutCommon() {
+       browser_->GetWindow() && (browser_->GetWindow()->IsMaximized() ||
+                                 browser_->GetWindow()->IsFullscreen());
+ 
+-  const int margin = is_maximized_or_fullscreen ? leading_interior_margin : 0;
++  const bool collapse_button_on_trailing_edge =
++      vertical_tabs_collapse_button_ &&
++      vertical_tabs_collapse_button_->GetVisible() && IsVerticalLayout() &&
++      IsVerticalTabsRightAligned();
++  const bool collapse_button_on_leading_edge =
++      vertical_tabs_collapse_button_ &&
++      vertical_tabs_collapse_button_->GetVisible() &&
++      !collapse_button_on_trailing_edge;
++
++  if (vertical_tabs_collapse_button_) {
++    const gfx::Insets button_margin =
++        GetLayoutInsets(LayoutInset::TOOLBAR_INTERIOR_MARGIN);
++    vertical_tabs_collapse_button_->SetLeadingMargin(
++        is_maximized_or_fullscreen && collapse_button_on_leading_edge
++            ? button_margin.left()
++            : 0);
++    vertical_tabs_collapse_button_->SetTrailingMargin(
++        is_maximized_or_fullscreen && collapse_button_on_trailing_edge
++            ? button_margin.right()
++            : 0);
++  }
++
++  const int margin =
++      is_maximized_or_fullscreen && !collapse_button_on_leading_edge
++          ? leading_interior_margin
++          : 0;
+ 
+   if (features::IsWebUIBackForwardButtonEnabled()) {
+     if (toolbar_webview_) {
+@@ -2011,7 +2117,8 @@ void ToolbarView::LayoutCommon() {
+     }
+   }
+ 
+-  GetAppMenuControl()->SetIsMaximizedOrFullscreen(is_maximized_or_fullscreen);
++  GetAppMenuControl()->SetIsMaximizedOrFullscreen(
++      is_maximized_or_fullscreen && !collapse_button_on_trailing_edge);
+ 
+   // Cast button visibility is controlled externally.
+ }
+@@ -2054,6 +2161,19 @@ void ToolbarView::UpdateToolbarLayout()
+     return;
+   }
+ 
++  UpdateVerticalTabsCollapseButton();
++  UpdateDynamicNewTabButton();
++
++  if (vertical_tabs_collapse_button_) {
++    const size_t target_index =
++        IsVerticalLayout() && IsVerticalTabsRightAligned()
++            ? GetIndexOf(app_menu_button_).value() + 1
++            : 0;
++    if (GetIndexOf(vertical_tabs_collapse_button_).value() != target_index) {
++      ReorderChildView(vertical_tabs_collapse_button_, target_index);
++    }
++  }
++
+   const int location_bar_margin =
+       GetLayoutConstant(LayoutConstant::kLocationBarMargin);
+   const bool is_compact_layout = IsCompactLayout();
+@@ -2093,6 +2213,71 @@ bool ToolbarView::IsCompactLayout() cons
+   return controller && controller->IsCompactLayout();
+ }
+ 
++bool ToolbarView::IsDynamicLayout() const {
++  auto* controller =
++      HeliumLayoutStateController::From(browser_view_->browser());
++  return controller && controller->IsDynamicLayout();
++}
++
++bool ToolbarView::IsVerticalLayout() const {
++  auto* controller =
++      HeliumLayoutStateController::From(browser_view_->browser());
++  return controller && controller->IsVerticalLayout();
++}
++
++bool ToolbarView::IsVerticalTabsRightAligned() const {
++  auto* controller =
++      tabs::VerticalTabStripStateController::From(browser_view_->browser());
++  return controller && controller->IsTabStripRightAligned();
++}
++
++bool ToolbarView::ShouldShowToolbarNewTabButton() const {
++  // TODO: Show the toolbar new tab button in Compact layout
++  // once we improve it.
++  return IsDynamicLayout();
++}
++
++void ToolbarView::UpdateVerticalTabsCollapseButton() {
++  if (!vertical_tabs_collapse_button_) {
++    return;
++  }
++
++  auto* controller =
++      tabs::VerticalTabStripStateController::From(browser_view_->browser());
++  const bool should_show = controller && IsVerticalLayout() &&
++                           show_vertical_tabs_collapse_button_.GetValue();
++  // Let overflow layout decide whether the eligible button fits.
++  if (should_show != layout_manager_->CanBeVisible(
++          vertical_tabs_collapse_button_)) {
++    vertical_tabs_collapse_button_->SetVisible(should_show);
++  }
++
++  if (!should_show) {
++    return;
++  }
++
++  // ToolbarButton mirrors the icon in RTL.
++  const gfx::VectorIcon& icon = controller->IsTabStripRightAligned()
++                                    ? views::kSidebarRightIcon
++                                    : views::kSidebarLeftIcon;
++  const int text_id = controller->IsCollapsed() ? IDS_EXPAND_VERTICAL_TABS
++                                                : IDS_COLLAPSE_VERTICAL_TABS;
++  const std::u16string text = l10n_util::GetStringUTF16(text_id);
++
++  vertical_tabs_collapse_button_->SetVectorIcon(icon);
++  vertical_tabs_collapse_button_->SetTooltipText(text);
++  vertical_tabs_collapse_button_->GetViewAccessibility().SetName(text);
++}
++
++void ToolbarView::UpdateDynamicNewTabButton() {
++  if (!dynamic_new_tab_button_) {
++    return;
++  }
++
++  dynamic_new_tab_button_->SetVisible(ShouldShowToolbarNewTabButton() &&
++                                      show_dynamic_new_tab_button_.GetValue());
++}
++
+ // AppMenuIconController::Delegate:
+ void ToolbarView::UpdateTypeAndSeverity(
+     AppMenuIconController::TypeAndSeverity type_and_severity) {
+--- a/chrome/browser/ui/views/toolbar/toolbar_view.h
++++ b/chrome/browser/ui/views/toolbar/toolbar_view.h
+@@ -17,6 +17,7 @@
+ #include "chrome/browser/glic/browser_ui/glic_split_button_delegate.h"
+ #include "chrome/browser/ui/browser_window/public/browser_window_features.h"
+ #include "chrome/browser/ui/page_action/page_action_icon_type.h"
++#include "chrome/browser/ui/tabs/vertical_tab_strip_state_controller.h"
+ #include "chrome/browser/ui/toolbar/app_menu_icon_controller.h"
+ #include "chrome/browser/ui/toolbar/back_forward_menu_model.h"
+ #include "chrome/browser/ui/views/frame/browser_root_view.h"
+@@ -318,6 +319,12 @@ class ToolbarView : public views::Access
+ 
+   // Returns whether the Helium layout is Compact.
+   bool IsCompactLayout() const;
++  bool IsDynamicLayout() const;
++  bool IsVerticalLayout() const;
++  bool IsVerticalTabsRightAligned() const;
++  bool ShouldShowToolbarNewTabButton() const;
++  void UpdateVerticalTabsCollapseButton();
++  void UpdateDynamicNewTabButton();
+ 
+   // AppMenuIconController::Delegate:
+   void UpdateTypeAndSeverity(
+@@ -384,10 +391,15 @@ class ToolbarView : public views::Access
+ 
+   void OnTouchUiChanged();
+ 
++  void NewTabButtonPressed(const ui::Event& event);
++  void VerticalTabsCollapseButtonPressed(const ui::Event& event);
++
+   void InitGlicContainer();
+ 
+   void OnVerticalTabStripModeChanged(
+       tabs::VerticalTabStripStateController* controller);
++  void OnVerticalTabStripCollapseChanged(
++      tabs::VerticalTabStripCollapseState);
+ 
+   void SetForwardButtonVisibility(bool visible);
+ 
+@@ -423,6 +435,7 @@ class ToolbarView : public views::Access
+   // Controls. Most of these can be null, e.g. in popup windows. Only
+   // |location_bar_| is guaranteed to exist. These pointers are owned by the
+   // view hierarchy.
++  raw_ptr<ToolbarButton> vertical_tabs_collapse_button_ = nullptr;
+   raw_ptr<ToolbarButton> back_ = nullptr;
+   raw_ptr<ToolbarButton> forward_ = nullptr;
+   raw_ptr<ReloadButton> reload_ = nullptr;
+@@ -447,6 +460,7 @@ class ToolbarView : public views::Access
+   // `toolbar_webview_->GetPinnedActionsContainer()`.
+   raw_ptr<PinnedToolbarActions> pinned_toolbar_actions_ = nullptr;
+   raw_ptr<AvatarToolbarButton> avatar_ = nullptr;
++  raw_ptr<ToolbarButton> dynamic_new_tab_button_ = nullptr;
+   raw_ptr<MediaToolbarButton> media_button_ = nullptr;
+   raw_ptr<BrowserAppMenuButton> app_menu_button_ = nullptr;
+   raw_ptr<TabStripRegionView> tab_strip_region_view_ = nullptr;
+@@ -497,6 +511,10 @@ class ToolbarView : public views::Access
+ 
+   BooleanPrefMember show_reload_button_;
+ 
++  BooleanPrefMember show_vertical_tabs_collapse_button_;
++
++  BooleanPrefMember show_dynamic_new_tab_button_;
++
+   BooleanPrefMember show_avatar_button_;
+ 
+   BooleanPrefMember show_extensions_button_;
+@@ -527,8 +545,8 @@ class ToolbarView : public views::Access
+   // `toolbar_controller_`.
+   raw_ptr<OverflowButton> overflow_button_ = nullptr;
+ 
+-  // Subscription for when tab strip mode changes
+-  base::CallbackListSubscription vertical_tab_subscription_;
++  base::CallbackListSubscription vertical_tab_mode_subscription_;
++  base::CallbackListSubscription vertical_tab_collapse_subscription_;
+ 
+   bool should_display_vertical_tabs_ = false;
+   bool should_show_glic_button_ = false;
+--- a/chrome/browser/extensions/api/settings_private/prefs_util.cc
++++ b/chrome/browser/extensions/api/settings_private/prefs_util.cc
+@@ -347,6 +347,10 @@ const PrefsUtil::TypedPrefMap& PrefsUtil
+       settings_api::PrefType::kBoolean;
+   (*s_allowlist)[::prefs::kShowMediaButton] =
+       settings_api::PrefType::kBoolean;
++  (*s_allowlist)[::prefs::kShowVerticalTabsCollapseButton] =
++      settings_api::PrefType::kBoolean;
++  (*s_allowlist)[::prefs::kShowDynamicNewTabButton] =
++      settings_api::PrefType::kBoolean;
+ 
+   // Appearance settings.
+   (*s_allowlist)[::prefs::kCtrlTabMru] = settings_api::PrefType::kBoolean;
+--- a/chrome/browser/ui/webui/side_panel/customize_chrome/customize_toolbar/customize_toolbar.mojom
++++ b/chrome/browser/ui/webui/side_panel/customize_chrome/customize_toolbar/customize_toolbar.mojom
+@@ -18,6 +18,8 @@ enum ActionId {
+   kForward,
+   kBack,
+   kReload,
++  kVerticalTabsCollapse,
++  kDynamicNewTab,
+   kAvatar,
+   kExtensions,
+   kMenu,
+--- a/chrome/browser/ui/webui/side_panel/customize_chrome/customize_toolbar/customize_toolbar_handler.cc
++++ b/chrome/browser/ui/webui/side_panel/customize_chrome/customize_toolbar/customize_toolbar_handler.cc
+@@ -12,6 +12,7 @@
+ #include "base/strings/strcat.h"
+ #include "chrome/app/vector_icons/vector_icons.h"
+ #include "chrome/browser/profiles/profile.h"
++#include "chrome/browser/ui/actions/actions_util.h"
+ #include "chrome/browser/ui/actions/chrome_action_id.h"
+ #include "chrome/browser/ui/actions/chrome_action_properties.h"
+ #include "chrome/browser/ui/browser_actions.h"
+@@ -46,6 +47,7 @@
+ #include "ui/gfx/image/image_skia.h"
+ #include "ui/gfx/image/image_skia_operations.h"
+ #include "ui/gfx/vector_icon_types.h"
++#include "ui/views/vector_icons.h"
+ 
+ namespace {
+ 
+@@ -94,6 +96,11 @@ MojoActionForChromeAction(actions::Actio
+       return side_panel::customize_chrome::mojom::ActionId::kBack;
+     case kActionReload:
+       return side_panel::customize_chrome::mojom::ActionId::kReload;
++    case kActionToggleCollapseVertical:
++      return side_panel::customize_chrome::mojom::ActionId::
++          kVerticalTabsCollapse;
++    case kActionNewTab:
++      return side_panel::customize_chrome::mojom::ActionId::kDynamicNewTab;
+     case kActionAvatar:
+       return side_panel::customize_chrome::mojom::ActionId::kAvatar;
+     case kActionExtensions:
+@@ -160,6 +167,10 @@ std::optional<actions::ActionId> ChromeA
+       return kActionBack;
+     case side_panel::customize_chrome::mojom::ActionId::kReload:
+       return kActionReload;
++    case side_panel::customize_chrome::mojom::ActionId::kVerticalTabsCollapse:
++      return kActionToggleCollapseVertical;
++    case side_panel::customize_chrome::mojom::ActionId::kDynamicNewTab:
++      return kActionNewTab;
+     case side_panel::customize_chrome::mojom::ActionId::kAvatar:
+       return kActionAvatar;
+     case side_panel::customize_chrome::mojom::ActionId::kExtensions:
+@@ -246,6 +257,16 @@ CustomizeToolbarHandler::CustomizeToolba
+                           base::Unretained(this), kActionReload,
+                           prefs::kShowReloadButton));
+   pref_change_registrar_.Add(
++      prefs::kShowVerticalTabsCollapseButton,
++      base::BindRepeating(&CustomizeToolbarHandler::OnActionPinnedChanged,
++                          base::Unretained(this), kActionToggleCollapseVertical,
++                          prefs::kShowVerticalTabsCollapseButton));
++  pref_change_registrar_.Add(
++      prefs::kShowDynamicNewTabButton,
++      base::BindRepeating(&CustomizeToolbarHandler::OnActionPinnedChanged,
++                          base::Unretained(this), kActionNewTab,
++                          prefs::kShowDynamicNewTabButton));
++  pref_change_registrar_.Add(
+       prefs::kShowAvatarButton,
+       base::BindRepeating(&CustomizeToolbarHandler::OnActionPinnedChanged,
+                           base::Unretained(this), kActionAvatar,
+@@ -341,6 +362,32 @@ void CustomizeToolbarHandler::ListAction
+               .Rasterize(&provider),
+           scale_factor)));
+ 
++  auto vertical_tabs_collapse_action =
++      side_panel::customize_chrome::mojom::Action::New(
++          MojoActionForChromeAction(kActionToggleCollapseVertical).value(),
++          base::UTF16ToUTF8(
++              l10n_util::GetStringUTF16(IDS_COLLAPSE_VERTICAL_TABS)),
++          prefs()->GetBoolean(prefs::kShowVerticalTabsCollapseButton), false,
++          side_panel::customize_chrome::mojom::CategoryId::kNavigation,
++          GURL(webui::EncodePNGAndMakeDataURI(
++              ui::ImageModel::FromVectorIcon(views::kSidebarLeftIcon,
++                                             icon_color_id)
++                  .Rasterize(&provider),
++              scale_factor)));
++
++  auto dynamic_new_tab_action =
++      side_panel::customize_chrome::mojom::Action::New(
++          MojoActionForChromeAction(kActionNewTab).value(),
++          base::UTF16ToUTF8(
++              chrome::GetCleanText(l10n_util::GetStringUTF16(IDS_NEW_TAB))),
++          prefs()->GetBoolean(prefs::kShowDynamicNewTabButton), false,
++          side_panel::customize_chrome::mojom::CategoryId::kNavigation,
++          GURL(webui::EncodePNGAndMakeDataURI(
++              ui::ImageModel::FromVectorIcon(
++                  vector_icons::kAddWeight500CustomIcon, icon_color_id)
++                  .Rasterize(&provider),
++              scale_factor)));
++
+   auto avatar_action = side_panel::customize_chrome::mojom::Action::New(
+       MojoActionForChromeAction(kActionAvatar).value(),
+       base::UTF16ToUTF8(l10n_util::GetStringUTF16(IDS_PROFILES_MENU_NAME)),
+@@ -417,6 +464,9 @@ void CustomizeToolbarHandler::ListAction
+ 
+   actions.push_back(std::move(split_tab_action));
+ 
++  actions.push_back(std::move(vertical_tabs_collapse_action));
++  actions.push_back(std::move(dynamic_new_tab_action));
++
+   actions.push_back(std::move(extensions_action));
+   actions.push_back(std::move(media_controls_action));
+   actions.push_back(std::move(avatar_action));
+@@ -571,6 +621,12 @@ void CustomizeToolbarHandler::PinAction(
+     case kActionReload:
+       prefs()->SetBoolean(prefs::kShowReloadButton, pin);
+       break;
++    case kActionToggleCollapseVertical:
++      prefs()->SetBoolean(prefs::kShowVerticalTabsCollapseButton, pin);
++      break;
++    case kActionNewTab:
++      prefs()->SetBoolean(prefs::kShowDynamicNewTabButton, pin);
++      break;
+     case kActionAvatar:
+       prefs()->SetBoolean(prefs::kShowAvatarButton, pin);
+       break;
+--- a/chrome/browser/ui/views/toolbar/overflow_menu.cc
++++ b/chrome/browser/ui/views/toolbar/overflow_menu.cc
+@@ -32,6 +32,7 @@
+ #include "ui/views/controls/menu/menu_item_view.h"
+ #include "ui/views/controls/menu/menu_model_adapter.h"
+ #include "ui/views/controls/menu/submenu_view.h"
++#include "ui/views/vector_icons.h"
+ 
+ namespace {
+ 
+@@ -103,6 +104,11 @@ OverflowMenu::GetDefaultResponsiveElemen
+   // Order matters because it should match overflow menu order top to bottom.
+   std::vector<ResponsiveElementInfo> elements = {
+       ResponsiveElementInfo(
++          ElementIdInfo{kToolbarVerticalTabsCollapseButtonElementId,
++                        IDS_SHORTCUT_COMMAND_TOGGLE_VERTICAL_TABS,
++                        &views::kSidebarLeftIcon,
++                        kToolbarVerticalTabsCollapseButtonElementId}),
++      ResponsiveElementInfo(
+           ElementIdInfo{
+               kToolbarForwardButtonElementId,
+               IDS_OVERFLOW_MENU_ITEM_TEXT_FORWARD,
+@@ -120,6 +126,11 @@ OverflowMenu::GetDefaultResponsiveElemen
+                         kToolbarHomeButtonElementId},
+           /*is_section_end=*/false),
+       ResponsiveElementInfo(
++          ElementIdInfo{kToolbarDynamicNewTabButtonElementId,
++                        IDS_ACCNAME_NEWTAB,
++                        &vector_icons::kAddWeight500CustomIcon,
++                        kToolbarDynamicNewTabButtonElementId}),
++      ResponsiveElementInfo(
+           ElementIdInfo{
+               kToolbarSplitTabsToolbarButtonElementId,
+               IDS_OVERFLOW_MENU_ITEM_TEXT_SPLIT_VIEW,
+--- a/chrome/browser/ui/views/toolbar/toolbar_controller.cc
++++ b/chrome/browser/ui/views/toolbar/toolbar_controller.cc
+@@ -208,7 +208,9 @@ ToolbarController::GetDefaultOverflowOrd
+       // is being handled by the WebUI toolbar.
+       kWebUIToolbarElementIdentifier, kToolbarForwardButtonElementId,
+       kToolbarAvatarButtonElementId,
+-      kPinnedToolbarActionShowSidePanelContextualTasksElementId};
++      kPinnedToolbarActionShowSidePanelContextualTasksElementId,
++      kToolbarDynamicNewTabButtonElementId,
++      kToolbarVerticalTabsCollapseButtonElementId};
+   if (base::FeatureList::IsEnabled(features::kToolbarGlicButtonResizing)) {
+     const auto it =
+         std::find(order.begin(), order.end(), kToolbarAvatarButtonElementId);
+--- a/chrome/browser/ui/webui/side_panel/customize_chrome/customize_toolbar/BUILD.gn
++++ b/chrome/browser/ui/webui/side_panel/customize_chrome/customize_toolbar/BUILD.gn
+@@ -21,6 +21,7 @@ source_set("customize_toolbar") {
+     "//chrome/browser/ui:ui_features",
+     "//chrome/browser/ui/actions",
+     "//chrome/browser/ui/actions:actions_headers",
++    "//chrome/browser/ui/actions:actions_util",
+     "//chrome/browser/ui/tabs:features",
+     "//chrome/browser/ui/toolbar/pinned_toolbar",
+     "//chrome/browser/ui/views/frame:browser_view_header",

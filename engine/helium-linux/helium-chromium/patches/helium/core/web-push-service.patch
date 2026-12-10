@@ -1,0 +1,220 @@
+--- a/components/gcm_driver/gcm_profile_service.h
++++ b/components/gcm_driver/gcm_profile_service.h
+@@ -74,8 +74,8 @@ class GCMProfileService : public KeyedSe
+ 
+   GCMDriver* driver() const { return driver_.get(); }
+ 
+- protected:
+-  // Used for constructing fake GCMProfileService for testing purpose.
++  // Used for constructing fake GCMProfileService for testing purpose,
++  // and for Helium's autopush driver.
+   explicit GCMProfileService(std::unique_ptr<GCMDriver> driver);
+ 
+  private:
+--- a/chrome/browser/ui/browser_ui_prefs.cc
++++ b/chrome/browser/ui/browser_ui_prefs.cc
+@@ -248,6 +248,8 @@ void RegisterBrowserUserPrefs(user_prefs
+     registry->RegisterBooleanPref(prefs::kHeliumServicesConsented, false);
+     registry->RegisterBooleanPref(prefs::kHeliumUpdateFetchingEnabled, true);
+     registry->RegisterBooleanPref(prefs::kHeliumUBlockAssetsEnabled, true);
++    registry->RegisterBooleanPref(prefs::kHeliumWebPushEnabled, true);
++    registry->RegisterStringPref(prefs::kHeliumPushServer, "");
+   }
+ 
+   registry->RegisterBooleanPref(
+--- a/components/push_messaging/push_messaging_features.cc
++++ b/components/push_messaging/push_messaging_features.cc
+@@ -17,4 +17,8 @@ BASE_FEATURE(kPushSubscriptionWithExpira
+ BASE_FEATURE(kPushMessagingGcmEndpointWebpushPath,
+              base::FEATURE_DISABLED_BY_DEFAULT);
+ 
++// TODO: bump the Helium services schema before enabling this by default.
++// See components/helium_services/schema.cc.
++BASE_FEATURE(kHeliumWebPush, base::FEATURE_DISABLED_BY_DEFAULT);
++
+ }  // namespace features
+--- a/components/push_messaging/push_messaging_features.h
++++ b/components/push_messaging/push_messaging_features.h
+@@ -19,6 +19,10 @@ BASE_DECLARE_FEATURE(kPushSubscriptionWi
+ // Feature flag to control use of new /wp/ path based Webpush endpoints.
+ BASE_DECLARE_FEATURE(kPushMessagingGcmEndpointWebpushPath);
+ 
++// Delivers push messages through an autopush-compatible push service instead
++// of GCM.
++BASE_DECLARE_FEATURE(kHeliumWebPush);
++
+ }  // namespace features
+ 
+ #endif  // COMPONENTS_PUSH_MESSAGING_PUSH_MESSAGING_FEATURES_H_
+--- a/chrome/browser/ui/webui/BUILD.gn
++++ b/chrome/browser/ui/webui/BUILD.gn
+@@ -733,6 +733,7 @@ source_set("onboarding") {
+     "//components/helium_onboarding:generated_resources",
+     "//components/helium_onboarding:localized_strings",
+     "//components/helium_services",
++    "//components/push_messaging",
+     "//extensions/common",
+     "//ui/webui",
+   ]
+--- a/components/push_messaging/push_messaging_utils.cc
++++ b/components/push_messaging/push_messaging_utils.cc
+@@ -30,7 +30,8 @@ std::string GetGcmEndpointForChannel(ver
+ 
+ GURL CreateEndpoint(version_info::Channel channel,
+                     const std::string& subscription_id) {
+-  const GURL endpoint(GetGcmEndpointForChannel(channel) + subscription_id);
++  // Helium's autopush driver uses the full push endpoint as the token.
++  const GURL endpoint(subscription_id);
+   DCHECK(endpoint.is_valid());
+   return endpoint;
+ }
+--- a/components/streaming_client/streaming_websocket_client.cc
++++ b/components/streaming_client/streaming_websocket_client.cc
+@@ -42,11 +42,13 @@ StreamingWebSocketClient::StreamingWebSo
+     const GURL& service_url,
+     network::NetworkContextGetter network_context_getter,
+     net::NetworkTrafficAnnotationTag traffic_annotation,
+-    Delegate* delegate)
++    Delegate* delegate,
++    network::mojom::WebSocketMessageType message_type)
+     : service_url_(service_url),
+       network_context_getter_(std::move(network_context_getter)),
+       traffic_annotation_(traffic_annotation),
+       delegate_(delegate),
++      message_type_(message_type),
+       readable_watcher_(FROM_HERE, mojo::SimpleWatcher::ArmingPolicy::MANUAL),
+       writable_watcher_(FROM_HERE, mojo::SimpleWatcher::ArmingPolicy::MANUAL) {}
+ 
+@@ -114,8 +116,10 @@ void StreamingWebSocketClient::Connect()
+ 
+   std::vector<network::mojom::HttpHeaderPtr> additional_headers =
+       delegate_->GetAdditionalHeaders();
+-  additional_headers.push_back(network::mojom::HttpHeader::New(
+-      "X-WebChannel-Content-Type", "application/x-protobuf"));
++  if (message_type_ == network::mojom::WebSocketMessageType::BINARY) {
++    additional_headers.push_back(network::mojom::HttpHeader::New(
++        "X-WebChannel-Content-Type", "application/x-protobuf"));
++  }
+ 
+   // When using a manual URL we usually need to send cookies for auth (to hit
+   // internal servers).
+@@ -159,13 +163,12 @@ void StreamingWebSocketClient::WriteToDa
+   while (!pending_write_data_.empty()) {
+     const std::vector<uint8_t>& message = pending_write_data_.front();
+     if (!head_message_announced_) {
+-      // Use the BINARY message type because the message is a binary-encoded
++      // BINARY is used by default because the message is a binary-encoded
+       // protobuf. The TEXT message type would be used for JSON. The network
+       // service reads exactly `message.size()` bytes from the pipe for this
+       // frame, so the remainder of the message may be written in pieces as
+       // the pipe drains.
+-      websocket_->SendMessage(network::mojom::WebSocketMessageType::BINARY,
+-                              message.size());
++      websocket_->SendMessage(message_type_, message.size());
+       head_message_announced_ = true;
+     }
+ 
+@@ -279,7 +282,7 @@ void StreamingWebSocketClient::OnDataFra
+ 
+   const size_t old_size = pending_read_data_index_;
+   const size_t new_size = old_size + data_len;
+-  if ((type != network::mojom::WebSocketMessageType::BINARY &&
++  if ((type != message_type_ &&
+        type != network::mojom::WebSocketMessageType::CONTINUATION) ||
+       data_len > std::numeric_limits<uint32_t>::max() || new_size < old_size ||
+       new_size > kMaxIncomingMessageSize) {
+--- a/components/streaming_client/streaming_websocket_client.h
++++ b/components/streaming_client/streaming_websocket_client.h
+@@ -76,7 +76,9 @@ class StreamingWebSocketClient
+   StreamingWebSocketClient(const GURL& service_url,
+                            network::NetworkContextGetter network_context_getter,
+                            net::NetworkTrafficAnnotationTag traffic_annotation,
+-                           Delegate* delegate);
++                           Delegate* delegate,
++                           network::mojom::WebSocketMessageType message_type =
++                               network::mojom::WebSocketMessageType::BINARY);
+   ~StreamingWebSocketClient() override;
+ 
+   StreamingWebSocketClient(const StreamingWebSocketClient&) = delete;
+@@ -145,6 +147,7 @@ class StreamingWebSocketClient
+   const network::NetworkContextGetter network_context_getter_;
+   const net::NetworkTrafficAnnotationTag traffic_annotation_;
+   const raw_ptr<Delegate> delegate_;
++  const network::mojom::WebSocketMessageType message_type_;
+ 
+   std::vector<uint8_t> pending_read_data_;
+   size_t pending_read_data_index_ = 0;
+--- a/chrome/browser/gcm/BUILD.gn
++++ b/chrome/browser/gcm/BUILD.gn
+@@ -4,6 +4,8 @@
+ 
+ source_set("gcm") {
+   sources = [
++    "autopush_driver.cc",
++    "autopush_driver.h",
+     "gcm_product_util.cc",
+     "gcm_product_util.h",
+     "gcm_profile_service_factory.cc",
+@@ -24,13 +26,18 @@ source_set("gcm") {
+     "//chrome/common:channel_info",
+     "//chrome/common:constants",
+     "//chrome/common:version_header",
++    "//components/fcm/base",
+     "//components/gcm_driver/instance_id",
++    "//components/helium_services",
+     "//components/offline_pages/buildflags",
+     "//components/pref_registry",
+     "//components/prefs",
++    "//components/push_messaging",
++    "//components/streaming_client",
+     "//components/version_info",
+     "//content/public/browser",
+     "//mojo/public/cpp/bindings",
++    "//net",
+     "//services/network/public/cpp",
+     "//services/network/public/mojom",
+   ]
+--- a/chrome/browser/gcm/gcm_product_util.cc
++++ b/chrome/browser/gcm/gcm_product_util.cc
+@@ -7,6 +7,7 @@
+ #include <string_view>
+ 
+ #include "base/strings/string_util.h"
++#include "chrome/browser/gcm/autopush_driver.h"
+ #include "chrome/common/chrome_version.h"
+ #include "chrome/common/pref_names.h"
+ #include "components/pref_registry/pref_registry_syncable.h"
+@@ -53,6 +54,7 @@ void RegisterPrefs(PrefRegistrySimple* r
+ 
+ void RegisterProfilePrefs(user_prefs::PrefRegistrySyncable* registry) {
+   RegisterPrefs(registry);
++  AutopushDriver::RegisterProfilePrefs(registry);
+ }
+ 
+ }  // namespace gcm
+--- a/chrome/browser/gcm/gcm_profile_service_factory.cc
++++ b/chrome/browser/gcm/gcm_profile_service_factory.cc
+@@ -25,9 +25,11 @@
+ #include "services/network/public/mojom/network_context.mojom.h"
+ 
+ #if !BUILDFLAG(IS_ANDROID)
++#include "chrome/browser/gcm/autopush_driver.h"
+ #include "chrome/browser/gcm/gcm_product_util.h"
+ #include "chrome/common/channel_info.h"
+ #include "components/gcm_driver/gcm_client_factory.h"
++#include "components/push_messaging/push_messaging_features.h"
+ #include "content/public/browser/browser_context.h"
+ #include "mojo/public/cpp/bindings/pending_receiver.h"
+ #include "services/network/public/cpp/shared_url_loader_factory.h"
+@@ -168,6 +170,11 @@ GCMProfileServiceFactory::BuildServiceIn
+   service = std::make_unique<GCMProfileService>(profile->GetPath(),
+                                                 blocking_task_runner);
+ #else
++  if (base::FeatureList::IsEnabled(features::kHeliumWebPush)) {
++    return std::make_unique<GCMProfileService>(
++        std::make_unique<AutopushDriver>(profile, blocking_task_runner));
++  }
++
+   service = std::make_unique<GCMProfileService>(
+       profile->GetPath(),
+       base::BindRepeating(&RequestProxyResolvingSocketFactory,

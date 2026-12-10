@@ -1,0 +1,40 @@
+--- a/chrome/browser/ui/ui_features.cc
++++ b/chrome/browser/ui/ui_features.cc
+@@ -117,7 +117,7 @@ BASE_FEATURE_PARAM(int,
+                    kTabStripDeclutterMaxTabWidthForCloseHide,
+                    &kTabStripDeclutter,
+                    100);
+-BASE_FEATURE(kToolbarGlowUp, base::FEATURE_DISABLED_BY_DEFAULT);
++BASE_FEATURE(kToolbarGlowUp, base::FEATURE_ENABLED_BY_DEFAULT);
+ BASE_FEATURE_PARAM(bool,
+                    kToolbarGlowUpReloadEnabled,
+                    &kToolbarGlowUp,
+@@ -127,7 +127,7 @@ BASE_FEATURE_PARAM(bool,
+                    kToolbarGlowUpBackForwardEnabled,
+                    &kToolbarGlowUp,
+                    "back-forward",
+-                   true);
++                   false);
+ BASE_FEATURE_PARAM(bool,
+                    kToolbarGlowUpBookmarkEnabled,
+                    &kToolbarGlowUp,
+@@ -139,7 +139,7 @@ BASE_FEATURE_PARAM(bool,
+                    &kMenuSimplification,
+                    false);
+ BASE_FEATURE(kTabGroupColorRefresh, base::FEATURE_ENABLED_BY_DEFAULT);
+-BASE_FEATURE(kWebuiRefresh2026, base::FEATURE_DISABLED_BY_DEFAULT);
++BASE_FEATURE(kWebuiRefresh2026, base::FEATURE_ENABLED_BY_DEFAULT);
+ BASE_FEATURE(kAppMenuGlowUp, base::FEATURE_DISABLED_BY_DEFAULT);
+ // Enables the redesigned Settings 2026 refresh features and search UX.
+ BASE_FEATURE(kSettingsRefresh2026, base::FEATURE_DISABLED_BY_DEFAULT);
+--- a/ui/base/ui_base_features.cc
++++ b/ui/base/ui_base_features.cc
+@@ -513,7 +513,7 @@ BASE_FEATURE(kGlassFrame, base::FEATURE_
+ BASE_FEATURE_PARAM(bool, kGlassExpandOnHoverEnabled, &kGlassFrame, true);
+ BASE_FEATURE_PARAM(bool, kGlassFrameEnabledByDefault, &kGlassFrame, true);
+ 
+-BASE_FEATURE(kRoundedIcons, base::FEATURE_DISABLED_BY_DEFAULT);
++BASE_FEATURE(kRoundedIcons, base::FEATURE_ENABLED_BY_DEFAULT);
+ BASE_FEATURE(kWebUIRoundedIcons, base::FEATURE_ENABLED_BY_DEFAULT);
+ 
+ // Updates the default dark neutrals for the theme palette.

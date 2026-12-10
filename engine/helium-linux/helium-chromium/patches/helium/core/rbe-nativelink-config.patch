@@ -1,0 +1,153 @@
+--- a/build/config/siso/config.star
++++ b/build/config/siso/config.star
+@@ -8,6 +8,8 @@ load("@builtin//struct.star", "module")
+ load("./backend_config/backend.star", "backend")
+ 
+ __KNOWN_CONFIG_OPTIONS = [
++    # Enable remote execution of TypeScript/WebUI and Mojo generator rules.
++    "remote-generators",
+     # Indicates that it is for Google Chromium/Chrome build using Google RBE
+     # as REAPI backend and all remote exeuctions are tested/maintained by
+     # Chrome build infra team.
+--- a/build/config/siso/mojo.star
++++ b/build/config/siso/mojo.star
+@@ -10,7 +10,7 @@ load("./config.star", "config")
+ load("./platform.star", "platform")
+ 
+ def __step_config(ctx, step_config):
+-    remote_run = config.get(ctx, "googlechrome")
++    remote_run = config.get(ctx, "googlechrome") or config.get(ctx, "remote-generators")
+ 
+     # mojom_bindings_generator.py will run faster on n2-highmem-8 than
+     # n2-custom-2-3840
+--- a/build/config/siso/typescript_all.star
++++ b/build/config/siso/typescript_all.star
+@@ -21,7 +21,7 @@ __input_deps = {
+ }
+ 
+ def __step_config(ctx, step_config):
+-    remote_run = config.get(ctx, "googlechrome")
++    remote_run = config.get(ctx, "googlechrome") or config.get(ctx, "remote-generators")
+     step_config["input_deps"].update(typescript_all.input_deps)
+ 
+     use_input_root_absolute_path = False
+--- a/build/config/siso/mac.star
++++ b/build/config/siso/mac.star
+@@ -9,11 +9,13 @@ load("@builtin//struct.star", "module")
+ load("./apple.star", "apple")
+ load("./clang_mac.star", "clang")
+ load("./config.star", "config")
++load("./devtools_frontend.star", "devtools_frontend")
+ load("./platform.star", "platform")
+ 
+ def __filegroups(ctx):
+     fg = {}
+     fg.update(clang.filegroups(ctx))
++    fg.update(devtools_frontend.filegroups(ctx))
+     return fg
+ 
+ def __download_from_google_storage(ctx, cmd):
+@@ -29,6 +31,7 @@ __handlers.update(clang.handlers)
+ def __step_config(ctx, step_config):
+     config.check(ctx)
+     step_config = clang.step_config(ctx, step_config)
++    step_config = devtools_frontend.step_config(ctx, step_config)
+     step_config = apple.step_config(ctx, step_config)
+     step_config["rules"].extend([
+         {
+--- a/build/config/siso/main.star
++++ b/build/config/siso/main.star
+@@ -27,6 +27,10 @@ load("./windows.star", chromium_windows
+ def __setup_python(ctx, step_config):
+     for rule in step_config["rules"]:
+         if rule.get("remote_command") == platform.remote_python_bin:
++            remote_python = getattr(backend, "remote_python_bin", None)
++            if remote_python:
++                rule["remote_command"] = remote_python
++                continue
+             inputs = rule.get("inputs", [])
+             if "third_party/cpython3/linux-amd64:cpython3" not in inputs:
+                 inputs.append("third_party/cpython3/linux-amd64:cpython3")
+@@ -42,16 +46,23 @@ def __disable_remote(ctx, step_config):
+     return step_config
+ 
+ def __unset_timeout(ctx, step_config):
+-    if not config.get(ctx, "no-remote-timeout"):
++    if config.get(ctx, "no-remote-timeout"):
++        for rule in step_config["rules"]:
++            # if no timeout, default is 60m timeout.
++            # better to keep longer timeout instead of using shorter timeout.
++            timeout = rule.get("timeout")
++            if timeout and \
++               time.parse_duration(timeout) > time.parse_duration("60m"):
++                continue
++            rule.pop("timeout", None)
+         return step_config
+-    for rule in step_config["rules"]:
+-        # if no timeout, default is 60m timeout.
+-        # better to keep longer timeout instead of using shorter timeout.
+-        timeout = rule.get("timeout")
+-        if timeout and \
+-           time.parse_duration(timeout) > time.parse_duration("60m"):
+-            continue
+-        rule.pop("timeout", None)
++    minimum_timeout = getattr(backend, "minimum_remote_timeout", None)
++    if minimum_timeout:
++        minimum_duration = time.parse_duration(minimum_timeout)
++        for rule in step_config["rules"]:
++            timeout = rule.get("timeout")
++            if rule.get("remote") and timeout and time.parse_duration(timeout) < minimum_duration:
++                rule["timeout"] = minimum_timeout
+     return step_config
+ 
+ def init(ctx):
+--- a/build/config/siso/blink_all.star
++++ b/build/config/siso/blink_all.star
+@@ -17,7 +17,7 @@ __handlers = {
+ }
+ 
+ def __step_config(ctx, step_config):
+-    remote_run = config.get(ctx, "googlechrome")
++    remote_run = config.get(ctx, "googlechrome") or config.get(ctx, "remote-generators")
+ 
+     # crbug.com/461609630: Remote exec fails when blink enabled.
+     if gn_logs.read(ctx).get("blink_enable_generated_code_formatting") == "true":
+@@ -35,11 +35,21 @@ def __step_config(ctx, step_config):
+     ])
+ 
+     # TODO: Enable remote actions for Mac and Windows.
+-    if runtime.os == "linux":
++    if runtime.os == "linux" or config.get(ctx, "remote-generators"):
++        run_with_pythonpath = platform.python_bin + " ../../third_party/blink/renderer/build/scripts/run_with_pythonpath.py -I ../../third_party/blink/renderer/build/scripts -I ../../third_party -I ../../third_party/pyjson5/src -I ../../tools ../../third_party/blink/renderer/build/scripts/"
++        if runtime.os != "linux":
++            # The CSS generators and color_data (gperf.py) run the host's gperf,
++            # which Linux workers can't execute.
++            for script in ["core/css/", "core/style/", "gperf.py"]:
++                step_config["rules"].append({
++                    "name": "blink/run_with_pythonpath/" + script,
++                    "command_prefix": run_with_pythonpath + script,
++                    "remote": False,
++                })
+         step_config["rules"].extend([
+             {
+                 "name": "blink/run_with_pythonpath",
+-                "command_prefix": platform.python_bin + " ../../third_party/blink/renderer/build/scripts/run_with_pythonpath.py -I ../../third_party/blink/renderer/build/scripts -I ../../third_party -I ../../third_party/pyjson5/src -I ../../tools ../../third_party/blink/renderer/build/scripts/",
++                "command_prefix": run_with_pythonpath,
+                 "remote": remote_run,
+                 "timeout": "2m",
+                 # crbug.com/372628498:
+--- a/build/config/siso/devtools_frontend.star
++++ b/build/config/siso/devtools_frontend.star
+@@ -49,7 +49,11 @@ def __step_config(ctx, step_config):
+         {
+             "name": "devtools-frontend/build/generate_css_js_files",
+             "command_prefix": platform.python_bin + " ../../third_party/node/node.py ../../third_party/devtools-frontend/src/scripts/build/generate_css_js_files.js",
+-            "remote": config.get(ctx, "default-remote"),
++            # devtools-frontend's node.gni only lists the host's node binary.
++            "inputs": [
++                "third_party/node/linux/node-linux-x64/bin/node",
++            ],
++            "remote": config.get(ctx, "default-remote") or config.get(ctx, "remote-generators"),
+             "output_local": True,
+             "timeout": "2m",
+             "remote_command": platform.remote_python_bin,

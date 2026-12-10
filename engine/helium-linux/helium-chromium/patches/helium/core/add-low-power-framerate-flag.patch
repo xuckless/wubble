@@ -1,0 +1,40 @@
+--- a/chrome/browser/performance_manager/user_tuning/battery_saver_mode_manager.cc
++++ b/chrome/browser/performance_manager/user_tuning/battery_saver_mode_manager.cc
+@@ -21,6 +21,7 @@
+ #include "base/process/process.h"
+ #include "base/run_loop.h"
+ #include "base/scoped_multi_source_observation.h"
++#include "base/strings/string_number_conversions.h"
+ #include "base/values.h"
+ #include "components/performance_manager/freezing/freezing_policy.h"
+ #include "components/performance_manager/performance_manager_impl.h"
+@@ -73,12 +74,28 @@ constexpr int kBatterySaverModeThreshold
+ constexpr int kBatterySaverModeThresholdAdjustmentForDisplayLevel = 0;
+ #endif  // BUILDFLAG(IS_CHROMEOS)
+ 
++int GetMaxRate() {
++  auto* command_line = base::CommandLine::ForCurrentProcess();
++  int fps;
++
++  if (command_line->HasSwitch("energy-saver-fps-limit") &&
++      base::StringToInt(command_line->GetSwitchValueASCII(
++        "energy-saver-fps-limit"), &fps) && fps > 0) {
++    return fps;
++  }
++
++  return 30;
++}
++
+ class FrameThrottlingDelegateImpl
+     : public performance_manager::user_tuning::BatterySaverModeManager::
+           FrameThrottlingDelegate {
+  public:
+   void StartThrottlingAllFrameSinks() override {
+-    content::StartThrottlingAllFrameSinks(base::Hertz(30));
++    static int max_rate = GetMaxRate();
++    if (max_rate < 9000) {
++      content::StartThrottlingAllFrameSinks(base::Hertz(max_rate));
++    }
+   }
+ 
+   void StopThrottlingAllFrameSinks() override {
