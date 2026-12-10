@@ -6,10 +6,15 @@
 // narrowing as it opens and widening as it goes. This draws the card, the extension's icon and name with a close button
 // over a body that is a hole: the host puts the extension's page in that box (layout.content {panel}). The look is the
 // shell's cards (φ scale, lucide icons).
+//
+// The same pane shows the docked DevTools of the page the window shows (devtools.rs, before the extension's panel): its
+// header has DevTools' name, an undock button (Chrome's own DevTools window) and the close button, and the host puts
+// DevTools in its body (layout.content {devtools}). As 0.6.6's dock, its seam is the pane's, with its own width.
 import type { Ref } from 'preact';
 import { size } from '../core/tokens';
 import { actions } from './extensions';
 import { Icon } from './icons';
+import type { Pane } from './model';
 
 /** The panel's id among the split's panes (rows have ids from 1). */
 export const PANEL = -2;
@@ -32,14 +37,23 @@ export function panelSplit(stops: number[], W: number, hasPanel: boolean) {
   return { stops: stops.slice(0, -1).map(s => s / f), width: Math.round((1 - f) * W) };
 }
 
-export function ExtPanel({ panel, card, body, onClose }: {
-  panel: { id: string; name: string }; card: Ref<HTMLElement>; body: Ref<HTMLDivElement>; onClose(): void;
+/** What the pane shows, by kind: its header's icon (an extension's own, else `icon`), whether it can undock, and the
+ *  key its body's box goes to the host under (layout.content). */
+export const PANES: Record<Pane['kind'], { icon: string; undock: boolean; box: 'panel' | 'devtools' }> = {
+  extension: { icon: 'puzzle', undock: false, box: 'panel' },
+  devtools: { icon: 'code', undock: true, box: 'devtools' },
+};
+
+export function ExtPanel({ panel, card, body, onClose, onUndock }: {
+  panel: Pane; card: Ref<HTMLElement>; body: Ref<HTMLDivElement>; onClose(): void; onUndock(): void;
 }) {
+  const kind = PANES[panel.kind];
   const icon = actions.value.find(a => a.id === panel.id)?.icon;
   return <section class="wb-extpanel" ref={card} aria-label={panel.name}>
     <header class="wb-extpanel-head">
-      <span class="wb-ext wb-ext-icon">{icon ? <img src={icon} width={size.icon} height={size.icon} alt="" /> : <Icon name="puzzle" />}</span>
+      <span class="wb-ext wb-ext-icon">{icon ? <img src={icon} width={size.icon} height={size.icon} alt="" /> : <Icon name={kind.icon} />}</span>
       <span class="wb-extpanel-name">{panel.name}</span>
+      {kind.undock && <button class="wb-ib wb-press" aria-label={`Undock ${panel.name}`} title="Undock into a window" onClick={onUndock}><Icon name="open" /></button>}
       <button class="wb-ib wb-press" aria-label={`Close ${panel.name}`} title="Close" onClick={onClose}><Icon name="close" /></button>
     </header>
     <div class="wb-extpanel-body" ref={body} />

@@ -41,7 +41,7 @@ import { SpaceSwitcher, TabList } from './tabs';
 import { Seam, SEAM } from './seam';
 import { SPLIT, Split, paneEdges, stringLine, stringRect, type Bow, type PaneRect } from './split';
 import { edgeAt } from './bow';
-import { ExtPanel, PANEL, panelSplit, panelStops } from './ext-panel';
+import { ExtPanel, PANEL, PANES, panelSplit, panelStops } from './ext-panel';
 import { Extensions, follow } from './extensions';
 import { SITE, followSite, pageInfo } from './site';
 import { PipCard } from './pip-card';
@@ -252,8 +252,8 @@ export function Chrome({ store }: { store: Store }) {
     const at = panelSplit(stops, split.width, split.ids.includes(PANEL));
     if (at.stops.length) act.stops(now, at.stops);
   };
-  const view = useRef({ shown, focus: sp.active });
-  view.current = { shown, focus: sp.active };
+  const view = useRef({ shown, focus: sp.active, pane: s.panel?.kind });
+  view.current = { shown, focus: sp.active, pane: s.panel?.kind };
   const [heldSeam, setHeldSeam] = useState(-1);
   // the extension panel's card and its body (the host puts the extension's page there); the panel just closed, for
   // as long as its pane springs shut
@@ -353,7 +353,7 @@ export function Chrome({ store }: { store: Store }) {
       }
     }
     const report = {
-      ...content, ...sideEdges, ...(panel ? { panel } : {}),
+      ...content, ...sideEdges, ...(panel ? { [PANES[view.current.pane ?? 'extension'].box]: panel } : {}),
       panes: panes.map((q, i) => ({ row: q.id, rect: { ...content.rect, x: content.rect.x + q.x0, width: q.x1 - q.x0 }, radii: content.radii, ...edges[i] })),
     };
     const key = JSON.stringify(report);
@@ -378,7 +378,7 @@ export function Chrome({ store }: { store: Store }) {
     split.sync(ids, s.panel && pageIds.length ? panelStops(shown ? sp.split!.stops : [], s.panel.width, page.current?.clientWidth ?? 0) : sp.split?.stops ?? []);
     loop.kick();
   }, [JSON.stringify(sp.split), s.space, JSON.stringify(ids), s.panel?.width, leaving]);
-  useEffect(() => { loop.kick(); }, [sp.active, shown, s.panel?.id, leaving]);
+  useEffect(() => { loop.kick(); }, [sp.active, shown, s.panel?.id, s.panel?.kind, leaving]);
   useEffect(() => {
     const ro = new ResizeObserver(() => loop.kick());
     ro.observe(root.current!);
@@ -446,7 +446,8 @@ export function Chrome({ store }: { store: Store }) {
             onKeyDown={e => { if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return; e.preventDefault(); split.nudge(j, e.key === 'ArrowRight' ? 1 : -1); loop.kick(); }} />
         </Fragment>)}
       </div>
-      {(s.panel ?? leaving) && <ExtPanel panel={(s.panel ?? leaving)!} card={extCard} body={extBody} onClose={() => act.closePanel(store.get())} />}
+      {(s.panel ?? leaving) && <ExtPanel panel={(s.panel ?? leaving)!} card={extCard} body={extBody}
+        onClose={() => act.closePanel(store.get())} onUndock={() => act.undock(store.get())} />}
     </div>
 
     <svg class="wb-seam" aria-hidden="true" style={{ ['--wb-accent' as string]: sp.accent }}>
