@@ -289,6 +289,7 @@ source_set("wubble") {
     "//ui/platform_window",
     "//ui/platform_window/wm",
     "//ui/shell_dialogs",
+    "//ui/strings",
     "//ui/views",
     "//ui/views/controls/webview",
     "//url",

@@ -40,3 +40,4 @@ middle-click-autoscroll.patch
 caption-buttons.patch
 middle-click-cursor.patch
 context-menu.patch
+find-field.patch

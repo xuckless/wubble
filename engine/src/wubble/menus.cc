@@ -13,6 +13,7 @@
 #include <utility>
 #include <vector>
 
+#include "base/containers/flat_set.h"
 #include "base/containers/span.h"
 #include "base/functional/bind.h"
 #include "base/memory/raw_ptr.h"
@@ -34,15 +35,25 @@
 #include "content/public/browser/web_contents.h"
 #include "content/public/browser/web_contents_observer.h"
 #include "ui/base/accelerators/accelerator.h"
+#include "ui/base/clipboard/clipboard.h"
+#include "ui/base/clipboard/clipboard_format_type.h"
+#include "ui/base/data_transfer_policy/data_transfer_endpoint.h"
 #include "ui/base/models/image_model.h"
 #include "ui/base/models/menu_model.h"
+#include "ui/base/mojom/menu_source_type.mojom.h"
 #include "ui/base/webui/web_ui_util.h"
 #include "ui/gfx/geometry/point.h"
 #include "ui/gfx/image/image.h"
 #include "ui/gfx/text_utils.h"
 #include "ui/menus/simple_menu_model.h"
+#include "ui/strings/grit/ui_strings.h"
+#include "ui/touch_selection/touch_editing_controller.h"
+#include "ui/views/context_menu_controller.h"
+#include "ui/views/controls/textfield/textfield.h"
 #include "ui/views/view.h"
 #include "ui/views/view_observer.h"
+#include "ui/views/view_tracker.h"
+#include "ui/views/widget/widget.h"
 #include "url/gurl.h"
 #include "wubble/hooks.h"
 #include "wubble/host_view.h"
@@ -192,6 +203,55 @@ std::string IconOf(ui::MenuModel& model, size_t index) {
   return png && png->size() ? webui::GetPngDataUrl(base::span(*png)) : std::string();
 }
 
+// The host of the window `view` is in (a find bar's own widget is a child of its window's), or null: a window wubble
+// does not draw.
+WubbleHostView* HostOfView(const views::View& view) {
+  const views::Widget* widget = view.GetWidget() ? view.GetWidget()->GetTopLevelWidget() : nullptr;
+  BrowserView* browser = widget ? BrowserView::GetBrowserViewForNativeWindow(widget->GetNativeWindow()) : nullptr;
+  return browser ? WubbleHostView::ForBrowser(browser->browser()) : nullptr;
+}
+
+// The find bar field's menu in a window wubble draws: 0.6.6's field menu, the field's own commands with the labels
+// Chrome's field menu gives them (Textfield::UpdateContextMenuContents), each run by the field as its own menu runs
+// it, the field focused again first. Paste is offered while the clipboard holds text, as the field's own menu reads it
+// before it shows.
+class FieldMenu : public ui::SimpleMenuModel::Delegate {
+ public:
+  FieldMenu(views::Textfield* field, bool paste) : field_(field), paste_(paste) {
+    using Command = ui::TouchEditable::MenuCommands;
+    for (const auto [command, label] : {std::pair(Command::kCut, IDS_APP_CUT), std::pair(Command::kCopy, IDS_APP_COPY),
+                                        std::pair(Command::kPaste, IDS_APP_PASTE),
+                                        std::pair(Command::kSelectAll, IDS_APP_SELECT_ALL)}) {
+      model_.AddItemWithStringId(std::to_underlying(command), label);
+    }
+  }
+  FieldMenu(const FieldMenu&) = delete;
+  FieldMenu& operator=(const FieldMenu&) = delete;
+  ~FieldMenu() override = default;
+
+  ui::SimpleMenuModel& model() { return model_; }
+
+  // ui::SimpleMenuModel::Delegate:
+  bool IsCommandIdEnabled(int command_id) const override {
+    const views::Textfield* field = views::AsViewClass<views::Textfield>(field_.view());
+    return field && field->IsCommandIdEnabled(command_id, paste_);
+  }
+  bool GetAcceleratorForCommandId(int command_id, ui::Accelerator* accelerator) const override {
+    return views::Textfield::GetStandardAcceleratorForCommandId(command_id, accelerator);
+  }
+  void ExecuteCommand(int command_id, int event_flags) override {
+    if (views::Textfield* field = views::AsViewClass<views::Textfield>(field_.view())) {
+      field->RequestFocus();
+      field->ExecuteCommand(command_id, event_flags);
+    }
+  }
+
+ private:
+  views::ViewTracker field_;
+  const bool paste_;
+  ui::SimpleMenuModel model_{this};
+};
+
 // One window's menu while the store shows it (Target::Chrome): its source, and each item the store has as
 // Run::Chrome(n), by n: its model (the menu's or a submenu's) and its index there. It goes with its page, if it is a
 // page's, and with its window.
@@ -316,6 +376,46 @@ class ChromeMenu : public content::WebContentsObserver, public views::ViewObserv
   base::ScopedObservation<views::View, views::ViewObserver> host_{this};
 };
 
+// The find bar field's right-click (its context-menu controller, g_wubble_find_field): in a window wubble draws, the
+// field menu once the clipboard has been read, as the field's own menu waits for it; elsewhere the field's own menu.
+class FieldMenus : public views::ContextMenuController {
+ private:
+  void ShowContextMenuForViewImpl(views::View* source,
+                                  const gfx::Point& point,
+                                  ui::mojom::MenuSourceType source_type) override {
+    views::Textfield* field = views::AsViewClass<views::Textfield>(source);
+    if (!field) {
+      return;
+    }
+    if (!HostOfView(*field)) {
+      field->ShowContextMenuForViewImpl(source, point, source_type);
+      return;
+    }
+    ui::Clipboard::GetForCurrentThread()->GetAllAvailableFormats(
+        ui::ClipboardBuffer::kCopyPaste, ui::DataTransferEndpoint(ui::EndpointType::kDefault),
+        base::BindOnce(&FieldMenus::Show, std::make_unique<views::ViewTracker>(field), point));
+  }
+
+  // Shows the field menu of the field `tracked` out of `at` (on the screen), if the field and its window are still
+  // there.
+  static void Show(std::unique_ptr<views::ViewTracker> tracked,
+                   gfx::Point at,
+                   base::flat_set<ui::ClipboardFormatType> formats) {
+    views::Textfield* field = views::AsViewClass<views::Textfield>(tracked->view());
+    WubbleHostView* host = field ? HostOfView(*field) : nullptr;
+    if (!host) {
+      return;
+    }
+    auto menu = std::make_unique<FieldMenu>(field, formats.contains(ui::ClipboardFormatType::PlainTextType()));
+    ui::SimpleMenuModel& model = menu->model();
+    views::View::ConvertPointFromScreen(host, &at);
+    ShowMenu(*host, at,
+             {.model = model.AsWeakPtr(),
+              .keys = true,
+              .closed = base::BindOnce([](std::unique_ptr<FieldMenu>) {}, std::move(menu))});
+  }
+};
+
 }  // namespace
 
 void ShowMenu(WubbleHostView& host, gfx::Point at, MenuSource source, content::WebContents* page) {
@@ -380,6 +480,10 @@ void StartMenus() {
                   std::move(menu), &root)},
              contents);
     return nullptr;
+  };
+  g_wubble_find_field = [](views::Textfield* field) {
+    static base::NoDestructor<FieldMenus> menus;
+    field->set_context_menu_controller(menus.get());
   };
 }
 

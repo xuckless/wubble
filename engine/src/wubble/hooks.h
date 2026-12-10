@@ -53,6 +53,7 @@ class Event;
 }  // namespace ui
 
 namespace views {
+class Textfield;
 class View;
 class WebView;
 }  // namespace views
@@ -172,5 +173,10 @@ extern bool (*g_wubble_cursor)(content::WebContents* contents, const ui::Cursor&
 extern std::unique_ptr<RenderViewContextMenuBase> (*g_wubble_context_menu)(
     content::WebContents* contents,
     std::unique_ptr<RenderViewContextMenuBase> menu);
+
+// The find bar's field (engine/patches/find-field.patch), as the find bar makes it: //wubble gives it its right-click
+// menu (wubble's field menu in a window it draws, the field's own elsewhere). Defined in
+// chrome/browser/ui/views/find_bar_view.cc.
+extern void (*g_wubble_find_field)(views::Textfield* field);
 
 #endif  // WUBBLE_HOOKS_H_
