@@ -2332,7 +2332,7 @@ Verdict WubbleHostView::Intercept(const ui::Event& event) {
     return Verdict::kDrop;
   }
   // a press on a surface that never takes the focus (kNoFocus) is TOP's click, not a press
-  if (event.type() == ui::EventType::kMousePressed || event.type() == ui::EventType::kMouseReleased) {
+  if (event.type() == ui::EventType::kMousePressed) {
     gfx::Point at = display::Screen::Get()->GetCursorScreenPoint();
     views::View::ConvertPointFromScreen(this, &at);
     const bool taken = std::ranges::any_of(kNoFocus, [&](std::string_view surface) {
@@ -2341,11 +2341,18 @@ Verdict WubbleHostView::Intercept(const ui::Event& event) {
              std::ranges::any_of(panels->second, [&at](const Pane& panel) { return panel.rect.Contains(at); });
     });
     if (taken) {
-      if (event.type() == ui::EventType::kMousePressed) {
-        Emit("overlay.press", base::Value(base::DictValue().Set("x", at.x()).Set("y", at.y())));
-      }
+      taken_buttons_ |= event.AsMouseEvent()->changed_button_flags();
+      Emit("overlay.press", base::Value(base::DictValue().Set("x", at.x()).Set("y", at.y())));
       return Verdict::kDrop;
     }
+  }
+  // a button's release goes where its press went, wherever it lands: one dropped over such a surface would leave the
+  // press it ends (a sidebar row's drag, a page's selection) held
+  if (event.type() == ui::EventType::kMouseReleased) {
+    const int button = event.AsMouseEvent()->changed_button_flags();
+    const bool taken = taken_buttons_ & button;
+    taken_buttons_ &= ~button;
+    return taken ? Verdict::kDrop : Verdict::kPass;
   }
   return holding_ && event.IsKeyEvent() ? Verdict::kHold : Verdict::kPass;
 }

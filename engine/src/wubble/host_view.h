@@ -355,6 +355,8 @@ class WubbleHostView : public views::View,
   // them back if the bar never reports its field (the store did not open it, TOP's renderer went away).
   bool holding_ = false;
   base::OneShotTimer hold_limit_;
+  // The buttons whose press Intercept dropped (a kNoFocus surface's click, ui::EventFlags): it drops their release too.
+  int taken_buttons_ = 0;
   std::unique_ptr<Interceptor> interceptor_;
   base::WeakPtrFactory<WubbleHostView> weak_factory_{this};
 };
