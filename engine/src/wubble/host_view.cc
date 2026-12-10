@@ -176,6 +176,10 @@ std::string& LaunchToken() {
 // beside the window it comes from.
 constexpr gfx::Size kLittleSize(1200, 800);
 constexpr float kLittleShare = 2.f / 3;
+// What a little window draws around its page (little.tsx: .wb-little .wb-main-in): the inset on the left, right and
+// bottom, the bar on top. tokens.ts chrome.inset and size.rowTall.
+constexpr int kLittleInset = 8;
+constexpr int kLittleBar = 43;
 
 // The surfaces of TOP the shell may name (overlay.open, overlay.close): surface.rs Surface, as serde writes it. Those
 // over the page come last, from the video controls on (kOverPage: the video controls, the notices, the hidden
@@ -546,14 +550,21 @@ bool WubbleHostView::Hosted(const BrowserWindowInterface* browser) {
 }
 
 // static
-void WubbleHostView::Attach(BrowserWindowInterface* browser) {
+void WubbleHostView::Attach(BrowserWindowInterface* browser, bool fit_page) {
   if (!Hosted(browser) || ForBrowser(browser)) {
     return;
   }
   BrowserView* view = BrowserView::GetBrowserViewForBrowser(browser);
   if (view && view->GetWidget()) {
     view->AddChildView(std::make_unique<WubbleHostView>(browser, view));
-  }
+    if (fit_page && IsLittle(browser)) {
+      // window.open's width and height are the page's (0.6.6 grew the window by its frame, crates/wubble-core
+      // window.rs popup_window): the window gets the bar and the inset on top, within the display.
+      gfx::Rect bounds = browser->GetWindow()->GetBounds();
+      bounds.set_size({bounds.width() + 2 * kLittleInset, bounds.height() + kLittleBar + kLittleInset});
+      bounds.AdjustToFit(display::Screen::Get()->GetDisplayNearestWindow(view->GetWidget()->GetNativeWindow()).work_area());
+      browser->GetWindow()->SetBounds(bounds);
+    }
 }
 
 // static
@@ -573,7 +584,7 @@ BrowserWindowInterface* WubbleHostView::OpenLittle(WubbleHostView& near) {
   BrowserWindowInterface* little = CreateBrowserWindow(std::move(params));
   // Its size even where --window-size sets every new window's.
   little->GetWindow()->SetBounds(bounds);
-  Attach(little);
+  Attach(little, /*fit_page=*/false);
   return little;
 }
 
