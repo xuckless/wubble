@@ -48,7 +48,11 @@ base::DictValue SitesOf(const base::Value& state) {
 
 void MuteSite(Profile* profile, std::string_view site, bool muted) {
   // The pattern covers the site's subdomains, as the store's list does (sitesound.rs host_in); any scheme and port.
-  const ContentSettingsPattern pattern = ContentSettingsPattern::FromString(base::StrCat({"[*.]", site}));
+  ContentSettingsPattern pattern = ContentSettingsPattern::FromString(base::StrCat({"[*.]", site}));
+  // an IP address has no subdomains: `[*.]` makes its pattern invalid
+  if (!pattern.IsValid()) {
+    pattern = ContentSettingsPattern::FromString(site);
+  }
   if (!pattern.IsValid()) {
     return;
   }
