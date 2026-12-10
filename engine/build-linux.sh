@@ -8,7 +8,7 @@
 #      series, domain and name substitution, translations, version, resources. Each is stamped in the tree, so a
 #      later run skips what is done.
 #   2. The shell (shell/ at the repo root, Preact) on the host: npm ci and npm run build, into shell/dist.
-#   3. engine/apply.sh on the host: //wubble with the shell's build, and engine/patches/series.
+#   3. engine/apply.py on the host: //wubble with the shell's build, and engine/patches/series.
 #   4. gn gen and the build (chrome, chromedriver) in out/Default, incremental after the first.
 #   5. The agent relay (crates/wubble-mcp, Cargo release, through .local/bin/cargo.sh where the machine has it) installed
 #      beside the browser as out/Default/wubble-mcp, where Settings > Agents (MCP) and packages/wubble-mcp look for it.
@@ -45,7 +45,7 @@ container 'fetch_sources false false; apply_patches; apply_domsub; helium_substi
            [ -f "$_src_dir/.wubble-resources.stamp" ] || { helium_resources; touch "$_src_dir/.wubble-resources.stamp"; }
            fetch_pgo_profile false'
 (cd "$root/shell" && npm ci --no-audit --no-fund && npm run build)
-"$here/apply.sh" "$build/src"
+python3 "$here/apply.py" "$build/src"
 container 'write_gn_args; gn_gen; build'
 # cargo.sh takes the lock itself: let go of it (another heavy build may start between the two; it then waits for that)
 exec 9>&-

@@ -3,7 +3,7 @@
 """usage: engine/brand.py <chromium-src> [--check]
 
 wubble's name and icons in a Chromium tree that has Helium's (engine/build-linux.sh runs Helium's name substitution,
-translations and resources first; engine/apply.sh runs this after its patches), with Helium's own tools
+translations and resources first; engine/apply.py runs this after its patches), with Helium's own tools
 (engine/helium-linux/helium-chromium/utils, GPL-3.0):
   strings  Helium's name in the UI strings (.grd, .grdp and their .xtb translations) becomes Wubble, by Helium's
            name_substitution with RULES in place of its own: the fingerprint of each message that changes is carried
@@ -14,12 +14,14 @@ Both run again only when their inputs change (this file, the list, the icons): t
 in .wubble-brand.stamp, and the strings' originals in <src>/../wubble-namesubs.tar.gz, put back before a new run.
 --check changes nothing and says whether the tree is branded as now.
 """
+import functools
 import hashlib
 import multiprocessing
 import os
 import re
 import sys
 import tarfile
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 ENGINE = Path(__file__).resolve().parent
@@ -47,6 +49,11 @@ RULES = [
 ]
 
 
+def use_rules():
+    """Helium's name substitution with RULES in place of its own, in this process."""
+    name_substitution_utils.REPLACEMENT_REGEXES = [(re.compile(p), r) for p, r in RULES]
+
+
 def stamp():
     """What the tree is branded with: this file, the list and every icon it names."""
     digest = hashlib.sha256()
@@ -72,10 +79,11 @@ def main():
         return
     if backup.exists():
         name_substitution.do_unsubstitution(src, backup)
-    # the workers are forked, so they see RULES
-    multiprocessing.set_start_method("fork", force=True)
-    name_substitution_utils.REPLACEMENT_REGEXES = [(re.compile(p), r) for p, r in RULES]
-    name_substitution.do_substitution(src, backup, os.cpu_count(), False)
+    # each worker takes RULES as it starts, spawned alike on Linux and Windows (which cannot fork); at most 32 as
+    # Helium for Windows runs it (Windows allows 61)
+    name_substitution.ProcessPoolExecutor = functools.partial(
+        ProcessPoolExecutor, mp_context=multiprocessing.get_context("spawn"), initializer=use_rules)
+    name_substitution.do_substitution(src, backup, min(32, os.cpu_count()), False)
     # Helium's writer puts an XML declaration on every file it changes; a file that had none keeps none (Helium's
     # onboarding reads its own .grdp, whose first element must be <grit-part>)
     with tarfile.open(backup) as originals:
@@ -83,7 +91,7 @@ def main():
             path = src / member.name
             text = path.read_text(encoding="utf-8")
             if not originals.extractfile(member).read().startswith(b"<?xml") and text.startswith("<?xml"):
-                path.write_text(text.split("\n", 1)[1], encoding="utf-8")
+                path.write_text(text.split("\n", 1)[1], encoding="utf-8", newline="")
     replace_resources.copy_resources(RESOURCES, ICONS, src)
     stamp_file.write_text(want)
     print("branded: strings and icons")
