@@ -71,7 +71,7 @@ export function SpacesMenu({ store, anchor, leaving, panel, onDone }: {
   return <Popover surface="Spaces" label="Switch Space" anchor={anchor} from={from} leaving={leaving} panel={panel} onDone={onDone}
     onKeyDown={editing ? undefined : e => { const run = KEYS[e.key]; if (!run) return; if (e.key !== 'Tab') e.preventDefault(); run(); }}
     onPointerLeave={() => setHl(h => ({ ...h, i: -1 }))}>
-    {delay => editing ? <div style={{ '--tp-accent': editing.accent }}>
+    {delay => editing ? <div class="wb-pop-list" style={{ '--tp-accent': editing.accent }}>
       <button role="menuitem" class="tp-mrow" onClick={() => setEdit(null)}>
         <Icon name="back" /><span class="wb-pop-name">{editing.name}</span>
       </button>
