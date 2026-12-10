@@ -57,6 +57,12 @@ The Preact shell, the store (`wubble-core`), the agent relay (`wubble-mcp`, alre
 - [ ] **[M]** Build stock helium-macos first (toolchain smoke, ~2 h `[g]`), then wubble (~2 h), then 2–4 compile-fix
   passes (10–30 min each; round 3 needed eight fix commits on Linux `[m]`). Gate: the setup page draws in the composed
   window, `wubble-core` linked, `cargo test` green on the Mac.
+  **2026-12-10 (macbuild), as `ali` in `/Users/Shared/wubble-chromium*`:** fetch (4 GB, ~1 min), Helium's patches,
+  `apply.py --target mac` (every mac line) and `gn gen` passed first time, ~5 min `[m]`. At JOBS=8 ninja thrashed at
+  ~16.8k steps: load 174, swap 9.4 of 10 GB, 20 steps in 10 min, ssh timing out `[m]`; eight Blink bindings generators
+  each start cpu_count (10) Python workers, ~100 MB each under macOS' spawn start method (nothing caps the pool), beside
+  the owner's iOS Simulator. Fixed: `build-macos.py` builds `generate_bindings_all` first at -j 2 (~2 min), then the
+  rest at JOBS=8: load ~13, ~860 steps/min early on `[m]`.
 
 ## M1: usable every day (~4–6 h `[g]`: one coding wave, 1–2 builds, two check runs)
 
