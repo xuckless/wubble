@@ -421,6 +421,15 @@ palette is the only one wubble styles. `<select>` lists are not these: wubble dr
  }
 --- a/third_party/blink/renderer/core/page/page_popup_client.cc
 +++ b/third_party/blink/renderer/core/page/page_popup_client.cc
+@@ -189,7 +189,7 @@
+ 
+   popup_settings.SetForceDarkModeEnabled(false);
+ 
+-  if (const auto* style = OwnerElement().GetComputedStyle()) {
++  if (OwnerElement().GetComputedStyle()) {
+     // The style can be out-of-date if e.g. a key event handler modified the
+     // OwnerElement()'s style before the default handler started opening the
+     // popup. If the key handler forced a style update the style may be
 @@ -206,11 +206,12 @@
      // enabled by default.
      bool in_forced_colors_mode =
