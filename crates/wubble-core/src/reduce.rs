@@ -706,6 +706,60 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
                     };
                     return apply(state, create, fx);
                 }
+                Shortcut::Space(n) => {
+                    let to = state.saved.spaces.get(n)?.id;
+                    return apply(state, Action::ActivateSpace { window, space: to }, fx);
+                }
+                Shortcut::NextSpace | Shortcut::PreviousSpace => {
+                    let n = state.saved.spaces.len();
+                    let here = state.saved.spaces.iter().position(|s| s.id == space)?;
+                    let step = if shortcut == Shortcut::NextSpace {
+                        1
+                    } else {
+                        n - 1
+                    };
+                    let to = state.saved.spaces.get((here + step) % n)?.id;
+                    return apply(state, Action::ActivateSpace { window, space: to }, fx);
+                }
+                Shortcut::Split => return apply(state, Action::SplitNext { window }, fx),
+                Shortcut::Unsplit => {
+                    return apply(
+                        state,
+                        Action::Unsplit {
+                            window,
+                            row: selected?,
+                        },
+                        fx,
+                    );
+                }
+                Shortcut::MoveUp | Shortcut::MoveDown => {
+                    let node = Node::Row(selected?);
+                    let (place, from) = state.saved.locate(node)?;
+                    let to = match shortcut {
+                        Shortcut::MoveUp => from.checked_sub(1)?,
+                        _ => from + 1,
+                    };
+                    let mv = Action::Move {
+                        node,
+                        to: place,
+                        index: to,
+                    };
+                    return apply(state, mv, fx);
+                }
+                Shortcut::Pin | Shortcut::CopyUrl => {
+                    let row = selected?;
+                    let run = match shortcut {
+                        Shortcut::CopyUrl => Run::Copy(state.page_of(row)?.url.clone()),
+                        _ => {
+                            let (place, _) = state.saved.locate(Node::Row(row))?;
+                            match state.saved.unpinned(&place) {
+                                true => Run::Pin(row),
+                                false => Run::Unpin(row),
+                            }
+                        }
+                    };
+                    return tabs::run_menu(state, window, run, fx);
+                }
             };
             let row = *rows.get(index?)?;
             activate(state, window, row, fx);
@@ -1028,6 +1082,12 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
         Action::ToggleMuteSite { row } => tabs::toggle_site(state, row, fx)?,
         Action::SitesMuted { sites } => tabs::sites_muted(state, sites, fx)?,
         Action::OpenMenu { window, target, at } => tabs::open_menu(state, window, target, at, fx)?,
+        Action::OpenHistory {
+            window,
+            row,
+            at,
+            entries,
+        } => tabs::open_history(state, window, row, at, entries, fx)?,
         Action::MenuPick { window, index } => {
             let entry = state.session.menus.get(&window)?.entries.get(index)?;
             if !entry.choosable() {

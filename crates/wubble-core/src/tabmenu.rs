@@ -16,7 +16,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::state::{ItemId, SpaceId};
+use crate::state::{ItemId, SpaceId, TabId};
 use crate::url::is_web;
 
 /// One kind of row. Order in [`ROWS`] is the menu's order.
@@ -145,6 +145,12 @@ pub enum Run {
     Sub,
     #[default]
     Separator,
+    /// Chrome's navigation history of `tab`, `offset` entries from the current one (the back and
+    /// forward buttons' menu).
+    Go {
+        tab: TabId,
+        offset: i32,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -378,6 +384,8 @@ pub enum Target {
     Row(ItemId),
     Folder(ItemId),
     Chrome(u64),
+    /// The back and forward buttons' menu of this tab (`Action::OpenHistory`).
+    History(TabId),
 }
 
 /// Where in the window (CSS px) the menu grows out of: the pointer.

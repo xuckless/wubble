@@ -65,7 +65,7 @@ export interface Marks { agent: boolean; sound: 'Playing' | 'Muted' | null; labe
  *  its entries (`run` is the store's, 'Sub' a submenu's row and 'Separator' a divider; the shell picks by index,
  *  MenuPick), each under its submenu's row (`parent`), and the submenus shown (`open`, MenuSub). */
 export interface Menu {
-  target: { Row: number } | { Folder: number } | { Chrome: number }; at: { x: number; y: number };
+  target: { Row: number } | { Folder: number } | { Chrome: number } | { History: number }; at: { x: number; y: number };
   entries: { label: string; icon: string; danger: boolean; run: unknown; disabled?: boolean; parent?: number | null; key?: string }[];
   open?: number[];
 }
@@ -102,7 +102,7 @@ export interface Appearance { breathe: boolean; calm: boolean; touch: 'Auto' | '
 
 /** What only Chrome knows of a tab, by its id (the host's `tabs` event). `favicon` is a PNG data: URL, or empty. */
 interface ChromeTab {
-  id: number; loading: boolean; audible: boolean; favicon: string; back: boolean; forward: boolean;
+  id: number; loading: boolean; audible: boolean; favicon: string; back: boolean; forward: boolean; bookmarked: boolean;
   /** its video is in Chrome's picture in picture; its media plays (Chrome's media session) */
   pip: boolean; playing: boolean;
 }
@@ -114,6 +114,8 @@ export interface Tab {
   id: number; title: string; url: string; live: boolean; favicon: string; loading: boolean; audible: boolean;
   /** whether the tab can go back, forward */
   back: boolean; forward: boolean;
+  /** the page is one of Chrome's bookmarks */
+  bookmarked: boolean;
   marks: Marks | null;
 }
 /** A line of a Space's list: a row or a folder, where the store has it (for Move) and how deep it is. */
@@ -188,7 +190,7 @@ function view(window: number, core: CoreState | null, chrome: ChromeTab[]): Stat
   /** `page` as row (or tab) `id` shows it, with what Chrome knows of its tab, if it has one. */
   const tabView = (id: number, tab: string | undefined, page: Page): Tab => {
     const c = tab ? info.get(tab) : undefined;
-    return { id, title: page.title, url: page.url, live: !!tab, favicon: c?.favicon ?? '', loading: !!c?.loading, audible: !!c?.audible, back: !!c?.back, forward: !!c?.forward, marks: core.marks?.[id] ?? null };
+    return { id, title: page.title, url: page.url, live: !!tab, favicon: c?.favicon ?? '', loading: !!c?.loading, audible: !!c?.audible, back: !!c?.back, forward: !!c?.forward, bookmarked: !!c?.bookmarked, marks: core.marks?.[id] ?? null };
   };
   const row = (id: number): Tab => {
     const tab = tabOf.get(id);
@@ -406,4 +408,12 @@ export const act = {
   back: () => request('tab.back'),
   forward: () => request('tab.forward'),
   reload: () => request('tab.reload'),
+  stop: () => request('tab.stop'),
+  /** Chrome's bookmark bubble for the page: the star in the address pill */
+  bookmark: () => request('tab.bookmark'),
+  /** The back (or forward) button's right click: the page's history there, as the store's menu (OpenHistory). */
+  history: async (s: State, row: number, forward: boolean, at: { x: number; y: number }) => {
+    const entries = await request<{ title: string; offset: number }[]>('tab.history', { forward });
+    return dispatch({ type: 'OpenHistory', window: s.window, row, at, entries: entries.map(e => [e.title, e.offset]) });
+  },
 };

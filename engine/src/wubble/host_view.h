@@ -69,6 +69,7 @@ class WebView;
 namespace wubble {
 
 class ExtensionsStrip;
+class BookmarkWatch;
 class Omnibox;
 class PeekThumb;
 class TabWatch;
@@ -146,6 +147,10 @@ class WubbleHostView : public views::View,
   void StateChanged();
   // Chrome is about to run command `id` (g_wubble_command): true when the host ran its own instead.
   bool Command(int id);
+  // A page of wubble's in a new row; the next or previous window; the next or previous focus region (F6).
+  void OpenPage(std::string_view url);
+  void CycleWindow(int step);
+  void CycleRegion(int step);
   // Where the active page is, in the widget, clear of its scrollbar: Chrome's UI over the page lies in it (the find
   // bar).
   gfx::Rect PageBox() const;
@@ -303,6 +308,7 @@ class WubbleHostView : public views::View,
   base::ListValue grounds_;
   // The command bar's suggestions and the extensions strip, made on the shell's first request.
   std::unique_ptr<Omnibox> omnibox_;
+  std::unique_ptr<BookmarkWatch> bookmark_watch_;
   std::unique_ptr<ExtensionsStrip> extensions_;
   // Each tab of the strip's observer, by its handle.
   std::map<int32_t, std::unique_ptr<TabWatch>> watches_;

@@ -55,6 +55,9 @@
 #include "chrome/browser/ui/views/extensions/extensions_menu_view.h"
 #include "chrome/browser/ui/views/extensions/extensions_toolbar_desktop.h"
 #include "chrome/browser/ui/views/frame/toolbar_button_provider.h"
+#include "chrome/browser/bookmarks/bookmark_model_factory.h"
+#include "components/bookmarks/browser/base_bookmark_model_observer.h"
+#include "components/bookmarks/browser/bookmark_model.h"
 #include "components/favicon/content/content_favicon_driver.h"
 #include "components/omnibox/browser/autocomplete_classifier.h"
 #include "components/omnibox/browser/autocomplete_match.h"
@@ -66,6 +69,7 @@
 #include "content/public/browser/devtools_agent_host.h"
 #include "content/public/browser/host_zoom_map.h"
 #include "content/public/browser/navigation_controller.h"
+#include "content/public/browser/navigation_entry.h"
 #include "content/public/browser/render_frame_host.h"
 #include "content/public/browser/visibility.h"
 #include "content/public/browser/web_contents.h"
@@ -129,6 +133,7 @@
 #include "wubble/sites.h"
 #include "wubble/skin.h"
 #include "wubble/page_tools.h"
+#include "wubble/pages.h"
 #include "wubble/store.h"
 #include "wubble/video.h"
 #include "wubble/webui.h"
@@ -207,10 +212,41 @@ struct ToolKey {
   ui::KeyboardCode key;
   int modifiers;
   std::string_view tool;
+  // or the store's Action::Shortcut (`shortcut`, as serde writes it)
+  std::string_view shortcut = {};
+  // or a page of wubble's, opened in a new row
+  std::string_view url = {};
+  // or the next (+1) or previous (-1) window
+  int window = 0;
 };
+// Also 0.6.6's keys (crates/wubble-core/src/keys.rs DEFAULTS, Linux) that Chrome has no command for: Alt+1-9, Alt+0
+// the Spaces (over Chrome's own Alt+1-8 tabs), Ctrl+Alt+arrows around them, Ctrl+\ and Ctrl+| the split, Ctrl+Alt+Z and
+// Ctrl+Alt+S the sidebar, Ctrl+, Settings, Ctrl+Z undo close, Ctrl+` and Ctrl+~ the windows.
+constexpr int kCtrl = ui::EF_CONTROL_DOWN;
+constexpr int kAlt = ui::EF_ALT_DOWN;
 constexpr ToolKey kToolKeys[] = {
-    {ui::VKEY_R, ui::EF_CONTROL_DOWN | ui::EF_ALT_DOWN, R"("Reader")"},
-    {ui::VKEY_S, ui::EF_CONTROL_DOWN | ui::EF_SHIFT_DOWN, R"({"Shot":"Region"})"},
+    {ui::VKEY_R, kCtrl | kAlt, R"("Reader")"},
+    {ui::VKEY_S, kCtrl | ui::EF_SHIFT_DOWN, R"({"Shot":"Region"})"},
+    {ui::VKEY_1, kAlt, {}, R"({"Space":0})"},
+    {ui::VKEY_2, kAlt, {}, R"({"Space":1})"},
+    {ui::VKEY_3, kAlt, {}, R"({"Space":2})"},
+    {ui::VKEY_4, kAlt, {}, R"({"Space":3})"},
+    {ui::VKEY_5, kAlt, {}, R"({"Space":4})"},
+    {ui::VKEY_6, kAlt, {}, R"({"Space":5})"},
+    {ui::VKEY_7, kAlt, {}, R"({"Space":6})"},
+    {ui::VKEY_8, kAlt, {}, R"({"Space":7})"},
+    {ui::VKEY_9, kAlt, {}, R"({"Space":8})"},
+    {ui::VKEY_0, kAlt, {}, R"({"Space":9})"},
+    {ui::VKEY_RIGHT, kCtrl | kAlt, {}, R"("NextSpace")"},
+    {ui::VKEY_LEFT, kCtrl | kAlt, {}, R"("PreviousSpace")"},
+    {ui::VKEY_OEM_5, kCtrl, {}, R"("Split")"},
+    {ui::VKEY_OEM_5, kCtrl | ui::EF_SHIFT_DOWN, {}, R"("Unsplit")"},
+    {ui::VKEY_Z, kCtrl | kAlt, {}, R"("Sidebar")"},
+    {ui::VKEY_S, kCtrl | kAlt, {}, R"("Sidebar")"},
+    {ui::VKEY_Z, kCtrl, {}, R"("Reopen")"},
+    {ui::VKEY_OEM_COMMA, kCtrl, {}, {}, kSettingsUrl},
+    {ui::VKEY_OEM_3, kCtrl, {}, {}, {}, 1},
+    {ui::VKEY_OEM_3, kCtrl | ui::EF_SHIFT_DOWN, {}, {}, {}, -1},
 };
 // Those of the transient layer (surface.rs LAYERS), in the order Escape closes them: they take TOP's focus and lie over
 // the peek.
@@ -424,6 +460,24 @@ SkPath Outline(const gfx::Size& size, const gfx::RoundedCornersF& r, const Edge&
   return path.detach();
 }
 
+// Chrome's bookmark model while the window lives: a bookmark added or removed changes the pill's star (Tabs()).
+class BookmarkWatch : public bookmarks::BaseBookmarkModelObserver {
+ public:
+  BookmarkWatch(bookmarks::BookmarkModel* model, base::RepeatingClosure changed) : changed_(std::move(changed)) {
+    if (model) {
+      observation_.Observe(model);
+    }
+  }
+
+ private:
+  // bookmarks::BaseBookmarkModelObserver:
+  void BookmarkModelChanged() override { changed_.Run(); }
+  void BookmarkModelBeingDeleted() override { observation_.Reset(); }
+
+  base::RepeatingClosure changed_;
+  base::ScopedObservation<bookmarks::BookmarkModel, bookmarks::BookmarkModelObserver> observation_{this};
+};
+
 // The mask of a page whose edge a seam's string bends: its Outline, repainted as the string moves. As Chromium's
 // views::ViewMaskLayer (ui/views/view.cc, BSD-3-Clause), which View::SetClipPath makes; ViewportView owns its own
 // because a View's clip path cannot go back to no mask at all.
@@ -536,6 +590,9 @@ WubbleHostView::WubbleHostView(BrowserWindowInterface* browser, BrowserView* bro
   thumb_ = std::make_unique<PeekThumb>(base::BindRepeating(
       [](WubbleHostView* host) { host->Emit("overlay", host->OverlayState()); }, base::Unretained(this)));
   Hosts().push_back(this);
+  bookmark_watch_ = std::make_unique<BookmarkWatch>(
+      BookmarkModelFactory::GetForBrowserContext(profile_),
+      base::BindRepeating([](WubbleHostView* host) { host->Emit("tabs", host->Tabs()); }, base::Unretained(this)));
   browser_view_observation_.Observe(browser_view);
   browser->GetTabStripModel()->AddObserver(this);
   fullscreen_ = ExclusiveAccessManager::From(browser)->fullscreen_controller()->RegisterOnFullscreenStateChanged(
@@ -677,6 +734,9 @@ Result WubbleHostView::Call(std::string_view op, const base::DictValue& args) {
       {"tab.back", IDC_BACK},
       {"tab.forward", IDC_FORWARD},
       {"tab.reload", IDC_RELOAD},
+      {"tab.stop", IDC_STOP},
+      // the address pill's star: Chrome's bookmark bubble (adds the page, or edits its bookmark)
+      {"tab.bookmark", IDC_BOOKMARK_THIS_TAB},
   };
   for (const auto& [name, command] : kChromeCommands) {
     if (name == op) {
@@ -874,6 +934,8 @@ Result WubbleHostView::Call(std::string_view op, const base::DictValue& args) {
              "MediaPress",     "MediaSave",     "MediaSaveSubtitle", "MediaCommand",
              // a Space row's menu in the Spaces popup and Settings > Spaces: rename, icon, colour, delete
              "DeleteSpace",    "RenameSpace",   "SetSpaceIcon",   "SetSpaceTheme",
+             // the back and forward buttons' history menu (listed by tab.history)
+             "OpenHistory",
          };
          ASSIGN_OR_RETURN(base::DictValue action, ActionOf(args, kShellActions));
          // the time is the store's clock, whatever the page says (the video controls' hold)
@@ -923,6 +985,24 @@ Result WubbleHostView::Call(std::string_view op, const base::DictValue& args) {
                ->Classify(base::UTF8ToUTF16(*text), false, false, metrics::OmniboxEventProto::OTHER, &match, nullptr);
          }
          return host.Open(match, mode ? *mode : "Here");
+       }},
+      // {forward}: the active tab's history before (or after) the current entry, nearest first, as [{title, offset}]:
+      // the shell hands it back as Action::OpenHistory (at most 12, as Chrome's own back button menu lists).
+      {"tab.history",
+       [](WubbleHostView& host, const base::DictValue& args) -> Result {
+         content::WebContents* contents = host.browser_->GetTabStripModel()->GetActiveWebContents();
+         if (!contents) {
+           return base::unexpected("no page");
+         }
+         const content::NavigationController& controller = contents->GetController();
+         const int step = args.FindBool("forward").value_or(false) ? 1 : -1;
+         base::ListValue list;
+         for (int offset = step; list.size() < 12 && controller.GetEntryAtOffset(offset); offset += step) {
+           list.Append(base::DictValue()
+                           .Set("title", base::UTF16ToUTF8(controller.GetEntryAtOffset(offset)->GetTitleForDisplay()))
+                           .Set("offset", offset));
+         }
+         return base::Value(std::move(list));
        }},
       // {text, mode: Here | NewTab | Beside}: the command bar's text; Chrome's suggestions for it come as `suggestions`
       // events ({id, text, matches}), as they arrive. Over the page in Here, as on a new tab page otherwise.
@@ -1858,6 +1938,7 @@ std::unique_ptr<TabWatch> WubbleHostView::Watch(tabs::TabInterface* tab) {
 
 base::Value WubbleHostView::Tabs() const {
   base::ListValue tabs;
+  const bookmarks::BookmarkModel* bookmarks = BookmarkModelFactory::GetForBrowserContext(profile_);
   if (browser_) {
     const TabStripModel* model = browser_->GetTabStripModel();
     for (int index = 0; index < model->count(); ++index) {
@@ -1873,6 +1954,7 @@ base::Value WubbleHostView::Tabs() const {
                       .Set("pip", contents->HasPictureInPictureVideo())
                       .Set("playing", watch != watches_.end() && watch->second->Playing())
                       .Set("favicon", watch == watches_.end() ? std::string() : watch->second->Favicon())
+                      .Set("bookmarked", bookmarks && bookmarks->loaded() && bookmarks->IsBookmarked(contents->GetLastCommittedURL()))
                       .Set("back", history.CanGoBack())
                       .Set("forward", history.CanGoForward()));
     }
@@ -1985,11 +2067,53 @@ bool WubbleHostView::AcceleratorPressed(const ui::Accelerator& accelerator) {
     return entry.key == accelerator.key_code() && entry.modifiers == accelerator.modifiers();
   });
   if (key != std::end(kToolKeys)) {
-    UseTool(key->tool);
+    if (!key->tool.empty()) {
+      UseTool(key->tool);
+    } else if (!key->shortcut.empty()) {
+      Report(Action("Shortcut").Set("window", window_).Set("shortcut", base::JSONReader::Read(key->shortcut, base::JSON_PARSE_RFC).value()));
+    } else if (!key->url.empty()) {
+      OpenPage(key->url);
+    } else {
+      CycleWindow(key->window);
+    }
     return true;
   }
   Escape();
   return true;
+}
+
+void WubbleHostView::OpenPage(std::string_view url) {
+  Report(Action("Open").Set("window", window_).Set("url", url).Set("mode", "NewTab"));
+}
+
+void WubbleHostView::CycleWindow(int step) {
+  std::vector<WubbleHostView*> windows;
+  for (WubbleHostView* host : Hosts()) {
+    if (host->kind_ == Kind::kWindow && host->GetWidget()) {
+      windows.push_back(host);
+    }
+  }
+  const auto here = std::ranges::find(windows, this);
+  if (windows.size() > 1 && here != windows.end()) {
+    const size_t at = (here - windows.begin() + step + windows.size()) % windows.size();
+    windows[at]->GetWidget()->Activate();
+  }
+}
+
+// F6 and Shift+F6 (Chrome cycles its hidden toolbar): the focus goes round the address (the command bar), the sidebar
+// and the page. From the address either way closes the bar, which hands the focus back to the page (Overlay's kHide).
+void WubbleHostView::CycleRegion(int step) {
+  if (surfaces_[kTop] && surfaces_[kTop]->HasFocus()) {
+    SurfaceEvent("CommandBar", "Close");
+  } else if (surfaces_[kBottom]->HasFocus()) {
+    if (step > 0) {
+      Command(IDC_FOCUS_LOCATION);
+    } else if (views::View* page = ViewOf(browser_->GetTabStripModel()->GetActiveWebContents())) {
+      page->RequestFocus();
+    }
+  } else {
+    step > 0 ? surfaces_[kBottom]->RequestFocus() : Command(IDC_FOCUS_LOCATION);
+  }
 }
 
 bool WubbleHostView::Command(int id) {
@@ -2006,6 +2130,10 @@ bool WubbleHostView::Command(int id) {
     std::string_view shortcut;
     // a page tool (pagetools.rs Tool, as serde writes it)
     std::string_view tool;
+    // a page of wubble's, opened in a new row
+    std::string_view url;
+    // the next (+1) or previous (-1) region
+    int region;
   };
   static constexpr Taken kTaken[] = {
       {IDC_NEW_TAB, false, "new"},
@@ -2030,6 +2158,17 @@ bool WubbleHostView::Command(int id) {
       {IDC_SAVE_PAGE, false, {}, R"("Sidebar")"},
       // Alt+F (and Alt+E): link hints, 0.6.6's key; a hosted window shows no app menu
       {IDC_SHOW_APP_MENU, false, {}, {}, R"("Hints")"},
+      // 0.6.6's keys on Chrome's commands: Ctrl+Shift+A searches tabs (the command bar), Ctrl+Shift+PgUp/PgDn move the
+      // row in the sidebar's order, Ctrl+Shift+D pins it and Ctrl+Shift+C copies its address (Chrome: bookmark all tabs,
+      // inspect), Shift+Esc is wubble's Tasks page, F6 and Shift+F6 cycle the regions (address, sidebar, page)
+      {IDC_TAB_SEARCH, false, "here"},
+      {IDC_MOVE_TAB_PREVIOUS, true, {}, R"("MoveUp")"},
+      {IDC_MOVE_TAB_NEXT, true, {}, R"("MoveDown")"},
+      {IDC_BOOKMARK_ALL_TABS, true, {}, R"("Pin")"},
+      {IDC_DEV_TOOLS_INSPECT, true, {}, R"("CopyUrl")"},
+      {IDC_TASK_MANAGER_SHORTCUT, true, {}, {}, {}, kTasksUrl},
+      {IDC_FOCUS_NEXT_PANE, false, {}, {}, {}, {}, 1},
+      {IDC_FOCUS_PREVIOUS_PANE, false, {}, {}, {}, {}, -1},
   };
   const auto* row = std::ranges::find(kTaken, id, &Taken::command);
   const bool fullscreen = GetWidget() && GetWidget()->IsFullscreen();
@@ -2043,6 +2182,14 @@ bool WubbleHostView::Command(int id) {
   }
   if (!row->shortcut.empty()) {
     Report(Action("Shortcut").Set("window", window_).Set("shortcut", base::JSONReader::Read(row->shortcut, base::JSON_PARSE_RFC).value()));
+    return true;
+  }
+  if (!row->url.empty()) {
+    OpenPage(row->url);
+    return true;
+  }
+  if (row->region) {
+    CycleRegion(row->region);
     return true;
   }
   const std::string phase = Phase();

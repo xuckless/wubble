@@ -324,6 +324,15 @@ const Store::EffectRow Store::kEffects[] = {
          boost::Zap(store.profile_, tab->GetContents(), *effect.FindInt("tab"), effect.FindBool("on").value_or(false));
        }
      }},
+    // {tab, offset}: the page goes back or forward in its history (a history menu's pick), when Chrome has the entry.
+    {"GoToOffset",
+     [](Store& store, const base::DictValue& effect) {
+       tabs::TabInterface* tab = TabOf(store.profile_, effect);
+       const std::optional<int> offset = effect.FindInt("offset");
+       if (tab && offset && tab->GetContents()->GetController().GetEntryAtOffset(*offset)) {
+         tab->GetContents()->GetController().GoToOffset(*offset);
+       }
+     }},
     // {tab}: load the page again (a Boost changed, the tab menu's Reload).
     {"Reload",
      [](Store& store, const base::DictValue& effect) {

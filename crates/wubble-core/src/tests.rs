@@ -1961,6 +1961,81 @@ fn shortcuts_make_a_space_and_a_folder() {
 }
 
 #[test]
+fn shortcuts_spaces_split_move_pin_and_copy() {
+    let key = |shortcut| A::Shortcut {
+        window: W,
+        shortcut,
+    };
+    let (mut s, [a, b, c, _]) = world();
+    let ids: Vec<SpaceId> = s.saved.spaces.iter().map(|sp| sp.id).collect();
+    // Spaces by number, and around, wrapping
+    reduce(&mut s, key(Shortcut::Space(1)));
+    assert_eq!(shown(&s).0, ids[1]);
+    assert_eq!(reduce(&mut s, key(Shortcut::Space(99))), []);
+    reduce(&mut s, key(Shortcut::NextSpace));
+    assert_eq!(shown(&s).0, ids[2 % ids.len()]);
+    reduce(&mut s, key(Shortcut::PreviousSpace));
+    assert_eq!(shown(&s).0, ids[1]);
+    let mut s = world().0;
+    // move the selected row down and up; the ends stay
+    assert_eq!(reduce(&mut s, key(Shortcut::MoveUp)), []);
+    reduce(&mut s, key(Shortcut::MoveDown));
+    assert_eq!(tabs_of(&s, S1), [Node::Row(b), Node::Row(a), Node::Row(c)]);
+    reduce(&mut s, key(Shortcut::MoveUp));
+    assert_eq!(tabs_of(&s, S1), [Node::Row(a), Node::Row(b), Node::Row(c)]);
+    // pin, then unpin
+    reduce(&mut s, key(Shortcut::Pin));
+    assert_eq!(s.saved.space(S1).unwrap().pinned, [Node::Row(a)]);
+    reduce(&mut s, key(Shortcut::Pin));
+    assert!(s.saved.space(S1).unwrap().pinned.is_empty());
+    // copy the address
+    assert_eq!(
+        reduce(&mut s, key(Shortcut::CopyUrl)),
+        [E::Clipboard {
+            text: "https://a.test/".into()
+        }]
+    );
+    // split with the next row, and out again
+    reduce(&mut s, key(Shortcut::Split));
+    assert!(s.saved.space(S1).unwrap().split.is_some());
+    reduce(&mut s, key(Shortcut::Unsplit));
+    assert!(s.saved.space(S1).unwrap().split.is_none());
+}
+
+#[test]
+fn history_menu_lists_offsets_and_goes() {
+    let (mut s, [a, ..]) = world();
+    let open = |row, entries: Vec<(&str, i32)>| A::OpenHistory {
+        window: W,
+        row,
+        at: Default::default(),
+        entries: entries
+            .into_iter()
+            .map(|(t, o)| (t.to_owned(), o))
+            .collect(),
+    };
+    // an unknown tab, or nothing but the current entry: no menu
+    assert_eq!(reduce(&mut s, open(ItemId(999), vec![("x", -1)])), []);
+    assert_eq!(reduce(&mut s, open(a, vec![("here", 0)])), []);
+    let fx = reduce(&mut s, open(a, vec![("one", -1), ("two", -2), ("here", 0)]));
+    assert!(!fx.is_empty());
+    let menu = &s.session.menus[&W];
+    assert_eq!(menu.target, crate::tabmenu::Target::History(tab(a)));
+    assert_eq!(menu.entries.len(), 2);
+    let fx = reduce(
+        &mut s,
+        A::MenuPick {
+            window: W,
+            index: 1,
+        },
+    );
+    assert!(fx.contains(&E::GoToOffset {
+        tab: tab(a),
+        offset: -2
+    }));
+}
+
+#[test]
 fn tab_updates_move_unpinned_rows_only() {
     let (mut s, [a, ..]) = world();
     let pin = add(&mut s, Place::Pinned(S1), "https://pin.test/", true);

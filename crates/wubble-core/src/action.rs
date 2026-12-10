@@ -77,6 +77,24 @@ pub enum Shortcut {
     NewSpace,
     /// A folder at the end of the window's Space's pinned rows.
     NewFolder,
+    /// The window's `n`th Space (Alt+1–9, Alt+0 the tenth); none past the end (0.6.6's keys).
+    Space(usize),
+    /// The next Space, wrapping (Ctrl+Alt+Right).
+    NextSpace,
+    /// The previous Space, wrapping (Ctrl+Alt+Left).
+    PreviousSpace,
+    /// Split the selected row with the next one (Ctrl+\).
+    Split,
+    /// Take the selected row out of its split (Ctrl+|).
+    Unsplit,
+    /// The selected row one place up its list (Ctrl+Shift+PgUp).
+    MoveUp,
+    /// The selected row one place down its list (Ctrl+Shift+PgDn).
+    MoveDown,
+    /// Pin the selected row, or unpin a pinned one (0.6.6's Ctrl+Shift+D).
+    Pin,
+    /// Copy the selected row's address (0.6.6's Ctrl+Shift+C).
+    CopyUrl,
 }
 
 /// Where Chrome shows a new tab.
@@ -448,6 +466,14 @@ pub enum Action {
         window: WindowId,
         target: Target,
         at: Point,
+    },
+    /// A right click on the back or forward button: the menu of the page's history at `at`, one entry per
+    /// `(title, offset)` from the current one (Chrome's `NavigationController`, as the host listed them).
+    OpenHistory {
+        window: WindowId,
+        row: ItemId,
+        at: Point,
+        entries: Vec<(String, i32)>,
     },
     /// The entry `index` of `window`'s open menu was chosen.
     MenuPick {
@@ -905,6 +931,11 @@ pub enum Effect {
     /// Load `tab`'s page again (a Boost's script changed, a tab menu's Reload).
     Reload {
         tab: TabId,
+    },
+    /// `tab`'s page goes `offset` entries back (negative) or forward in its history (a history menu's pick).
+    GoToOffset {
+        tab: TabId,
+        offset: i32,
     },
     /// Put `text` on the clipboard.
     Clipboard {

@@ -31,6 +31,7 @@ inline constexpr char kDownloadsHost[] = "wubble-downloads";
 inline constexpr char kPasswordsHost[] = "wubble-passwords";
 inline constexpr char kArchiveHost[] = "wubble-archive";
 inline constexpr char kTasksHost[] = "wubble-tasks";
+inline constexpr char kTasksUrl[] = "chrome://wubble-tasks/";
 inline constexpr char kAgentsHost[] = "wubble-agent";
 
 // The handler of the page served at chrome://`host`/, or null when it is not one of the pages.

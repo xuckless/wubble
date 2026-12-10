@@ -342,7 +342,18 @@ const ROWS: RowDef[] = [
   { id: 'minBytes', sec: 'downloads', group: 'Saving videos', key: 'minBytes', title: 'Skip files smaller than', note: 'Sounds and pings a page plays are not offered.', find: 'media audio small size minimum' },
   { id: 'youtube', sec: 'downloads', group: 'Saving videos', key: 'youtube', kind: 'toggle', title: 'Look up YouTube video formats (asks YouTube)', note: 'A request Wubble makes itself, to YouTube’s player, for a YouTube page’s formats.', find: 'media youtube video formats lookup' },
 
-  ...([['Command bar', 'Ctrl L  Ctrl K'], ['New tab', 'Ctrl T'], ['Close tab', 'Ctrl W'], ['Reopen closed tab', 'Ctrl Shift T'], ['Next and previous tab', 'Ctrl Tab  Ctrl Shift Tab'], ['Go to tab', 'Ctrl 1 … 9'], ['Peek at a link', 'Shift Click'], ['Back and forward', 'Alt ←  Alt →'], ['Reload', 'Ctrl R'], ['Link hints', 'Alt F'], ['Reader mode', 'Ctrl Alt R'], ['Screenshot of a region', 'Ctrl Shift S']] as const)
+  // Every key wubble takes: Chrome's, where wubble runs the command its own way, and 0.6.6's (crates/wubble-core/src/keys.rs
+  // DEFAULTS, Linux). A table with a row each: `Ctrl+S` is the sidebar here (the design), not Chrome's Save page.
+  ...([
+    ['Command bar', 'Ctrl L  Ctrl K'], ['New tab', 'Ctrl T'], ['Search tabs', 'Ctrl Shift A'], ['Close tab', 'Ctrl W'],
+    ['Reopen closed tab', 'Ctrl Shift T  Ctrl Z'], ['Next and previous tab', 'Ctrl Tab  Ctrl Shift Tab'], ['Go to tab', 'Ctrl 1 … 9'],
+    ['Move tab up and down', 'Ctrl Shift PgUp  Ctrl Shift PgDn'], ['Pin tab', 'Ctrl Shift D'], ['Copy the page address', 'Ctrl Shift C'],
+    ['Go to Space', 'Alt 1 … 9  Alt 0'], ['Next and previous Space', 'Ctrl Alt →  Ctrl Alt ←'], ['Toggle the sidebar', 'Ctrl S  Ctrl Alt Z'],
+    ['Split with the next tab, unsplit', 'Ctrl \\  Ctrl Shift \\'], ['Move among address, sidebar and page', 'F6  Shift F6'],
+    ['Next and previous window', 'Ctrl `  Ctrl Shift `'], ['Settings', 'Ctrl ,'], ['Tasks', 'Shift Esc'],
+    ['Peek at a link', 'Shift Click'], ['Back and forward', 'Alt ←  Alt →'], ['Reload', 'Ctrl R'], ['Link hints', 'Alt F'],
+    ['Reader mode', 'Ctrl Alt R'], ['Screenshot of a region', 'Ctrl Shift S'],
+  ] as const)
     .map(([t, k]): RowDef => ({ id: `kbd-${t}`, sec: 'shortcuts', title: t, find: `keyboard shortcut ${k}` })),
 
   // wubble 0.6.6's Updates group (crates/wubble-ui/ui/components/settings.slint): the switch, then the version with its
