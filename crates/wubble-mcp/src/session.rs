@@ -1,0 +1,323 @@
+//! The relay's sessions: which DevTools targets (tabs) each session owns, under the handles the
+//! agent sees. The one owner of what an agent may touch: a tab is reachable only through its
+//! session's handle, and a tab a session's page opens joins that session. Also where the browser
+//! listens, and the session's sites.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+use crate::call::{SessionId, TabId};
+
+/// The socket's name in the browser's user-data directory (//wubble/agents.h kSocketName).
+pub const SOCKET: &str = "mcp.sock";
+
+/// One tab of a session: its DevTools target, the flat session the relay drives it on, and the
+/// generation of its document (a ref of an older one is stale).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Tab {
+    pub target: String,
+    pub cdp: String,
+    pub generation: u32,
+    pub loader: String,
+}
+
+#[derive(Clone, Debug, Default)]
+struct Session {
+    tabs: BTreeMap<String, Tab>,
+    sites: Vec<String>,
+}
+
+/// Every session of one relay. Handles count up and are never reused: `s1`, `t1`.
+#[derive(Debug, Default)]
+pub struct Sessions {
+    sessions: BTreeMap<String, Session>,
+    next_session: u32,
+    next_tab: u32,
+}
+
+impl Sessions {
+    pub fn start(&mut self, sites: Vec<String>) -> SessionId {
+        self.next_session += 1;
+        let id = format!("s{}", self.next_session);
+        let session = Session {
+            sites,
+            ..Default::default()
+        };
+        self.sessions.insert(id.clone(), session);
+        SessionId(id)
+    }
+
+    /// The session's tabs and sites, gone.
+    pub fn stop(&mut self, session: &SessionId) -> Result<Vec<Tab>, String> {
+        let s = self
+            .sessions
+            .remove(&session.0)
+            .ok_or_else(|| unknown(session))?;
+        Ok(s.tabs.into_values().collect())
+    }
+
+    /// Every session, gone (the browser closed the connection).
+    pub fn clear(&mut self) -> Vec<Tab> {
+        let all = std::mem::take(&mut self.sessions);
+        all.into_values()
+            .flat_map(|s| s.tabs.into_values())
+            .collect()
+    }
+
+    pub fn sites(&self, session: &SessionId) -> Result<&[String], String> {
+        let s = self
+            .sessions
+            .get(&session.0)
+            .ok_or_else(|| unknown(session))?;
+        Ok(&s.sites)
+    }
+
+    pub fn add(&mut self, session: &SessionId, tab: Tab) -> Result<TabId, String> {
+        let s = self
+            .sessions
+            .get_mut(&session.0)
+            .ok_or_else(|| unknown(session))?;
+        self.next_tab += 1;
+        let id = format!("t{}", self.next_tab);
+        s.tabs.insert(id.clone(), tab);
+        Ok(TabId(id))
+    }
+
+    /// The session's tab `tab`; another session's tab, or the user's, is not found.
+    pub fn tab(&self, session: &SessionId, tab: &TabId) -> Result<&Tab, String> {
+        let s = self
+            .sessions
+            .get(&session.0)
+            .ok_or_else(|| unknown(session))?;
+        s.tabs
+            .get(&tab.0)
+            .ok_or_else(|| format!("no tab {:?} in session {:?} (list_tabs)", tab.0, session.0))
+    }
+
+    pub fn tabs(&self, session: &SessionId) -> Result<Vec<(TabId, &Tab)>, String> {
+        let s = self
+            .sessions
+            .get(&session.0)
+            .ok_or_else(|| unknown(session))?;
+        Ok(s.tabs
+            .iter()
+            .map(|(id, t)| (TabId(id.clone()), t))
+            .collect())
+    }
+
+    pub fn remove(&mut self, session: &SessionId, tab: &TabId) -> Result<Tab, String> {
+        self.tab(session, tab)?;
+        Ok(self
+            .sessions
+            .get_mut(&session.0)
+            .and_then(|s| s.tabs.remove(&tab.0))
+            .unwrap_or_default())
+    }
+
+    /// The session owning DevTools target `target`.
+    pub fn owner(&self, target: &str) -> Option<SessionId> {
+        self.sessions
+            .iter()
+            .find(|(_, s)| s.tabs.values().any(|t| t.target == target))
+            .map(|(id, _)| SessionId(id.clone()))
+    }
+
+    /// A target is gone (closed by the page, the user or the relay).
+    pub fn forget(&mut self, target: &str) {
+        for s in self.sessions.values_mut() {
+            s.tabs.retain(|_, t| t.target != target);
+        }
+    }
+
+    /// The tab on flat session `cdp` committed document `loader`: refs read before are stale.
+    pub fn committed(&mut self, cdp: &str, loader: &str) {
+        let tab = self
+            .sessions
+            .values_mut()
+            .flat_map(|s| s.tabs.values_mut())
+            .find(|t| t.cdp == cdp);
+        if let Some(t) = tab
+            && t.loader != loader
+        {
+            t.loader = loader.to_owned();
+            t.generation += 1;
+        }
+    }
+}
+
+fn unknown(session: &SessionId) -> String {
+    format!("no session {:?}: start_session first", session.0)
+}
+
+/// The host of an http(s) URL, lowercased, without its port.
+fn host(url: &str) -> Option<String> {
+    let (scheme, rest) = url.split_once("://")?;
+    if !scheme.eq_ignore_ascii_case("http") && !scheme.eq_ignore_ascii_case("https") {
+        return None;
+    }
+    let authority = rest.split(['/', '?', '#']).next()?;
+    let host = authority.rsplit_once('@').map_or(authority, |(_, h)| h);
+    let host = match host.strip_prefix('[') {
+        Some(v6) => v6.split(']').next()?,
+        None => host.split(':').next()?,
+    };
+    (!host.is_empty()).then(|| host.to_ascii_lowercase())
+}
+
+/// Whether the session may send a tab to `url`: an http(s) URL on one of `sites` (a host, which
+/// also takes its subdomains; `*.host` takes only them), any http(s) URL when `sites` is empty.
+pub fn allowed(sites: &[String], url: &str) -> Result<(), String> {
+    let host = host(url).ok_or_else(|| format!("{url:?} is not an http(s) URL"))?;
+    let on = |site: &String| {
+        let site = site.trim().to_ascii_lowercase();
+        match site.strip_prefix("*.") {
+            Some(base) => host.ends_with(&format!(".{base}")),
+            None => host == site || host.ends_with(&format!(".{site}")),
+        }
+    };
+    if sites.is_empty() || sites.iter().any(on) {
+        return Ok(());
+    }
+    Err(format!(
+        "{host} is not one of the session's sites ({})",
+        sites.join(", ")
+    ))
+}
+
+/// Where the browser listens: in `profile` (the user-data directory) when given, else in
+/// wubble's default one (`$WUBBLE_CONFIG_HOME/wubble`, `$XDG_CONFIG_HOME/wubble`,
+/// `~/.config/wubble`: chrome_paths_linux.cc as engine/patches/branding.patch makes it).
+pub fn socket_path(
+    profile: Option<&Path>,
+    env: impl Fn(&str) -> Option<String>,
+) -> Option<PathBuf> {
+    if let Some(p) = profile {
+        return Some(p.join(SOCKET));
+    }
+    let set = |k: &str| env(k).filter(|v| !v.is_empty()).map(PathBuf::from);
+    let config = set("WUBBLE_CONFIG_HOME")
+        .or_else(|| set("XDG_CONFIG_HOME"))
+        .or_else(|| set("HOME").map(|h| h.join(".config")))?;
+    Some(config.join("wubble").join(SOCKET))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn tab(target: &str) -> Tab {
+        Tab {
+            target: target.into(),
+            cdp: format!("cdp-{target}"),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn a_session_reaches_only_its_own_tabs() {
+        let mut s = Sessions::default();
+        let one = s.start(vec![]);
+        let two = s.start(vec![]);
+        let a = s.add(&one, tab("A")).unwrap();
+        let b = s.add(&two, tab("B")).unwrap();
+        assert_eq!(
+            (one.0.as_str(), a.0.as_str(), b.0.as_str()),
+            ("s1", "t1", "t2")
+        );
+        assert_eq!(s.tab(&one, &a).unwrap().target, "A");
+        assert!(s.tab(&one, &b).is_err(), "another session's tab");
+        assert!(
+            s.tab(&one, &TabId("t9".into())).is_err(),
+            "a tab no session has"
+        );
+        assert_eq!(s.owner("B"), Some(two.clone()));
+        assert_eq!(s.owner("USER"), None, "the user's tabs are no session's");
+        assert_eq!(s.tabs(&one).unwrap().len(), 1);
+        s.forget("A");
+        assert!(s.tab(&one, &a).is_err());
+        assert_eq!(s.stop(&two).unwrap(), [tab("B")]);
+        assert!(s.tab(&two, &b).is_err() && s.stop(&two).is_err());
+        let three = s.start(vec![]);
+        assert_eq!(three.0, "s3", "handles are not reused");
+        s.add(&three, tab("C")).unwrap();
+        assert_eq!(s.clear(), [tab("C")]);
+    }
+
+    #[test]
+    fn a_new_document_makes_refs_stale() {
+        let mut s = Sessions::default();
+        let one = s.start(vec![]);
+        let a = s.add(&one, tab("A")).unwrap();
+        s.committed("cdp-A", "L1");
+        s.committed("cdp-A", "L1");
+        assert_eq!(
+            s.tab(&one, &a).unwrap().generation,
+            1,
+            "the same document twice"
+        );
+        s.committed("cdp-A", "L2");
+        assert_eq!(s.tab(&one, &a).unwrap().generation, 2);
+        s.committed("cdp-X", "L3");
+        assert_eq!(s.tab(&one, &a).unwrap().generation, 2);
+    }
+
+    #[test]
+    fn sites() {
+        let sites = vec!["example.com".to_owned(), "*.test".to_owned()];
+        let cases = [
+            ("https://example.com/a", true),
+            ("http://www.example.com:8080/", true),
+            ("https://user@example.com", true),
+            ("https://badexample.com/", false),
+            ("https://a.test/", true),
+            ("https://test/", false),
+            ("https://other.org/", false),
+            ("file:///etc/passwd", false),
+            ("javascript:alert(1)", false),
+        ];
+        for (url, ok) in cases {
+            assert_eq!(allowed(&sites, url).is_ok(), ok, "{url}");
+        }
+        assert!(
+            allowed(&[], "http://127.0.0.1:8000/").is_ok(),
+            "no sites: any http(s)"
+        );
+        assert!(allowed(&[], "http://[::1]:80/").is_ok());
+        assert!(allowed(&[], "chrome://settings").is_err());
+        assert!(allowed(&["127.0.0.1".into()], "http://127.0.0.1:8000/x").is_ok());
+    }
+
+    #[test]
+    fn socket_paths() {
+        let env = |pairs: &'static [(&str, &str)]| {
+            move |k: &str| {
+                pairs
+                    .iter()
+                    .find(|(n, _)| *n == k)
+                    .map(|(_, v)| v.to_string())
+            }
+        };
+        let at = |p: &str| Some(PathBuf::from(p));
+        assert_eq!(
+            socket_path(Some(Path::new("/p")), env(&[])),
+            at("/p/mcp.sock")
+        );
+        let all = &[
+            ("WUBBLE_CONFIG_HOME", "/w"),
+            ("XDG_CONFIG_HOME", "/x"),
+            ("HOME", "/h"),
+        ];
+        assert_eq!(socket_path(None, env(all)), at("/w/wubble/mcp.sock"));
+        let xdg = &[
+            ("WUBBLE_CONFIG_HOME", ""),
+            ("XDG_CONFIG_HOME", "/x"),
+            ("HOME", "/h"),
+        ];
+        assert_eq!(socket_path(None, env(xdg)), at("/x/wubble/mcp.sock"));
+        assert_eq!(
+            socket_path(None, env(&[("HOME", "/h")])),
+            at("/h/.config/wubble/mcp.sock")
+        );
+        assert_eq!(socket_path(None, env(&[])), None);
+    }
+}
