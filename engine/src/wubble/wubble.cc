@@ -50,6 +50,7 @@
 #include "wubble/menus.h"
 #include "extensions/common/extension.h"
 #include "ui/views/view.h"
+#include "wubble/downloads.h"
 #include "wubble/extpanel.h"
 #include "wubble/hooks.h"
 #include "wubble/host_view.h"
@@ -273,6 +274,7 @@ void Start() {
   };
   agents::Start();
   sheets::Start();
+  dl::Start();
   StartNotices();
   StartAutoscroll();
   StartMenus();

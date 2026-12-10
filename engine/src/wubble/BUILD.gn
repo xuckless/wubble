@@ -192,6 +192,8 @@ source_set("wubble") {
     "menus.h",
     "motion.h",
     "edge_mask.cc",
+    "downloads.cc",
+    "downloads.h",
     "edge_mask.h",
     "extensions.cc",
     "extensions.h",
