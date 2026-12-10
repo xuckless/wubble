@@ -3,7 +3,7 @@
 //! first private window and gives it nothing to load; [`Action::Private`] turns it private with its profile's settings
 //! and keeps them in line (its profile's store owns them). Nothing of it is saved: the host has no file for it, and it
 //! runs none of the effects its profile's store owns ([`parents`]). Each private window shows a private Space of its
-//! own, made with it and gone with it; the window is locked to it (reduce.rs refuses the Space actions).
+//! own, made with it and gone with it; the window is locked to it, and has no Boost editor (reduce.rs refuses them).
 //!
 //! [`Action::Private`]: crate::Action::Private
 
@@ -275,7 +275,7 @@ mod tests {
     }
 
     #[test]
-    fn a_private_window_is_locked_to_its_space() {
+    fn a_private_store_refuses_other_spaces_and_the_boost_editor() {
         let mut s = private_store();
         let first = opened(&mut s, W1);
         let second = opened(&mut s, W2);
@@ -301,6 +301,9 @@ mod tests {
                 space: first,
                 container: crate::state::ContainerId("work".into()),
             },
+            Action::NewBoost { window: W1 },
+            Action::EditBoost { window: W1, id: 1 },
+            Action::ToggleBoost { window: W1, id: 1 },
         ];
         for action in refused {
             let name = format!("{action:?}");

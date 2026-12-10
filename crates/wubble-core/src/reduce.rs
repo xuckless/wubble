@@ -488,13 +488,17 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
             state.saved.last_space = *state.session.windows.get(&window)?;
         }
 
-        // A private window is locked to its own Space (0.6.6's): no switching, making, deleting,
-        // moving or containers there.
+        // What a private store refuses (`private.rs`): its window is locked to its own Space (0.6.6's:
+        // no switching, making, deleting, moving or containers), and it has no Boost editor (the
+        // table is its profile's: decisions.md "Boosts").
         Action::ActivateSpace { .. }
         | Action::CreateSpace { .. }
         | Action::DeleteSpace { .. }
         | Action::MoveSpace { .. }
         | Action::SetSpaceContainer { .. }
+        | Action::NewBoost { .. }
+        | Action::EditBoost { .. }
+        | Action::ToggleBoost { .. }
             if state.private => {}
         Action::ActivateSpace { window, space } => {
             notices::dismiss(state, Some(window), fx);
