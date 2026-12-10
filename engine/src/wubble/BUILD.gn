@@ -3,6 +3,7 @@
 # //wubble: the window host (see host_view.h). Linked into chrome by the one
 # deps line engine/patches/wubble-layer.patch adds to chrome/BUILD.gn.
 
+import("//build/compiled_action.gni")
 import("//build/rust/rust_static_library.gni")
 
 assert(is_linux)
@@ -118,6 +119,29 @@ action("page_scripts") {
          ] + _page_scripts
 }
 
+# Geist Plus for Chrome's own UI (engine/patches/native-font.patch): fontconfig reads TrueType, not WOFF2, so the
+# shell's fonts are decompressed at build time into fonts/ beside the binary, where the patch adds that directory.
+executable("woff2_ttf") {
+  sources = [ "woff2_ttf.cc" ]
+  deps = [
+    "//base",
+    "//third_party/woff2:woff2_dec",
+  ]
+}
+
+compiled_action_foreach("fonts") {
+  tool = ":woff2_ttf"
+  sources = []
+  foreach(file, filter_include(_shell, [ "*.woff2" ])) {
+    sources += [ "shell/$file" ]
+  }
+  outputs = [ "$root_out_dir/fonts/{{source_name_part}}.ttf" ]
+  args = [
+    "{{source}}",
+    rebase_path(root_out_dir, root_build_dir) + "/fonts/{{source_name_part}}.ttf",
+  ]
+}
+
 source_set("wubble") {
   sources = [
     "agents.cc",
@@ -174,6 +198,7 @@ source_set("wubble") {
   ]
   sources += get_target_outputs(":shell_assets")
   sources += get_target_outputs(":page_scripts")
+  data_deps = [ ":fonts" ]
   deps = [
     ":bridge",
     ":page_scripts",
