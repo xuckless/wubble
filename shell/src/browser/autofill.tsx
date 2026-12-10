@@ -26,7 +26,7 @@ import { popover, radius, size, space } from '../core/tokens';
 import { Icon } from './icons';
 import { lapBeam } from './layer';
 import { current, dispatch, type Rect4, type State } from './model';
-import { closed, useEntered, useGone, type Phase } from './notices';
+import { closed, useArmed, useEntered, useGone, type Phase } from './notices';
 import { Popover, type Rect } from './popover';
 import './autofill.css';
 
@@ -142,18 +142,20 @@ export function PasswordPrompt({ s, page }: { s: State; page: Rect }) {
   const { left, top } = cornerOf(s, page);
   useGone(el, phase === 'Closing', closed('PasswordPrompt'));
   useEffect(() => { if (phase === 'Open') present('PasswordPrompt', el.current); }, [left, top]);
+  // against clickjacking, as the permission prompt (./prompt.tsx): armed once its entrance and ARM_MS have passed
+  const armed = useArmed(el, phase === 'Open', p?.prompt);
   if (!phase || !p) return null;
   const leaving = phase === 'Closing';
-  const answer = (a: 'Save' | 'Never' | 'NotNow') => () => use({ Answer: a });
+  const answer = (a: 'Save' | 'Never' | 'NotNow') => () => armed && use({ Answer: a });
   return <div ref={el} role="dialog" aria-labelledby="wb-af-title" class={`wb-af-prompt wb-thick wb-glass${leaving ? ' wb-af-prompt-out' : ''}`}
     style={{ left, top, '--tp-accent': current(s).sp.accent }}
     onAnimationEnd={e => { if (e.target === e.currentTarget && !leaving) present('PasswordPrompt', el.current); }}>
     <h2 id="wb-af-title" class="wb-sheet-title">{p.title}</h2>
     {p.username && <p class="wb-sheet-msg">{p.username}</p>}
     <div class="wb-sheet-btns">
-      {!p.update && <button class="tp-btn wb-press" disabled={leaving} onClick={answer('Never')}><span class="tp-btn-body ghost danger">Never</span></button>}
-      <button class="tp-btn wb-press" disabled={leaving} onClick={answer('NotNow')}><span class="tp-btn-body ghost">Not now</span></button>
-      <button class="tp-btn wb-press" disabled={leaving} onClick={answer('Save')}><span class="tp-btn-body pri">{p.update ? 'Update' : 'Save'}</span></button>
+      {!p.update && <button class="tp-btn wb-press" disabled={leaving || !armed} onClick={answer('Never')}><span class="tp-btn-body ghost danger">Never</span></button>}
+      <button class="tp-btn wb-press" disabled={leaving || !armed} onClick={answer('NotNow')}><span class="tp-btn-body ghost">Not now</span></button>
+      <button class="tp-btn wb-press" disabled={leaving || !armed} onClick={answer('Save')}><span class="tp-btn-body pri">{p.update ? 'Update' : 'Save'}</span></button>
     </div>
   </div>;
 }
