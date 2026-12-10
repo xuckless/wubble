@@ -91,7 +91,8 @@ class WubbleHostView : public views::View,
   WubbleHostView& operator=(const WubbleHostView&) = delete;
   ~WubbleHostView() override;
 
-  // Whether wubble draws `browser`: the normal windows of a regular profile, and the little windows it opens.
+  // Whether wubble draws `browser`: the normal windows of a regular profile and of its incognito profile (private
+  // windows, with a private store: wubble-core private.rs), and the little windows it opens.
   static bool Hosted(const BrowserWindowInterface* browser);
   // Puts a host on `browser` when wubble draws it and it has none yet (its BrowserView must be in its widget).
   static void Attach(BrowserWindowInterface* browser);
