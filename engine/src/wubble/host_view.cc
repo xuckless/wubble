@@ -54,6 +54,9 @@
 #include "chrome/browser/ui/views/extensions/extensions_menu_view.h"
 #include "chrome/browser/ui/views/extensions/extensions_toolbar_desktop.h"
 #include "chrome/browser/ui/views/frame/toolbar_button_provider.h"
+#include "chrome/browser/bookmarks/bookmark_model_factory.h"
+#include "components/bookmarks/browser/base_bookmark_model_observer.h"
+#include "components/bookmarks/browser/bookmark_model.h"
 #include "components/favicon/content/content_favicon_driver.h"
 #include "components/omnibox/browser/autocomplete_classifier.h"
 #include "components/omnibox/browser/autocomplete_match.h"
@@ -446,6 +449,24 @@ SkPath Outline(const gfx::Size& size, const gfx::RoundedCornersF& r, const Edge&
   return path.detach();
 }
 
+// Chrome's bookmark model while the window lives: a bookmark added or removed changes the pill's star (Tabs()).
+class BookmarkWatch : public bookmarks::BaseBookmarkModelObserver {
+ public:
+  BookmarkWatch(bookmarks::BookmarkModel* model, base::RepeatingClosure changed) : changed_(std::move(changed)) {
+    if (model) {
+      observation_.Observe(model);
+    }
+  }
+
+ private:
+  // bookmarks::BaseBookmarkModelObserver:
+  void BookmarkModelChanged() override { changed_.Run(); }
+  void BookmarkModelBeingDeleted() override { observation_.Reset(); }
+
+  base::RepeatingClosure changed_;
+  base::ScopedObservation<bookmarks::BookmarkModel, bookmarks::BookmarkModelObserver> observation_{this};
+};
+
 // The mask of a page whose edge a seam's string bends: its Outline, repainted as the string moves. As Chromium's
 // views::ViewMaskLayer (ui/views/view.cc, BSD-3-Clause), which View::SetClipPath makes; ViewportView owns its own
 // because a View's clip path cannot go back to no mask at all.
@@ -558,6 +579,9 @@ WubbleHostView::WubbleHostView(BrowserWindowInterface* browser, BrowserView* bro
   thumb_ = std::make_unique<PeekThumb>(base::BindRepeating(
       [](WubbleHostView* host) { host->Emit("overlay", host->OverlayState()); }, base::Unretained(this)));
   Hosts().push_back(this);
+  bookmark_watch_ = std::make_unique<BookmarkWatch>(
+      BookmarkModelFactory::GetForBrowserContext(profile_),
+      base::BindRepeating([](WubbleHostView* host) { host->Emit("tabs", host->Tabs()); }, base::Unretained(this)));
   browser_view_observation_.Observe(browser_view);
   browser->GetTabStripModel()->AddObserver(this);
   fullscreen_ = ExclusiveAccessManager::From(browser)->fullscreen_controller()->RegisterOnFullscreenStateChanged(
@@ -698,6 +722,8 @@ Result WubbleHostView::Call(std::string_view op, const base::DictValue& args) {
       {"tab.forward", IDC_FORWARD},
       {"tab.reload", IDC_RELOAD},
       {"tab.stop", IDC_STOP},
+      // the address pill's star: Chrome's bookmark bubble (adds the page, or edits its bookmark)
+      {"tab.bookmark", IDC_BOOKMARK_THIS_TAB},
   };
   for (const auto& [name, command] : kChromeCommands) {
     if (name == op) {
@@ -1852,6 +1878,7 @@ std::unique_ptr<TabWatch> WubbleHostView::Watch(tabs::TabInterface* tab) {
 
 base::Value WubbleHostView::Tabs() const {
   base::ListValue tabs;
+  const bookmarks::BookmarkModel* bookmarks = BookmarkModelFactory::GetForBrowserContext(profile_);
   if (browser_) {
     const TabStripModel* model = browser_->GetTabStripModel();
     for (int index = 0; index < model->count(); ++index) {
@@ -1867,6 +1894,7 @@ base::Value WubbleHostView::Tabs() const {
                       .Set("pip", contents->HasPictureInPictureVideo())
                       .Set("playing", watch != watches_.end() && watch->second->Playing())
                       .Set("favicon", watch == watches_.end() ? std::string() : watch->second->Favicon())
+                      .Set("bookmarked", bookmarks && bookmarks->loaded() && bookmarks->IsBookmarked(contents->GetLastCommittedURL()))
                       .Set("back", history.CanGoBack())
                       .Set("forward", history.CanGoForward()));
     }

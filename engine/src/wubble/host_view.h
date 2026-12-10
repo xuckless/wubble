@@ -69,6 +69,7 @@ class WebView;
 namespace wubble {
 
 class ExtensionsStrip;
+class BookmarkWatch;
 class Omnibox;
 class PeekThumb;
 class TabWatch;
@@ -303,6 +304,7 @@ class WubbleHostView : public views::View,
   base::ListValue grounds_;
   // The command bar's suggestions and the extensions strip, made on the shell's first request.
   std::unique_ptr<Omnibox> omnibox_;
+  std::unique_ptr<BookmarkWatch> bookmark_watch_;
   std::unique_ptr<ExtensionsStrip> extensions_;
   // Each tab of the strip's observer, by its handle.
   std::map<int32_t, std::unique_ptr<TabWatch>> watches_;
