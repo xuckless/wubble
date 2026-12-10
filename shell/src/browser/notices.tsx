@@ -168,7 +168,8 @@ export function Tooltip({ s, phase }: { s: State; phase: Phase }) {
   const was = useRef<Phase>(undefined);
   const jump = !was.current || was.current === 'Closing';
   useEffect(() => { was.current = phase; }, [phase]);
-  useLayoutEffect(() => { setW((meas.current?.offsetWidth ?? 0) + 2 * PAD); }, [tip?.label]);
+  // measured once the tooltip is drawn: a label the store already holds while it is closed has no span to measure
+  useLayoutEffect(() => { if (meas.current) setW(meas.current.offsetWidth + 2 * PAD); }, [tip?.label, !phase]);
   usePresent('Tooltip', phase === 'Opening', () => []);
   useGone(el, phase === 'Closing', closed('Tooltip'));
   if (!phase || !n || !tip) return null;
