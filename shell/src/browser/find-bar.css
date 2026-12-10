@@ -1,0 +1,15 @@
+/* The find bar (find-bar.tsx): 0.6.6's capsule bar over the page's corner. The capsule is the settings page's search
+   (pages/settings.css .st-search: a row high, the same padding and gap, the field's type), its count the number role. */
+.wb-find-dock { position: fixed; z-index: 6; transform-origin: 100% 0; opacity: 0; transform: scale(.95); filter: blur(5px);
+  transition: transform .22s var(--wb-ease-out), opacity .22s var(--wb-ease-out), filter .22s var(--wb-ease-out); }
+.wb-find-dock.shown { opacity: 1; transform: none; filter: none; }
+.wb-find { position: relative; display: flex; align-items: center; gap: var(--wb-s-4); height: var(--wb-row); padding: 0 var(--wb-s-3) 0 var(--wb-s-5);
+  border-radius: calc(var(--wb-row) / 2); color: var(--wb-mist); cursor: text; }
+.wb-find-icon { display: grid; place-items: center; flex: none; }
+.wb-find input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; background: transparent; color: var(--wb-ink); font: inherit;
+  font-size: var(--wb-t-body); outline: none; }
+.wb-find input::placeholder { color: var(--wb-haze); }
+.wb .wb-find input:focus-visible { outline: none; }
+.wb-find-count { flex: none; font: var(--wb-t-label) var(--wb-mono, ui-monospace, monospace); color: var(--wb-haze); }
+.wb-find-count.none { color: var(--wb-coral); }
+.wb-find-prev svg { rotate: 180deg; }

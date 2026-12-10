@@ -151,6 +151,8 @@ class WubbleHostView : public views::View,
   void OpenPage(std::string_view url);
   void CycleWindow(int step);
   void CycleRegion(int step);
+  // TOP takes the keyboard focus (the find bar asked for again while the page has it).
+  void FocusOverlay();
   // Where the active page is, in the widget, clear of its scrollbar: Chrome's UI over the page lies in it (the find
   // bar).
   gfx::Rect PageBox() const;

@@ -55,6 +55,7 @@
 #include "wubble/agents.h"
 #include "wubble/boost.h"
 #include "wubble/browse.h"
+#include "wubble/find.h"
 #include "wubble/hooks.h"
 #include "wubble/host_view.h"
 #include "wubble/import.h"
@@ -333,6 +334,30 @@ const Store::EffectRow Store::kEffects[] = {
        const std::optional<int> offset = effect.FindInt("offset");
        if (tab && offset && tab->GetContents()->GetController().GetEntryAtOffset(*offset)) {
          tab->GetContents()->GetController().GoToOffset(*offset);
+       }
+     }},
+    // {tab, text, forward}: find in page: search the page for the text (//wubble/find.h); it answers with FindResult.
+    {"FindStart",
+     [](Store& store, const base::DictValue& effect) {
+       tabs::TabInterface* tab = TabOf(store.profile_, effect);
+       const std::string* text = effect.FindString("text");
+       if (tab && text) {
+         find::Start(store.profile_, *effect.FindInt("tab"), tab->GetContents(), *text,
+                     effect.FindBool("forward").value_or(true));
+       }
+     }},
+    // {tab, clear}: the search of the page ends.
+    {"FindStop",
+     [](Store& store, const base::DictValue& effect) {
+       if (tabs::TabInterface* tab = TabOf(store.profile_, effect)) {
+         find::Stop(tab->GetContents(), effect.FindBool("clear").value_or(false));
+       }
+     }},
+    // {window}: the find bar asked for again: its field takes the keys.
+    {"FindFocus",
+     [](Store& store, const base::DictValue& effect) {
+       if (WubbleHostView* host = HostOf(store.profile_, effect)) {
+         host->FocusOverlay();
        }
      }},
     // {tab}: load the page again (a Boost changed, the tab menu's Reload).

@@ -20,6 +20,7 @@ import { request, watch } from '../bridge';
 import { appearance } from '../core/physics';
 import { spaces as SPACES } from '../core/tokens';
 import type { Pointer } from './autoscroll';
+import type { Finding } from './find-bar';
 import type { BoostDraft } from './boost-panel';
 
 /* wubble-core's state as serde writes it (crates/wubble-core/src/state.rs), the parts the shell reads. */
@@ -54,7 +55,7 @@ interface CoreState {
     editors: Record<string, { tab: number; draft: CoreBoost; zapping: boolean; site_ok: boolean }>;
     site: Record<string, { boosts: number[]; boostable: boolean }>;
     /** each tab's reader mode (reader.rs Reader, as serde writes it: {Off: {readerable}}, {On: {back}}, ...) */
-    pagetools?: { readers: Record<string, Record<string, unknown>> };
+    pagetools?: { readers: Record<string, Record<string, unknown>>; finds?: Record<string, Finding> };
   };
   /** each row's marks (//wubble/bridge.rs state_json, tabmarks.rs): an agent drives it; its sound badge and what a
    *  press on it does */
@@ -178,13 +179,15 @@ export interface State {
   reader: ReaderMode;
   /** the recently closed tabs, newest first (state.rs Closed): the command bar offers them back */
   closed: { row: number; page: Page }[];
+  /** this window's find bar while the store has it (Surface::Find), else null */
+  find: Finding | null;
 }
 
 /** Before the store's first state: the design's first Space, empty. */
 const EMPTY: Space = { id: 0, name: SPACES[0].name, icon: SPACES[0].id, accent: SPACES[0].accent, dye: SPACES[0].dye, container: '', agent: false, items: [], essentials: [], active: null, selected: null, split: null };
 
 function view(window: number, core: CoreState | null, chrome: ChromeTab[]): State {
-  if (!core) return { window, little: null, spaces: [EMPTY], space: 0, sidebar: 'extended', width: 252, appearance: { ...appearance, touch: 'Auto' }, fullUrls: false, surfaces: {}, autoscroll: null, pip: null, menu: null, renaming: null, notices: null, touch: false, editor: null, site: null, reader: 'none', closed: [] };
+  if (!core) return { window, little: null, spaces: [EMPTY], space: 0, sidebar: 'extended', width: 252, appearance: { ...appearance, touch: 'Auto' }, fullUrls: false, surfaces: {}, autoscroll: null, pip: null, menu: null, renaming: null, notices: null, touch: false, editor: null, site: null, reader: 'none', closed: [], find: null };
   const { saved, session } = core;
   const tabOf = new Map<number, string>();
   for (const [id, t] of Object.entries(session.tabs)) if (typeof t.holder === 'object') tabOf.set(t.holder.Row, id);
@@ -231,6 +234,7 @@ function view(window: number, core: CoreState | null, chrome: ChromeTab[]): Stat
     surfaces: session.surfaces[window] ?? {}, autoscroll: session.autoscroll?.[window] ?? null, pip, menu: session.menus?.[window] ?? null, renaming: session.renaming?.[window] ?? null,
     notices: session.notices?.[window] ?? null, touch: !!session.touch, ...boosts(window, core), reader,
     closed: (saved.closed ?? []).flatMap(c => c.row === null ? [] : [{ row: c.row, page: c.page }]).reverse(),
+    find: session.pagetools?.finds?.[window] ?? null,
   };
 }
 

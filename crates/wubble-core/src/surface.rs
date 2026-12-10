@@ -46,6 +46,8 @@ pub enum Surface {
     ShotPicker,
     /// The middle-click autoscroll's pointer over the page (`autoscroll.rs`, `Session::autoscroll`): drawn only.
     Autoscroll,
+    /// The find bar at the selected page's top right corner (`find.rs`, `Tools::finds`).
+    Find,
 }
 
 /// Surfaces of one layer show one at a time.
@@ -78,6 +80,8 @@ pub enum Layer {
     Picker,
     /// The pointer the shell draws in place of the system's: takes no input at all.
     Pointer,
+    /// The find bar: takes the pointer only over itself and the keys while its field has the focus.
+    Find,
 }
 
 /// Layers a surface opening closes besides the others of its own (`Layer::exclusive`). Add a
@@ -97,7 +101,7 @@ impl Layer {
 }
 
 /// Each surface's layer. Add a surface as a row; a new layer is a new [`Layer`].
-pub const LAYERS: [(Surface, Layer); 18] = [
+pub const LAYERS: [(Surface, Layer); 19] = [
     (Surface::CommandBar, Layer::Transient),
     (Surface::Menu, Layer::Context),
     (Surface::Spaces, Layer::Transient),
@@ -116,6 +120,7 @@ pub const LAYERS: [(Surface, Layer); 18] = [
     (Surface::ReaderDock, Layer::Dock),
     (Surface::ShotPicker, Layer::Picker),
     (Surface::Autoscroll, Layer::Pointer),
+    (Surface::Find, Layer::Find),
 ];
 
 impl Surface {
