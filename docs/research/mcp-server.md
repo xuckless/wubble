@@ -40,7 +40,7 @@ and an independent agent on another model (DuckDuckGo, Wikipedia, Excalidraw by 
 and tab handles (no hint whether a tab exists outside the session), a site outside the session's list, a stale ref,
 `fill_secret` with no secret bound. Not tested: a script or redirect getting past the http(s)-only rule.
 
-What they found, and the order to fix it in (owner, 2026-11-20; the open items are in [todo/upcoming/10-mcp-server.md](../../todo/upcoming/10-mcp-server.md); the guardrails are shelved in [todo/shelved/agent-safety.md](../../todo/shelved/agent-safety.md)):
+What they found, and the order to fix it in (owner, 2026-11-20; the open items are in [todo/upcoming/10-mcp-server.md](../../todo/archive/cef-slint/upcoming/10-mcp-server.md); the guardrails are shelved in [todo/shelved/agent-safety.md](../../todo/archive/cef-slint/shelved/agent-safety.md)):
 
 1. **Bugs.** A `screenshot` cropped to a ref ignores the scroll position and does not scroll the element into view;
    `click` fails on some visible links; `evaluate` takes one expression only and returns `{}` for a promise.
@@ -562,7 +562,7 @@ profile store, shown on the Sessions page; retention as decided (open question 9
 - **Sessions page**: an `InternalPage` like Downloads [V pages.rs]: sessions, grants, calls, airlocks, revoke.
 
 Labels are drafts; wording is wubble's. Nothing here has a web design yet. For
-[docs/fidelity/derived-review.md](../fidelity/derived-review.md): the setup sheet, the session indicator (colour,
+[docs/fidelity/derived-review.md](../archive/cef-slint/fidelity/derived-review.md): the setup sheet, the session indicator (colour,
 steady state, tab mark), the airlock prompt variant (payload block, origin emphasis), the take-over bar, the Sessions
 settings section, the Sessions page, the notification text. The indicator's steady glow may need a new primitive and
 waits for the owner.
