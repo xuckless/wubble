@@ -1,7 +1,7 @@
 # Live text (on-device OCR in images): options research
 
 Question: Which on-device OCR could power Live Text (select text in images) without anything leaving the machine?
-Status: Shelved: Vision on macOS, PP-OCR over ONNX Runtime elsewhere, behind one backend trait, when the feature is picked up.
+Status (2026-12-10): current, feature shelved; the options do not depend on the engine.
 
 Date: 2026-11-18. Status: feature SHELVED, this note is for choosing a model when it is picked up.
 Method: web search and page fetches today. Every claim is tagged **[V]** verified from a cited source, **[I]** inferred or from my own background knowledge (check before relying), or **[?]** not found. Things that change fast (versions, OS availability) are date-stamped. Sources are numbered at the end.

@@ -2,8 +2,7 @@
 
 Question: With CEF 156's Chrome runtime and windowless (off-screen) browsers, which parts of Chrome's extension system
 work without patching Chromium or CEF, how wubble loads unpacked and .crx extensions, and which gaps need a patch?
-Status: Loading (unpacked and .crx), Manifest V3 service workers, runtime messaging and content scripts work and are
-smoked (`--smoke extensions`); tabs/windows/action/permission prompts need patches P1 to P4 (section 4).
+Status (2026-12-10): superseded: CEF windowless only; the Chromium fork runs Chrome's whole extension system.
 
 Date: 2026-11-20. Sources: the CEF checkout `.local/engine/cef-build/chromium_git/cef` (HEAD 6028375a4, CEF 156.0.30),
 Chromium `.../chromium/src` (156.0.8078.96), cef-rs `cef-156.6.0+156.0.30`, samuelmaddock/electron-browser-shell @3817c42,

@@ -1,5 +1,7 @@
 # Ozone/Wayland on an embedder's wl_display, as subsurfaces of a foreign wl_surface (Chromium 156.0.8078.96)
 
+Status (2026-12-10): current as the record behind docs/decisions.md "Native shell" (not pursued); read on a CEF-patched Chromium 156 checkout.
+
 ## Verdict
 
 **FEASIBLE WITH CONDITIONS.** Confidence: **medium-high (about 80%)** that it works after the patch described below; **high (about 95%)** that nothing in Ozone or libwayland makes it impossible.

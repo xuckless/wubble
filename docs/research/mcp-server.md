@@ -1,7 +1,7 @@
 # wubble as an MCP server: plan
 
 Question: How can any agent harness drive wubble over MCP, in the user's real browser, without handing it the user's whole web life?
-Status: plan, not built; decided 2026-11-19 to build after the first release.
+Status (2026-12-10): current: built on the Chromium tree as `crates/wubble-mcp` and `//wubble/agents.cc` (docs/decisions.md "Agent hosting" onward); the plan's rules still describe it.
 
 Date: 2026-11-19. Plan only, no code. Tags: **[V]** verified from a cited source or from wubble's code, **[I]** inferred
 or from background knowledge (check before relying), **[?]** not found. Sources are numbered at the end.

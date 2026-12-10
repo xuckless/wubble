@@ -1,7 +1,7 @@
 # Motion / interaction / VFX audit: design repo vs wubble
 
 Question: Which motions, interactions and effects of the design does wubble match, differ on, or lack (as of fb/motion, 2026-11-18)?
-Status: Historical: the audit drove the motion lane; the kit's motion primitives (design-fidelity phase) since replaced most rows.
+Status (2026-12-10): superseded: it compared the design with the Slint shell; the Preact shell ports the design's own code.
 
 Design: the design repo (`xuckless/the-wallpaper-project`, `src/wubble`) @ 21838b8 (paths below are relative to it).
 wubble: branch `fb/motion`, base `4a7bb5e`. Paths relative to `crates/`.

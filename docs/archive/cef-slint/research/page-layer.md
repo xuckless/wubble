@@ -1,5 +1,7 @@
 # Page layer: the page on its own OS layer
 
+Status (2026-12-10): superseded: CEF/Slint only; in the Chromium fork the page is Chrome's own view.
+
 Plan by a design agent, 2026-11-23, read from `untested/perf3` (nothing run).
 
 [v] checked in sources, [u] must be tested on a machine.

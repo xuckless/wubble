@@ -1,7 +1,7 @@
 # Agent widgets: the thinking orb and the agentic mascots
 
 Question: How do Ultra Reactivate's thinking orb and its bot mascots draw, what do they cost, and how does each come into wubble's kit?
-Status: Orb ported (kit `ThinkingOrb`, gallery scenes); mascots researched, not ported (section 3.3).
+Status (2026-12-10): CEF-era (the orb was ported into the Slint kit), still useful for porting: the orb's and the mascots' drawing and numbers, for the Preact shell; open on the roadmap ("agent orbs/mascots"; [port-from-066.md](../port-from-066.md)).
 
 Date: 2026-11-20. Sources: the owner's design repo `xuckless/the-wallpaper-project` @ 598f814,
 `src/ultra-reactivate/vendor/thinking-orbs` and `vendor/bot-avatars`, both from Libraries.dev

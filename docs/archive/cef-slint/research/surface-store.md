@@ -1,5 +1,7 @@
 # Surface store: one store for every shell surface
 
+Status (2026-12-10): superseded: the Slint shell's plan; the Chromium tree's store has its own surfaces (`crates/wubble-core/src/surface.rs`).
+
 Plan by a design agent, 2026-11-23, read from `feat/page-layer` (nothing run). Extends `wubble_core::overlay` (no second framework).
 
 (inf) = inferred.
