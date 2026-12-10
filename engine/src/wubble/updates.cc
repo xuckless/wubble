@@ -2,6 +2,8 @@
 
 #include "wubble/updates.h"
 
+#include <sys/stat.h>
+
 #include <memory>
 #include <optional>
 #include <string>
