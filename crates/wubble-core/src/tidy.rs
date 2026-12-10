@@ -11,7 +11,7 @@
 
 use std::collections::HashMap;
 
-use crate::state::{ContainerId, ItemId};
+use crate::state::{ContainerId, Folder, ItemId, Node, SpaceId};
 use crate::url::{is_web, url_key};
 
 /// Fewest unpinned top-level tabs of one site that make a folder.
@@ -53,6 +53,26 @@ pub fn plan_groups<S: AsRef<str>>(
                 .any(|f| f.as_ref().eq_ignore_ascii_case(&g.name))
     });
     groups
+}
+
+/// What a tidy changed in a Space, kept to undo it (`Action::UndoTidyTabs`): the Space's tab list as
+/// it was, the folders the tidy added rows to as they were, and the folders it made.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Tidied {
+    pub space: SpaceId,
+    pub tabs: Vec<Node>,
+    pub folders: Vec<(ItemId, Folder)>,
+    pub made: Vec<ItemId>,
+}
+
+/// The toast after a tidy of `tabs` rows into `folders` folders.
+pub fn summary(tabs: usize, folders: usize) -> String {
+    let s = |n: usize| if n == 1 { "" } else { "s" };
+    format!(
+        "Grouped {tabs} tab{} into {folders} folder{}",
+        s(tabs),
+        s(folders)
+    )
 }
 
 /// One tab of a Space as the duplicate rule sees it.
@@ -107,6 +127,12 @@ pub fn duplicates(tabs: &[Tab]) -> Vec<ItemId> {
 mod tests {
     use super::*;
     use crate::url::host_key;
+
+    #[test]
+    fn the_summary_counts_in_the_singular_and_the_plural() {
+        assert_eq!(summary(1, 1), "Grouped 1 tab into 1 folder");
+        assert_eq!(summary(5, 2), "Grouped 5 tabs into 2 folders");
+    }
 
     fn ids(urls: &[&'static str]) -> Vec<(ItemId, &'static str)> {
         urls.iter()

@@ -8,12 +8,13 @@ use std::collections::{BTreeMap, BTreeSet};
 use super::{activate, add_row, after, apply, close_row, put_row, step, unpinned};
 use crate::action::{Action, Effect};
 use crate::archive;
+use crate::notices::{self, ToastButton};
 use crate::sitesound::{self, MuteEvent, Toggle};
 use crate::sleep::SleepPolicy;
 use crate::state::{Folder, Holder, ItemId, NEW_TAB, Node, Page, Place, State, TabId, WindowId};
 use crate::surface::{Surface, SurfaceEvent};
 use crate::tabmenu::{self, Menu, Point, Run, Target};
-use crate::tidy;
+use crate::tidy::{self, Tidied};
 
 /// The name of a folder the menu's "New Folder with Tab" makes (the design's `newFolder`).
 const NEW_FOLDER: &str = "New folder";
@@ -92,6 +93,8 @@ pub(super) fn tidy(
     state: &mut State,
     window: WindowId,
     sites: &BTreeMap<String, String>,
+    now: u64,
+    fx: &mut Vec<Effect>,
 ) -> Option<()> {
     let space = *state.session.windows.get(&window)?;
     let s = state.saved.space(space)?;
@@ -117,14 +120,27 @@ pub(super) fn tidy(
     if groups.is_empty() {
         return None;
     }
+    let mut undo = Tidied {
+        space,
+        tabs: s.tabs.clone(),
+        folders: vec![],
+        made: vec![],
+    };
+    let (moved, made) = (groups.iter().map(|g| g.tabs.len()).sum(), groups.len());
     for g in groups {
         let named = folders
             .iter()
             .find(|(_, n)| n.eq_ignore_ascii_case(&g.name));
         let folder = match named {
-            Some((f, _)) => *f,
+            Some((f, _)) => {
+                if !undo.folders.iter().any(|(u, _)| u == f) {
+                    undo.folders.push((*f, state.saved.folders.get(f)?.clone()));
+                }
+                *f
+            }
             None => {
                 let f = ItemId(state.saved.fresh_id());
+                undo.made.push(f);
                 let name = g.name.clone();
                 state.saved.folders.insert(
                     f,
@@ -144,6 +160,84 @@ pub(super) fn tidy(
         let children = &mut state.saved.folders.get_mut(&folder)?.children;
         children.extend(g.tabs.iter().map(|r| Node::Row(*r)));
     }
+    state.session.tidied = Some(undo);
+    let undo = ToastButton {
+        label: "Undo".into(),
+        then: Box::new(Action::UndoTidyTabs { window, now }),
+    };
+    notices::toast(
+        state,
+        window,
+        tidy::summary(moved, made),
+        Some(undo),
+        false,
+        now,
+        fx,
+    );
+    Some(())
+}
+
+/// Puts `window`'s Space back as the last tidy found it (`Tidied`). A row closed since is not
+/// brought back; one opened since stays, at the end; one the user put in another folder since
+/// stays there.
+pub(super) fn undo_tidy(
+    state: &mut State,
+    window: WindowId,
+    now: u64,
+    fx: &mut Vec<Effect>,
+) -> Option<()> {
+    let Some(undo) = state.session.tidied.take() else {
+        notices::toast(
+            state,
+            window,
+            "Nothing to undo".into(),
+            None,
+            false,
+            now,
+            fx,
+        );
+        return Some(());
+    };
+    let saved = &mut state.saved;
+    let before = saved.flatten(&saved.space(undo.space)?.tabs);
+    // the rows of the folders tidy did not touch are where the user keeps them
+    let touched: Vec<ItemId> = undo.folders.iter().map(|(f, _)| *f).collect();
+    let made = &undo.made;
+    let elsewhere: BTreeSet<ItemId> = saved
+        .folders_under(&saved.space(undo.space)?.tabs)
+        .into_iter()
+        .filter(|f| !touched.contains(f) && !made.contains(f))
+        .filter_map(|f| saved.folders.get(&f))
+        .flat_map(|f| saved.flatten(&f.children))
+        .collect();
+    for f in made {
+        saved.folders.remove(f);
+    }
+    for (f, folder) in undo.folders {
+        saved.folders.insert(f, folder);
+    }
+    let live = |rows: &BTreeMap<ItemId, Page>, nodes: &mut Vec<Node>| {
+        nodes.retain(|n| match n {
+            Node::Row(r) => rows.contains_key(r) && !elsewhere.contains(r),
+            Node::Folder(_) => true,
+        })
+    };
+    let mut tabs = undo.tabs;
+    live(&saved.rows, &mut tabs);
+    tabs.retain(|n| !matches!(n, Node::Folder(f) if !saved.folders.contains_key(f)));
+    for f in touched {
+        live(&saved.rows, &mut saved.folders.get_mut(&f)?.children);
+    }
+    let now_there: BTreeSet<ItemId> = saved.flatten(&tabs).into_iter().collect();
+    tabs.extend(
+        before
+            .into_iter()
+            .filter(|r| {
+                saved.rows.contains_key(r) && !now_there.contains(r) && !elsewhere.contains(r)
+            })
+            .map(Node::Row),
+    );
+    saved.space_mut(undo.space)?.tabs = tabs;
     Some(())
 }
 
@@ -320,6 +414,7 @@ pub(super) fn run_menu(
     state: &mut State,
     window: WindowId,
     run: Run,
+    now: u64,
     fx: &mut Vec<Effect>,
 ) -> Option<()> {
     let shown = *state.session.windows.get(&window)?;
@@ -359,7 +454,11 @@ pub(super) fn run_menu(
             let (space, ..) = home(state, row)?;
             apply(state, mv(Node::Row(row), Place::Tabs(space), 0), fx)?;
         }
-        Run::Copy(text) => fx.push(Effect::Clipboard { text }),
+        Run::Copy(text) => {
+            let said = format!("Copied {text}");
+            fx.push(Effect::Clipboard { text });
+            notices::toast(state, window, said, None, false, now, fx);
+        }
         Run::NewFolderWith(row) => {
             let (_, place, at) = home(state, row)?;
             let name = NEW_FOLDER.into();

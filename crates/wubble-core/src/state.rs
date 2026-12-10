@@ -26,6 +26,7 @@ use crate::media::downloader::{Downloader, MediaPrefs};
 use crate::notices::Notices;
 use crate::pagetheme::ThemeTable;
 use crate::pagetools::{PageToolPrefs, Tools};
+use crate::quit::QuitGuard;
 use crate::routing::Route;
 use crate::sitesound::Mute;
 use crate::sleep::{Busy, Liveness, SleepPolicy};
@@ -34,6 +35,7 @@ use crate::sponsor;
 use crate::surface::{Phase, Surface};
 use crate::tabmarks::Marks;
 use crate::tabmenu::Menu;
+use crate::tidy::Tidied;
 use crate::touch::{InputKind, SpaceSwipe};
 use crate::video::{Overlay, Slot, VideoPrefs};
 
@@ -244,6 +246,8 @@ pub struct Saved {
     pub page_themes: ThemeTable,
     /// The media downloader's settings (`media::downloader`).
     pub media: MediaPrefs,
+    /// Settings: the quit key quits only when pressed twice or held (`quit.rs`).
+    pub warn_quit: bool,
 }
 
 /// The design's spaces (`tokens.ts` `spaces`): name, icon id, accent, dyes.
@@ -307,6 +311,7 @@ impl Default for Saved {
             pagetools: PageToolPrefs::default(),
             page_themes: ThemeTable::new(),
             media: MediaPrefs::default(),
+            warn_quit: false,
         }
     }
 }
@@ -425,6 +430,12 @@ pub struct Session {
     /// Each window's middle-click autoscroll while it runs (`Surface::Autoscroll`).
     #[serde(default)]
     pub autoscroll: BTreeMap<WindowId, Pointer>,
+    /// The quit key's guard (`quit.rs`): input, not published.
+    #[serde(skip)]
+    pub quit: QuitGuard,
+    /// What the last tidy changed, to undo it (`tidy.rs`): not published.
+    #[serde(skip)]
+    pub tidied: Option<Tidied>,
 }
 
 /// A tab's video controls, and the site its page is on (for the site's speed and hiding).

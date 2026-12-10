@@ -408,6 +408,15 @@ pub enum Action {
     TidyTabs {
         window: WindowId,
         sites: BTreeMap<String, String>,
+        /// The store's clock (ms), for the toast.
+        #[serde(default)]
+        now: u64,
+    },
+    /// Put the rows back as they were before the last tidy (the toast's Undo, the command bar).
+    UndoTidyTabs {
+        window: WindowId,
+        #[serde(default)]
+        now: u64,
     },
     /// Close the unpinned rows of `window`'s Space that show a page another row shows.
     CloseDuplicates {
@@ -435,6 +444,9 @@ pub enum Action {
     MenuPick {
         window: WindowId,
         index: usize,
+        /// The store's clock (ms), for the toast a pick may show (Copy Link).
+        #[serde(default)]
+        now: u64,
     },
 
     // ----- notices and touch input (notices.rs)
@@ -726,6 +738,18 @@ pub enum Action {
         at: u64,
         arc: Option<Imported>,
     },
+
+    // ----- quitting (quit.rs)
+    /// The quit key was pressed in `window` at `now` (ms): the browser quits, or warns first
+    /// (`Saved::warn_quit`). Only the host reports it (Chrome's `IDC_EXIT`).
+    QuitPressed {
+        window: WindowId,
+        now: u64,
+    },
+    /// Settings: warn before quitting, or quit at once.
+    SetWarnQuit {
+        on: bool,
+    },
 }
 
 /// What an `Action::Import` added from Arc's sidebar, for the import's report.
@@ -925,4 +949,6 @@ pub enum Effect {
         source: String,
         report: Option<ImportReport>,
     },
+    /// Quit the browser as Chrome's Exit does (`quit.rs`).
+    Quit,
 }
