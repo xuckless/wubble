@@ -10,6 +10,13 @@ license.workspace = true
 [dependencies]
 serde_json.workspace = true
 # The relay's (src/bin/wubble-mcp): its WebSocket client to Chrome's DevTools server on a Unix socket, without TLS or
-# URL handling; and geteuid, for the socket's owner.
-libc = "0.2"
+# URL handling.
 tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
+
+# The socket's owner (geteuid), on Unix.
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+# The relay's stream to the browser's AF_UNIX socket on Windows (MIT; the one std has no type for).
+[target.'cfg(windows)'.dependencies]
+uds_windows = "1"

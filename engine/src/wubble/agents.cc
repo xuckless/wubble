@@ -1,6 +1,6 @@
 // Copyright 2026 The wubble Authors. Licensed under GPL-3.0-only.
 //
-// The server's socket is per platform (agents_socket.h).
+// The socket itself is the platform seam, agents_socket.h.
 
 #include "wubble/agents.h"
 
@@ -70,9 +70,9 @@
 #include "url/gurl.h"
 #include "url/url_constants.h"
 #include "wubble/agent_apps.h"
+#include "wubble/agents_socket.h"
 #include "wubble/busy.h"
 #include "wubble/host_view.h"
-#include "wubble/agents_socket.h"
 #include "wubble/hooks.h"
 #include "wubble/pages.h"
 #include "wubble/store.h"
@@ -279,7 +279,7 @@ const char* Refusal(const base::FilePath& path) {
       !content::DevToolsAgentHost::GetRemoteDebuggingServerAddress().empty()) {
     return "Chrome's own remote debugging server runs";
   }
-  return SocketRefusal(path);
+  return SocketPathRefusal(path);
 }
 
 void Apply() {
@@ -298,7 +298,7 @@ void Apply() {
   if (!base::PathService::Get(chrome::DIR_USER_DATA, &dir)) {
     return;
   }
-  const base::FilePath path = dir.Append(kSocketName);
+  const base::FilePath path = dir.AppendASCII(kSocketName);
   if (const char* why = Refusal(path)) {
     LOG(WARNING) << "wubble: not hosting agent sessions: " << why;
     return;
@@ -758,12 +758,15 @@ base::CallbackListSubscription Look(base::RepeatingClosure changed) {
 base::Value Info(bool on, const base::DictValue* mcp_apps) {
   base::FilePath dir;
   base::PathService::Get(chrome::DIR_USER_DATA, &dir);
-  const char* refused = on ? Refusal(dir.Append(kSocketName)) : nullptr;
+  const char* refused = on ? Refusal(dir.AppendASCII(kSocketName)) : nullptr;
   base::DictValue info;
   info.Set("status", !on       ? std::string("Off: nothing is hosted, no agent can reach Wubble.")
                      : refused ? base::StrCat({"Could not start: ", refused, "."})
                                : std::string("Hosting: agents on this computer can ask for a session; each needs "
                                              "your approval."));
+  if (const std::string dropped = on && !refused ? SocketDropReason() : std::string(); !dropped.empty()) {
+    info.Set("status", base::StrCat({"Hosting, but the last connection was dropped: ", dropped, "."}));
+  }
   if (const std::optional<Found>& found = Current().found) {
     base::ListValue command;
     for (const std::string& arg : found->command) {
@@ -787,7 +790,7 @@ base::Value Info(bool on, const base::DictValue* mcp_apps) {
       apps.Append(base::DictValue()
                       .Set("id", app.id)
                       .Set("name", app.name)
-                      .Set("file", base::StrCat({"~/", shown.AsUTF8Unsafe()}))
+                      .Set("file", base::StrCat({"~/", shown.NormalizePathSeparatorsTo('/').AsUTF8Unsafe()}))
                       .Set("writable", app.writable)
                       .Set("added", mine)
                       .Set("foreign", app.entry.has_value() && !mine)

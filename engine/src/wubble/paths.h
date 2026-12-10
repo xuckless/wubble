@@ -14,7 +14,7 @@ namespace wubble {
 
 // `dir` with the UTF-8 relative path `rel` (separators '/' or the platform's) below it.
 inline base::FilePath Under(const base::FilePath& dir, std::string_view rel) {
-  return dir.Append(base::FilePath::FromUTF8Unsafe(rel).value());
+  return dir.Append(base::FilePath::FromUTF8Unsafe(rel).NormalizePathSeparators());
 }
 
 }  // namespace wubble

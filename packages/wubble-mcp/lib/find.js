@@ -12,7 +12,7 @@
 const path = require("node:path");
 
 /// Where an install puts the browser (docs/release.md "Install layout"), in the order to try.
-function installLocations(platform, home) {
+function installLocations(platform, home, env = {}) {
   if (platform === "darwin") {
     return [
       "/Applications/wubble.app/Contents/MacOS/wubble",
@@ -20,7 +20,9 @@ function installLocations(platform, home) {
     ];
   }
   if (platform === "win32") {
-    return [];
+    // the user-level install: Chrome's layout, `chrome.exe` kept (the relay is installed beside it)
+    const local = env.LOCALAPPDATA || path.join(home, "AppData", "Local");
+    return [path.join(local, "Wubble", "Application", "chrome.exe")];
   }
   return [path.join(home, ".local/bin/wubble"), path.join(home, ".local/share/wubble/current/wubble")];
 }
@@ -41,7 +43,7 @@ function onPath(env, platform, name) {
 /// package's directory (a checkout's is `packages/wubble-mcp`).
 function findRelay({ env, platform, home, isFile, realpath, self, packageDir }) {
   const relay = exe(platform, "wubble-mcp");
-  const browsers = [...onPath(env, platform, "wubble"), ...installLocations(platform, home)].filter(isFile);
+  const browsers = [...onPath(env, platform, "wubble"), ...installLocations(platform, home, env)].filter(isFile);
   const candidates = [
     ...(env.WUBBLE_MCP ? [env.WUBBLE_MCP] : []),
     ...browsers.map((b) => path.join(path.dirname(realpath(b)), relay)),

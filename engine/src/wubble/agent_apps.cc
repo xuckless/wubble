@@ -265,12 +265,12 @@ std::vector<std::string> Command() {
   // The relay installed beside the browser, else the npm launcher, which finds it (packages/wubble-mcp).
   base::FilePath exe;
   base::PathService::Get(base::DIR_EXE, &exe);
-  const base::FilePath relay = exe.AppendASCII(RelayFile());
+  const base::FilePath relay = exe.Append(RelayName());
   std::vector<std::string> command = base::PathExists(relay) ? std::vector<std::string>{relay.AsUTF8Unsafe()}
                                                              : std::vector<std::string>{"npx", "-y", "wubble-mcp"};
-  // The relay looks in its default profile unless told.
+  // The relay looks in its default user-data directory unless told.
   base::FilePath dir;
-  if (base::PathService::Get(chrome::DIR_USER_DATA, &dir) && dir != RelayProfile()) {
+  if (base::PathService::Get(chrome::DIR_USER_DATA, &dir) && dir != RelayDefaultProfile()) {
     command.insert(command.end(), {"--profile", dir.AsUTF8Unsafe()});
   }
   return command;

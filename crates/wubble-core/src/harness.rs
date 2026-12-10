@@ -76,11 +76,18 @@ pub struct Harness {
     pub format: Option<Format>,
 }
 
-const LM: [Os; 2] = [Os::Linux, Os::Mac];
-
+/// One path, the same under the home directory on every OS (Windows: `%USERPROFILE%`).
 macro_rules! both {
     ($p:expr) => {
-        &[(LM[0], $p), (LM[1], $p)]
+        &[(Os::Linux, $p), (Os::Mac, $p), (Os::Windows, $p)]
+    };
+}
+
+/// Windows' roaming application data (`%APPDATA%`), relative to the home directory: where Windows apps put what Linux
+/// puts in `~/.config` and macOS in `Library/Application Support`. Redirected `%APPDATA%` folders are not followed.
+macro_rules! roaming {
+    ($p:literal) => {
+        concat!("AppData/Roaming/", $p)
     };
 }
 
@@ -106,10 +113,12 @@ pub static HARNESSES: &[Harness] = &[
                 Os::Mac,
                 "Library/Application Support/Claude/claude_desktop_config.json",
             ),
+            (Os::Windows, roaming!("Claude/claude_desktop_config.json")),
         ],
         detect: &[
             (Os::Linux, ".config/Claude"),
             (Os::Mac, "Library/Application Support/Claude"),
+            (Os::Windows, roaming!("Claude")),
         ],
         format: Some(Format::Json {
             path: &["mcpServers"],
@@ -162,6 +171,9 @@ pub static HARNESSES: &[Harness] = &[
             (Os::Linux, ".config/opencode/opencode.json"),
             (Os::Mac, ".config/opencode/opencode.jsonc"),
             (Os::Mac, ".config/opencode/opencode.json"),
+            // opencode keeps its XDG layout under the home directory on Windows too [u]
+            (Os::Windows, ".config/opencode/opencode.jsonc"),
+            (Os::Windows, ".config/opencode/opencode.json"),
         ],
         detect: both!(".config/opencode"),
         // `mcp.<name>`: what opencode 1.17 reads (tried: `mcp.servers.<name>`, which its newer
@@ -174,8 +186,16 @@ pub static HARNESSES: &[Harness] = &[
     Harness {
         id: "zed",
         name: "Zed",
-        files: both!(".config/zed/settings.json"),
-        detect: both!(".config/zed"),
+        files: &[
+            (Os::Linux, ".config/zed/settings.json"),
+            (Os::Mac, ".config/zed/settings.json"),
+            (Os::Windows, roaming!("Zed/settings.json")),
+        ],
+        detect: &[
+            (Os::Linux, ".config/zed"),
+            (Os::Mac, ".config/zed"),
+            (Os::Windows, roaming!("Zed")),
+        ],
         format: Some(Format::Json {
             path: &["context_servers"],
             entry: Entry::Plain,
@@ -228,10 +248,12 @@ pub static HARNESSES: &[Harness] = &[
         files: &[
             (Os::Linux, ".config/Code/User/mcp.json"),
             (Os::Mac, "Library/Application Support/Code/User/mcp.json"),
+            (Os::Windows, roaming!("Code/User/mcp.json")),
         ],
         detect: &[
             (Os::Linux, ".config/Code/User"),
             (Os::Mac, "Library/Application Support/Code/User"),
+            (Os::Windows, roaming!("Code/User")),
         ],
         format: None,
     },
@@ -245,8 +267,16 @@ pub static HARNESSES: &[Harness] = &[
     Harness {
         id: "goose",
         name: "Goose",
-        files: both!(".config/goose/config.yaml"),
-        detect: both!(".config/goose"),
+        files: &[
+            (Os::Linux, ".config/goose/config.yaml"),
+            (Os::Mac, ".config/goose/config.yaml"),
+            (Os::Windows, roaming!("Block/goose/config/config.yaml")),
+        ],
+        detect: &[
+            (Os::Linux, ".config/goose"),
+            (Os::Mac, ".config/goose"),
+            (Os::Windows, roaming!("Block/goose")),
+        ],
         format: None,
     },
 ];
@@ -734,6 +764,23 @@ mod tests {
         // a file that is not there is made
         let new = step(h, Moment::TurnOn, None, &cmd(), None).unwrap();
         assert!(new.after.is_some());
+    }
+
+    #[test]
+    fn windows_rows_sit_under_the_home_directory() {
+        let home = Path::new("C:/Users/u");
+        let none = |_: &Path| false;
+        let file = |id: &str| find(id).unwrap().file(Os::Windows, home, &none);
+        assert_eq!(
+            file("claude-desktop"),
+            Some(home.join("AppData/Roaming/Claude/claude_desktop_config.json"))
+        );
+        assert_eq!(
+            file("zed"),
+            Some(home.join("AppData/Roaming/Zed/settings.json"))
+        );
+        assert_eq!(file("cursor"), Some(home.join(".cursor/mcp.json")));
+        assert_eq!(file("windsurf"), None, "Linux only");
     }
 
     #[test]

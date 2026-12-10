@@ -366,7 +366,7 @@ source_set("wubble") {
   # One implementation each of what the platform decides (the headers say which): Linux's, then Windows'.
   if (is_linux) {
     sources += [
-      "agent_apps_posix.cc",
+      "agent_apps_file_posix.cc",
       "agents_socket_posix.cc",
       "frame_linux.cc",
       "import_keyring_linux.cc",
@@ -379,7 +379,7 @@ source_set("wubble") {
   }
   if (is_win) {
     sources += [
-      "agent_apps_win.cc",
+      "agent_apps_file_win.cc",
       "agents_socket_win.cc",
       "frame_win.cc",
       "import_keyring_win.cc",

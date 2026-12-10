@@ -4,15 +4,17 @@
 
 use std::collections::VecDeque;
 use std::io;
-use std::os::unix::fs::{FileTypeExt, MetadataExt};
-use std::os::unix::net::UnixStream;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
+#[cfg(unix)]
+use std::os::unix::net::UnixStream;
 use tungstenite::handshake::HandshakeError;
 use tungstenite::protocol::WebSocketConfig;
 use tungstenite::{Message, WebSocket};
+#[cfg(windows)]
+use uds_windows::UnixStream;
 
 /// How long a command may take before the relay gives up on it.
 const COMMAND: Duration = Duration::from_secs(60);
@@ -43,13 +45,11 @@ pub struct Cdp {
     alive: bool,
 }
 
-/// A socket only this user could have made: theirs, a socket, not a link.
+/// A socket only this user could have made.
+#[cfg(unix)]
 fn private_to_me(path: &Path) -> Result<(), Refused> {
-    let meta = match std::fs::symlink_metadata(path) {
-        Ok(m) => m,
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return Err(Refused::NotHosting),
-        Err(e) => return Err(Refused::Failed(format!("{}: {e}", path.display()))),
-    };
+    use std::os::unix::fs::{FileTypeExt, MetadataExt};
+    let meta = stat(path)?;
     // SAFETY: geteuid has no preconditions and cannot fail.
     let me = unsafe { libc::geteuid() };
     if !meta.file_type().is_socket() || meta.uid() != me {
@@ -59,6 +59,27 @@ fn private_to_me(path: &Path) -> Result<(), Refused> {
         )));
     }
     Ok(())
+}
+
+/// On Windows the user-data directory under `%LOCALAPPDATA%` is the user's alone (its ACL), and the browser checks the
+/// peer's user itself: all that is left to see here is that the path is there and no link.
+#[cfg(windows)]
+fn private_to_me(path: &Path) -> Result<(), Refused> {
+    if stat(path)?.file_type().is_symlink() {
+        return Err(Refused::Foreign(format!(
+            "{} is a link, not Wubble's socket",
+            path.display()
+        )));
+    }
+    Ok(())
+}
+
+/// What is at `path`, itself and not what a link points to.
+fn stat(path: &Path) -> Result<std::fs::Metadata, Refused> {
+    std::fs::symlink_metadata(path).map_err(|e| match e.kind() {
+        io::ErrorKind::NotFound => Refused::NotHosting,
+        _ => Refused::Failed(format!("{}: {e}", path.display())),
+    })
 }
 
 impl Cdp {
