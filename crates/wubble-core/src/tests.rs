@@ -1106,7 +1106,7 @@ fn agent_apps_wait_for_the_user() {
         window,
         asking: Asking::Connect,
     };
-    let answer = |ask, allow| A::AgentAnswered {
+    let answer = |ask, allow| A::SheetAnswered {
         ask,
         window: W,
         allow,
@@ -1130,7 +1130,7 @@ fn agent_apps_wait_for_the_user() {
     );
     assert_eq!(
         reduce(&mut s, ask(2, W)),
-        [overlay(Surface::AgentSheet, Step::Show)]
+        [overlay(Surface::Sheet, Step::Show)]
     );
     assert_eq!(reduce(&mut s, ask(3, W)), [], "waits behind the shown one");
     assert_eq!(reduce(&mut s, ask(3, W)), [], "asked once");
@@ -1153,13 +1153,13 @@ fn agent_apps_wait_for_the_user() {
         s.session
             .surfaces
             .get(&W)
-            .and_then(|w| w.get(&Surface::AgentSheet))
+            .and_then(|w| w.get(&Surface::Sheet))
             .copied()
     };
     assert_eq!(open(&s), Some(Phase::Opening));
     assert_eq!(
         reduce(&mut s, answer(3, false)),
-        [answered(3, false), overlay(Surface::AgentSheet, Step::Hide)]
+        [answered(3, false), overlay(Surface::Sheet, Step::Hide)]
     );
     // Turning hosting off, or closing the window, refuses what still waits.
     reduce(&mut s, ask(5, W2));
@@ -1173,7 +1173,7 @@ fn agent_apps_wait_for_the_user() {
     );
     assert_eq!(
         fx[..2],
-        [answered(6, false), overlay(Surface::AgentSheet, Step::Hide)]
+        [answered(6, false), overlay(Surface::Sheet, Step::Hide)]
     );
     assert!(s.session.asks.is_empty());
 }
@@ -1189,15 +1189,15 @@ fn agent_fills_name_a_login() {
             logins: logins.iter().map(|l| (*l).into()).collect(),
         },
     };
-    let answer = |ask, allow, login| A::AgentAnswered {
+    let answer = |ask, allow, login| A::SheetAnswered {
         ask,
         window: W,
         allow,
         login,
     };
     let answered = |ask, allow, login| E::AnswerAgent { ask, allow, login };
-    let shown = [overlay(Surface::AgentSheet, Step::Show)];
-    let closes = |e| vec![e, overlay(Surface::AgentSheet, Step::Hide)];
+    let shown = [overlay(Surface::Sheet, Step::Show)];
+    let closes = |e| vec![e, overlay(Surface::Sheet, Step::Hide)];
     let two = &["ann", "bo"][..];
     // (name, the ask's logins, the answer: allow, login; the effects)
     type Case<'a> = (&'a str, &'a [&'a str], bool, usize, Vec<E>);
@@ -1302,8 +1302,8 @@ fn agent_asks_end_with_what_they_wait_for() {
         allow: false,
         login: None,
     };
-    let show = overlay(Surface::AgentSheet, Step::Show);
-    let hide = overlay(Surface::AgentSheet, Step::Hide);
+    let show = overlay(Surface::Sheet, Step::Show);
+    let hide = overlay(Surface::Sheet, Step::Hide);
     let mut s = State::default();
     reduce(&mut s, A::WindowOpened { window: W });
     reduce(
@@ -1318,6 +1318,12 @@ fn agent_asks_end_with_what_they_wait_for() {
             "no site to add",
             ask(1, more(&[])),
             vec![refused(1)],
+            vec![],
+        ),
+        (
+            "a page's question is never an agent's",
+            ask(10, Asking::Page(Question::default())),
+            vec![refused(10)],
             vec![],
         ),
         (
@@ -1355,7 +1361,7 @@ fn agent_asks_end_with_what_they_wait_for() {
     reduce(&mut s, ask(4, more(&["b.test"])));
     let allowed = reduce(
         &mut s,
-        A::AgentAnswered {
+        A::SheetAnswered {
             ask: 4,
             window: W,
             allow: true,
@@ -1373,6 +1379,195 @@ fn agent_asks_end_with_what_they_wait_for() {
             hide,
         ]
     );
+}
+
+#[test]
+fn pages_ask_in_the_sheet() {
+    let question = Question {
+        title: "a.test says".into(),
+        accept: "OK".into(),
+        ..Question::default()
+    };
+    let ask = |ask, window| A::SheetAsked {
+        ask,
+        window,
+        question: question.clone(),
+    };
+    let agent = |ask| A::AgentAsked {
+        ask,
+        client: "c".into(),
+        window: W,
+        asking: Asking::Connect,
+    };
+    let answer = |ask, allow| A::SheetAnswered {
+        ask,
+        window: W,
+        allow,
+        login: 3,
+    };
+    let answered = |ask, allow| E::AnswerSheet { ask, allow };
+    let show = overlay(Surface::Sheet, Step::Show);
+    let hide = overlay(Surface::Sheet, Step::Hide);
+    let mut s = State::default();
+    reduce(&mut s, A::WindowOpened { window: W });
+    reduce(&mut s, A::WindowOpened { window: W2 });
+    reduce(
+        &mut s,
+        A::SetAgents {
+            agents: Agents { host: true },
+        },
+    );
+    // (what happens, the action, the effects, the asks left: id and whether an agent's)
+    let cases = [
+        (
+            "a page asks",
+            ask(1, W),
+            vec![show.clone()],
+            vec![(1, false)],
+        ),
+        ("asked once", ask(1, W), vec![], vec![(1, false)]),
+        (
+            "no such window: refused",
+            ask(2, WindowId(9)),
+            vec![answered(2, false)],
+            vec![(1, false)],
+        ),
+        (
+            "an agent's of the same id waits behind it",
+            agent(1),
+            vec![],
+            vec![(1, false), (1, true)],
+        ),
+        (
+            "only the shown one is answered",
+            answer(2, true),
+            vec![],
+            vec![(1, false), (1, true)],
+        ),
+        (
+            "the agent's going leaves the page's",
+            A::AgentAskGone { ask: 1 },
+            vec![],
+            vec![(1, false)],
+        ),
+        (
+            "another id going changes nothing",
+            A::SheetGone { ask: 7 },
+            vec![],
+            vec![(1, false)],
+        ),
+        (
+            "accepted: the host hears it, with no login",
+            answer(1, true),
+            vec![answered(1, true), hide.clone()],
+            vec![],
+        ),
+        (
+            "another asks",
+            ask(3, W),
+            vec![show.clone()],
+            vec![(3, false)],
+        ),
+        (
+            "an agent's id going leaves a page's",
+            A::AgentAskGone { ask: 3 },
+            vec![],
+            vec![(3, false)],
+        ),
+        (
+            "it goes unanswered",
+            A::SheetGone { ask: 3 },
+            vec![hide.clone()],
+            vec![],
+        ),
+        ("one more", ask(4, W), vec![show], vec![(4, false)]),
+        (
+            "cancelled (Escape too)",
+            answer(4, false),
+            vec![answered(4, false), hide],
+            vec![],
+        ),
+        ("in the other window", ask(5, W2), vec![], vec![(5, false)]),
+        (
+            "its window closes: cancelled",
+            A::WindowClosed { window: W2 },
+            vec![answered(5, false)],
+            vec![],
+        ),
+    ];
+    let asks = |s: &State| -> Vec<(u64, bool)> {
+        let asks = s.session.asks.iter();
+        asks.map(|a| (a.ask, a.asking.agent())).collect()
+    };
+    for (name, action, want, left) in cases {
+        let fx = reduce(&mut s, action);
+        // (the other window's sheet runs its own steps)
+        let fx: Vec<E> = fx
+            .into_iter()
+            .filter(|e| !matches!(e, E::Overlay { window, .. } if *window == W2))
+            .collect();
+        assert_eq!(fx, want, "{name}");
+        assert_eq!(asks(&s), left, "{name}");
+    }
+    // A page's question outlives an agent's hosting; an agent's does not.
+    reduce(&mut s, ask(6, W));
+    reduce(&mut s, agent(7));
+    let fx = reduce(
+        &mut s,
+        A::SetAgents {
+            agents: Agents { host: false },
+        },
+    );
+    assert!(fx.contains(&E::AnswerAgent {
+        ask: 7,
+        allow: false,
+        login: None,
+    }));
+    assert!(!fx.iter().any(|e| matches!(e, E::AnswerSheet { .. })));
+    assert_eq!(asks(&s), [(6, false)]);
+}
+
+#[test]
+fn questions_read_as_the_host_writes_them() {
+    let asked = |question: &str| {
+        let json = format!(r#"{{"type":"SheetAsked","ask":2,"window":1,"question":{question}}}"#);
+        match serde_json::from_str::<A>(&json) {
+            Ok(A::SheetAsked { question, .. }) => Some(question),
+            _ => None,
+        }
+    };
+    let q = |field, remember: &str, enter| Question {
+        title: "t".into(),
+        accept: "OK".into(),
+        field,
+        remember: remember.into(),
+        enter,
+        ..Question::default()
+    };
+    let text = |t: &str| Field::Text { text: t.into() };
+    // (the host's JSON, the question it reads as)
+    let cases = [
+        (
+            r#"{"title":"t","accept":"OK"}"#,
+            Some(q(Field::None, "", false)),
+        ),
+        (
+            r#"{"title":"t","accept":"OK","field":{"Text":{"text":"hi"}},"enter":true}"#,
+            Some(q(text("hi"), "", true)),
+        ),
+        (
+            r#"{"title":"t","accept":"OK","field":"SignIn","enter":true}"#,
+            Some(q(Field::SignIn, "", true)),
+        ),
+        (
+            r#"{"title":"t","accept":"OK","remember":"Always","lines":[]}"#,
+            Some(q(Field::None, "Always", false)),
+        ),
+        (r#"{"title":"t","field":"Password"}"#, None),
+    ];
+    for (json, want) in cases {
+        assert_eq!(asked(json), want, "{json}");
+    }
 }
 
 #[test]
@@ -2964,7 +3159,7 @@ fn surfaces_of_a_layer_show_one_at_a_time() {
     };
     open(&mut s, Surface::Peek);
     open(&mut s, Surface::CommandBar);
-    // LAYERS' order: CommandBar, Menu, Spaces, Extensions, Peek, AgentSheet, VideoStrip, then
+    // LAYERS' order: CommandBar, Menu, Spaces, Extensions, Peek, Sheet, VideoStrip, then
     // TabCard, Tooltip, StatusBubble, Toast, SidebarButton, SidebarPeek, SiteMenu, Boost,
     // ReaderDock, ShotPicker, Autoscroll
     let rest = [Closed; 11];

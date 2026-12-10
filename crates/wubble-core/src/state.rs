@@ -379,8 +379,8 @@ pub struct Session {
     pub surfaces: BTreeMap<WindowId, BTreeMap<Surface, Phase>>,
     /// What the host was last told by `Effect::Hosting` (nothing before the first action).
     pub hosting: bool,
-    /// Agent apps' connections waiting for the user, oldest first: each window's first shows in
-    /// its `Surface::AgentSheet`.
+    /// What waits for the user's answer, oldest first (agent apps' connections and requests, pages'
+    /// questions): each window's first shows in its `Surface::Sheet`.
     pub asks: Vec<Ask>,
     /// Agent apps' connections open now, by the host's id (`Action::AgentConnection`).
     pub connections: BTreeSet<String>,
@@ -434,13 +434,14 @@ pub struct TabVideo {
     pub overlay: Overlay,
 }
 
-/// An agent app's connection the browser holds until the user allows or denies it
-/// (`Effect::AnswerAgent`).
+/// What the browser holds until the user allows or denies it in the sheet: an agent app's
+/// (`Effect::AnswerAgent`) or a page's (`Asking::Page`, `Effect::AnswerSheet`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Ask {
-    /// The host's id for the connection.
+    /// The host's id for it, one id space per kind (`Asking::agent`).
     pub ask: u64,
-    /// The name the connecting program gave for its agent app (a claim, not checked).
+    /// The name the connecting program gave for its agent app (a claim, not checked); empty for a
+    /// page's question.
     pub client: String,
     /// The window that asks.
     pub window: WindowId,
@@ -462,6 +463,50 @@ pub enum Asking {
     /// `request_more`: `sites` join the sites the agent's session may load (the relay adds them
     /// on Allow only).
     MoreSites { sites: Vec<String> },
+    /// A page's question (`Action::SheetAsked`): a JavaScript dialog, leaving a page, signing in to
+    /// a site, opening another app, more downloads, adding an extension.
+    Page(Question),
+}
+
+impl Asking {
+    /// An agent app asks (answered by `Effect::AnswerAgent`), not a page.
+    pub fn agent(&self) -> bool {
+        !matches!(self, Asking::Page(_))
+    }
+}
+
+/// A page's question as the sheet puts it, worded by the host (Chrome's own strings where it has
+/// them, wubble 0.6.6's elsewhere); the store only decides when it shows.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Question {
+    pub title: String,
+    pub message: String,
+    /// Lines under the message: an extension's permissions, the link another app would open.
+    pub lines: Vec<String>,
+    /// The small print under them.
+    pub note: String,
+    /// The accepting button's label.
+    pub accept: String,
+    /// The cancelling button's label; empty: none (an alert, which only says something).
+    pub cancel: String,
+    pub field: Field,
+    /// The label of the switch that keeps the answer for the site; empty: none.
+    pub remember: String,
+    /// Enter accepts: a page's own dialog, as 0.6.6's kit Sheet. Never where a stray key must not
+    /// allow (another app, downloads, an extension).
+    pub enter: bool,
+}
+
+/// What the user types into a question.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum Field {
+    #[default]
+    None,
+    /// A prompt's text, starting as the page proposed it.
+    Text { text: String },
+    /// A username and a password (HTTP authentication).
+    SignIn,
 }
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]

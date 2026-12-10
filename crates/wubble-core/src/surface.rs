@@ -16,8 +16,9 @@ pub enum Surface {
     /// The Spaces popup over the sidebar's switcher: every Space, and New Space.
     Spaces,
     Peek,
-    /// The sheet that asks the user to allow an agent app's connection (`Session::asks`).
-    AgentSheet,
+    /// The sheet over the page: the question the window's first ask puts (`Session::asks`), an
+    /// agent app's or a page's.
+    Sheet,
     /// The extensions popover over the sidebar's puzzle button: every action, with its pin.
     Extensions,
     /// The video controls over a page's main video (`video.rs`, `Session::strips`).
@@ -90,7 +91,7 @@ pub const LAYERS: [(Surface, Layer); 18] = [
     (Surface::Spaces, Layer::Transient),
     (Surface::Extensions, Layer::Transient),
     (Surface::Peek, Layer::Peek),
-    (Surface::AgentSheet, Layer::Modal),
+    (Surface::Sheet, Layer::Modal),
     (Surface::VideoStrip, Layer::Video),
     (Surface::TabCard, Layer::Notice),
     (Surface::Tooltip, Layer::Notice),

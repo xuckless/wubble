@@ -79,16 +79,25 @@ pub fn reduce(state: &mut State, action: Action) -> Vec<Effect> {
         }
     }
     let on = state.saved.agents.host;
-    // An ask outlives neither hosting nor its window.
+    // An ask outlives not its window, nor an agent's hosting.
     let (asks, gone) = std::mem::take(&mut state.session.asks)
         .into_iter()
-        .partition(|a| on && state.session.windows.contains_key(&a.window));
+        .partition(|a| (on || !a.asking.agent()) && state.session.windows.contains_key(&a.window));
     state.session.asks = asks;
-    for Ask { ask, window, .. } in gone {
-        fx.push(Effect::AnswerAgent {
-            ask,
-            allow: false,
-            login: None,
+    for Ask {
+        ask,
+        window,
+        asking,
+        ..
+    } in gone
+    {
+        fx.push(match asking {
+            Asking::Page(_) => Effect::AnswerSheet { ask, allow: false },
+            _ => Effect::AnswerAgent {
+                ask,
+                allow: false,
+                login: None,
+            },
         });
         close_sheet(state, window, &mut fx);
     }
@@ -1096,14 +1105,16 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
             asking,
         } => {
             let asks = &state.session.asks;
-            if asks.iter().any(|a| a.ask == ask) {
+            if asks.iter().any(|a| a.ask == ask && a.asking.agent()) {
                 return None;
             }
-            // A fill with no login to pick, or no site to add, has nothing to allow.
+            // A fill with no login to pick, or no site to add, has nothing to allow; a page's
+            // question is never an agent's.
             let empty = match &asking {
                 Asking::Connect => false,
                 Asking::Fill { logins, .. } => logins.is_empty(),
                 Asking::MoreSites { sites } => sites.is_empty(),
+                Asking::Page(_) => true,
             };
             if empty || !state.saved.agents.host || !state.session.windows.contains_key(&window) {
                 fx.push(Effect::AnswerAgent {
@@ -1119,9 +1130,9 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
                 window,
                 asking,
             });
-            step(state, window, Surface::AgentSheet, SurfaceEvent::Open, fx);
+            step(state, window, Surface::Sheet, SurfaceEvent::Open, fx);
         }
-        Action::AgentAnswered {
+        Action::SheetAnswered {
             ask,
             window,
             allow,
@@ -1134,22 +1145,46 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
                 return None;
             }
             // An allowed fill names one of the logins it listed; nothing else carries a login.
-            let login = match &asks[shown].asking {
-                Asking::Fill { logins, .. } if allow => {
-                    (login < logins.len()).then_some(Some(login))?
-                }
-                _ => None,
+            let answer = match &asks[shown].asking {
+                Asking::Page(_) => Effect::AnswerSheet { ask, allow },
+                Asking::Fill { logins, .. } if allow => Effect::AnswerAgent {
+                    ask,
+                    allow,
+                    login: (login < logins.len()).then_some(Some(login))?,
+                },
+                _ => Effect::AnswerAgent {
+                    ask,
+                    allow,
+                    login: None,
+                },
             };
             state.session.asks.remove(shown);
-            fx.push(Effect::AnswerAgent { ask, allow, login });
+            fx.push(answer);
             close_sheet(state, window, fx);
         }
-        Action::AgentAskGone { ask } => {
+        Action::AgentAskGone { ask } => ask_gone(state, ask, true, fx),
+        Action::SheetAsked {
+            ask,
+            window,
+            question,
+        } => {
             let asks = &state.session.asks;
-            let gone = asks.iter().position(|a| a.ask == ask)?;
-            let window = state.session.asks.remove(gone).window;
-            close_sheet(state, window, fx);
+            if asks.iter().any(|a| a.ask == ask && !a.asking.agent()) {
+                return None;
+            }
+            if !state.session.windows.contains_key(&window) {
+                fx.push(Effect::AnswerSheet { ask, allow: false });
+                return None;
+            }
+            state.session.asks.push(Ask {
+                ask,
+                client: String::new(),
+                window,
+                asking: Asking::Page(question),
+            });
+            step(state, window, Surface::Sheet, SurfaceEvent::Open, fx);
         }
+        Action::SheetGone { ask } => ask_gone(state, ask, false, fx),
         Action::AgentConnection { connection, open } => {
             if !open || !state.saved.agents.host {
                 state.session.connections.remove(&connection);
@@ -1769,10 +1804,22 @@ fn forget_video(state: &mut State, tab: TabId, fx: &mut Vec<Effect>) {
 
 /// Runs a surface's transition in `window`. Opening one closes the others of its layer there;
 /// the peek's tab closes once its window's card is closed, unless it was expanded.
+/// Ask `ask` of an agent (`agent`) or a page went unanswered: its window's sheet stops asking it.
+fn ask_gone(state: &mut State, ask: u64, agent: bool, fx: &mut Vec<Effect>) {
+    let asks = &state.session.asks;
+    if let Some(gone) = asks
+        .iter()
+        .position(|a| a.ask == ask && a.asking.agent() == agent)
+    {
+        let window = state.session.asks.remove(gone).window;
+        close_sheet(state, window, fx);
+    }
+}
+
 /// `window`'s sheet goes once it has no ask left to show.
 fn close_sheet(state: &mut State, window: WindowId, fx: &mut Vec<Effect>) {
     if !state.session.asks.iter().any(|a| a.window == window) {
-        step(state, window, Surface::AgentSheet, SurfaceEvent::Close, fx);
+        step(state, window, Surface::Sheet, SurfaceEvent::Close, fx);
     }
 }
 
