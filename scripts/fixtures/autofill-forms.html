@@ -1,0 +1,19 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Autofill forms fixture</title>
+<!-- Address, card and plain autocomplete popups (lane autofill2). The owner (or a test profile with --user-data-dir and
+     a saved address and test card, chrome://settings/addresses and /payments) saves an address and a card; a click
+     into #name shows the address dropdown, whose rows open a sub-popup of their fields; a click into #cc shows the card
+     row with its masked number. #search is plain autocomplete: submit once, and typing "a" shows the entry, Shift+Delete
+     forgets it. Test numbers only (Chrome's test card 4111 1111 1111 1111). -->
+<form action="autofill-forms.html" method="get" style="display:grid;gap:12px;width:320px;margin:60px auto 0;font:16px sans-serif">
+  <label>Name <input id="name" name="name" autocomplete="name"></label>
+  <label>Street <input id="street" name="street" autocomplete="address-line1"></label>
+  <label>City <input id="city" name="city" autocomplete="address-level2"></label>
+  <label>Email <input id="email" name="email" autocomplete="email"></label>
+  <label>Card <input id="cc" name="cc" autocomplete="cc-number"></label>
+  <label>Expires <input id="exp" name="exp" autocomplete="cc-exp"></label>
+  <label>CVC <input id="cvc" name="cvc" autocomplete="cc-csc"></label>
+  <label>Search <input id="search" name="search" autocomplete="on"></label>
+  <button id="go">Submit</button>
+</form>
