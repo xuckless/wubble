@@ -64,6 +64,7 @@ import { BoostEditor, SiteMenu } from './browser/boosts';
 import { ReaderControls } from './browser/reader-controls';
 import { ShotOverlay } from './browser/shot-overlay';
 import { AutoscrollCursor } from './browser/autoscroll';
+import { FindBar } from './browser/find-bar';
 import { useEntered } from './browser/notices';
 import type { PageToolPrefs } from './browser/model';
 
@@ -72,6 +73,8 @@ interface OverlayState {
   state: Phase; peek: Phase; sheet: Phase; spaces: Phase; extensions: Phase; menu: Phase; strip: Phase; button: Phase; sidebarPeek: Phase; ask: AgentAsk | null; command: Partial<Command>; content: Rect;
   /** the site menu, the Boost editor (browser/boosts.tsx) */
   site: Phase; boost: Phase;
+  /** the find bar (browser/find-bar.tsx) */
+  find: Phase;
   /** the box of the button a popover opened from (the Spaces switcher, the extensions button) */
   anchor: Rect; glass: boolean;
   /** the video under the video controls, while they show */
@@ -89,7 +92,7 @@ const store = createStore();
 // `n` counts the openings: each one is a fresh bar
 const none: Rect = { x: 0, y: 0, width: 0, height: 0 };
 const tools: PageTools = { reader: 'closed', prefs: null, shot: 'closed', page: none };
-const overlay = signal<OverlayState & { n: number }>({ state: 'closed', peek: 'closed', sheet: 'closed', spaces: 'closed', extensions: 'closed', menu: 'closed', strip: 'closed', button: 'closed', sidebarPeek: 'closed', site: 'closed', boost: 'closed', ask: null, command: {}, content: none, anchor: none, glass: false, video: null, tools, n: 0 });
+const overlay = signal<OverlayState & { n: number }>({ state: 'closed', peek: 'closed', sheet: 'closed', spaces: 'closed', extensions: 'closed', menu: 'closed', strip: 'closed', button: 'closed', sidebarPeek: 'closed', site: 'closed', boost: 'closed', find: 'closed', ask: null, command: {}, content: none, anchor: none, glass: false, video: null, tools, n: 0 });
 const follow = (next: OverlayState) => {
   const was = overlay.value;
   // a leaving sheet keeps the ask it showed, leaving controls the video they showed
@@ -173,6 +176,11 @@ function Overlay() {
     request<OverlayState>('overlay.open', { surface, panels: panels.map(p => ({ ...box(p), blur: 0 })) }).then(follow);
   useEffect(() => { if (t.shot === 'opening') inWith('ShotPicker'); }, [t.shot]);
   useEffect(() => { if (t.reader === 'open' && dock.current) inWith('ReaderDock', dock.current); }, [t.reader, JSON.stringify(t.prefs?.reader), JSON.stringify(t.page)]);
+  // the find bar: the store forgets its row as it closes, so it leaves showing what it showed; it follows the page's rect
+  const found = useRef(s.find), findBar = useRef<HTMLDivElement>(null);
+  if (s.find) found.current = s.find;
+  useEffect(() => { if (o.find === 'closed') found.current = null; }, [o.find]);
+  useEffect(() => { if (o.find === 'open' && findBar.current) inWith('Find', findBar.current); }, [o.find, JSON.stringify(o.content)]);
   const tool = (tool: unknown) => request('store.dispatch', { action: { type: 'PageTool', tool } });
   const leaving = o.state === 'closing';
   const { x, y, width, height } = o.content;
@@ -184,6 +192,8 @@ function Overlay() {
     {(o.sidebarPeek === 'opening' || o.sidebarPeek === 'open') && <SidebarPeek store={store} panel={sidePeek} onIn={() => present('SidebarPeek', sidePeek.current)} />}
     {o.boost !== 'closed' && editor.current && <BoostEditor store={store} draft={editor.current} content={o.content} leaving={o.boost === 'closing'} panel={boost}
       onDone={() => o.boost === 'closing' ? close('Boost') : present('Boost', boost.current)} />}
+    {o.find !== 'closed' && found.current && <FindBar s={s} find={found.current} content={o.content} leaving={o.find === 'closing'} panel={findBar}
+      onDone={() => o.find === 'closing' ? close('Find') : findBar.current && inWith('Find', findBar.current)} />}
     {o.site !== 'closed' && <SiteMenu store={store} anchor={o.anchor} leaving={o.site === 'closing'} panel={site}
       onDone={() => o.site === 'closing' ? close('SiteMenu') : present('SiteMenu', site.current)} />}
     {t.reader !== 'closed' && t.prefs && <ReaderDock prefs={t.prefs} page={t.page} leaving={t.reader === 'closing'} panel={dock}
