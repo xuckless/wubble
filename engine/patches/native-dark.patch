@@ -1,0 +1,78 @@
+Chrome's own UI is dark in wubble (owner, 2026-12-09): every Views menu, bubble and dialog and every chrome:// page
+takes a dark ColorProviderKey, whatever the OS or the browser color scheme pref says, so wubble's mixer
+(native-colors.patch) has one mode to style. Web pages keep their own scheme: they follow the device's color mode, as
+Chrome already does for Incognito pages, instead of the browser theme's, and their root scrollbar follows the page,
+not the toolbar. The renderer's light and dark form-control maps set their own mode, so light pages keep light
+controls. Settings > Appearance's mode choice no longer changes anything.
+--- a/ui/native_theme/native_theme.cc
++++ b/ui/native_theme/native_theme.cc
+@@ -367,9 +367,9 @@
+     scoped_refptr<ColorProviderKey::ThemeInitializerSupplier> custom_theme,
+     bool use_custom_frame) const {
+   ColorProviderKey key;
+-  key.color_mode = preferred_color_scheme() == PreferredColorScheme::kDark
+-                       ? ColorProviderKey::ColorMode::kDark
+-                       : ColorProviderKey::ColorMode::kLight;
++  // wubble: Chrome's own UI is always dark (engine/patches/native-dark.patch);
++  // web pages keep the device's scheme through preferred_color_scheme().
++  key.color_mode = ColorProviderKey::ColorMode::kDark;
+   key.contrast_mode = preferred_contrast() == PreferredContrast::kMore
+                           ? ColorProviderKey::ContrastMode::kHigh
+                           : ColorProviderKey::ContrastMode::kNormal;
+--- a/chrome/browser/themes/theme_service.cc
++++ b/chrome/browser/themes/theme_service.cc
+@@ -826,20 +826,9 @@
+   const bool is_incognito = profile->IsIncognitoProfile();
+   const bool is_isolated = profile->IsEnterpriseIsolatedModeProfile();
+ 
+-  // color_mode.
+-  if (is_incognito) {
+-    key.color_mode = ui::ColorProviderKey::ColorMode::kDark;
+-  } else if (is_isolated) {
+-    key.color_mode = ui::ColorProviderKey::ColorMode::kLight;
+-  } else {
+-    const auto browser_color_scheme = GetBrowserColorScheme();
+-    if (browser_color_scheme != ThemeService::BrowserColorScheme::kSystem) {
+-      key.color_mode =
+-          browser_color_scheme == ThemeService::BrowserColorScheme::kLight
+-              ? ui::ColorProviderKey::ColorMode::kLight
+-              : ui::ColorProviderKey::ColorMode::kDark;
+-    }
+-  }
++  // color_mode: wubble's UI is always dark, whatever the browser color scheme
++  // pref says (engine/patches/native-dark.patch).
++  key.color_mode = ui::ColorProviderKey::ColorMode::kDark;
+ 
+   // user_color.
+   if (is_isolated) {
+--- a/chrome/browser/chrome_content_browser_client.cc
++++ b/chrome/browser/chrome_content_browser_client.cc
+@@ -4149,8 +4149,9 @@
+       !security_principal.IsWebUI()) {
+     preferred_color_scheme = blink::mojom::PreferredColorScheme::kLight;
+   } else {
+-    if (profile.IsIncognitoProfile() && !security_principal.IsWebUI()) {
+-      // Incognito contents follow the device color mode by default.
++    // wubble: Chrome's UI is forced dark (engine/patches/native-dark.patch);
++    // web pages, as Incognito's, follow the device color mode by default.
++    if (!security_principal.IsWebUI()) {
+       preferred_color_scheme = ToBlinkPreferredColorScheme(
+           ui::NativeTheme::GetInstanceForWeb()->preferred_color_scheme());
+     } else {
+@@ -4169,13 +4170,9 @@
+           effective_page_colors.preferred_color_scheme);
+     }
+   }
+-  // Update the preferred root scrollbar color based on the lightness level of
+-  // the toolbar's color.
+-  preferred_root_scrollbar_color_scheme =
+-      color_utils::IsDark(
+-          web_contents->GetColorProvider().GetColor(kColorToolbar))
+-          ? blink::mojom::PreferredColorScheme::kDark
+-          : blink::mojom::PreferredColorScheme::kLight;
++  // wubble: the page's root scrollbar takes the page's scheme, not the
++  // (always dark) toolbar's.
++  preferred_root_scrollbar_color_scheme = preferred_color_scheme;
+ #endif
+ 
+ #if BUILDFLAG(ENABLE_GUEST_VIEW)
