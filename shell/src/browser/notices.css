@@ -32,14 +32,20 @@
 .wb-tip-keys { color: var(--wb-haze); }
 .wb-tip-meas { position: absolute; visibility: hidden; padding: 0 var(--wb-s-4); font-size: var(--wb-t-label); font-weight: 600; white-space: nowrap; }
 
-/* toast: a thick glass capsule, 43 high at least, 13 side padding, 479 wide at most, body text at 500 */
-.wb-toast { left: 50%; bottom: var(--wb-s-7); display: flex; align-items: center; justify-content: center; gap: var(--wb-s-4); box-sizing: border-box; min-height: var(--wb-rowTall); max-width: var(--wb-command);
-  padding: var(--wb-s-4) var(--wb-s-5); border-radius: calc(var(--wb-rowTall) / 2); color: var(--wb-ink); font-size: var(--wb-t-body); font-weight: 500; text-align: center; translate: -50% 0; }
-.wb-toast .wb-in { min-width: 0; overflow-wrap: anywhere; } /* a copied address has no spaces to break at */
-.wb-toast-act { padding-right: var(--wb-s-4); }
+/* toast: 0.6.6's (a-toast.slint), a thick glass capsule: 43 high at least, 13 side padding, the corner a 43-high
+   capsule's however tall it grows, body text at 500. It is as wide as its message and buttons on one line, up to the
+   command bar's width and the page's less 13 each side (--wb-toast-room, the page's width; else the window's). Past
+   that the buttons' group goes to a line of its own under the message, at the end, and the message wraps in its line,
+   centred: no text nears the glass's edge. The group ends 8 from the edge (its buttons' own padding makes up the 13),
+   as 0.6.6's row did. */
+.wb-toast { left: 50%; bottom: var(--wb-s-7); display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; column-gap: var(--wb-s-4); row-gap: var(--wb-s-2);
+  box-sizing: border-box; width: max-content; min-height: var(--wb-rowTall); max-width: min(var(--wb-command), var(--wb-toast-room, 100vw) - 2 * var(--wb-s-5));
+  padding: var(--wb-s-4) var(--wb-s-5); border-radius: calc(var(--wb-rowTall) / 2); color: var(--wb-ink); font-size: var(--wb-t-body); font-weight: 500; translate: -50% 0; }
+.wb-toast-text { flex: 1 1 auto; min-width: 0; text-align: center; overflow-wrap: anywhere; } /* a copied address has no spaces to break at */
+.wb-toast-acts { flex: none; display: flex; align-items: center; gap: var(--wb-s-2); margin-right: calc(var(--wb-s-4) - var(--wb-s-5)); }
 .wb-toast.shown.wb-toast-act { pointer-events: auto; }
-.wb-toast-btn { flex: none; white-space: nowrap; height: var(--wb-control); padding: 0 var(--wb-s-4); border: 0; border-radius: var(--wb-r-md); background: transparent; color: var(--wb-ink); font: inherit; font-size: var(--wb-t-body); cursor: pointer; }
-.wb-toast-btn:hover:not(:disabled) { background: rgb(255 255 255 / .1); }
+/* 0.6.6's ghost text button, a control high so the capsule keeps its height (over touch.css .wb .tp-btn-body) */
+.wb-toast .tp-btn .tp-btn-body { height: var(--wb-control); padding: 0 var(--wb-s-4); }
 
 /* status bubble: in its page's box; 21 high, 8 side padding, 5 from the page's edges, a third of the page wide at most */
 .wb-status-page { position: fixed; pointer-events: none; }

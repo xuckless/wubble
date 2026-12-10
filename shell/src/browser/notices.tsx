@@ -24,6 +24,7 @@ import { size, space } from '../core/tokens';
 import { Favicon, Icon } from './icons';
 import { address, dispatch, type Rect4, type State, type Tab } from './model';
 import { titleOf } from './tabs';
+import '../pages/touch.css';
 import './notices.css';
 
 const cls = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(' ');
@@ -220,7 +221,9 @@ export function Tooltip({ s, phase }: { s: State; phase: Phase }) {
   </div>;
 }
 
-/** A brief notice, centred on the page (`page`: its box), or the window. With a button it takes the pointer over itself; a sticky one has a close button too. */
+/** A brief notice, centred on the page (`page`: its box), or the window. With a button it takes the pointer over itself;
+ *  a sticky one has a close button too. 0.6.6's toast (a-toast.slint): the message, then its text buttons and the close
+ *  glyph in a group of their own, which goes under the message, at the end, when both do not fit on one line. */
 export function Toast({ s, phase, page }: { s: State; phase: Phase; page?: { x: number; y: number; width: number; height: number } | null }) {
   const el = useRef<HTMLDivElement>(null);
   const t = s.notices?.toast.of;
@@ -232,11 +235,14 @@ export function Toast({ s, phase, page }: { s: State; phase: Phase; page?: { x: 
   if (!phase || !t) return null;
   const answer = (acted: boolean, alt = false) => () => dispatch({ type: 'ToastAnswered', toast: t.id, acted, alt });
   return <div ref={el} class={cls('wb-note wb-toast wb-glass wb-thick', shown && 'shown', t.button && 'wb-toast-act')} role="status"
-    style={page && page.width > 0 ? { left: page.x + page.width / 2, bottom: `calc(100vh - ${page.y + page.height}px + var(--wb-s-7))` } : undefined}>
-    <span key={t.id} class="wb-in">{t.text}</span>
-    {t.button && <button class="wb-toast-btn wb-press" disabled={!shown} onClick={answer(true)}>{t.button.label}</button>}
-    {t.button && t.alt && <button class="wb-toast-btn wb-press" disabled={!shown} onClick={answer(false, true)}>{t.alt.label}</button>}
-    {t.button && t.sticky && <button class="wb-ib wb-press" aria-label="Close" disabled={!shown} onClick={answer(false)}><Icon name="close" /></button>}
+    style={page && page.width > 0 ? { left: page.x + page.width / 2, bottom: `calc(100vh - ${page.y + page.height}px + var(--wb-s-7))`,
+      ['--wb-toast-room' as string]: `${page.width}px` } : undefined}>
+    <span key={t.id} class="wb-toast-text wb-in">{t.text}</span>
+    {t.button && <span class="wb-toast-acts">
+      <button class="tp-btn wb-press" disabled={!shown} onClick={answer(true)}><span class="tp-btn-body ghost">{t.button.label}</span></button>
+      {t.alt && <button class="tp-btn wb-press" disabled={!shown} onClick={answer(false, true)}><span class="tp-btn-body ghost">{t.alt.label}</span></button>}
+      {t.sticky && <button class="wb-ib wb-press" aria-label="Close" disabled={!shown} onClick={answer(false)}><Icon name="close" /></button>}
+    </span>}
   </div>;
 }
 
