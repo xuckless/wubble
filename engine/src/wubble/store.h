@@ -194,6 +194,8 @@ class Store : public base::SupportsUserData::Data,
   raw_ptr<Store> parent_;
   std::string followed_;
   base::CallbackListSubscription following_;
+  // A normal profile's store: Chrome closing every window, to write the file when the session ends.
+  base::CallbackListSubscription ending_;
   base::WeakPtrFactory<Store> weak_factory_{this};
 };
 
