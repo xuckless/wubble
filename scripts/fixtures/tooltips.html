@@ -1,0 +1,27 @@
+<!doctype html>
+<!-- Page tooltips (page-tooltips.patch, wubble-core notices.rs PageTip): a short title, a long one that wraps and ends
+     in an ellipsis, titles by the page's right and bottom edges (the tooltip flips and keeps inside the page), two
+     neighbours with the same words, and a scroller (a scroll hides the tooltip). -->
+<meta charset="utf-8">
+<title>Tooltips</title>
+<style>
+  body { margin: 0; font: 16px system-ui; background: #f4f4f6; }
+  .box { position: absolute; width: 120px; height: 60px; display: grid; place-items: center; background: #cdd3e0; border-radius: 8px; }
+  #short { left: 40px; top: 40px; }
+  #long { left: 200px; top: 40px; }
+  #right { right: 4px; top: 40px; }
+  #bottom { left: 40px; bottom: 4px; }
+  #corner { right: 4px; bottom: 4px; }
+  #same-a { left: 40px; top: 160px; }
+  #same-b { left: 170px; top: 160px; }
+  #scroll { position: absolute; left: 360px; top: 160px; width: 200px; height: 120px; overflow: auto; background: #e2e6ee; }
+  #scroll div { height: 600px; }
+</style>
+<div class="box" id="short" title="Save">short</div>
+<div class="box" id="long" title="A long title that goes on past the tooltip's width, so it wraps onto more lines, and on, and on: Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat. Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur. Excepteur sint occaecat cupidatat non proident, sunt in culpa qui officia deserunt mollit anim id est laborum.">long</div>
+<div class="box" id="right" title="By the right edge">right</div>
+<div class="box" id="bottom" title="By the bottom edge">bottom</div>
+<div class="box" id="corner" title="In the corner">corner</div>
+<div class="box" id="same-a" title="Same words">same a</div>
+<div class="box" id="same-b" title="Same words">same b</div>
+<div id="scroll" title="Scroll me"><div>scroll</div></div>
