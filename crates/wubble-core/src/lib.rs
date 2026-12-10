@@ -20,6 +20,7 @@ pub mod pagetheme;
 pub mod reader;
 mod reduce;
 pub mod routing;
+pub mod shot;
 pub mod sitesound;
 pub mod sleep;
 pub mod split;
