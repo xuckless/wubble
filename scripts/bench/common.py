@@ -228,7 +228,7 @@ for line in sys.stdin:
 call(session, S, "Stop")
 """
 KEYSYMS = {"ctrl": 0xFFE3, "shift": 0xFFE1, "alt": 0xFFE9, "super": 0xFFEB, "escape": 0xFF1B, "up": 0xFF52, "down": 0xFF54,
-           "tab": 0xFF09, "space": 0x20, "backspace": 0xFF08, "f11": 0xFFC8, "f12": 0xFFC9, "return": 0xFF0D, "\n": 0xFF0D}
+           "left": 0xFF51, "right": 0xFF53, "tab": 0xFF09, "space": 0x20, "backspace": 0xFF08, "f11": 0xFFC8, "f12": 0xFFC9, "return": 0xFF0D, "\n": 0xFF0D}
 # evdev's codes of the seat's buttons
 BUTTONS = {"left": 0x110, "right": 0x111, "middle": 0x112}
 
