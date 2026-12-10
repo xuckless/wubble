@@ -58,6 +58,8 @@ interface Saved {
   pagetools: PageToolPrefs;
   /** media/downloader.rs MediaPrefs */
   media: { enabled: boolean; youtube: boolean; quality: string; save_dir: string; ask_each_time: boolean; concurrency: number; min_bytes: number };
+  /** update.rs UpdatePrefs: checks off by default */
+  update: { check: boolean; last_check: number };
 }
 type ArchiveAfter = 'off' | '12h' | '24h' | '7d' | '30d';
 interface SettingsState extends Partial<Saved> {
@@ -67,7 +69,28 @@ interface SettingsState extends Partial<Saved> {
   sponsorAttribution?: string;
   /** media.quality's choices (media/select.rs QUALITY_WORDS) */
   qualities?: string[];
+  /** Wubble's version and the updater in this run (update.rs current, Status) */
+  wubbleVersion?: string; updateStatus?: UpdateStatus;
 }
+/** update.rs Status, as serde writes it */
+type UpdateStatus = { state: 'Idle' | 'Checking' | 'UpToDate' | 'Ready' } | { state: 'Available'; version: string }
+  | { state: 'Failed'; why: 'Unreachable' | 'Unreadable' | 'NoBuild' };
+/** What Settings > Updates says of each status (wubble 0.6.6's update.rs `view`), and of each failure. */
+const UPDATE_TEXT: { [S in UpdateStatus['state']]: (s: Extract<UpdateStatus, { state: S }>) => string } = {
+  Idle: () => 'Not checked since Wubble opened',
+  Checking: () => 'Checking for updates…',
+  UpToDate: () => 'Wubble is up to date',
+  Available: s => `Wubble ${s.version} is out`,
+  Failed: s => `Update check failed: ${UPDATE_FAILURES[s.why]}`,
+  Ready: () => 'A new Wubble is installed: restart to update',
+};
+const UPDATE_FAILURES = { Unreachable: 'GitHub did not answer', Unreadable: 'the answer is not an update manifest', NoBuild: 'no build for this computer' };
+/** The updater's buttons (pages.cc kSettingsActions): the one each status offers. */
+const UPDATE_BUTTON: Partial<Record<UpdateStatus['state'], { label: string; type: string }>> = {
+  Available: { label: 'Get it', type: 'GetUpdate' },
+  Ready: { label: 'Restart to update', type: 'RestartToUpdate' },
+};
+const CHECK_NOW = { label: 'Check now', type: 'CheckUpdates' };
 /** The installed extensions (//wubble/extensions.cc InstalledExtensions::Status): `permissions` are Chrome's warnings,
  *  `locked` a policy keeps it as it is; `notice` how the last install from here went. */
 interface Installed {
@@ -143,6 +166,7 @@ const WRITE = {
   sponsor: (s: Saved) => ({ type: 'SetSponsor', on: s.sponsor.enabled }),
   pagetools: (s: Saved) => ({ type: 'SetPageTools', pagetools: s.pagetools }),
   media: (s: Saved) => ({ type: 'SetMedia', media: s.media }),
+  update: (s: Saved) => ({ type: 'SetUpdates', on: s.update.check }),
 };
 type Part = keyof typeof WRITE;
 /** Each setting: the part it is in, how to read it and how to change it. */
@@ -165,12 +189,13 @@ const SETTINGS = {
   askQuality: { part: 'media', get: (s: Saved) => s.media.ask_each_time, put: (s: Saved, v: boolean) => ({ ...s, media: { ...s.media, ask_each_time: v } }) },
   saveDir: { part: 'media', get: (s: Saved) => s.media.save_dir, put: (s: Saved, v: string) => ({ ...s, media: { ...s.media, save_dir: v } }) },
   minBytes: { part: 'media', get: (s: Saved) => s.media.min_bytes, put: (s: Saved, v: number) => ({ ...s, media: { ...s.media, min_bytes: v } }) },
+  updates: { part: 'update', get: (s: Saved) => s.update.check, put: (s: Saved, v: boolean) => ({ ...s, update: { ...s.update, check: v } }) },
 } as const satisfies Record<string, { part: Part; get(s: Saved): unknown; put(s: Saved, v: never): Saved }>;
 type Key = keyof typeof SETTINGS;
 /** The sizes offered for media.min_bytes (0.6.6: 64 KB by default). */
 const MIN_BYTES = [{ id: '0', label: 'Off' }, { id: '65536', label: '64 KB' }, { id: '1048576', label: '1 MB' }, { id: '10485760', label: '10 MB' }];
 
-type SecId = 'general' | 'import' | 'appearance' | 'tabs' | 'extensions' | 'privacy' | 'agents' | 'downloads' | 'shortcuts' | 'about';
+type SecId = 'general' | 'import' | 'appearance' | 'tabs' | 'extensions' | 'privacy' | 'agents' | 'downloads' | 'shortcuts' | 'updates' | 'about';
 const SECTIONS: { id: SecId; title: string; icon: string }[] = [
   { id: 'general', title: 'General', icon: 'globe' },
   { id: 'import', title: 'Import', icon: 'import' },
@@ -181,6 +206,7 @@ const SECTIONS: { id: SecId; title: string; icon: string }[] = [
   { id: 'agents', title: 'Agents (MCP)', icon: 'agent' },
   { id: 'downloads', title: 'Downloads', icon: 'download' },
   { id: 'shortcuts', title: 'Shortcuts', icon: 'keyboard' },
+  { id: 'updates', title: 'Updates', icon: 'reload' },
   { id: 'about', title: 'About Wubble', icon: 'bubble' },
 ];
 
@@ -255,6 +281,11 @@ const ROWS: RowDef[] = [
 
   ...([['Command bar', 'Ctrl L  Ctrl K'], ['New tab', 'Ctrl T'], ['Close tab', 'Ctrl W'], ['Reopen closed tab', 'Ctrl Shift T'], ['Next and previous tab', 'Ctrl Tab  Ctrl Shift Tab'], ['Go to tab', 'Ctrl 1 … 9'], ['Peek at a link', 'Shift Click'], ['Back and forward', 'Alt ←  Alt →'], ['Reload', 'Ctrl R'], ['Link hints', 'Alt F'], ['Reader mode', 'Ctrl Alt R'], ['Screenshot of a region', 'Ctrl Shift S']] as const)
     .map(([t, k]): RowDef => ({ id: `kbd-${t}`, sec: 'shortcuts', title: t, find: `keyboard shortcut ${k}` })),
+
+  // wubble 0.6.6's Updates group (crates/wubble-ui/ui/components/settings.slint): the switch, then the version with its
+  // status and the one button it offers
+  { id: 'updates', sec: 'updates', key: 'updates', kind: 'toggle', title: 'Check for updates when Wubble opens', note: 'Asks GitHub for the newest release, at most every 6 hours; nothing else is sent. Off, Wubble asks nothing.', find: 'update upgrade new version release github automatic' },
+  { id: 'update-status', sec: 'updates', title: 'Wubble', find: 'update upgrade version release check now restart get' },
 
   { id: 'version', sec: 'about', title: 'Wubble', find: 'version update chromium' },
 ];
@@ -493,8 +524,8 @@ function ExtensionsCard({ installed, q }: { installed: Installed; q: string }) {
 export function SettingsPage() {
   const scroll = useContext(ScrollCtx);
   const st = page.value;
-  const cur: Saved | undefined = st.sidebar && st.sleep && st.appearance && st.agents && st.archive && st.boosting !== undefined && st.sponsor && st.pagetools && st.media
-    ? { sidebar: st.sidebar, sleep: st.sleep, appearance: st.appearance, agents: st.agents, archive: st.archive, boosting: st.boosting, sponsor: st.sponsor, pagetools: st.pagetools, media: st.media } : undefined;
+  const cur: Saved | undefined = st.sidebar && st.sleep && st.appearance && st.agents && st.archive && st.boosting !== undefined && st.sponsor && st.pagetools && st.media && st.update
+    ? { sidebar: st.sidebar, sleep: st.sleep, appearance: st.appearance, agents: st.agents, archive: st.archive, boosting: st.boosting, sponsor: st.sponsor, pagetools: st.pagetools, media: st.media, update: st.update } : undefined;
   const [q, setQ] = useState('');
   const [active, setActive] = useState<SecId>('general');
   const [focused, setFocused] = useState(false);
@@ -614,7 +645,7 @@ export function SettingsPage() {
     }
     if (r.href) return { ctl: <a class="tp-btn wb-press" href={r.href}><span class="tp-btn-body wb-thin wb-film">Open</span></a> };
     if (r.kind === 'toggle') {
-      const k = r.key as 'breathe' | 'calm' | 'boosting' | 'sponsor' | 'mediaOn' | 'askQuality' | 'youtube', on = !!value(k);
+      const k = r.key as 'breathe' | 'calm' | 'boosting' | 'sponsor' | 'mediaOn' | 'askQuality' | 'youtube' | 'updates', on = !!value(k);
       // SponsorBlock's data asks for its attribution beside the setting
       const note = k === 'sponsor' && st.sponsorAttribution ? `${r.note} ${st.sponsorAttribution}.` : undefined;
       return { ctl: <Toggle size="sm" on={on} onChange={v => set(k, v)} label={r.title} />, flip: () => set(k, !on), note };
@@ -636,6 +667,19 @@ export function SettingsPage() {
         return { ctl: cur && seg(r.id, r.title, DELAYS[k], delayId(SETTINGS[k].get(cur)), x => set(k, delayOf(x))) };
       }
       case 'archive': return { ctl: cur && seg(r.id, r.title, ARCHIVE, cur.archive.after, x => set('archive', x as ArchiveAfter)) };
+      case 'update-status': {
+        const status = st.updateStatus ?? { state: 'Idle' }, on = !!value('updates');
+        const text = (UPDATE_TEXT[status.state] as (s: UpdateStatus) => string)(status);
+        const button = UPDATE_BUTTON[status.state] ?? CHECK_NOW;
+        // "Check now" asks only while checks are on, and not twice at once
+        const idle = button === CHECK_NOW && (!on || status.state === 'Checking');
+        return { note: !on && status.state === 'Idle' ? 'Checks are off.' : text, ctl: <>
+          {st.wubbleVersion && <span class="st-quiet wb-num">{st.wubbleVersion}</span>}
+          <button class="tp-btn wb-press" disabled={idle} onClick={() => request('settings.dispatch', { action: { type: button.type } }).catch(() => {})}>
+            <span class="tp-btn-body wb-thin wb-film">{button.label}</span>
+          </button>
+        </> };
+      }
       case 'version': return { lead: <span class="st-mark"><Mark size={size.row} /></span>, ctl: st.version && <span class="st-quiet wb-num">Chromium {st.version}</span> };
       case 'import-found': {
         const detecting = st.import?.detection === 'detecting', none = st.import?.detection === 'ready' && !st.import.sources.some(s => !s.picked);
