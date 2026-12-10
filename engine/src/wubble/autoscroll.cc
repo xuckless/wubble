@@ -69,12 +69,6 @@ void Send(WubbleHostView& host, content::WebContents* contents, base::Value inpu
                     .Set("zoom", zoom));
 }
 
-// The host drawing `contents`' window for a page whose autoscroll wubble draws (a normal window, never a little one).
-WubbleHostView* DrawnHost(content::WebContents* contents) {
-  WubbleHostView* host = HostOf(contents).second;
-  return host && host->kind() == WubbleHostView::Kind::kWindow ? host : nullptr;
-}
-
 }  // namespace
 
 void StartAutoscroll() {

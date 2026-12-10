@@ -10,12 +10,12 @@
 /** Icons: lucide's by name, wubble's own marks, the Space icons, and the tabs' favicons. */
 import type { JSX } from 'preact';
 import {
-  AppWindow, ArrowRight, ArrowRightToLine, BookOpen, Bot, Briefcase, Camera, Cast, Check, ChevronDown, ChevronLeft, ChevronRight,
-  ClipboardPaste, Clock, Code, Columns2, Copy, Cpu, Download, Expand, ExternalLink, Eye, Folder, FolderOpen, Gauge, Globe, House,
-  Image as Picture, Import, Keyboard, Languages, Layers, LayersPlus, Link, Lock, Minus, Palette, PanelLeft, PanelLeftDashed,
-  Pause, Pencil, PictureInPicture2, Pin, Play, Plus, Pointer, Printer, Puzzle, QrCode, Redo2, Repeat, RotateCw, Save, Scissors,
-  Search, Shield, SlidersHorizontal, Smile, Sparkle, SquareMousePointer, Star, Sun, TextSelect, Trash2, Undo2, VenetianMask,
-  Volume2, VolumeX, X, type LucideIcon,
+  AppWindow, ArrowRight, ArrowRightToLine, BookOpen, Bot, Briefcase, Camera, Cast, Check, ChevronDown, ChevronLeft,
+  ChevronRight, ClipboardPaste, Clock, Code, Columns2, Copy, Cpu, Download, Expand, ExternalLink, Eye, Folder, FolderOpen,
+  Gauge, Globe, House, Image as Picture, Import, KeyRound, Keyboard, Languages, Layers, LayersPlus, Link, Lock, Minus, Palette,
+  PanelLeft, PanelLeftDashed, Pause, Pencil, PictureInPicture2, Pin, Play, Plus, Pointer, Printer, Puzzle, QrCode, Redo2,
+  Repeat, RotateCw, Save, Scissors, Search, Shield, SlidersHorizontal, Smile, Sparkle, SquareMousePointer, Star, Sun,
+  TextSelect, Trash2, Undo2, User, VenetianMask, Volume2, VolumeX, WandSparkles, X, type LucideIcon,
 } from 'lucide-preact';
 import { radius, size as SIZE, stroke } from '../core/tokens';
 import { pageOf, type PageId, type Tab } from './model';
@@ -33,6 +33,8 @@ const GLYPHS: Record<string, LucideIcon> = {
   // Chrome's context menu rows (//wubble/menus.cc kGlyphs)
   save: Save, print: Printer, cast: Cast, inspect: SquareMousePointer, window: AppWindow, private: VenetianMask, image: Picture,
   undo: Undo2, redo: Redo2, cut: Scissors, paste: ClipboardPaste, select: TextSelect, emoji: Smile, translate: Languages, qr: QrCode,
+  // password autofill (//wubble/autofill.cc kTypeGlyphs, kIconGlyphs): a login, an account, a generated password
+  key: KeyRound, user: User, wand: WandSparkles,
 };
 
 /** wubble's own glyphs, lucide's 24 grid: the bubble (wubble:// pages, About). */

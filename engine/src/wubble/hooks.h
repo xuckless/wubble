@@ -19,6 +19,7 @@
 #include "base/auto_reset.h"
 #include "base/containers/span.h"
 #include "chrome/browser/ui/exclusive_access/exclusive_access_bubble_type.h"
+#include "base/memory/weak_ptr.h"
 #include "content/public/browser/devtools_manager_delegate.h"
 #include "ui/gfx/geometry/rect.h"
 #include "ui/views/bubble/bubble_border.h"
@@ -29,6 +30,11 @@ class RenderViewContextMenuBase;
 class GURL;
 class Profile;
 struct StartupTab;
+
+namespace autofill {
+class AutofillPopupController;
+class AutofillPopupView;
+}  // namespace autofill
 
 namespace base {
 class CommandLine;
@@ -202,5 +208,20 @@ extern void (*g_wubble_zoomed)(BrowserWindowInterface* browser, content::WebCont
 // full screen") in `browser`'s window: true when //wubble draws it and says it in its toast instead. Defined in
 // chrome/browser/ui/views/frame/browser_view.cc.
 extern bool (*g_wubble_exclusive_access)(const BrowserWindowInterface* browser, ExclusiveAccessBubbleType type);
+// Password autofill (engine/patches/autofill-popup.patch). Chrome is about to make the view of `controller`'s popup, a
+// plain one (no search bar, no tabs): //wubble's, which draws its suggestions in TOP (a password popup in a window it
+// draws), or null for Chrome's own. Defined
+// in chrome/browser/ui/views/autofill/popup/popup_view_views.cc.
+extern base::WeakPtr<autofill::AutofillPopupView> (*g_wubble_autofill_popup)(
+    base::WeakPtr<autofill::AutofillPopupController> controller);
+
+// Chrome's save bubble (engine/patches/password-prompt.patch). Chrome is about to show its passwords bubble for
+// `web_contents` (`automatic`: by itself, not from the user's click): true when //wubble shows its own (an offer to
+// save or update a login, in a window it draws). Defined in chrome/browser/ui/views/passwords/password_bubble_view_base.cc.
+extern bool (*g_wubble_password_bubble)(content::WebContents* web_contents, bool automatic);
+// The passwords state of `web_contents` may have changed (ManagePasswordsUIController::UpdateBubbleAndIconVisibility:
+// a form with saved logins, an offer to save, an offer taken back). Defined in
+// chrome/browser/ui/passwords/manage_passwords_ui_controller.cc.
+extern void (*g_wubble_passwords_changed)(content::WebContents* web_contents);
 
 #endif  // WUBBLE_HOOKS_H_

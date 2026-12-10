@@ -19,6 +19,7 @@ import { computed, signal } from '@preact/signals';
 import { request, watch } from '../bridge';
 import { appearance } from '../core/physics';
 import { spaces as SPACES } from '../core/tokens';
+import type { Autofill } from './autofill';
 import type { Pointer } from './autoscroll';
 import type { Finding } from './find-bar';
 import type { BoostDraft } from './boost-panel';
@@ -53,6 +54,8 @@ interface CoreState {
     panels?: Record<string, { id: string; name: string; width: number }>;
     /** the tabs whose DevTools Chrome docks in the window's pane (devtools.rs) */
     devtools?: number[];
+    /** each window's password dropdown and save prompt (autofill.rs Autofill) */
+    autofill?: Record<string, Autofill>;
     /** each window's open tab menu (tabmenu.rs Menu) and the folder it renames */
     menus: Record<string, Menu>; renaming: Record<string, number>;
     notices?: Record<string, { [K in keyof Notices]: { of: Notices[K] } }>;
@@ -174,6 +177,8 @@ export interface State {
   /** this window's pane, else null: the docked DevTools of the page it shows (devtools.rs), or else its extension side
    *  panel while Chrome shows one (extpanel.rs) */
   panel: Pane | null;
+  /** this window's password dropdown and save prompt (Surface::Autofill, PasswordPrompt) */
+  autofill: Autofill;
   /** this window's video in picture in picture, else null */
   pip: PipTab | null;
   /** this window's tab menu while the store has it open, and the folder whose name is being edited */
@@ -201,10 +206,11 @@ export interface State {
 /** What the window's pane shows (ext-panel.tsx PANES). */
 export interface Pane { kind: 'extension' | 'devtools'; id: string; name: string; width: number }
 
+const NO_AUTOFILL: Autofill = { dropdown: null, prompt: null };
 const EMPTY: Space = { id: 0, name: SPACES[0].name, icon: SPACES[0].id, accent: SPACES[0].accent, dye: SPACES[0].dye, container: '', agent: false, items: [], essentials: [], active: null, selected: null, split: null };
 
 function view(window: number, core: CoreState | null, chrome: ChromeTab[]): State {
-  if (!core) return { window, little: null, spaces: [EMPTY], space: 0, sidebar: 'extended', width: 252, appearance: { ...appearance, touch: 'Auto' }, fullUrls: false, surfaces: {}, autoscroll: null, panel: null, pip: null, menu: null, renaming: null, notices: null, touch: false, editor: null, site: null, reader: 'none', closed: [], find: null, drag: null };
+  if (!core) return { window, little: null, spaces: [EMPTY], space: 0, sidebar: 'extended', width: 252, appearance: { ...appearance, touch: 'Auto' }, fullUrls: false, surfaces: {}, autoscroll: null, panel: null, autofill: NO_AUTOFILL, pip: null, menu: null, renaming: null, notices: null, touch: false, editor: null, site: null, reader: 'none', closed: [], find: null, drag: null };
   const { saved, session } = core;
   const tabOf = new Map<number, string>();
   for (const [id, t] of Object.entries(session.tabs)) if (typeof t.holder === 'object') tabOf.set(t.holder.Row, id);
@@ -254,7 +260,7 @@ function view(window: number, core: CoreState | null, chrome: ChromeTab[]): Stat
   return {
     window, spaces, little: little ? tabView(Number(little[0]), little[0], little[1].page) : null, space: Math.max(0, spaces.findIndex(s => s.id === shown)),
     sidebar: saved.sidebar.mode.toLowerCase() as SidebarMode, width: saved.sidebar.width, appearance: saved.appearance, fullUrls: !!saved.browse?.full_urls,
-    surfaces: session.surfaces[window] ?? {}, autoscroll: session.autoscroll?.[window] ?? null, panel, pip, menu: session.menus?.[window] ?? null, renaming: session.renaming?.[window] ?? null,
+    surfaces: session.surfaces[window] ?? {}, autoscroll: session.autoscroll?.[window] ?? null, panel, autofill: session.autofill?.[window] ?? NO_AUTOFILL, pip, menu: session.menus?.[window] ?? null, renaming: session.renaming?.[window] ?? null,
     notices: session.notices?.[window] ?? null, touch: !!session.touch, ...boosts(window, core), reader,
     closed: (saved.closed ?? []).flatMap(c => c.row === null ? [] : [{ row: c.row, page: c.page }]).reverse(),
     find: session.pagetools?.finds?.[window] ?? null,

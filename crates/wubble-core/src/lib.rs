@@ -12,6 +12,7 @@ pub mod action;
 pub mod answer;
 pub mod arc;
 pub mod archive;
+pub mod autofill;
 pub mod autoscroll;
 pub mod boost;
 pub mod boosting;

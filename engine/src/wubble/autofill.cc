@@ -1,0 +1,491 @@
+// Copyright 2026 The wubble Authors. Licensed under GPL-3.0-only.
+
+#include "wubble/autofill.h"
+
+#include <algorithm>
+#include <iterator>
+#include <map>
+#include <memory>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <variant>
+
+#include "base/functional/bind.h"
+#include "base/location.h"
+#include "base/memory/raw_ptr.h"
+#include "base/memory/weak_ptr.h"
+#include "base/no_destructor.h"
+#include "base/strings/strcat.h"
+#include "base/strings/string_number_conversions.h"
+#include "base/strings/utf_string_conversions.h"
+#include "base/task/sequenced_task_runner.h"
+#include "chrome/browser/profiles/profile.h"
+#include "chrome/browser/ui/autofill/autofill_popup_controller.h"
+#include "chrome/browser/ui/autofill/autofill_popup_view.h"
+#include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
+#include "chrome/browser/ui/passwords/bubble_controllers/password_bubble_controller_base.h"
+#include "chrome/browser/ui/passwords/bubble_controllers/save_update_bubble_controller.h"
+#include "chrome/browser/ui/passwords/passwords_model_delegate.h"
+#include "components/autofill/content/browser/content_autofill_driver.h"
+#include "components/autofill/core/browser/filling/filling_product.h"
+#include "components/autofill/core/browser/metrics/autofill_metrics.h"
+#include "components/autofill/core/browser/suggestions/suggestion.h"
+#include "components/autofill/core/browser/suggestions/suggestion_hiding_reason.h"
+#include "components/autofill/core/browser/suggestions/suggestion_type.h"
+#include "components/autofill/core/common/aliases.h"
+#include "components/autofill/core/common/unique_ids.h"
+#include "components/input/native_web_keyboard_event.h"
+#include "components/password_manager/content/browser/content_password_manager_driver.h"
+#include "components/password_manager/core/browser/password_form.h"
+#include "components/password_manager/core/browser/password_form_cache.h"
+#include "components/password_manager/core/browser/password_form_manager.h"
+#include "components/password_manager/core/browser/password_manager_interface.h"
+#include "components/password_manager/core/common/password_manager_ui.h"
+#include "components/tabs/public/tab_interface.h"
+#include "content/public/browser/render_frame_host.h"
+#include "content/public/browser/web_contents.h"
+#include "third_party/blink/public/common/input/web_input_event.h"
+#include "ui/events/keycodes/keyboard_codes.h"
+#include "ui/gfx/geometry/point.h"
+#include "ui/gfx/geometry/point_conversions.h"
+#include "ui/gfx/geometry/rect_f.h"
+#include "ui/views/view.h"
+#include "wubble/hooks.h"
+#include "wubble/host_view.h"
+#include "wubble/notices.h"
+#include "wubble/store.h"
+
+namespace wubble {
+
+namespace {
+
+using autofill::AutofillPopupController;
+using autofill::Suggestion;
+using autofill::SuggestionType;
+using Icon = autofill::Suggestion::Icon;
+
+// The shell's glyph (browser/icons.tsx names) for a suggestion: by its type first (0.6.6 drew a key on every login,
+// where Chrome puts the site's favicon over a globe), then by Chrome's icon; none for the rest. A glyph is a row.
+struct TypeGlyph {
+  SuggestionType type;
+  std::string_view glyph;
+};
+constexpr TypeGlyph kTypeGlyphs[] = {
+    {SuggestionType::kPasswordEntry, "key"},
+    {SuggestionType::kAccountStoragePasswordEntry, "key"},
+    {SuggestionType::kBackupPasswordEntry, "key"},
+    {SuggestionType::kPasswordFieldByFieldFilling, "key"},
+    {SuggestionType::kFillPassword, "key"},
+    {SuggestionType::kAllSavedPasswordsEntry, "settings"},
+    {SuggestionType::kGeneratePasswordEntry, "wand"},
+};
+struct IconGlyph {
+  Icon icon;
+  std::string_view glyph;
+};
+constexpr IconGlyph kIconGlyphs[] = {
+    {Icon::kKey, "key"},     {Icon::kGlobe, "globe"},  {Icon::kSettings, "settings"},
+    {Icon::kAccount, "user"}, {Icon::kMagic, "wand"},   {Icon::kOpenInNew, "open"},
+};
+
+std::string_view GlyphOf(const Suggestion& suggestion) {
+  if (const auto* row = std::ranges::find(kTypeGlyphs, suggestion.type, &TypeGlyph::type);
+      row != std::end(kTypeGlyphs)) {
+    return row->glyph;
+  }
+  const auto* row = std::ranges::find(kIconGlyphs, suggestion.icon, &IconGlyph::icon);
+  return row != std::end(kIconGlyphs) ? row->glyph : std::string_view();
+}
+
+// A row of the store's dropdown (autofill.rs Row) for a suggestion: Chrome's main text, the first of its labels (the
+// masked password, an affiliated login's site), its glyph, and whether it is a choice. Never its payload: the store's
+// state reaches every shell page. Chrome's labels never hold a password (password_suggestion_generator.cc masks it);
+// still, a text that is the suggestion's own password goes blank.
+base::DictValue RowOf(const Suggestion& suggestion) {
+  const auto* login = std::get_if<Suggestion::PasswordSuggestionDetails>(&suggestion.payload);
+  const auto shown = [login](const std::u16string& text) {
+    const bool secret = login && !text.empty() &&
+                        (text == login->password || (login->backup_password && text == *login->backup_password));
+    return base::UTF16ToUTF8(secret ? std::u16string() : text);
+  };
+  const std::u16string& detail = !suggestion.labels.empty() && !suggestion.labels[0].empty()
+                                     ? suggestion.labels[0][0].value
+                                 : !suggestion.minor_texts.empty() ? suggestion.minor_texts[0].value
+                                                                   : suggestion.additional_label;
+  const std::string_view kind = suggestion.type == SuggestionType::kSeparator ? "Separator"
+                                : suggestion.IsAcceptable()                    ? "Choice"
+                                                                               : "Inert";
+  return base::DictValue()
+      .Set("label", shown(suggestion.main_text.value))
+      .Set("detail", shown(detail))
+      .Set("icon", GlyphOf(suggestion))
+      .Set("kind", kind);
+}
+
+// The keys Chrome's popup takes from the field (PopupViewViews::HandleKeyPressEvent), as autofill.rs Key, and whether
+// the page then never has them: arrows and paging always; Enter and Tab only on a lit row (they fill it); Escape
+// always. Chrome's Tab fills and moves on at once; the store's fill comes a task later, after the page could have
+// moved the focus and closed the popup, so a Tab that fills stays here (the next one moves). A key with Ctrl, Alt or
+// Meta stays the page's.
+enum class Swallow { kAlways, kWhenLit };
+struct KeyRow {
+  int code;
+  std::string_view key;
+  Swallow swallow;
+};
+constexpr KeyRow kKeys[] = {
+    {ui::VKEY_UP, "Up", Swallow::kAlways},       {ui::VKEY_DOWN, "Down", Swallow::kAlways},
+    {ui::VKEY_PRIOR, "PageUp", Swallow::kAlways}, {ui::VKEY_NEXT, "PageDown", Swallow::kAlways},
+    {ui::VKEY_RETURN, "Enter", Swallow::kWhenLit}, {ui::VKEY_TAB, "Tab", Swallow::kWhenLit},
+    {ui::VKEY_ESCAPE, "Escape", Swallow::kAlways},
+};
+constexpr int kChords = blink::WebInputEvent::kControlKey | blink::WebInputEvent::kAltKey |
+                        blink::WebInputEvent::kMetaKey;
+
+// What the store's command (autofill.rs Command, as serde writes it: "Dismiss", {"Select": i | null}, {"Accept": i})
+// does to Chrome's popup, by name; `row` is its index, checked against the popup's rows as they are now.
+struct CommandRow {
+  std::string_view name;
+  void (*run)(AutofillPopupController& popup, std::optional<int> row);
+};
+constexpr CommandRow kCommands[] = {
+    {"Select",
+     [](AutofillPopupController& popup, std::optional<int> row) {
+       row ? popup.SelectSuggestion(*row) : popup.UnselectSuggestion();
+     }},
+    {"Accept",
+     [](AutofillPopupController& popup, std::optional<int> row) {
+       if (row) {
+         popup.AcceptSuggestion(*row, autofill::AutofillMetrics::SuggestionAcceptedMethod::kMouse,
+                                /*was_obscured=*/false);
+       }
+     }},
+    {"Dismiss",
+     [](AutofillPopupController& popup, std::optional<int>) {
+       popup.Hide(autofill::SuggestionHidingReason::kUserAborted);
+     }},
+};
+
+class Dropdown;
+// The popups wubble draws now, by the id the store's rows and commands name.
+std::map<int, Dropdown*>& Dropdowns() {
+  static base::NoDestructor<std::map<int, Dropdown*>> dropdowns;
+  return *dropdowns;
+}
+int g_next_popup = 0;
+
+// Chrome's popup as wubble draws it: the store's dropdown in its window (autofill.rs Dropdown), its rows the
+// controller's suggestions. It never takes the focus or the keys: the controller hands it the field's.
+class Dropdown : public autofill::AutofillPopupView {
+ public:
+  Dropdown(base::WeakPtr<AutofillPopupController> controller, Profile* profile, int window)
+      : controller_(std::move(controller)), profile_(profile), window_(window), id_(++g_next_popup) {
+    Dropdowns()[id_] = this;
+  }
+  Dropdown(const Dropdown&) = delete;
+  Dropdown& operator=(const Dropdown&) = delete;
+  ~Dropdown() override { Dropdowns().erase(id_); }
+
+  // The live popup the store's `popup` of `window` in `profile` is, if it still shows.
+  static AutofillPopupController* Find(Profile* profile, std::optional<int> window, std::optional<int> popup) {
+    const auto found = popup ? Dropdowns().find(*popup) : Dropdowns().end();
+    const Dropdown* dropdown = found != Dropdowns().end() ? found->second : nullptr;
+    return dropdown && dropdown->profile_ == profile && dropdown->window_ == window ? dropdown->controller_.get()
+                                                                                   : nullptr;
+  }
+  // `window`'s popups: TOP drew their dropdown.
+  static void Presented(int window) {
+    for (const auto& [id, dropdown] : Dropdowns()) {
+      if (dropdown->window_ == window && dropdown->controller_) {
+        dropdown->controller_->OnPopupPainted();
+      }
+    }
+  }
+
+  // autofill::AutofillPopupView:
+  bool Show(autofill::AutoselectFirstSuggestion autoselect_first_suggestion) override {
+    Report(*autoselect_first_suggestion);
+    return true;
+  }
+  void Hide() override {
+    controller_ = nullptr;
+    Send(base::DictValue().Set("Hidden", base::DictValue().Set("popup", id_)));
+    // the controller lets go of its view as it hides it (AutofillPopupControllerImpl::HideViewAndDie)
+    base::SequencedTaskRunner::GetCurrentDefault()->DeleteSoon(FROM_HERE, this);
+  }
+  bool HandleKeyPressEvent(const input::NativeWebKeyboardEvent& event) override {
+    const auto* key = std::ranges::find(kKeys, event.windows_key_code, &KeyRow::code);
+    if (key == std::end(kKeys) || (event.GetModifiers() & kChords)) {
+      return false;
+    }
+    // whether a row is lit as the key comes (the store hears it after this returns)
+    const bool lit = Lit();
+    Send(base::DictValue().Set("Key", base::DictValue().Set("popup", id_).Set("key", key->key)));
+    return key->swallow == Swallow::kAlways || lit;
+  }
+  void OnSuggestionsChanged(bool prefer_prev_arrow_side) override { Report(/*first=*/false); }
+  bool OverlapsWithPictureInPictureWindow() const override { return false; }
+  void AxAnnounce(const std::u16string& text) override {}
+  std::optional<int32_t> GetAxUniqueId() override { return std::nullopt; }
+  // No sub-popups: a row with children fills as a whole, or is shown only.
+  base::WeakPtr<autofill::AutofillPopupView> CreateSubPopupView(
+      base::WeakPtr<AutofillPopupController> sub_controller) override {
+    return nullptr;
+  }
+  std::optional<size_t> GetIndexOfSubPopupAnchorSuggestion() const override { return std::nullopt; }
+  bool HasFocus() const override { return false; }
+  base::WeakPtr<autofill::AutofillPopupView> GetWeakPtr() override { return weak_factory_.GetWeakPtr(); }
+
+ private:
+  // autofill.rs Input, as serde writes it, into the store.
+  void Send(base::DictValue input) {
+    Store::Of(profile_).Dispatch(Action("AutofillInput").Set("window", window_).Set("input", std::move(input)));
+  }
+  // The rows as they are now, under the field (its screen bounds, in the window: TOP's px).
+  void Report(bool first) {
+    WubbleHostView* host = WubbleHostView::ForWindow(window_);
+    if (!controller_ || !host) {
+      return;
+    }
+    const gfx::RectF& bounds = controller_->element_bounds();
+    gfx::Point at = gfx::ToRoundedPoint(bounds.origin());
+    views::View::ConvertPointFromScreen(host, &at);
+    base::ListValue rows;
+    for (const Suggestion& suggestion : controller_->GetSuggestions()) {
+      rows.Append(RowOf(suggestion));
+    }
+    Send(base::DictValue().Set("Shown", base::DictValue()
+                                            .Set("popup", id_)
+                                            .Set("field", base::DictValue()
+                                                              .Set("x", at.x())
+                                                              .Set("y", at.y())
+                                                              .Set("w", bounds.width())
+                                                              .Set("h", bounds.height()))
+                                            .Set("rows", std::move(rows))
+                                            .Set("first", first)));
+  }
+  // Whether the store has a row of this popup lit (Session::autofill).
+  bool Lit() const {
+    const base::Value& state = Store::Of(profile_).state();
+    const base::DictValue* dropdown =
+        state.is_dict() ? state.GetDict().FindDictByDottedPath(
+                              base::StrCat({"session.autofill.", base::NumberToString(window_), ".dropdown"}))
+                        : nullptr;
+    return dropdown && dropdown->FindInt("popup") == id_ && dropdown->FindInt("selected").has_value();
+  }
+
+  base::WeakPtr<AutofillPopupController> controller_;
+  raw_ptr<Profile> profile_;
+  const int window_;
+  const int id_;
+  base::WeakPtrFactory<Dropdown> weak_factory_{this};
+};
+
+// Chrome's offer to save or update a login while wubble shows it: the save bubble's own controller lives as long as
+// the prompt, so Chrome counts it shown (OnBubbleShown) until it goes (OnBubbleClosing).
+struct Offer {
+  int window;
+  bool update;
+  base::WeakPtr<content::WebContents> contents;
+  std::unique_ptr<SaveUpdateBubbleController> controller;
+};
+std::map<int, Offer>& Offers() {
+  static base::NoDestructor<std::map<int, Offer>> offers;
+  return *offers;
+}
+int g_next_offer = 0;
+
+password_manager::ui::State StateOf(content::WebContents* contents) {
+  const base::WeakPtr<PasswordsModelDelegate> delegate = PasswordsModelDelegateFromWebContents(contents);
+  return delegate ? delegate->GetState() : password_manager::ui::INACTIVE_STATE;
+}
+
+bool Offering(password_manager::ui::State state) {
+  return state == password_manager::ui::PENDING_PASSWORD_STATE ||
+         state == password_manager::ui::PENDING_PASSWORD_UPDATE_STATE;
+}
+
+// The offer goes, and Chrome hears its bubble closed; `gone`: the store hears it too (it did not close it itself).
+void Withdraw(std::map<int, Offer>::iterator offer, bool gone) {
+  const int id = offer->first;
+  std::unique_ptr<SaveUpdateBubbleController> controller = std::move(offer->second.controller);
+  WubbleHostView* host = WubbleHostView::ForWindow(offer->second.window);
+  Offers().erase(offer);
+  if (gone && host && host->browser()) {
+    Store::Of(host->browser()->GetProfile())
+        .Dispatch(Action("AutofillInput")
+                      .Set("window", host->window())
+                      .Set("input", base::DictValue().Set("PromptGone", base::DictValue().Set("prompt", id))));
+  }
+  controller->OnBubbleClosing();
+}
+
+// g_wubble_password_bubble: an offer to save or update, in a window wubble draws, is the store's prompt.
+bool ShowPrompt(content::WebContents* contents, bool automatic) {
+  WubbleHostView* host = DrawnHost(contents);
+  base::WeakPtr<PasswordsModelDelegate> delegate = PasswordsModelDelegateFromWebContents(contents);
+  if (!host || !delegate || !Offering(delegate->GetState())) {
+    return false;
+  }
+  // a page makes one offer at a time: a new one takes the old one's place
+  for (auto offer = Offers().begin(); offer != Offers().end();) {
+    const auto next = std::next(offer);
+    if (offer->second.contents.get() == contents) {
+      Withdraw(offer, /*gone=*/true);
+    }
+    offer = next;
+  }
+  auto controller = std::make_unique<SaveUpdateBubbleController>(
+      delegate, automatic ? PasswordBubbleControllerBase::DisplayReason::kAutomatic
+                          : PasswordBubbleControllerBase::DisplayReason::kUserAction);
+  const int id = ++g_next_offer;
+  const bool update = controller->IsCurrentStateUpdate();
+  Store::Of(host->browser()->GetProfile())
+      .Dispatch(Action("AutofillInput")
+                    .Set("window", host->window())
+                    .Set("input", base::DictValue().Set(
+                                      "Prompt", base::DictValue()
+                                                    .Set("prompt", id)
+                                                    .Set("title", base::UTF16ToUTF8(controller->GetTitle()))
+                                                    .Set("username", base::UTF16ToUTF8(
+                                                                         controller->pending_password().username_value))
+                                                    .Set("update", update))));
+  Offers().emplace(id, Offer{host->window(), update, contents->GetWeakPtr(), std::move(controller)});
+  return true;
+}
+
+// After a change of a page's passwords state (g_wubble_passwords_changed, run after Chrome's own update): offers whose
+// page went, or no longer offers, go; and the store hears whether the page has saved logins (the key chip).
+void Follow(base::WeakPtr<content::WebContents> contents) {
+  for (auto offer = Offers().begin(); offer != Offers().end();) {
+    const auto next = std::next(offer);
+    content::WebContents* page = offer->second.contents.get();
+    if (!page || (page == contents.get() && !Offering(StateOf(page)))) {
+      Withdraw(offer, /*gone=*/true);
+    }
+    offer = next;
+  }
+  WubbleHostView* host = contents ? DrawnHost(contents.get()) : nullptr;
+  tabs::TabInterface* tab = host ? tabs::TabInterface::MaybeGetFromContents(contents.get()) : nullptr;
+  if (tab) {
+    Store::Of(host->browser()->GetProfile())
+        .Dispatch(Action("PasswordLogins")
+                      .Set("tab", tab->GetHandle().raw_value())
+                      .Set("on", StateOf(contents.get()) == password_manager::ui::MANAGE_STATE));
+  }
+}
+
+}  // namespace
+
+void StartAutofill() {
+  g_wubble_autofill_popup =
+      [](base::WeakPtr<AutofillPopupController> controller) -> base::WeakPtr<autofill::AutofillPopupView> {
+    // passwords only: Chrome's addresses, cards and the rest keep its own popup (their sub-popups, their own rules)
+    WubbleHostView* host =
+        controller && controller->GetMainFillingProduct() == autofill::FillingProduct::kPassword
+            ? DrawnHost(controller->GetWebContents())
+            : nullptr;
+    if (!host || !host->browser()) {
+      return nullptr;
+    }
+    return (new Dropdown(std::move(controller), host->browser()->GetProfile(), host->window()))->GetWeakPtr();
+  };
+  g_wubble_password_bubble = &ShowPrompt;
+  // Chrome calls it from inside its controller, which an offer's close calls back into: after it, in a task.
+  g_wubble_passwords_changed = [](content::WebContents* contents) {
+    base::SequencedTaskRunner::GetCurrentDefault()->PostTask(FROM_HERE,
+                                                             base::BindOnce(&Follow, contents->GetWeakPtr()));
+  };
+}
+
+void RunAutofill(Profile* profile, const base::DictValue& effect) {
+  AutofillPopupController* popup = Dropdown::Find(profile, effect.FindInt("window"), effect.FindInt("popup"));
+  const base::Value* command = effect.Find("command");
+  if (!popup || !command) {
+    return;
+  }
+  // a unit command is its name; the others {name: argument}
+  std::string_view named;
+  std::optional<int> row;
+  if (const std::string* name = command->GetIfString()) {
+    named = *name;
+  } else if (const base::DictValue* call = command->GetIfDict(); call && call->size() == 1) {
+    const auto [name, argument] = *call->begin();
+    named = name;
+    row = argument.GetIfInt();
+  }
+  const auto* run = std::ranges::find(kCommands, named, &CommandRow::name);
+  // the rows may have changed since the store saw them: an index past them is no row
+  if (run == std::end(kCommands) || (row && (*row < 0 || *row >= popup->GetLineCount()))) {
+    return;
+  }
+  run->run(*popup, row);
+}
+
+void AnswerPassword(const base::DictValue& effect) {
+  const std::optional<int> id = effect.FindInt("prompt");
+  const std::string* answer = effect.FindString("answer");
+  const auto offer = id ? Offers().find(*id) : Offers().end();
+  if (offer == Offers().end() || !answer || offer->second.window != effect.FindInt("window")) {
+    return;
+  }
+  // 0.6.6's buttons as Chrome's save bubble answers them (password_save_update_view.cc): an update has no Never, and
+  // its Not now is No thanks. Each answer is a row.
+  struct AnswerRow {
+    std::string_view answer;
+    bool update;
+    void (SaveUpdateBubbleController::*run)();
+  };
+  static constexpr AnswerRow kAnswers[] = {
+      {"Save", false, &SaveUpdateBubbleController::OnSaveClicked},
+      {"Save", true, &SaveUpdateBubbleController::OnSaveClicked},
+      {"Never", false, &SaveUpdateBubbleController::OnNeverForThisSiteClicked},
+      {"NotNow", false, &SaveUpdateBubbleController::OnNotNowClicked},
+      {"Never", true, &SaveUpdateBubbleController::OnNoThanksClicked},
+      {"NotNow", true, &SaveUpdateBubbleController::OnNoThanksClicked},
+  };
+  const auto* row = std::ranges::find_if(kAnswers, [&](const AnswerRow& entry) {
+    return entry.answer == *answer && entry.update == offer->second.update;
+  });
+  if (row != std::end(kAnswers)) {
+    (offer->second.controller.get()->*row->run)();
+  }
+  // the store closed its prompt with the answer
+  Withdraw(offer, /*gone=*/false);
+}
+
+void ShowLogins(content::WebContents* contents) {
+  content::RenderFrameHost* frame = contents->GetPrimaryMainFrame();
+  password_manager::ContentPasswordManagerDriver* passwords =
+      password_manager::ContentPasswordManagerDriver::GetForRenderFrameHost(frame);
+  autofill::ContentAutofillDriver* driver = autofill::ContentAutofillDriver::GetForRenderFrameHost(frame);
+  password_manager::PasswordManagerInterface* manager = passwords ? passwords->GetPasswordManager() : nullptr;
+  password_manager::PasswordFormCache* cache = manager ? manager->GetPasswordFormCache() : nullptr;
+  if (!driver || !cache) {
+    return;
+  }
+  // The main frame's first sign-in form Chrome parsed (a sign-up form has no current password): its username field,
+  // else its password field, as if clicked, so Chrome's dropdown shows there and fills that form.
+  for (const std::unique_ptr<password_manager::PasswordFormManager>& form : cache->GetFormManagers()) {
+    const password_manager::PasswordForm* parsed = form->GetParsedObservedForm();
+    if (form->GetDriver().get() != passwords || !parsed || !parsed->password_element_renderer_id) {
+      continue;
+    }
+    const autofill::FieldRendererId field = parsed->username_element_renderer_id
+                                                ? parsed->username_element_renderer_id
+                                                : parsed->password_element_renderer_id;
+    // Chrome shows suggestions only in a focused page
+    contents->Focus();
+    driver->RendererShouldTriggerSuggestions({driver->GetFrameToken(), field},
+                                             autofill::AutofillSuggestionTriggerSource::kFormControlElementClicked);
+    return;
+  }
+}
+
+void AutofillPresented(int window) {
+  Dropdown::Presented(window);
+}
+
+}  // namespace wubble

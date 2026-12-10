@@ -74,7 +74,7 @@ export function useEntered() {
 }
 
 /** Once `closing`, waits for the exit `el` (and what is in it) plays, then runs `gone`: at once when nothing plays. */
-function useGone(el: RefObject<Element>, closing: boolean, gone: () => void) {
+export function useGone(el: RefObject<Element>, closing: boolean, gone: () => void) {
   useEffect(() => {
     if (!closing) return;
     let live = true;
@@ -88,14 +88,14 @@ function useGone(el: RefObject<Element>, closing: boolean, gone: () => void) {
 }
 
 /** Says the surface shows, with its panels (none: it takes no pointer), once it renders open. */
-function usePresent(surface: string, on: boolean, panels: () => Element[], deps: unknown[] = []) {
+export function usePresent(surface: string, on: boolean, panels: () => Element[], deps: unknown[] = []) {
   useEffect(() => {
     if (on) request('overlay.open', { surface, panels: panels().map(p => box(p)) });
   }, [on, ...deps]);
 }
-const closed = (surface: string) => () => request('overlay.close', { surface, done: true });
+export const closed = (surface: string) => () => request('overlay.close', { surface, done: true });
 
-type Phase = 'Opening' | 'Open' | 'Closing' | undefined;
+export type Phase = 'Opening' | 'Open' | 'Closing' | undefined;
 
 // @source tab-peek
 export const PEEK = {

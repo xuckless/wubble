@@ -32,7 +32,7 @@
 import { Fragment } from 'preact';
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { box, request } from '../bridge';
-import { Loop, clamp, reducedMotion } from '../core/physics';
+import { Loop, clamp } from '../core/physics';
 import { chrome, radius, size } from '../core/tokens';
 import { act, addressOf, current, dispatch, splitShown, type Command, type State, type Store, type Tab } from './model';
 import { hoverOn, tipOf } from './notices';
@@ -47,7 +47,7 @@ import { Extensions, follow } from './extensions';
 import { SITE, followSite, pageInfo } from './site';
 import { PipCard } from './pip-card';
 import { SiteButton } from './boosts';
-import { DesktopLayer, useGlass } from './layer';
+import { DesktopLayer, lapBeam, useGlass } from './layer';
 
 // @source address-loading
 /** The address bar: thin glass with a border beam that laps it while a page loads. */
@@ -63,23 +63,7 @@ function Address({ s, onOpen }: { s: State; onOpen: (from: { x: number; y: numbe
   was.key = key; was.loading = !!tab?.loading;
   useEffect(() => {
     if (first.current) { first.current = false; return; }
-    // the beam laps the bar on an ease-out and fades as it slows: it brightens in 120 ms, then from 35%
-    // of the way its strength eases to zero (smootherstep, squared so the last of it lingers) while
-    // its tail grows longer, like a comet thinning out. 1500 ms in all.
-    const t0 = performance.now(), D = 1500;
-    surface.beam = { head: 0, length: 0.35, strength: 0, hue: Math.random() };
-    let raf = 0;
-    const tick = (now: number) => {
-      const k = Math.min(1, (now - t0) / D), e = 1 - Math.pow(1 - k, 3);
-      const f = Math.min(1, Math.max(0, (k - 0.35) / 0.65)), fade = 1 - f * f * f * (f * (f * 6 - 15) + 10);
-      surface.beam!.head = 0.08 + e * 1.35;
-      surface.beam!.length = 0.35 + 0.3 * f;
-      surface.beam!.strength = Math.min(1, k * 12.5) * fade * fade;
-      layer?.wake();
-      if (k < 1) raf = requestAnimationFrame(tick); else surface.beam = undefined;
-    };
-    if (!reducedMotion()) raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
+    return lapBeam(surface, () => layer?.wake());
   }, [was.sig]);
   const a = addressOf(s);
   const secure = tab?.url.startsWith('https:');

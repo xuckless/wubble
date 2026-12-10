@@ -1,0 +1,34 @@
+Chrome's autofill dropdown drawn by wubble, as wubble 0.6.6 drew its saved logins under a field: AutofillPopupView::Create
+asks g_wubble_autofill_popup (//wubble/hooks.h) for the view of a plain popup (no search bar, no tabbed pane) before it
+makes Chrome's PopupViewViews; //wubble's view (autofill.cc) shows the controller's suggestions in a TOP surface of the
+window it draws and hands every choice, key and selection back to the controller, so Chrome's password manager stays
+the store, the filler and the judge. There is no other hook: the view is made here, from the controller's Show. Unset
+(--wubble-stock), or null for a window wubble does not draw, is stock.
+--- a/chrome/browser/ui/views/autofill/popup/popup_view_views.cc
++++ b/chrome/browser/ui/views/autofill/popup/popup_view_views.cc
+@@ -116,6 +116,10 @@
+ #include "ui/views/view_class_properties.h"
+ #include "ui/views/view_utils.h"
+ #include "ui/views/widget/widget.h"
++#include "wubble/hooks.h"  // nogncheck
++
++base::WeakPtr<autofill::AutofillPopupView> (*g_wubble_autofill_popup)(
++    base::WeakPtr<autofill::AutofillPopupController> controller) = nullptr;
+ 
+ using views::BubbleBorder;
+ 
+@@ -2018,6 +2022,14 @@
+     return nullptr;
+   }
+ 
++  // wubble: a plain popup in a window wubble draws is drawn by wubble.
++  if (g_wubble_autofill_popup && !search_bar_config && !tabbed_pane_config) {
++    if (base::WeakPtr<AutofillPopupView> view =
++            g_wubble_autofill_popup(controller)) {
++      return view;
++    }
++  }
++
+   return (new PopupViewViews(controller, std::move(search_bar_config),
+                              std::move(tabbed_pane_config),
+                              std::move(sub_popup_config)))

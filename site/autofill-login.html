@@ -1,0 +1,11 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Autofill fixture</title>
+<!-- Password autofill's fixture (lane autofill): a sign-in form Chrome's password manager parses. Signing in goes to
+     autofill-signed-in.html, where Chrome offers to save the login (wubble's prompt); back here, with a login saved,
+     the key chip shows and a click into the username field shows the dropdown of saved logins under it. -->
+<form action="autofill-signed-in.html" method="get" style="display:grid;gap:12px;width:280px;margin:120px auto 0;font:16px sans-serif">
+  <label>User <input id="user" name="user" autocomplete="username"></label>
+  <label>Password <input id="pass" name="pass" type="password" autocomplete="current-password"></label>
+  <button id="go">Sign in</button>
+</form>

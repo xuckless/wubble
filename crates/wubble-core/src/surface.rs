@@ -51,6 +51,12 @@ pub enum Surface {
     /// A sidebar row dragged out of the tab list: its ghost at the pointer and the split drop zone
     /// (`tabdrag.rs`, `Session::drags`): drawn only.
     TabDrag,
+    /// Chrome's autofill dropdown under the focused field (`autofill.rs`, `Session::autofill`).
+    Autofill,
+    /// The key chip over the page while its site has saved logins (`autofill.rs`).
+    PasswordChip,
+    /// Chrome's offer to save a login, in the chip's place (`autofill.rs`).
+    PasswordPrompt,
 }
 
 /// Surfaces of one layer show one at a time.
@@ -86,6 +92,12 @@ pub enum Layer {
     Pointer,
     /// The find bar: takes the pointer only over itself and the keys while its field has the focus.
     Find,
+    /// Chrome's suggestions under a field: the pointer over their panel only, never the focus or
+    /// the keys (Chrome's popup has the field's keys).
+    Suggestions,
+    /// The key chip and the save prompt in its place: the pointer over their panels only, never the
+    /// focus (no key meant for the page answers them).
+    Passwords,
 }
 
 /// Layers a surface opening closes besides the others of its own (`Layer::exclusive`). Add a
@@ -105,7 +117,7 @@ impl Layer {
 }
 
 /// Each surface's layer. Add a surface as a row; a new layer is a new [`Layer`].
-pub const LAYERS: [(Surface, Layer); 20] = [
+pub const LAYERS: [(Surface, Layer); 23] = [
     (Surface::CommandBar, Layer::Transient),
     (Surface::Menu, Layer::Context),
     (Surface::Spaces, Layer::Transient),
@@ -126,6 +138,9 @@ pub const LAYERS: [(Surface, Layer); 20] = [
     (Surface::Autoscroll, Layer::Pointer),
     (Surface::Find, Layer::Find),
     (Surface::TabDrag, Layer::Pointer),
+    (Surface::Autofill, Layer::Suggestions),
+    (Surface::PasswordChip, Layer::Passwords),
+    (Surface::PasswordPrompt, Layer::Passwords),
 ];
 
 impl Surface {

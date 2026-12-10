@@ -111,6 +111,7 @@
    rows scrolling once the frame reaches its height (popover.maxHeight), a rule (0.6.6's MenuRule: a rim-top hairline in
    an 8 px row, inset by the row padding), then a sticky row. Each part has its highlight. */
 .wb-pop-layer { position: fixed; inset: 0; z-index: 7; }
+.wb-pop-still { pointer-events: none; } .wb-pop-still > .tp-menu { pointer-events: auto; }
 .tp-menu.wb-pop { top: auto; outline: none; }
 .wb-pop-list { position: relative; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgb(255 255 255 / .2) transparent; overscroll-behavior: contain; }
 .wb-pop-sticky { position: relative; flex: none; }

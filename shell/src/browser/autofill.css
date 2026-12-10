@@ -1,0 +1,17 @@
+/* wubble: password autofill in TOP (autofill.tsx), 0.6.6's. The dropdown is the popover (browser.css .wb-pop), the
+   chip the floating button (browser.css .wb-float) placed by its style. */
+
+/* the chip's beam: its own glass scene round it, drawn only */
+.wb-af-glow { position: absolute; z-index: 5; pointer-events: none; }
+
+/* a row Chrome shows but nobody picks (a title, a notice) */
+.wb .tp-mrow.wb-af-inert { cursor: default; color: var(--wb-mist); }
+
+/* the prompt: the agent sheet's panel (browser.css .wb-sheet) at a side panel's width, popping in from its corner */
+.wb-af-prompt { position: absolute; z-index: 6; width: var(--wb-panel); display: flex; flex-direction: column; gap: var(--wb-s-4); padding: var(--wb-s-5);
+  border-radius: var(--wb-r-lg); transform-origin: 0 0; animation: wb-pop-in .22s var(--wb-ease-out) both;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / .06), inset 0 1px 0 rgb(255 255 255 / .07), var(--wb-shadow-3); }
+.wb-af-prompt-out { animation: wb-pop-out .176s var(--wb-ease-in-out) both; }
+.wb-af-prompt .wb-sheet-title, .wb-af-prompt .wb-sheet-msg { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 0.6.6's Never: the first ghost in coral */
+.tp-btn-body.ghost.danger, .tp-btn:hover .tp-btn-body.ghost.danger { color: var(--wb-coral); }

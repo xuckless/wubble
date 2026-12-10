@@ -54,6 +54,7 @@
 #include "url/gurl.h"
 #include "wubble/agent_apps.h"
 #include "wubble/agents.h"
+#include "wubble/autofill.h"
 #include "wubble/boost.h"
 #include "wubble/browse.h"
 #include "wubble/find.h"
@@ -729,6 +730,16 @@ const Store::EffectRow Store::kEffects[] = {
          return;
        }
        chrome::MoveTabsToNewWindow(tab->GetBrowserWindowInterface(), {strip->GetIndexOfTab(tab)});
+     }},
+    // Password autofill (autofill.rs, //wubble/autofill.h): {window, popup, command} to Chrome's popup; {window, prompt,
+    // answer} to its offer to save; {tab}: its dropdown on the page's login form (the key chip).
+    {"Autofill", [](Store& store, const base::DictValue& effect) { RunAutofill(store.profile_, effect); }},
+    {"PasswordAnswer", [](Store&, const base::DictValue& effect) { AnswerPassword(effect); }},
+    {"ShowLogins",
+     [](Store& store, const base::DictValue& effect) {
+       if (tabs::TabInterface* tab = TabOf(store.profile_, effect)) {
+         ShowLogins(tab->GetContents());
+       }
      }},
 };
 

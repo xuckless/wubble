@@ -10,6 +10,8 @@
 // below; growing out of `from` (the button's centre unless given). One life for all, the store's (a surface driven by
 // ../overlay.tsx): it enters two frames in, so it is drawn small before it grows, then reports its panel (`onDone`); it
 // leaves when the host says closing (`leaving`), then says so (`onDone`). A press outside it or Escape closes `surface`.
+// wubble: one that hangs from a page's field (Chrome's password dropdown, ./autofill.tsx) starts at the field's left
+// edge (`align: 'start'`) and is never focused (`still`: the field keeps the keys), its layer taking nothing round it.
 // Its rows land one after another (`delay(i)`, the kit's stagger).
 import type { ComponentChildren, JSX, RefObject } from 'preact';
 import { useEffect } from 'preact/hooks';
@@ -21,25 +23,26 @@ import { useEntered } from './notices';
 
 export interface Rect { x: number; y: number; width: number; height: number }
 
-export function Popover({ surface, label, anchor, from, leaving, panel, onDone, onKeyDown, onPointerLeave, children }: {
-  surface: string; label: string; anchor: Rect; from?: { x: number; y: number }; leaving: boolean; panel: RefObject<HTMLDivElement>;
+export function Popover({ surface, label, anchor, from, align = 'centre', still = false, leaving, panel, onDone, onKeyDown, onPointerLeave, children }: {
+  surface: string; label: string; anchor: Rect; from?: { x: number; y: number }; align?: 'centre' | 'start'; still?: boolean;
+  leaving: boolean; panel: RefObject<HTMLDivElement>;
   onDone(): void; onKeyDown?(e: KeyboardEvent): void; onPointerLeave?(): void;
   /** the rows, each landing `delay(i)` after the panel */
   children(delay: (i: number) => JSX.CSSProperties): ComponentChildren;
 }) {
   const shown = useEntered() && !leaving;
-  useEffect(() => { panel.current?.focus(); }, []);
+  useEffect(() => { if (!still) panel.current?.focus(); }, []);
   const close = () => request('overlay.close', { surface });
   const at = from ?? { x: anchor.x + anchor.width / 2, y: anchor.y + anchor.height / 2 };
   const { width, gap } = popover;
-  const left = clamp(anchor.x + anchor.width / 2 - width / 2, gap, innerWidth - width - gap);
+  const left = clamp(align === 'start' ? anchor.x : anchor.x + anchor.width / 2 - width / 2, gap, innerWidth - width - gap);
   const above = anchor.y + anchor.height / 2 > innerHeight / 2;
   const top = anchor.y + anchor.height + gap, bottom = innerHeight - anchor.y + gap;
   const place = above
     ? { bottom, maxHeight: Math.min(popover.maxHeight, anchor.y - 2 * gap), transformOrigin: `${at.x - left}px calc(100% + ${at.y - anchor.y + gap}px)` }
     : { top, maxHeight: Math.min(popover.maxHeight, innerHeight - top - gap), transformOrigin: `${at.x - left}px ${at.y - top}px` };
   const delay = (i: number) => ({ transitionDelay: shown ? `${MENU.first + i * MENU.stagger}ms` : '0ms' });
-  return <div class="wb-pop-layer" onPointerDown={e => { if (e.target === e.currentTarget) close(); }}>
+  return <div class={`wb-pop-layer${still ? ' wb-pop-still' : ''}`} onPointerDown={e => { if (e.target === e.currentTarget) close(); }}>
     <div ref={panel} tabIndex={-1} role="menu" aria-label={label} class={`tp-menu wb-thick wb-pop${shown ? ' shown' : ''}`}
       style={{ left, ...place, '--m-in': `${MENU.in}ms`, '--m-out': `${MENU.out}ms`, '--m-from': MENU.from, '--m-blur': `${MENU.blur}px` }}
       onKeyDown={e => { if (e.key === 'Escape') { e.preventDefault(); close(); } else onKeyDown?.(e); }} onPointerLeave={onPointerLeave}
