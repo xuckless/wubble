@@ -17,6 +17,7 @@
 
 #include "base/auto_reset.h"
 #include "base/containers/span.h"
+#include "chrome/browser/ui/exclusive_access/exclusive_access_bubble_type.h"
 #include "content/public/browser/devtools_manager_delegate.h"
 #include "ui/gfx/geometry/rect.h"
 #include "ui/views/bubble/bubble_border.h"
@@ -162,5 +163,14 @@ extern void (*g_wubble_media_factory)(content::BrowserContext* browser_context,
 // page. Called for every cursor a page asks for: it allocates nothing for those it lets by. Defined in
 // content/browser/renderer_host/render_widget_host_view_aura.cc.
 extern bool (*g_wubble_cursor)(content::WebContents* contents, const ui::Cursor& cursor);
+
+// Zoom and fullscreen as the toast (engine/patches/notice-toasts.patch). A page in `browser` was zoomed by the user:
+// //wubble says its percent in the window's toast, where Chrome's bubble would hang. Defined in
+// chrome/browser/ui/views/zoom/zoom_view_controller.cc.
+extern void (*g_wubble_zoomed)(BrowserWindowInterface* browser, content::WebContents* contents);
+// Chrome would show (or, `EXCLUSIVE_ACCESS_BUBBLE_TYPE_NONE`, remove) its exclusive-access bubble ("Press Esc to exit
+// full screen") in `browser`'s window: true when //wubble draws it and says it in its toast instead. Defined in
+// chrome/browser/ui/views/frame/browser_view.cc.
+extern bool (*g_wubble_exclusive_access)(const BrowserWindowInterface* browser, ExclusiveAccessBubbleType type);
 
 #endif  // WUBBLE_HOOKS_H_

@@ -3,18 +3,25 @@
 #include "wubble/notices.h"
 
 #include <algorithm>
+#include <iterator>
+#include <map>
 #include <string>
+#include <string_view>
 #include <utility>
 
 #include "base/base64.h"
 #include "base/functional/bind.h"
+#include "base/no_destructor.h"
+#include "base/strings/string_number_conversions.h"
 #include "base/strings/escape.h"
 #include "base/strings/strcat.h"
 #include "base/strings/utf_string_conversions.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
+#include "chrome/browser/ui/exclusive_access/exclusive_access_bubble_type.h"
 #include "chrome/browser/ui/thumbnails/thumbnail_tab_helper.h"
 #include "components/tabs/public/tab_interface.h"
+#include "components/zoom/zoom_controller.h"
 #include "components/url_formatter/url_formatter.h"
 #include "content/public/browser/web_contents.h"
 #include "ui/events/event.h"
@@ -68,9 +75,55 @@ void Hovered(WubbleHostView& host, tabs::TabInterface& tab, const GURL& url) {
                     .Set("now", NowMs()));
 }
 
+// `text` in `host`'s window's toast (Action::ShowToast): the one toast of wubble.
+void Say(WubbleHostView& host, std::string text) {
+  Store::Of(host.browser()->GetProfile())
+      .Dispatch(Action("ShowToast").Set("window", host.window()).Set("text", std::move(text)).Set("now", NowMs()));
+}
+
+// What Chrome's exclusive-access bubble says, by its type (0.6.6's screen.rs: "Press Esc to exit full screen"; the
+// others are Chrome's own words, IDS_FULLSCREEN_*); a type not here (NONE) says nothing.
+struct Exclusive {
+  ExclusiveAccessBubbleType type;
+  std::string_view text;
+};
+constexpr Exclusive kExclusive[] = {
+    {EXCLUSIVE_ACCESS_BUBBLE_TYPE_FULLSCREEN_EXIT_INSTRUCTION, "Press Esc to exit full screen"},
+    {EXCLUSIVE_ACCESS_BUBBLE_TYPE_EXTENSION_FULLSCREEN_EXIT_INSTRUCTION, "Press Esc to exit full screen"},
+    {EXCLUSIVE_ACCESS_BUBBLE_TYPE_BROWSER_FULLSCREEN_EXIT_INSTRUCTION, "Press F11 to exit full screen"},
+    {EXCLUSIVE_ACCESS_BUBBLE_TYPE_KEYBOARD_LOCK_EXIT_INSTRUCTION, "Hold Esc to exit full screen"},
+    {EXCLUSIVE_ACCESS_BUBBLE_TYPE_FULLSCREEN_POINTERLOCK_EXIT_INSTRUCTION, "Press Esc to exit full screen and show your cursor"},
+    {EXCLUSIVE_ACCESS_BUBBLE_TYPE_POINTERLOCK_EXIT_INSTRUCTION, "Press Esc to show your cursor"},
+};
+
 }  // namespace
 
 void StartNotices() {
+  // The zoom a key set, as 0.6.6's toast said it: "110%".
+  g_wubble_zoomed = [](BrowserWindowInterface* browser, content::WebContents* contents) {
+    WubbleHostView* host = WubbleHostView::ForBrowser(browser);
+    zoom::ZoomController* zoom = zoom::ZoomController::FromWebContents(contents);
+    if (host && zoom) {
+      Say(*host, base::StrCat({base::NumberToString(zoom->GetZoomPercent()), "%"}));
+    }
+  };
+  // Chrome asks for its bubble again as the page's state moves (a type, then the same, then none): the toast says it
+  // once per type, and the window's last type is forgotten when the bubble would go.
+  g_wubble_exclusive_access = [](const BrowserWindowInterface* browser, ExclusiveAccessBubbleType type) {
+    WubbleHostView* host = WubbleHostView::ForBrowser(browser);
+    if (!host) {
+      return false;
+    }
+    static base::NoDestructor<std::map<int, ExclusiveAccessBubbleType>> said;
+    const auto row = std::ranges::find(kExclusive, type, &Exclusive::type);
+    if (row == std::end(kExclusive)) {
+      said->erase(host->window());
+    } else if (auto [at, added] = said->try_emplace(host->window(), type); added || at->second != type) {
+      at->second = type;
+      Say(*host, std::string(row->text));
+    }
+    return true;
+  };
   g_wubble_target_url = [](content::WebContents* source, const GURL& url) {
     auto [tab, host] = HostOf(source);
     if (host) {
