@@ -845,6 +845,8 @@ Result WubbleHostView::Call(std::string_view op, const base::DictValue& args) {
              "ToggleFolder",   "Unsplit",       "VideoCommand",   "VideoPointer",
              // the tab list's tools (//wubble/sites.h has tidy's own op, tabs.tidy)
              "CloseDuplicates", "MenuPick",     "OpenMenu",       "RenameFolder",  "ToggleMute",   "ToggleMuteSite",
+             // a drag dropped onto a line: a folder of two rows, or into a folder (reduce/tabs.rs drop_onto)
+             "DropOnto",
              // the notices and touch input (notices.rs): where the pointer is, a toast's answer
              "DismissHover",   "Hover",         "Pointer",        "SidebarScroll", "ToastAnswered",
              // Boosts (boosting.rs)

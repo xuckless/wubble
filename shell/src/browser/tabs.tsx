@@ -9,6 +9,11 @@
 // its sound mark mutes or unmutes it (onMute); a folder the store renames (`renaming`) shows its name in a field.
 // The tab peek (onHover) reports the pointer to the store (notices.tsx hoverOn), which decides when the peek shows.
 // Touch-sized (`touch`, the store's) rows are 43 high.
+// A line dragged over another's middle drops onto it (onDropOnto, the store's DropOnto: a row onto a row makes a folder of
+// both, anything onto a folder goes in); the line under it rises and tints while it would. Folders as Discord's server
+// folders (wubble, owner 2026-12-09): an open folder's lines sit in a tinted rounded strip; on the rail a closed folder
+// is a tile of its first four favicons, an open one its glyph; on the extended sidebar a closed folder's row lists its
+// tabs' favicons, as many as fit, then +N.
 /**
  * The tab list. Every row sits on its own spring at slot·pitch, so closing, opening and reordering
  * all settle the same way. The active indicator follows on the follow spring and stretches along
@@ -16,11 +21,12 @@
  */
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { K, LIST_CALM, Loop, Stretch, clamp, spring, squashOf, step, type Spring } from '../core/physics';
-import { chrome, space } from '../core/tokens';
+import { chrome, size, space } from '../core/tokens';
 import { Favicon, Icon, SPACE_ICONS } from './icons';
 import { PAGE_TITLES, pageOf, type Item, type Space, type Tab } from './model';
 import '../pages/touch.css';
 import './tab-marks.css';
+import './folders.css';
 
 /** A row's title: our pages by the design's names, else the page's, else its address. */
 export const titleOf = (tab: Tab | undefined) => {
@@ -35,19 +41,55 @@ const TABS = {
   lift: 1.025,          // a dragged row grows a little and casts a shadow
   dragStart: 6,         // px before a press becomes a drag
   exitMs: 190,          // closing row leaves 20% faster than rows enter (240)
+  onto: 0.25,           // of a pitch either side of a line's middle: a drop there goes onto the line, not beside it
+  into: 0.9,            // a dragged line over a line it drops onto shrinks, as going in…
+  host: 1.04,           // …and that line grows to take it
+  tile: 4,              // favicons on a closed folder's rail tile (2×2)
 } as const;
+/** A closed folder's favicons on the extended sidebar: their size and gap, px. */
+const FACE = { size: size.iconSm, gap: space[2] } as const;
 
 interface RowAnim { y: Spring; s: Spring; el: HTMLElement | null }
 
 /** A line's key: rows and folders have ids of their own kind. */
 const keyOf = (item: Item) => item.kind === 'row' ? `r${item.tab.id}` : `f${item.id}`;
 
-export function TabList({ items, active, rail, touch, onPick, onClose, onDrop, onToggle, onMenu, onMute, onRename, onHover, renaming, accent, split }: {
+/** The lines under `visible[i]` when it is a folder (the open ones' lines follow it, one level deeper). */
+const inside = (visible: Item[], i: number) => {
+  const end = visible.findIndex((t, j) => j > i && t.depth <= visible[i].depth);
+  return visible.slice(i + 1, end < 0 ? visible.length : end);
+};
+/** Whether `item` can be dropped onto `target` (the store's DropOnto: rows onto rows, anything onto a folder but itself
+ *  or one inside it). */
+const takes = (visible: Item[], item: Item, target: Item) => target.kind === 'folder'
+  ? target !== item && !(item.kind === 'folder' && inside(visible, visible.indexOf(item)).includes(target))
+  : item.kind === 'row';
+
+/** A closed folder's favicons on the extended sidebar: as many as the row has room for, the last slot "+N" when some
+ *  don't fit. */
+function FolderFaces({ tabs }: { tabs: Tab[] }) {
+  const el = useRef<HTMLSpanElement>(null);
+  const [room, setRoom] = useState(0);
+  useLayoutEffect(() => {
+    const watch = new ResizeObserver(([e]) => setRoom(e.contentRect.width));
+    watch.observe(el.current!);
+    return () => watch.disconnect();
+  }, []);
+  const fit = Math.floor((room + FACE.gap) / (FACE.size + FACE.gap));
+  const shown = tabs.length > fit ? Math.max(0, fit - 1) : tabs.length;
+  return <span class="wb-folder-faces" ref={el} aria-hidden="true">
+    {tabs.slice(0, shown).map(t => <Favicon key={t.id} tab={t} size="sm" />)}
+    {fit > 0 && shown < tabs.length && <span class="wb-folder-more">+{tabs.length - shown}</span>}
+  </span>;
+}
+
+export function TabList({ items, active, rail, touch, onPick, onClose, onDrop, onDropOnto, onToggle, onMenu, onMute, onRename, onHover, renaming, accent, split }: {
   /** the rows of the Space's split, marked */
   split?: number[]; items: Item[]; active: number | null; rail: boolean; touch: boolean; accent: string;
   /** the folder whose name is being edited */
   renaming: number | null;
   onPick(row: number): void; onClose(row: number): void; onDrop(item: Item, target: Item, down: boolean): void; onToggle(folder: number): void;
+  onDropOnto(item: Item, target: Item): void;
   onMenu(target: { Row: number } | { Folder: number }, at: { x: number; y: number }): void; onMute(tab: Tab): void; onRename(folder: number, name: string): void;
   /** the pointer is on row `id` (`el`), on none, or pressed (`'press'`: a drag, a pick, a menu take the peek away) */
   onHover?(t: { id: number; el: Element } | null | 'press'): void;
@@ -59,7 +101,11 @@ export function TabList({ items, active, rail, touch, onPick, onClose, onDrop, o
   const ind = useRef<HTMLDivElement>(null);
   const indY = useRef(spring(0));
   const stretch = useRef(new Stretch());
-  const drag = useRef<null | { key: string; from: number; to: number; y0: number; start: number; moved: boolean; pointer: number }>(null);
+  /** a press, a drag once it `moved`: the slot it makes room at (`to`), or the line it would drop onto (`onto`, a key) */
+  const drag = useRef<null | { key: string; from: number; to: number; onto: string | null; y0: number; start: number; moved: boolean; pointer: number }>(null);
+  const [ontoKey, setOntoKey] = useState<string | null>(null);
+  /** each open folder's strip, by the folder's key */
+  const strips = useRef(new Map<string, HTMLDivElement | null>());
   const [closing, setClosing] = useState<number[]>([]);
   const [dragKey, setDragKey] = useState<string | null>(null);
   const isClosing = (item: Item) => item.kind === 'row' && closing.includes(item.tab.id);
@@ -80,6 +126,8 @@ export function TabList({ items, active, rail, touch, onPick, onClose, onDrop, o
   };
 
   const visibleRef = useRef(visible); visibleRef.current = visible;
+  const open = visible.flatMap((t, i) => t.kind === 'folder' && !t.collapsed ? [{ key: keyOf(t), depth: t.depth, lines: [t, ...inside(visible, i)].map(keyOf) }] : []);
+  const openRef = useRef(open); openRef.current = open;
   const activeKey = active === null ? null : `r${active}`;
   const activeRef = useRef(activeKey); activeRef.current = activeKey;
   const loop = useRef<Loop>();
@@ -92,8 +140,18 @@ export function TabList({ items, active, rail, touch, onPick, onClose, onDrop, o
       const dragging = d && d.moved && d.key === keyOf(t);
       if (dragging) { a.y.x = d.y0; a.y.v = 0; moving = true; }
       else moving = step(a.y, slotOf(keyOf(t)) * pitchRef.current, K.follow[0], 26, dt) || moving;
-      moving = step(a.s, dragging ? TABS.lift : 1, 500, 30, dt) || moving;
+      const scale = dragging ? (d.onto ? TABS.into : TABS.lift) : d?.onto === keyOf(t) ? TABS.host : 1;
+      moving = step(a.s, scale, 500, 30, dt) || moving;
       a.el.style.transform = `translate3d(0, ${a.y.x.toFixed(2)}px, 0) scale(${a.s.x.toFixed(4)})`;
+    }
+    // an open folder's strip spans its lines where their springs are (a dragged one rides the pointer, not the strip)
+    for (const f of openRef.current) {
+      const el = strips.current.get(f.key);
+      const ys = f.lines.filter(k => !(d?.moved && d.key === k)).map(k => anim.current.get(k)?.y.x).filter(y => y !== undefined);
+      if (!el || !ys.length) continue;
+      const top = Math.min(...ys) - chrome.rowGap, bottom = Math.max(...ys) + pitchRef.current;
+      el.style.transform = `translate3d(0, ${top.toFixed(2)}px, 0)`;
+      el.style.height = `${(bottom - top).toFixed(2)}px`;
     }
     // indicator: follow + stretch; while dragging the active row it rides with it; none while the selection is elsewhere
     const at = activeRef.current === null ? -1 : slotOf(activeRef.current);
@@ -126,7 +184,7 @@ export function TabList({ items, active, rail, touch, onPick, onClose, onDrop, o
     onHover?.('press');
     if (e.button === 1 && item.kind === 'row') { e.preventDefault(); close(item.tab.id); return; } // middle click closes
     if (e.button !== 0 || (e.target as HTMLElement).closest('.wb-tab-x, .wb-tab-sound, .wb-tab-badge-sound, .wb-tab-rename')) return;
-    drag.current = { key: keyOf(item), from: i, to: i, y0: i * pitchRef.current, start: e.clientY, moved: false, pointer: e.pointerId };
+    drag.current = { key: keyOf(item), from: i, to: i, onto: null, y0: i * pitchRef.current, start: e.clientY, moved: false, pointer: e.pointerId };
   };
   const move = (e: PointerEvent) => {
     const d = drag.current;
@@ -137,24 +195,39 @@ export function TabList({ items, active, rail, touch, onPick, onClose, onDrop, o
     // 1:1 inside the list, rubber-banded past its ends
     const raw = d.from * pitchRef.current + dy, max = (visible.length - 1) * pitchRef.current;
     d.y0 = raw < 0 ? -18 * (1 - 1 / (-raw / 18 + 1)) : raw > max ? max + 18 * (1 - 1 / ((raw - max) / 18 + 1)) : raw;
-    d.to = clamp(Math.round(d.y0 / pitchRef.current), 0, visible.length - 1);
+    // over another line's middle it drops onto that line (if it takes it); past the middle, away from the gap, the line
+    // makes room; on the near side nothing changes yet
+    const at = d.y0 / pitchRef.current, slot = clamp(Math.round(at), 0, visible.length - 1);
+    d.onto = null;
+    if (slot !== d.to) {
+      const others = visible.filter((_, j) => j !== d.from), line = others[slot < d.to ? slot : slot - 1];
+      const past = (at - slot) * Math.sign(slot - d.to);
+      if (past > TABS.onto || !takes(visible, visible[d.from], line)) d.to = slot;
+      else if (past >= -TABS.onto) d.onto = keyOf(line);
+    }
+    setOntoKey(d.onto);
     loop.current!.kick();
   };
   const up = (item: Item) => {
     const d = drag.current;
     drag.current = null;
-    setDragKey(null);
+    setDragKey(null); setOntoKey(null);
     if (!d) return;
-    if (d.moved) { if (d.to !== d.from) onDrop(visible[d.from], visible[d.to], d.to > d.from); loop.current!.kick(); }
-    else press(item);
+    const target = d.onto && visible.find(t => keyOf(t) === d.onto);
+    if (!d.moved) press(item);
+    else if (target) onDropOnto(visible[d.from], target);
+    else if (d.to !== d.from) onDrop(visible[d.from], visible[d.to], d.to > d.from);
+    loop.current!.kick();
   };
 
   // rows move to their touch-sized slots and back
   useEffect(() => loop.current!.kick(), [touch]);
   // the rule under the pinned rows
   const pinned = visible.filter(i => i.pinned).length;
-  return <div class={`wb-tabs${rail ? ' wb-tabs-rail' : ''}${touch ? ' wb-tabs-touch' : ''}`} onPointerLeave={() => onHover?.(null)} style={{ height: Math.max(0, items.length * pitchRef.current - chrome.rowGap) }} role="tablist" aria-orientation="vertical" aria-label="Tabs">
-    <div class="wb-tab-ind" ref={ind} aria-hidden="true" style={{ ['--wb-accent' as string]: accent }} />
+  return <div class={`wb-tabs${rail ? ' wb-tabs-rail' : ''}${touch ? ' wb-tabs-touch' : ''}`} onPointerLeave={() => onHover?.(null)} style={{ height: Math.max(0, items.length * pitchRef.current - chrome.rowGap), ['--wb-accent' as string]: accent }} role="tablist" aria-orientation="vertical" aria-label="Tabs">
+    {open.map(f => <div key={f.key} class="wb-folder-strip" aria-hidden="true" ref={el => { strips.current.set(f.key, el); }}
+      style={rail ? undefined : { left: `${f.depth * space[5]}px` }} />)}
+    <div class="wb-tab-ind" ref={ind} aria-hidden="true" />
     {pinned > 0 && pinned < visible.length && <div class="wb-tabs-rule" aria-hidden="true" style={{ transform: `translateY(${pinned * pitchRef.current - chrome.rowGap / 2 - 1}px)` }} />}
     {items.map((item, i) => {
       const key = keyOf(item), on = key === activeKey, title = item.kind === 'row' ? titleOf(item.tab) : item.name;
@@ -162,10 +235,10 @@ export function TabList({ items, active, rail, touch, onPick, onClose, onDrop, o
       const row = item.kind === 'row' ? item.tab : null, marks = row?.marks;
       const sound = marks?.sound === 'Muted' ? 'muted' : marks?.sound === 'Playing' ? 'speaker' : null;
       return <div key={key} ref={el => { let a = anim.current.get(key); if (!a) { a = { y: spring(i * pitchRef.current), s: spring(1), el: null }; anim.current.set(key, a); } a.el = el; if (el) el.style.transform = `translate3d(0, ${a.y.x.toFixed(2)}px, 0)`; }}
-        class={`wb-tab${on ? ' wb-tab-on' : ''}${isClosing(item) ? ' wb-tab-closing' : ''}${dragKey === key ? ' wb-tab-drag' : ''}${item.pinned ? ' wb-tab-pinned' : ''}${item.kind === 'folder' ? ' wb-tab-folder' : ''}`}
+        class={`wb-tab${on ? ' wb-tab-on' : ''}${isClosing(item) ? ' wb-tab-closing' : ''}${dragKey === key ? ' wb-tab-drag' : ''}${item.pinned ? ' wb-tab-pinned' : ''}${item.kind === 'folder' ? ' wb-tab-folder' : ''}${ontoKey === key ? ' wb-tab-onto' : ''}`}
         style={indent} role="tab" aria-selected={on} aria-expanded={item.kind === 'folder' ? !item.collapsed : undefined} aria-label={rail ? title : undefined} tabIndex={on ? 0 : -1} data-squeeze=""
         onContextMenu={e => { e.preventDefault(); onHover?.('press'); onMenu(item.kind === 'row' ? { Row: item.tab.id } : { Folder: item.id }, { x: e.clientX, y: e.clientY }); }}
-        onPointerDown={e => down(e, visible.indexOf(item), item)} onPointerMove={move} onPointerUp={() => up(item)} onPointerCancel={() => { drag.current = null; setDragKey(null); }}
+        onPointerDown={e => down(e, visible.indexOf(item), item)} onPointerMove={move} onPointerUp={() => up(item)} onPointerCancel={() => { drag.current = null; setDragKey(null); setOntoKey(null); }}
         onPointerEnter={e => { if (e.pointerType !== 'touch' && !drag.current) onHover?.(item.kind === 'row' ? { id: item.tab.id, el: e.currentTarget } : null); }}
         onKeyDown={e => {
           if ((e.target as HTMLElement).closest('.wb-tab-rename')) return;
@@ -173,11 +246,13 @@ export function TabList({ items, active, rail, touch, onPick, onClose, onDrop, o
           if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); press(item); }
           if ((e.key === 'Delete' || e.key === 'Backspace') && item.kind === 'row') close(item.tab.id);
         }}>
-        <span class="wb-tab-icon">{item.kind === 'row' ? <Favicon tab={item.tab} /> : <Icon name={item.collapsed ? 'folder' : 'folderOpen'} />}
+        {rail && item.kind === 'folder' && item.collapsed
+          ? <span class="wb-folder-tile">{item.tabs.slice(0, TABS.tile).map(t => <Favicon key={t.id} tab={t} size="sm" />)}</span>
+          : <span class="wb-tab-icon">{item.kind === 'row' ? <Favicon tab={item.tab} /> : <Icon name={item.collapsed ? 'folder' : 'folderOpen'} />}
           {rail && sound && <button class="wb-tab-badge wb-tab-badge-sound" tabIndex={-1} aria-label={marks!.label ?? undefined} title={marks!.label ?? undefined}
             onClick={e => { e.stopPropagation(); onMute(row!); }}><Icon name={sound} size="xs" /></button>}
           {marks?.agent && <span class="wb-tab-badge wb-tab-badge-agent" title="An agent is using this tab"><Icon name="sparkle" size="xs" /></span>}
-        </span>
+        </span>}
         {!rail && (item.kind === 'folder' && renaming === item.id
           ? <input class="wb-tab-rename" value={item.name} aria-label="Folder name" ref={el => { if (el && document.activeElement !== el) { el.focus(); el.select(); } }}
             onKeyDown={e => {
@@ -189,6 +264,7 @@ export function TabList({ items, active, rail, touch, onPick, onClose, onDrop, o
             }}
             onBlur={e => onRename(item.id, e.currentTarget.value)} />
           : <span class="wb-tab-title">{title}</span>)}
+        {!rail && item.kind === 'folder' && item.collapsed && renaming !== item.id && <FolderFaces tabs={item.tabs} />}
         {!rail && sound && <button class="wb-tab-sound" tabIndex={-1} aria-label={marks!.label ?? undefined} title={marks!.label ?? undefined}
           onClick={e => { e.stopPropagation(); onMute(row!); }}><Icon name={sound} /></button>}
         {!rail && item.kind === 'row' && split?.includes(item.tab.id) && <span class="wb-tab-split" title="In split view"><Icon name="split" size="sm" /></span>}

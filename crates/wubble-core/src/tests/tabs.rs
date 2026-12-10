@@ -568,3 +568,213 @@ fn a_menu_closes_the_other_transient_surfaces_and_escape_closes_it() {
     reduce(&mut s, surface(Surface::Menu, SurfaceEvent::Closed));
     assert!(s.session.menus.is_empty());
 }
+
+/// A sidebar drop of `node` onto `onto`, in `W`.
+fn drop_onto(node: Node, onto: Node) -> A {
+    A::DropOnto {
+        window: W,
+        node,
+        onto,
+    }
+}
+
+#[test]
+fn a_drop_onto_a_line_makes_or_fills_a_folder() {
+    // Space 1: pinned p and folder H(h), unpinned a b c and folder F(e, G(g)), essential x.
+    let start = "p H(h) | a b c F(e G(g)) | x";
+    let world = || {
+        let (mut s, [a, b, c, _]) = world();
+        let p = add(&mut s, Place::Pinned(S1), "https://p.test/", true);
+        let fh = add_folder(&mut s, Place::Pinned(S1));
+        let h = add(&mut s, Place::Folder(fh), "https://h.test/", true);
+        let ff = add_folder(&mut s, Place::Tabs(S1));
+        let e = add(&mut s, Place::Folder(ff), "https://e.test/", true);
+        let fg = add_folder(&mut s, Place::Folder(ff));
+        let g = add(&mut s, Place::Folder(fg), "https://g.test/", true);
+        let essentials = Place::Essentials(s.saved.space(S1).unwrap().container.clone());
+        let x = add(&mut s, essentials, "https://x.test/", true);
+        for (f, name) in [(fh, "H"), (ff, "F"), (fg, "G")] {
+            s.saved.folders.get_mut(&f).unwrap().name = name.into();
+        }
+        let rows = [
+            (a, "a"),
+            (b, "b"),
+            (c, "c"),
+            (e, "e"),
+            (g, "g"),
+            (h, "h"),
+            (p, "p"),
+            (x, "x"),
+        ];
+        (s, BTreeMap::from(rows))
+    };
+    /// A Space's lists as letters, folders as `name(children)`.
+    fn sketch(s: &State, names: &BTreeMap<ItemId, &str>, nodes: &[Node]) -> String {
+        let line = |n: &Node| match n {
+            Node::Row(r) => names[r].to_string(),
+            Node::Folder(f) => {
+                let f = &s.saved.folders[f];
+                format!("{}({})", f.name, sketch(s, names, &f.children))
+            }
+        };
+        nodes.iter().map(line).collect::<Vec<_>>().join(" ")
+    }
+    let space = |s: &State, names: &BTreeMap<ItemId, &str>| {
+        let sp = s.saved.space(S1).unwrap();
+        let essentials = s
+            .saved
+            .list(&Place::Essentials(sp.container.clone()))
+            .unwrap();
+        let [pinned, tabs, essentials] =
+            [&sp.pinned, &sp.tabs, essentials].map(|l| sketch(s, names, l));
+        format!("{pinned} | {tabs} | {essentials}")
+    };
+    use SidebarMode::{Extended, Rail};
+    // (case, sidebar, dragged, onto, Space 1 after, a new folder named to edit)
+    for (name, mode, node, onto, want, renames) in [
+        (
+            "a row onto a row below: a folder of both where that row was",
+            Extended,
+            "b",
+            "c",
+            "p H(h) | a New folder(c b) F(e G(g)) | x",
+            true,
+        ),
+        (
+            "a row onto a row above",
+            Extended,
+            "c",
+            "a",
+            "p H(h) | New folder(a c) b F(e G(g)) | x",
+            true,
+        ),
+        (
+            "in the rail the folder is made unnamed to edit",
+            Rail,
+            "b",
+            "c",
+            "p H(h) | a New folder(c b) F(e G(g)) | x",
+            false,
+        ),
+        ("a row onto itself", Extended, "b", "b", start, false),
+        (
+            "a row onto a folder goes in last",
+            Extended,
+            "a",
+            "F",
+            "p H(h) | b c F(e G(g) a) | x",
+            false,
+        ),
+        (
+            "a row onto a folder in a folder",
+            Extended,
+            "a",
+            "G",
+            "p H(h) | b c F(e G(g a)) | x",
+            false,
+        ),
+        (
+            "a row out of a folder onto a row",
+            Extended,
+            "e",
+            "a",
+            "p H(h) | New folder(a e) b c F(G(g)) | x",
+            true,
+        ),
+        (
+            "a pinned row onto an unpinned row is unpinned",
+            Extended,
+            "p",
+            "a",
+            "H(h) | New folder(a p) b c F(e G(g)) | x",
+            true,
+        ),
+        (
+            "an unpinned row onto a pinned row is pinned",
+            Extended,
+            "a",
+            "p",
+            "New folder(p a) H(h) | b c F(e G(g)) | x",
+            true,
+        ),
+        (
+            "an essential onto a row",
+            Extended,
+            "x",
+            "a",
+            "p H(h) | New folder(a x) b c F(e G(g)) | ",
+            true,
+        ),
+        (
+            "a row onto an essential: the essentials hold rows only",
+            Extended,
+            "a",
+            "x",
+            start,
+            false,
+        ),
+        (
+            "a folder onto a folder nests, as the store's folders do",
+            Extended,
+            "F",
+            "H",
+            "p H(h F(e G(g))) | a b c | x",
+            false,
+        ),
+        (
+            "a folder onto a folder inside it",
+            Extended,
+            "F",
+            "G",
+            start,
+            false,
+        ),
+        ("a folder onto itself", Extended, "F", "F", start, false),
+        ("a folder onto a row", Extended, "F", "a", start, false),
+    ] {
+        let (mut s, names) = world();
+        s.saved.sidebar.mode = mode;
+        let folders: BTreeMap<_, _> = s
+            .saved
+            .folders
+            .iter()
+            .map(|(f, d)| (d.name.clone(), *f))
+            .collect();
+        let node_of = |n: &str| match folders.get(n) {
+            Some(f) => Node::Folder(*f),
+            None => Node::Row(*names.iter().find(|(_, l)| **l == n).unwrap().0),
+        };
+        assert_eq!(space(&s, &names), start, "{name}: the world");
+        let fx = reduce(&mut s, drop_onto(node_of(node), node_of(onto)));
+        assert_eq!(space(&s, &names), want, "{name}");
+        assert_eq!(fx.contains(&E::Persist), want != start, "{name}: saved");
+        let renaming = s
+            .session
+            .renaming
+            .get(&W)
+            .map(|f| s.saved.folders[f].name.as_str());
+        assert_eq!(
+            renaming,
+            renames.then_some("New folder"),
+            "{name}: renaming"
+        );
+    }
+}
+
+#[test]
+fn a_drop_onto_a_row_at_the_deepest_level_makes_no_folder() {
+    let (mut s, [a, b, ..]) = world();
+    let mut place = Place::Tabs(S1);
+    for _ in 0..MAX_FOLDER_DEPTH {
+        place = Place::Folder(add_folder(&mut s, place));
+    }
+    let into = A::Move {
+        node: Node::Row(b),
+        to: place.clone(),
+        index: 0,
+    };
+    reduce(&mut s, into);
+    assert_eq!(reduce(&mut s, drop_onto(Node::Row(a), Node::Row(b))), []);
+    assert_eq!(s.saved.locate(Node::Row(b)), Some((place, 0)));
+    assert!(s.session.renaming.is_empty());
+}
