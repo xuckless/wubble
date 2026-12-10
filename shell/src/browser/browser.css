@@ -76,14 +76,20 @@
 /* tabs: rows 34, pitch 37 (the rail's tiles 43, pitch 46) */
 .wb-tabs-wrap { display: flex; flex-direction: column; gap: var(--wb-s-2); min-height: 0; flex: 1 1 auto !important; overflow: hidden; }
 .wb-tabs { position: relative; flex: none; }
-.wb-tab-ind { position: absolute; left: 0; right: 0; top: 0; height: var(--wb-row); border-radius: var(--wb-r-md); pointer-events: none;
-  background: rgb(255 255 255 / .12); box-shadow: inset 0 1px 0 rgb(255 255 255 / .2), inset 0 0 0 1px rgb(255 255 255 / .06), var(--wb-shadow-1); }
+.wb-tab-ind { position: absolute; left: 0; right: 0; top: 0; height: var(--wb-row); border-radius: var(--wb-r-md); pointer-events: none; }
 .wb-tab { position: absolute; left: 0; right: 0; top: 0; height: var(--wb-row); display: flex; align-items: center; gap: var(--wb-s-4); padding: 0 var(--wb-s-3) 0 var(--wb-s-4); border-radius: var(--wb-r-md);
   color: #C3C8D4; font-size: var(--wb-t-body); cursor: default; transform-origin: 50% 50%; outline-offset: -2px; animation: wb-in .24s var(--wb-ease-out) backwards; }
 .wb-tab:hover { background: rgb(255 255 255 / .045); }
 .wb-tab-on { color: var(--wb-ink); }
 .wb-tab-on:hover { background: transparent; }
-.wb-tab-drag { z-index: 2; background: rgb(255 255 255 / .1); box-shadow: var(--wb-shadow-2); cursor: grabbing; }
+/* a held row is a lifted tile: its fill over the shell's opaque colour (as the drag ghost, tab-drag.css), so the rows it
+   passes over don't show through (over the hover rules, which would leave it see-through) */
+.wb-tab.wb-tab-drag { z-index: 2; background: linear-gradient(var(--wb-tab-fill, rgb(255 255 255 / .1)) 0 0) var(--wb-shell);
+  box-shadow: var(--wb-shadow-2); cursor: grabbing; --wb-tab-lift: var(--wb-shadow-2); }
+/* the selection's mark: the indicator, or the held active row itself (tabs.tsx), lifted while held */
+.wb-tab-ind, .wb-tab-on.wb-tab-drag { --wb-tab-fill: rgb(255 255 255 / .12);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .2), inset 0 0 0 1px rgb(255 255 255 / .06), var(--wb-tab-lift, var(--wb-shadow-1)); }
+.wb-tab-ind { background: var(--wb-tab-fill); }
 .wb-tab-closing { animation: wb-tab-out .19s var(--wb-ease-in-out) forwards; pointer-events: none; }
 @keyframes wb-tab-out { to { opacity: 0; filter: blur(3px); scale: .94; } }
 .wb-tab-icon { width: var(--wb-icon); height: var(--wb-icon); flex: none; display: grid; place-items: center; }

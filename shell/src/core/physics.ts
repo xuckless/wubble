@@ -68,7 +68,12 @@ export class Stretch {
   update(value: number, dt: number, max = 0.35, full = 1500): boolean {
     const inst = Number.isNaN(this.last) ? 0 : (value - this.last) / Math.max(dt, 1e-3);
     this.last = value;
-    this.vel = this.vel * 0.6 + inst * 0.4;
+    return this.speed(inst, dt, max, full);
+  }
+  /** Feed the part's velocity (px/s) instead, where it is known: a part whose position jumps (it is measured off a
+   *  moving origin) still stretches only with its own speed. */
+  speed(velocity: number, dt: number, max = 0.35, full = 1500): boolean {
+    this.vel = this.vel * 0.6 + velocity * 0.4;
     if (Math.abs(this.vel) > 30) this.dir = Math.sign(this.vel);
     return step(this.s, 1 + Math.min(max, Math.abs(this.vel) / full), K.stretch[0], K.stretch[1], dt) || Math.abs(this.vel) > 1;
   }
