@@ -436,8 +436,12 @@ void PageTools::Capture(content::WebContents* contents, int window, int tab, con
   // What the view shows (an empty rect), or the region of it, DIPs (shot.rs RectF)
   const base::DictValue* rect = name == "Region" && value ? value->GetIfDict() : nullptr;
   const auto at = [rect](std::string_view key) { return static_cast<float>(rect->FindDouble(key).value_or(0)); };
-  const gfx::Rect region = rect ? gfx::ToEnclosingRect(gfx::RectF(at("x"), at("y"), at("w"), at("h"))) : gfx::Rect();
+  gfx::Rect region = rect ? gfx::ToEnclosingRect(gfx::RectF(at("x"), at("y"), at("w"), at("h"))) : gfx::Rect();
   content::RenderWidgetHostView* view = contents->GetRenderWidgetHostView();
+  // a video's box (the strip's frame) can reach past the view: only what is in it is copied
+  if (view && rect) {
+    region.Intersect(gfx::Rect(view->GetViewBounds().size()));
+  }
   if (!view || !view->IsSurfaceAvailableForCopy() || (name == "Region" && region.IsEmpty())) {
     std::move(done).Run(SkBitmap());
     return;
