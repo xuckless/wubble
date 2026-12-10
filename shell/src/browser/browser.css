@@ -74,7 +74,9 @@
 .wb-space-name span { display: inline-block; }
 
 /* tabs: rows 34, pitch 37 (the rail's tiles 43, pitch 46) */
-.wb-tabs-wrap { display: flex; flex-direction: column; gap: var(--wb-s-2); min-height: 0; flex: 1 1 auto !important; overflow: hidden; }
+/* the list's rows past its height are cut; sideways nothing is, so a tile's or a held row's shadow reaches past the rail's
+   or sidebar's edge (clip, not hidden: one axis cut leaves the other visible, and nothing scrolls it) */
+.wb-tabs-wrap { display: flex; flex-direction: column; gap: var(--wb-s-2); min-height: 0; flex: 1 1 auto !important; overflow: visible clip; }
 .wb-tabs { position: relative; flex: none; }
 .wb-tab-ind { position: absolute; left: 0; right: 0; top: 0; height: var(--wb-row); border-radius: var(--wb-r-md); pointer-events: none; }
 .wb-tab { position: absolute; left: 0; right: 0; top: 0; height: var(--wb-row); display: flex; align-items: center; gap: var(--wb-s-4); padding: 0 var(--wb-s-3) 0 var(--wb-s-4); border-radius: var(--wb-r-md);
