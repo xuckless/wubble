@@ -446,7 +446,7 @@ class Bookmark final : public Pending {
     }
     const bookmarks::BookmarkNode* chosen = bookmarks::GetBookmarkNodeByID(model, reply.folder);
     const bookmarks::BookmarkNode* parent =
-        chosen && bookmarks::PruneFoldersForDisplay(model, chosen) ? chosen
+        chosen && !bookmarks::PruneFoldersForDisplay(model, chosen) ? chosen
                                                                    : bookmarks::GetParentForNewNodes(model, url_);
     const std::u16string name = reply.text.empty() ? title_ : reply.text;
     if (const bookmarks::BookmarkNode* bookmark = model->GetMostRecentlyAddedUserNodeForURL(url_)) {
@@ -476,11 +476,11 @@ class Bookmark final : public Pending {
   const std::u16string title_;
 };
 
-// Chrome's folders the sheet offers (visible, not managed: PruneFoldersForDisplay), flattened in the tree's order.
+// Chrome's folders the sheet offers (visible, not managed: what PruneFoldersForDisplay keeps), flattened in the tree's order.
 void AddFolders(const bookmarks::BookmarkModel* model, const bookmarks::BookmarkNode* node, int depth,
                 base::ListValue& out) {
   for (const auto& child : node->children()) {
-    if (child->is_folder() && bookmarks::PruneFoldersForDisplay(model, child.get())) {
+    if (!bookmarks::PruneFoldersForDisplay(model, child.get())) {
       out.Append(base::DictValue().Set("id", static_cast<double>(child->id())).Set("label", child->GetTitle()).Set(
           "depth", depth));
       AddFolders(model, child.get(), depth + 1, out);
