@@ -322,7 +322,14 @@ fn move_to_window_from_the_tab_menu() {
         .position(|l| l == "Move to Window: Work")
         .unwrap_or_else(|| panic!("{labels:?}"));
     assert!(labels.contains(&"Move to New Window".to_string()));
-    let fx = reduce(&mut s, A::MenuPick { window: W, index });
+    let fx = reduce(
+        &mut s,
+        A::MenuPick {
+            window: W,
+            index,
+            now: 0,
+        },
+    );
     assert!(
         fx.contains(&E::MoveTab {
             tab: tab(b),

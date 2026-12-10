@@ -104,7 +104,8 @@ fn to_space(
     if state.saved.space_of(&place) == Some(space) {
         return None;
     }
-    tabs::run_menu(state, window, Run::MoveToSpace { tab: row, space }, fx)
+    // a move says nothing in the toast: no clock needed
+    tabs::run_menu(state, window, Run::MoveToSpace { tab: row, space }, 0, fx)
 }
 
 /// `row` of a Space into the Space window `to` shows, selected there and the window in front;
