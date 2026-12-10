@@ -735,6 +735,108 @@ fn started_pages_take_their_space_s_selection_tint() {
 }
 
 #[test]
+fn the_page_colour_is_read_only_while_settings_shows_it() {
+    let (mut s, [a, b, c, d]) = world();
+    let colour = |on| A::SetAppearance {
+        appearance: Appearance {
+            page_colour: on,
+            ..Appearance::default()
+        },
+    };
+    let found = |row, colour: Option<&str>| A::PageColour {
+        tab: tab(row),
+        colour: colour.map(String::from),
+    };
+    let sample = |rows: &[ItemId]| -> Vec<E> {
+        let tabs = rows.iter().map(|r| E::SamplePageColour { tab: tab(*r) });
+        tabs.collect()
+    };
+    let kept = |s: &State| -> Vec<(TabId, String)> {
+        s.session.page_colours.clone().into_iter().collect()
+    };
+    type Kept<'a> = Vec<(TabId, &'a str)>;
+    let cases: Vec<(&str, A, Vec<E>, Kept)> = vec![
+        (
+            "off: a load reads nothing",
+            A::PageLoaded { tab: tab(a) },
+            vec![],
+            vec![],
+        ),
+        (
+            "off: an answer is refused",
+            found(a, Some("#abcdef")),
+            vec![],
+            vec![],
+        ),
+        (
+            "on: every web page is read",
+            colour(true),
+            [sample(&[a, b, c, d]), vec![E::Persist]].concat(),
+            vec![],
+        ),
+        (
+            "an answer is kept",
+            found(a, Some("#abcdef")),
+            vec![],
+            vec![(tab(a), "#ABCDEF")],
+        ),
+        (
+            "another",
+            found(b, Some("#000000")),
+            vec![],
+            vec![(tab(a), "#ABCDEF"), (tab(b), "#000000")],
+        ),
+        (
+            "none: an error page",
+            found(b, None),
+            vec![],
+            vec![(tab(a), "#ABCDEF")],
+        ),
+        (
+            "no colour: none",
+            found(b, Some("red")),
+            vec![],
+            vec![(tab(a), "#ABCDEF")],
+        ),
+        (
+            "a load reads it again",
+            A::PageLoaded { tab: tab(a) },
+            sample(&[a]),
+            vec![(tab(a), "#ABCDEF")],
+        ),
+        (
+            "a tab gone",
+            A::TabClosed { tab: tab(c) },
+            vec![E::Persist],
+            vec![(tab(a), "#ABCDEF")],
+        ),
+        (
+            "an answer for a tab gone",
+            found(c, Some("#111111")),
+            vec![],
+            vec![(tab(a), "#ABCDEF")],
+        ),
+        ("off: forgotten", colour(false), vec![E::Persist], vec![]),
+    ];
+    for (name, action, fx, want) in cases {
+        let got: Vec<E> = reduce(&mut s, action)
+            .into_iter()
+            .filter(|e| matches!(e, E::SamplePageColour { .. } | E::Persist))
+            .collect();
+        assert_eq!(got, fx, "{name}");
+        let want: Vec<(TabId, String)> = want.into_iter().map(|(t, c)| (t, c.into())).collect();
+        assert_eq!(kept(&s), want, "{name}");
+    }
+    // a page off the web has none
+    reduce(&mut s, colour(true));
+    reduce(&mut s, found(a, Some("#abcdef")));
+    s.session.tabs.get_mut(&tab(a)).unwrap().page.url = "chrome://settings/".into();
+    let fx = reduce(&mut s, A::PageLoaded { tab: tab(a) });
+    assert!(!fx.iter().any(|e| matches!(e, E::SamplePageColour { .. })));
+    assert!(s.session.page_colours.is_empty());
+}
+
+#[test]
 fn a_space_container_moves_its_live_tabs() {
     let (mut s, [a, b, c, _]) = world();
     let unloaded = add(&mut s, Place::Pinned(S1), "https://p.test/", false);

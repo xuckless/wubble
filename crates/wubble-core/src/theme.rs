@@ -18,7 +18,7 @@ use serde::{Deserialize, Serialize};
 use crate::action::Effect;
 use crate::dye::{dye, hex, rgb};
 use crate::palette::{Harmony, Palette};
-use crate::state::{Handle, Holder, Node, Shade, State, TabId, Theme};
+use crate::state::{Appearance, Handle, Holder, Node, Shade, State, TabId, Theme};
 use crate::url::is_web;
 
 /// A Space colour: a swatch of the editor.
@@ -171,7 +171,7 @@ pub fn selection_css(accent: &str) -> String {
 /// After every action: each document Chrome started since the store loaded (`Session::tints`, from
 /// `Action::PageStarted`) has its Space's selection tint, or none on a page that is not on the web or while Settings has
 /// it off; told again only when that changes. A row's tab takes its row's Space; an essential's, the peek's and a
-/// little window's, the Space their window shows.
+/// little window's, the Space their window shows. The page colours of tabs gone go.
 pub(crate) fn follow(state: &mut State, fx: &mut Vec<Effect>) {
     let (saved, session) = (&state.saved, &state.session);
     let wanted = |tab: &TabId| -> Option<String> {
@@ -204,6 +204,56 @@ pub(crate) fn follow(state: &mut State, fx: &mut Vec<Effect>) {
         })
         .collect();
     state.session.tints = tints;
+    let tabs = &state.session.tabs;
+    state
+        .session
+        .page_colours
+        .retain(|tab, _| tabs.contains_key(tab));
+}
+
+/// `Action::SetAppearance`: a new scheme has every page told it again (`Effect::PageTheme`); the page's colour around
+/// the page turned on has every web page's read, turned off forgets them.
+pub(crate) fn set_appearance(state: &mut State, appearance: Appearance, fx: &mut Vec<Effect>) {
+    let before = std::mem::replace(&mut state.saved.appearance, appearance);
+    let tabs = &state.session.tabs;
+    if before.scheme != appearance.scheme {
+        fx.push(Effect::PageTheme {
+            tabs: tabs.keys().copied().collect(),
+        });
+    }
+    match (before.page_colour, appearance.page_colour) {
+        (false, true) => {
+            let web = tabs.iter().filter(|(_, t)| is_web(&t.page.url));
+            fx.extend(web.map(|(tab, _)| Effect::SamplePageColour { tab: *tab }));
+        }
+        (true, false) => state.session.page_colours.clear(),
+        _ => {}
+    }
+}
+
+/// `Action::PageLoaded`: a web page's colour is read while Settings shows it around the page; a page off the web has
+/// none.
+pub(crate) fn page_loaded(state: &mut State, tab: TabId, fx: &mut Vec<Effect>) {
+    let Some(t) = state.session.tabs.get(&tab) else {
+        return;
+    };
+    if !is_web(&t.page.url) {
+        state.session.page_colours.remove(&tab);
+    } else if state.saved.appearance.page_colour {
+        fx.push(Effect::SamplePageColour { tab });
+    }
+}
+
+/// `Action::PageColour`: the colour Chrome read, or none (an error page); refused for a tab gone or while Settings has
+/// it off.
+pub(crate) fn page_colour(state: &mut State, tab: TabId, colour: Option<String>) -> Option<()> {
+    let on = state.saved.appearance.page_colour && state.session.tabs.contains_key(&tab);
+    on.then_some(())?;
+    match colour.as_deref().and_then(rgb) {
+        Some(c) => state.session.page_colours.insert(tab, hex(c)),
+        None => state.session.page_colours.remove(&tab),
+    };
+    Some(())
 }
 
 #[cfg(test)]

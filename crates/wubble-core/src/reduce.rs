@@ -1201,7 +1201,11 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
             state.session.tints.insert(tab, String::new());
             crate::pagetools::page_started(state, tab, fx)
         }
-        Action::PageLoaded { tab } => crate::pagetools::page_loaded(state, tab, fx),
+        Action::PageLoaded { tab } => {
+            crate::theme::page_loaded(state, tab, fx);
+            crate::pagetools::page_loaded(state, tab, fx)
+        }
+        Action::PageColour { tab, colour } => crate::theme::page_colour(state, tab, colour)?,
         Action::Reader { tab, event, now } => {
             crate::pagetools::reader_event(state, tab, event, now, fx)?
         }
@@ -1370,14 +1374,7 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
         Action::SetSidebarWidth { width } => {
             state.saved.sidebar.width = width.clamp(SIDEBAR_MIN, SIDEBAR_MAX)
         }
-        Action::SetAppearance { appearance } => {
-            let before = std::mem::replace(&mut state.saved.appearance, appearance);
-            // every page is told the scheme again
-            if before.scheme != appearance.scheme {
-                let tabs = state.session.tabs.keys().copied().collect();
-                fx.push(Effect::PageTheme { tabs });
-            }
-        }
+        Action::SetAppearance { appearance } => crate::theme::set_appearance(state, appearance, fx),
         Action::SetAgents { agents } => {
             // Not hosting, no agent app is connected for this profile (Chrome closes them).
             if !agents.host {

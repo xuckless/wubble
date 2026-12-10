@@ -734,6 +734,13 @@ const Store::EffectRow Store::kEffects[] = {
          PageTools::Save(store.profile_, tab ? tab->GetContents()->GetTitle() : std::u16string(), *window, *id, *output);
        }
      }},
+    // {tab}: the colour of the tab's page, answered with Action::PageColour (theme.rs page_loaded).
+    {"SamplePageColour",
+     [](Store& store, const base::DictValue& effect) {
+       if (tabs::TabInterface* tab = TabOf(store.profile_, effect)) {
+         PageTools::SampleColour(tab->GetContents(), tab->GetHandle().raw_value());
+       }
+     }},
     {"PageTheme",
      [](Store& store, const base::DictValue& effect) {
        const base::ListValue* tabs = effect.FindList("tabs");

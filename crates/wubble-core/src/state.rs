@@ -262,6 +262,8 @@ pub struct Appearance {
     pub scheme: Scheme,
     /// Text selected in pages takes the Space's accent (theme.rs `selection_css`): on, as Phi has it.
     pub selection_tint: bool,
+    /// The page's own colour (its theme-color, else its top row) rings the page instead of the Space's tint: off.
+    pub page_colour: bool,
 }
 
 impl Default for Appearance {
@@ -272,6 +274,7 @@ impl Default for Appearance {
             touch: crate::touch::Sizing::default(),
             scheme: Scheme::default(),
             selection_tint: true,
+            page_colour: false,
         }
     }
 }
@@ -577,6 +580,9 @@ pub struct Session {
     /// The selection tint each tab's document was given (`Effect::SelectionTint`, theme.rs `follow`): a document
     /// Chrome started (`Action::PageStarted`) is here, with none at first.
     pub tints: BTreeMap<TabId, String>,
+    /// Each web page's colour as Chrome found it (`Action::PageColour`), while Settings shows it around the page;
+    /// kept across a navigation until the new page's.
+    pub page_colours: BTreeMap<TabId, String>,
     /// Reader mode, link hints, screenshots and toasts (`pagetools.rs`).
     pub pagetools: Tools,
     /// The media downloader: each tab's streams, the downloads, what the controls show.
