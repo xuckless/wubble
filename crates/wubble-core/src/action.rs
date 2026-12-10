@@ -101,6 +101,10 @@ pub enum Action {
         now: u64,
         #[serde(default)]
         agent: bool,
+        /// It opened in a little window (a popup a page made with `window.open`): its holder is
+        /// that window, as for a page another app opened there.
+        #[serde(default)]
+        little: bool,
     },
     /// Chrome's session restore brought back a tab the host had stamped with `row`.
     TabRestored {

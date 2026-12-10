@@ -171,6 +171,7 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
             active,
             now,
             agent,
+            little,
         } => {
             if state.session.tabs.contains_key(&tab) {
                 return None;
@@ -192,7 +193,7 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
                     fx.push(Effect::CloseTab { tab });
                     return None;
                 }
-                None if opener == Some(Holder::LittleWindow) => Holder::LittleWindow,
+                None if little || opener == Some(Holder::LittleWindow) => Holder::LittleWindow,
                 None => {
                     // An agent session's tab is a row of the Agent space.
                     let agent = agent.then(|| agent_space(state));
@@ -301,6 +302,7 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
                         active: true,
                         now,
                         agent: false,
+                        little: false,
                     };
                     apply(state, opened, fx)?
                 }
