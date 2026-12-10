@@ -3999,6 +3999,35 @@ fn stop_agents_ends_connections_and_refuses_asks() {
     );
     assert!(s.session.connections.is_empty() && s.session.asks.is_empty());
     assert!(s.saved.agents.host, "the setting stays on");
+    // a page's question is not an agent's: it stays, and so does its sheet
+    let asked = |ask| A::AgentAsked {
+        ask,
+        client: "x".into(),
+        window: W,
+        asking: Asking::default(),
+    };
+    reduce(&mut s, asked(8));
+    let page = A::SheetAsked {
+        ask: 9,
+        window: W,
+        question: Question::default(),
+    };
+    reduce(&mut s, page);
+    let fx = reduce(&mut s, A::StopAgents);
+    let refused = E::AnswerAgent {
+        ask: 8,
+        allow: false,
+        login: None,
+    };
+    assert_eq!(fx, [refused, E::StopAgents]);
+    assert_eq!(
+        s.session.asks.iter().map(|a| a.ask).collect::<Vec<_>>(),
+        [9]
+    );
+    assert_eq!(
+        s.session.surfaces[&W].get(&Surface::Sheet).copied(),
+        Some(Phase::Opening)
+    );
 }
 
 #[test]

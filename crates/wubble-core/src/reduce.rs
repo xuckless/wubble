@@ -1431,7 +1431,12 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
                 return None;
             }
             state.session.connections.clear();
-            for Ask { ask, window, .. } in std::mem::take(&mut state.session.asks) {
+            // only the agents' asks: a page's question stays in its sheet
+            let (agents, pages): (Vec<Ask>, Vec<Ask>) = std::mem::take(&mut state.session.asks)
+                .into_iter()
+                .partition(|a| a.asking.agent());
+            state.session.asks = pages;
+            for Ask { ask, window, .. } in agents {
                 fx.push(Effect::AnswerAgent {
                     ask,
                     allow: false,
