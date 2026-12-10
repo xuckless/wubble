@@ -4,8 +4,7 @@
 # usage: sh package-macos.sh [VERSION]      (on the Mac, as the GUI user, in Terminal: the login Keychain must be open)
 #
 # Signs, notarizes and packs the built Wubble.app as wubble VERSION (default RELEASE below) for macOS, as tag v0.6.6's
-# scripts/release/package-macos.sh did for the CEF app (docs/release.md). Copied to the Mac as
-# /Users/Shared/wubble-<V>-mac.sh; it builds nothing:
+# scripts/release/package-macos.sh did for the CEF app (docs/release.md). It builds nothing:
 #   1. checks the build is VERSION: the checkout's Cargo.toml and the tree's wubble/core/VERSION (what the browser's
 #      update check compares) both say it (engine/build-macos.py builds it after the version commit);
 #   2. a copy of out/Default/Wubble.app gets release.json ({"version","platform","commit"}: 0.6.6's updater and
@@ -15,16 +14,16 @@
 #      want; the folder's name is no part of the signature), and the dSYMs as the .debug archive.
 # Writes into WUBBLE_DIST: wubble-<V>-macos-<arch>.tar.xz, .dmg, .debug.tar.xz and their .sha256. Nothing is uploaded
 # or signed for the updater here: the Linux side signs the .tar.xz with engine/release.py and adds it to the manifest.
-# Env: WUBBLE_REPO (the checkout the app was built from), WUBBLE_MAC_BUILD (its build tree), WUBBLE_DIST (the output
-# folder), WUBBLE_SIGN_IDENTITY (default: the Keychain's one "Developer ID Application" identity),
+# Env: WUBBLE_REPO (required: the checkout the app was built from), WUBBLE_MAC_BUILD (required: its build tree),
+# WUBBLE_DIST (the output folder, default ./wubble-<V>-dist), WUBBLE_SIGN_IDENTITY (default: the Keychain's one "Developer ID Application" identity),
 # WUBBLE_NOTARY_PROFILE (default: wubble).
 set -eu
 
 RELEASE=0.7.0
 version=${1:-$RELEASE}
-repo=${WUBBLE_REPO:-/Users/Shared/wubble-chromium}
-build=${WUBBLE_MAC_BUILD:-/Users/Shared/wubble-chromium-build}
-dist=${WUBBLE_DIST:-/Users/Shared/wubble-$version-dist}
+repo=${WUBBLE_REPO:?set WUBBLE_REPO to the checkout the app was built from}
+build=${WUBBLE_MAC_BUILD:?set WUBBLE_MAC_BUILD to its build tree}
+dist=${WUBBLE_DIST:-$PWD/wubble-$version-dist}
 profile=${WUBBLE_NOTARY_PROFILE:-wubble}
 out=$build/src/out/Default
 

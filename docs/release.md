@@ -65,11 +65,11 @@ its own formats (its SQLite `wubble.db`, a CEF profile in `cef/`), which Setting
    (`engine/build-macos.py` on the Mac) from that commit, so the browser carries the version (`wubble/core/VERSION`).
 2. Linux, here: `engine/package-linux.sh` (in a worktree: `WUBBLE_ENGINE_BUILD=<repo>/.local/engine/helium-linux/build`)
    writes `dist/wubble-<V>-linux-x86_64.tar.xz`, `.debug.tar.xz` and their `.sha256`.
-3. macOS: copy `engine/package-macos.sh` to the Mac as `/Users/Shared/wubble-<V>-mac.sh`; the owner runs it in Terminal
+3. macOS: the owner runs `engine/package-macos.sh` on the Mac in Terminal, with `WUBBLE_REPO` and `WUBBLE_MAC_BUILD` set
    (the login Keychain holds the Developer ID identity and the notarytool profile `wubble`). It signs, notarizes and
    staples a copy of the built `Wubble.app` (`engine/sign-macos.py`; Widevine's VMP signature skipped), and writes
    `wubble-<V>-macos-aarch64.tar.xz` (top entry `wubble.app`), `.dmg`, `.debug.tar.xz` and `.sha256`s into
-   `/Users/Shared/wubble-<V>-dist`. Copy them into `dist/`.
+   `WUBBLE_DIST` (default `./wubble-<V>-dist`). Copy them into `dist/`.
 4. Sign here (`minisign` installed; the key and its password file in `~/.config/wubble-release/`):
    `engine/release.py sign dist/wubble-<V>-*.tar.xz` (not the `.debug` ones: nothing installs them), then
    `engine/release.py manifest --version <V> --base-url https://github.com/xuckless/wubble/releases/download/v<V> --out dist/latest.json dist`
