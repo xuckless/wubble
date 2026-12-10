@@ -45,7 +45,7 @@ interface CoreState {
     /** each window's middle-click autoscroll while it runs (autoscroll.rs Pointer) */
     autoscroll?: Record<string, Pointer>;
     /** each window's extension side panel while Chrome shows one (extpanel.rs ExtPanel) */
-    panels?: Record<string, { id: string; name: string }>;
+    panels?: Record<string, { id: string; name: string; width: number }>;
     /** each window's open tab menu (tabmenu.rs Menu) and the folder it renames */
     menus: Record<string, Menu>; renaming: Record<string, number>;
     notices?: Record<string, { [K in keyof Notices]: { of: Notices[K] } }>;
@@ -154,7 +154,7 @@ export interface State {
   /** this window's middle-click autoscroll while it runs (Surface::Autoscroll), else null */
   autoscroll: Pointer | null;
   /** this window's extension side panel while Chrome shows one (extpanel.rs), else null */
-  panel: { id: string; name: string } | null;
+  panel: { id: string; name: string; width: number } | null;
   /** this window's video in picture in picture, else null */
   pip: PipTab | null;
   /** this window's tab menu while the store has it open, and the folder whose name is being edited */
@@ -357,6 +357,7 @@ export const act = {
   unsplit: (s: State, row: number) => dispatch({ type: 'Unsplit', window: s.window, row }),
   stops: (s: State, stops: number[]) => dispatch({ type: 'SetSplitStops', window: s.window, stops }),
   /* the extension panel's close button: the store drops the row and Chrome closes its side panel */
+  panelWidth: (s: State, width: number) => dispatch({ type: 'SetExtPanelWidth', window: s.window, width }),
   closePanel: (s: State) => dispatch({ type: 'CloseExtPanel', window: s.window }),
   /* the peek over this window: into a row, or a row beside the page it was opened over */
   expandPeek: (s: State, beside: boolean) => dispatch({ type: 'ExpandPeek', window: s.window, beside }),

@@ -96,6 +96,8 @@ export class Split {
   px = 0; py = 0;
   /** pane closing: the pane index and the seam carrying it shut */
   closing: null | { k: number; s: number } = null;
+  /** panes a drag never closes: the one page an extension panel sits beside (the pane to close is the panel) */
+  keep = new Set<number>();
   /** called once a closing pane has fully gone; the owner removes it from the model */
   onClosed?: (id: number, stops: number[]) => void;
   /** called when a release settles new stops; the owner stores them */
@@ -159,8 +161,8 @@ export class Split {
     this.held = -1;
     const lo = this.left(j - 1), hi = this.right(j + 1);
     const wl = this.px - lo - SPLIT.gap, wr = hi - this.px - SPLIT.gap;
-    if (wl < SPLIT.toClose) { this.closing = { k: j, s: j }; return; }
-    if (wr < SPLIT.toClose) { this.closing = { k: j + 1, s: j }; return; }
+    if (wl < SPLIT.toClose && !this.keep.has(this.ids[j])) { this.closing = { k: j, s: j }; return; }
+    if (wr < SPLIT.toClose && !this.keep.has(this.ids[j + 1])) { this.closing = { k: j + 1, s: j }; return; }
     this.stops[j] = clamp(this.c[j].x, lo + SPLIT.gap + SPLIT.minPane, hi - SPLIT.gap - SPLIT.minPane) / this.width;
     this.onStops?.(this.stops.slice());
   }
