@@ -47,6 +47,7 @@ rust_static_library("wubble_core") {
     "core/src/prefs.rs",
     "core/src/private.rs",
     "core/src/prompts.rs",
+    "core/src/download_notice.rs",
     "core/src/quit.rs",
     "core/src/reader.rs",
     "core/src/reduce.rs",

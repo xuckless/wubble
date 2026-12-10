@@ -992,6 +992,14 @@ pub enum Action {
         window: WindowId,
         now: u64,
     },
+    /// Chrome would show its download bubble (a partial one: `name` started, or `done` ended) in `window`: the
+    /// downloads button pulses, or a hidden sidebar's toast says it (`download_notice.rs`). Only the host reports it.
+    DownloadNoticed {
+        window: WindowId,
+        name: String,
+        done: bool,
+        now: u64,
+    },
     /// Settings: warn before quitting, or quit at once.
     SetWarnQuit {
         on: bool,
@@ -1297,6 +1305,8 @@ pub enum Effect {
     Relaunch,
     /// Quit the browser as Chrome's Exit does (`quit.rs`).
     Quit,
+    /// Pulse `window`'s downloads button once (the host's `downloads.pulse` event).
+    DownloadsPulse { window: WindowId },
     /// A new window, for a row the store put in the Space the next window shows (`WindowOpened`):
     /// Chrome moves `tab` into it (`TabMoved`), or, for a row without one, opens it with its start
     /// page, which gives way to the row (`StartPage`).

@@ -817,13 +817,8 @@ Result WubbleHostView::Call(std::string_view op, const base::DictValue& args) {
                   opener.popup_anchor_ = anchor ? anchor->Clone() : base::DictValue();
                   opener.SurfaceEvent("Extensions", "Open");
                 }},
-               // {anchor}: the downloads button's box, where the downloads popover opens beside
-               {"Downloads",
-                [](WubbleHostView& opener, const base::DictValue& given) {
-                  const base::DictValue* anchor = given.FindDict("anchor");
-                  opener.popup_anchor_ = anchor ? anchor->Clone() : base::DictValue();
-                  opener.SurfaceEvent("Downloads", "Open");
-                }},
+               // {}: the downloads popover (its anchor is OverlayState's `downloadsAnchor`)
+               {"Downloads", [](WubbleHostView& opener, const base::DictValue&) { opener.SurfaceEvent("Downloads", "Open"); }},
                // {anchor}: the site button's box, where the site menu opens below
                {"SiteMenu",
                 [](WubbleHostView& opener, const base::DictValue& given) {
@@ -1489,42 +1484,19 @@ void WubbleHostView::Place() {
 }
 
 void WubbleHostView::DownloadsBubble(bool complete) {
-  // from the button; without one on screen (the sidebar hidden) from the page's top right corner
-  const auto anchor = [this] {
-    return downloads_anchor_.empty() ? base::DictValue()
-                                           .Set("x", content_.rect.right() - 1)
-                                           .Set("y", content_.rect.y())
-                                           .Set("width", 1)
-                                           .Set("height", 1)
-                                     : downloads_anchor_.Clone();
-  };
   if (complete) {
-    popup_anchor_ = anchor();
     SurfaceEvent("Downloads", "Open");
     return;
   }
-  Emit("downloads.pulse", base::Value());
-  // A hidden sidebar has no button to pulse: the window's toast says it, and its Show button opens the popover at the
-  // anchor set here (which only another popover opening meanwhile moves).
-  const base::Value& state = Store::Of(profile_).state();
-  const std::string* mode = state.is_dict() ? state.GetDict().FindStringByDottedPath("saved.sidebar.mode") : nullptr;
-  if (!mode || *mode != "Hidden" || !downloads_) {
-    return;
-  }
-  const base::Value rows = downloads_->List();
+  // The store decides how it is said: the button pulses, or a hidden sidebar's toast (download_notice.rs).
+  const base::Value rows = downloads_ ? downloads_->List() : base::Value(base::ListValue());
   const base::DictValue* newest = rows.GetList().empty() ? nullptr : rows.GetList().front().GetIfDict();
-  if (!newest) {
-    return;
-  }
-  popup_anchor_ = anchor();
-  const std::string* name = newest->FindString("name");
-  const std::string* status = newest->FindString("status");
-  const std::string file = name ? *name : "";
-  Report(Action("ShowToast")
+  const std::string* name = newest ? newest->FindString("name") : nullptr;
+  const std::string* status = newest ? newest->FindString("status") : nullptr;
+  Report(Action("DownloadNoticed")
              .Set("window", window_)
-             .Set("text", status && *status == "complete" ? base::StrCat({file, " downloaded"}) : base::StrCat({"Downloading ", file}))
-             .Set("button", base::DictValue().Set("label", "Show").Set(
-                                "then", Action("Surface").Set("window", window_).Set("surface", "Downloads").Set("event", "Open")))
+             .Set("name", name ? *name : "")
+             .Set("done", status && *status == "complete")
              .Set("now", NowMs()));
 }
 
@@ -2076,6 +2048,14 @@ base::Value WubbleHostView::OverlayState() const {
                          .Set("video", StripVideo())
                          .Set("tools", PageToolsState())
                          .Set("anchor", popup_anchor_.Clone())
+                         // where the downloads popover hangs: the button's box as the shell last gave it, else (the
+                         // sidebar hidden) the page's top right corner
+                         .Set("downloadsAnchor", downloads_anchor_.empty() ? base::DictValue()
+                                                                                 .Set("x", content_.rect.right() - 1)
+                                                                                 .Set("y", content_.rect.y())
+                                                                                 .Set("width", 1)
+                                                                                 .Set("height", 1)
+                                                                           : downloads_anchor_.Clone())
                          .Set("siteIcon", std::move(site_icon))
                          .Set("ask", Ask() ? base::Value(Ask()->Clone()) : base::Value())
                          .Set("command", command_.Clone())

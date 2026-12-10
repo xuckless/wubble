@@ -633,6 +633,13 @@ const Store::EffectRow Store::kEffects[] = {
      }},
     // {}: the quit key, past the warning (quit.rs): Chrome's Exit.
     {"Quit", [](Store&, const base::DictValue&) { chrome::AttemptUserExit(); }},
+    // {window}: the downloads button pulses once (download_notice.rs): the shell's `downloads.pulse`.
+    {"DownloadsPulse",
+     [](Store& store, const base::DictValue& effect) {
+       if (WubbleHostView* host = HostOf(store.profile_, effect)) {
+         host->Emit("downloads.pulse", base::Value());
+       }
+     }},
     // {text}: the tab menu's Copy Link.
     {"Clipboard",
      [](Store&, const base::DictValue& effect) {

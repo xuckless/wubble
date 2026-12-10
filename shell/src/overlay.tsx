@@ -92,6 +92,8 @@ interface OverlayState {
   find: Phase;
   /** the box of the button a popover opened from (the Spaces switcher, the extensions button) */
   anchor: Rect; glass: boolean;
+  /** where the downloads popover hangs (its button, else the page's top right corner) */
+  downloadsAnchor: Rect;
   /** the video under the video controls, while they show */
   video: StripVideo | null;
   /** the host's part of the notices: the status bubble's page and corner, the tab peek's picture */
@@ -109,7 +111,7 @@ const store = createStore();
 // `n` counts the openings: each one is a fresh bar
 const none: Rect = { x: 0, y: 0, width: 0, height: 0 };
 const tools: PageTools = { reader: 'closed', prefs: null, shot: 'closed', page: none };
-const overlay = signal<OverlayState & { n: number }>({ state: 'closed', peek: 'closed', sheet: 'closed', spaces: 'closed', extensions: 'closed', downloads: 'closed', menu: 'closed', strip: 'closed', button: 'closed', sidebarPeek: 'closed', site: 'closed', boost: 'closed', find: 'closed', ask: null, command: {}, content: none, anchor: none, glass: false, video: null, tools, n: 0 });
+const overlay = signal<OverlayState & { n: number }>({ state: 'closed', peek: 'closed', sheet: 'closed', spaces: 'closed', extensions: 'closed', downloads: 'closed', menu: 'closed', strip: 'closed', button: 'closed', sidebarPeek: 'closed', site: 'closed', boost: 'closed', find: 'closed', ask: null, command: {}, content: none, anchor: none, downloadsAnchor: none, glass: false, video: null, tools, n: 0 });
 const follow = (next: OverlayState) => {
   const was = overlay.value;
   // a leaving sheet keeps the ask it showed, leaving controls the video they showed
@@ -236,7 +238,7 @@ function Overlay() {
         onDone={() => o.extensions === 'closing' ? close('Extensions') : present('Extensions', exts.current)} />
     </div>}
     {o.downloads !== 'closed' && <div class={dlsGlass ? 'wb-native-glass' : ''} style={{ ['--tp-accent' as string]: current(store.state.value).sp.accent }}>
-      <DownloadsPopover anchor={o.anchor} leaving={o.downloads === 'closing'} panel={dls}
+      <DownloadsPopover anchor={o.downloadsAnchor} leaving={o.downloads === 'closing'} panel={dls}
         onDone={() => o.downloads === 'closing' ? close('Downloads') : present('Downloads', dls.current)} />
     </div>}
     {o.menu !== 'closed' && m && <div class={tabMenuGlass ? 'wb-native-glass' : ''}>

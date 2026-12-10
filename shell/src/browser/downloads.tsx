@@ -38,6 +38,6 @@ export function Downloads({ open }: { open: boolean }) {
   if (!downloads.value.length) return null;
   return <button ref={el => { anchor = el; }} key={pulses.value} class={`wb-ib wb-press${open ? ' wb-ib-on' : ''}${pulses.value ? ' wb-pulse' : ''}`}
     aria-label="Downloads" {...tipOf(7)} aria-expanded={open}
-    onClick={e => open ? request('overlay.close', { surface: 'Downloads' }) : request('overlay.open', { surface: 'Downloads', anchor: box(e.currentTarget).rect })}>
+    onClick={() => open ? request('overlay.close', { surface: 'Downloads' }) : request('overlay.open', { surface: 'Downloads' })}>
     <Icon name="download" /></button>;
 }
