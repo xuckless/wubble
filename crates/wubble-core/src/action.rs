@@ -11,6 +11,7 @@ use crate::arc::Imported;
 use crate::archive::ArchiveAfter;
 use crate::autoscroll::{At, Input};
 use crate::boosting::{Edit, JumpRow};
+use crate::extpanel::Event as ExtPanelEvent;
 use crate::hints::{HintEvent, HintKey};
 use crate::media::detect::Candidate;
 use crate::media::downloader::{JobCmd, JobId, JobInput, MediaFx, MediaPrefs};
@@ -435,6 +436,22 @@ pub enum Action {
         input: Input,
         at: At,
         zoom: f64,
+    },
+
+    // ----- an extension's side panel (extpanel.rs)
+    /// Chrome shows or hid `window`'s extension side panel (the host's report, never the shell's).
+    ExtPanel {
+        window: WindowId,
+        event: ExtPanelEvent,
+    },
+    /// The pane's seam settled at `width` px (clamped to the φ-scale range).
+    SetExtPanelWidth {
+        window: WindowId,
+        width: u32,
+    },
+    /// The pane's close button.
+    CloseExtPanel {
+        window: WindowId,
     },
 
     // ----- the tab list's tools (archive.rs, tidy.rs, sitesound.rs, tabmenu.rs)
@@ -986,6 +1003,11 @@ pub enum Effect {
         window: WindowId,
         surface: Surface,
         step: Step,
+    },
+    /// Close extension `id`'s side panel in `window` (Chrome's side panel UI).
+    CloseExtPanel {
+        window: WindowId,
+        id: String,
     },
     /// Host agent sessions (`on`) or stop: Chrome's DevTools protocol on the profile's private
     /// socket, while `Saved::agents.host` (docs/decisions.md "Agent hosting"). Sent when the setting

@@ -41,6 +41,9 @@ struct OpenURLParams;
 class RenderFrameHost;
 class WebContents;
 }  // namespace content
+namespace extensions {
+class Extension;
+}  // namespace extensions
 namespace network {
 class URLLoaderFactoryBuilder;
 }  // namespace network
@@ -95,6 +98,19 @@ extern bool (*g_wubble_hosted)(const BrowserWindowInterface* browser);
 // view follows the action's place in the shell. Defined in
 // chrome/browser/ui/views/extensions/extension_action_delegate_desktop.cc.
 extern views::View* (*g_wubble_popup_anchor)(BrowserWindowInterface* browser, views::BubbleBorder::Arrow* arrow);
+
+// Extension side panels (engine/patches/extension-side-panel.patch). Chrome built `extension`'s side panel view for
+// `browser` (an ExtensionViewViews): in a window //wubble draws it keeps the view in its split's pane and returns what
+// Chrome shows in its own, hidden side panel instead; else (no host) it is unset and Chrome keeps the view. Defined in
+// chrome/browser/ui/extensions/extension_side_panel_coordinator_views.cc.
+extern std::unique_ptr<views::View> (*g_wubble_panel_view)(BrowserWindowInterface* browser,
+                                                           const extensions::Extension& extension,
+                                                           std::unique_ptr<views::View> view);
+// Chrome's side panel shows `extension`'s entry in `browser` (`shown`) or is about to hide it (closed, replaced by
+// another, the tab left): the pane follows. Defined in chrome/browser/ui/extensions/extension_side_panel_coordinator.cc.
+extern void (*g_wubble_panel_shown)(BrowserWindowInterface* browser,
+                                    const extensions::Extension& extension,
+                                    bool shown);
 
 // Chrome's UI placed by its hidden location bar and contents view (engine/patches/hosted-anchors.patch). The view on the
 // site icon of the shell's address field in `browser`'s window, where Chrome's location-icon bubbles hang from (page

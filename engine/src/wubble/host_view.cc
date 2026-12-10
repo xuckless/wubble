@@ -126,8 +126,10 @@
 #include "url/origin.h"
 #include "wubble/agents.h"
 #include "wubble/autoscroll.h"
+#include "wubble/edge_mask.h"
 #include "wubble/extensions.h"
 #include "wubble/menus.h"
+#include "wubble/extpanel.h"
 #include "wubble/notices.h"
 #include "wubble/omnibox.h"
 #include "wubble/sites.h"
@@ -437,31 +439,6 @@ class TabWatch : public content::WebContentsObserver {
   std::string favicon_;
 };
 
-// A page's outline in its own coordinates (`size`): its rounded rect, its left and right edges displaced by their
-// tables between the corners (a table's samples are 0 by the corners, bow.ts edgeTable).
-SkPath Outline(const gfx::Size& size, const gfx::RoundedCornersF& r, const Edge& left, const Edge& right) {
-  const float w = size.width(), h = size.height();
-  SkPathBuilder path;
-  // `edge`'s samples strictly between the corners at `x`, down or up
-  const auto bowed = [&path](const Edge& edge, float x, float top, float bot, bool down) {
-    const size_t n = edge.offset.size();
-    for (size_t k = 0; k < n; ++k) {
-      const size_t i = down ? k : n - 1 - k;
-      const float y = static_cast<float>(i) * edge.step;
-      if (y > top && y < bot) {
-        path.lineTo(x + edge.offset[i], y);
-      }
-    }
-  };
-  path.moveTo(r.upper_left(), 0).lineTo(w - r.upper_right(), 0).quadTo(w, 0, w, r.upper_right());
-  bowed(right, w, r.upper_right(), h - r.lower_right(), true);
-  path.lineTo(w, h - r.lower_right()).quadTo(w, h, w - r.lower_right(), h).lineTo(r.lower_left(), h);
-  path.quadTo(0, h, 0, h - r.lower_left());
-  bowed(left, 0, r.upper_left(), h - r.lower_left(), false);
-  path.lineTo(0, r.upper_left()).quadTo(0, 0, r.upper_left(), 0).close();
-  return path.detach();
-}
-
 // Chrome's bookmark model while the window lives: a bookmark added or removed changes the pill's star (Tabs()).
 class BookmarkWatch : public bookmarks::BaseBookmarkModelObserver {
  public:
@@ -480,39 +457,6 @@ class BookmarkWatch : public bookmarks::BaseBookmarkModelObserver {
   base::ScopedObservation<bookmarks::BookmarkModel, bookmarks::BookmarkModelObserver> observation_{this};
 };
 
-// The mask of a page whose edge a seam's string bends: its Outline, repainted as the string moves. As Chromium's
-// views::ViewMaskLayer (ui/views/view.cc, BSD-3-Clause), which View::SetClipPath makes; ViewportView owns its own
-// because a View's clip path cannot go back to no mask at all.
-class EdgeMask : public ui::LayerDelegate {
- public:
-  EdgeMask() {
-    layer_.set_delegate(this);
-    layer_.SetFillsBoundsOpaquely(false);
-    layer_.SetName("WubbleEdgeMask");
-  }
-  ~EdgeMask() override { layer_.set_delegate(nullptr); }
-
-  ui::LayerTextured* layer() { return &layer_; }
-  void Set(SkPath path, const gfx::Size& size) {
-    path_ = std::move(path);
-    layer_.SetBounds(gfx::Rect(size));
-    layer_.SchedulePaint(gfx::Rect(size));
-  }
-
- private:
-  // ui::LayerDelegate:
-  void OnPaintLayer(const ui::PaintContext& context) override {
-    cc::PaintFlags flags;
-    flags.setAntiAlias(true);
-    flags.setStyle(cc::PaintFlags::kFill_Style);
-    ui::PaintRecorder recorder(context, layer_.size());
-    recorder.canvas()->DrawPath(path_, flags);
-  }
-  void OnDeviceScaleFactorChanged(float old_device_scale_factor, float new_device_scale_factor) override {}
-
-  SkPath path_;
-  ui::LayerTextured layer_;
-};
 
 // A page in the MIDDLE layer (the active tab, a pane of the split) or the peek's card, clipped to rounded corners.
 // Ported from Ardia's ViewportView
@@ -535,22 +479,7 @@ class ViewportView : public views::WebView {
     layer()->SetIsFastRoundedCorner(true);
   }
 
-  // The page's edges bow along a seam's string while it is held or settles (a mask on this view's layer, which holds
-  // the page's: NativeViewHostAura::AttachNativeView); straight, no mask, so a page at rest costs nothing more.
-  void SetEdges(const Pane& pane) {
-    if (pane.left.offset.empty() && pane.right.offset.empty()) {
-      if (mask_) {
-        layer()->SetMaskLayer(nullptr);
-        mask_.reset();
-      }
-      return;
-    }
-    if (!mask_) {
-      mask_ = std::make_unique<EdgeMask>();
-      layer()->SetMaskLayer(mask_->layer());
-    }
-    mask_->Set(Outline(size(), pane.radii, pane.left, pane.right), size());
-  }
+  void SetEdges(const Pane& pane) { wubble::SetEdges(*this, mask_, pane); }
 
  private:
   std::unique_ptr<EdgeMask> mask_;
@@ -589,6 +518,7 @@ WubbleHostView::WubbleHostView(BrowserWindowInterface* browser, BrowserView* bro
   surfaces_[kBottom] = AddSurface(kAbyss, kind_ == Kind::kLittle ? kLittleUrl : kShellUrl);
   viewports_.push_back(AddChildView(std::make_unique<ViewportView>()));
   glass_ = AddChildView(std::make_unique<GlassView>());
+  extpanes_ = std::make_unique<ExtPanes>(this, glass_, profile_, window_);
   thumb_ = std::make_unique<PeekThumb>(base::BindRepeating(
       [](WubbleHostView* host) { host->Emit("overlay", host->OverlayState()); }, base::Unretained(this)));
   Hosts().push_back(this);
@@ -785,9 +715,9 @@ Result WubbleHostView::Call(std::string_view op, const base::DictValue& args) {
     Result (*run)(WubbleHostView& host, const base::DictValue& args);
   };
   static constexpr Op kOps[] = {
-      // {rect, radii, left, right, panes: [{row, rect, radii, left, right}]}: where the page goes, and in a split each
-      // pane's row and box, with their bowed edges (the seams' springs are the shell's), from BOTTOM on load and
-      // whenever they move. Replies with the shown pages' background colours, in that order.
+      // {rect, radii, left, right, panes: [{row, rect, radii, left, right}], panel: {rect, radii}}: where the page goes,
+      // and in a split each pane's row and box, with their bowed edges (the seams' springs are the shell's), and where
+      // the extension's side panel goes (none: no panel), from BOTTOM on load and whenever they move. Replies with the shown pages' background colours, in that order.
       {"layout.content",
        [](WubbleHostView& host, const base::DictValue& args) -> Result {
          host.content_ = ParsePane(args);
@@ -800,6 +730,8 @@ Result WubbleHostView::Call(std::string_view op, const base::DictValue& args) {
              }
            }
          }
+         const base::DictValue* panel = args.FindDict("panel");
+         host.panel_ = panel ? ParsePane(*panel) : Pane();
          host.Place();
          // Chrome's tab-modal dialogs sit over the page (hosted-anchors.patch): they follow it
          content::WebContents* active = host.browser_ ? host.browser_->GetTabStripModel()->GetActiveWebContents() : nullptr;
@@ -954,6 +886,9 @@ Result WubbleHostView::Call(std::string_view op, const base::DictValue& args) {
              "Activate",       "ActivateSpace", "AgentAnswered", "Close",     "CreateFolder", "CreateSpace",
              "ExpandPeek",     "Move",          "SetSidebarMode", "SetSplitStops", "SplitNext",   "SplitWith",
              "SetSidebarWidth", "StopAgents",
+             "SetSidebarWidth",
+             // the extension panel pane's close button (extpanel.rs)
+             "CloseExtPanel", "SetExtPanelWidth",
              "ToggleFolder",   "Unsplit",       "VideoCommand",   "VideoPointer",
              // the tab list's tools (//wubble/sites.h has tidy's own op, tabs.tidy)
              "CloseDuplicates", "MenuPick",     "OpenMenu",       "RenameFolder",  "ToggleMute",   "ToggleMuteSite",
@@ -1132,7 +1067,8 @@ Result WubbleHostView::Call(std::string_view op, const base::DictValue& args) {
              Action("TabDrag").Set("window", host.window_).Set("input", input->Clone()).Set("now", NowMs()));
          return base::Value();
        }},
-      // {rect}: the button a popup or the menu hangs from moved (the sidebar moved, the window resized).
+      // {rect}: the button a popup or the menu hangs from moved (the sidebar moved, the window resized); an empty
+      // rect: it is not on screen (Anchor falls back to the page's corner).
       {"extensions.anchor",
        [](WubbleHostView& host, const base::DictValue& args) -> Result {
          host.anchor_->SetBoundsRect(ParsePane(args).rect);
@@ -1445,7 +1381,19 @@ void WubbleHostView::Place() {
       ReorderChildView(peek_, over ? children().size() - 1 : *GetIndexOf(glass_));
     }
   }
+  // The extension's side panel the store shows, in its pane (never over a fullscreen page).
+  extpanes_->Place(fullscreen ? std::string() : PanelId(), panel_);
   surfaces_[kBottom]->SetVisible(!fullscreen);
+}
+
+std::string WubbleHostView::PanelId() const {
+  // The store's row (session.panels, extpanel.rs), by window.
+  const base::Value& state = Store::Of(profile_).state();
+  const base::DictValue* session = state.is_dict() ? state.GetDict().FindDict("session") : nullptr;
+  const base::DictValue* panels = session ? session->FindDict("panels") : nullptr;
+  const base::DictValue* panel = panels ? panels->FindDict(base::NumberToString(window_)) : nullptr;
+  const std::string* id = panel ? panel->FindString("id") : nullptr;
+  return id ? *id : std::string();
 }
 
 content::WebContents* WubbleHostView::RowContents(int64_t row) const {
@@ -1500,6 +1448,14 @@ void WubbleHostView::Pressed(int tab) {
 
 views::View* WubbleHostView::Anchor(views::BubbleBorder::Arrow* arrow) const {
   *arrow = kAnchorArrow;
+  // The extensions button is not on screen (the sidebar is hidden, or the popup comes from a shortcut or the
+  // extension's own call before the button was ever pressed: the shell sent no box): the popup hangs from the page's
+  // top right corner, where Chrome puts it under its toolbar.
+  if (anchor_->bounds().IsEmpty()) {
+    const gfx::Rect page = PageBox();
+    anchor_->SetBoundsRect(gfx::Rect(page.right() - 1, page.y(), 1, 1));
+    *arrow = views::BubbleBorder::TOP_RIGHT;
+  }
   return anchor_;
 }
 

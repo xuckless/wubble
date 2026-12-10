@@ -42,6 +42,7 @@ import { dragOut, type DragOut } from './tab-drag';
 import { Seam, SEAM } from './seam';
 import { SPLIT, Split, paneEdges, stringLine, stringRect, type Bow, type PaneRect } from './split';
 import { edgeAt } from './bow';
+import { ExtPanel, PANEL, panelSplit, panelStops } from './ext-panel';
 import { Extensions, follow } from './extensions';
 import { SITE, followSite, pageInfo } from './site';
 import { PipCard } from './pip-card';
@@ -258,12 +259,31 @@ export function Chrome({ store }: { store: Store }) {
   const hidden = s.sidebar === 'hidden';
   // @source split-layout
   const split = useMemo(() => new Split(), []);
-  split.onStops = stops => act.stops(store.get(), stops);
-  split.onClosed = (id, stops) => { const now = store.get(); act.unsplit(now, id); if (stops.length) act.stops(now, stops); };
   const shown = splitShown(sp);
+  // the extension panel is one more pane of the split, at its right end, beside the split's pages or the one page
+  // (ext-panel.tsx): its seam is the split's, so it resizes, bows and springs in and out as a pane does
+  const pageIds = shown ? sp.split!.ids : sp.active !== null && s.panel ? [sp.active] : [];
+  const ids = s.panel && pageIds.length ? [...pageIds, PANEL] : pageIds;
+  split.onStops = stops => {
+    const now = store.get(), at = panelSplit(stops, split.width, split.ids.includes(PANEL));
+    if (at.width !== null) act.panelWidth(now, at.width);
+    if (view.current.shown && at.stops.length) act.stops(now, at.stops);
+  };
+  split.onClosed = (id, stops) => {
+    const now = store.get();
+    if (id === PANEL) { setLeaving(null); if (!leaving && now.panel) act.closePanel(now); return; }
+    act.unsplit(now, id);
+    const at = panelSplit(stops, split.width, split.ids.includes(PANEL));
+    if (at.stops.length) act.stops(now, at.stops);
+  };
   const view = useRef({ shown, focus: sp.active });
   view.current = { shown, focus: sp.active };
   const [heldSeam, setHeldSeam] = useState(-1);
+  // the extension panel's card and its body (the host puts the extension's page there); the panel just closed, for
+  // as long as its pane springs shut
+  const extCard = useRef<HTMLElement>(null), extBody = useRef<HTMLDivElement>(null);
+  const [leaving, setLeaving] = useState<State['panel']>(null);
+  const lastPanel = useRef(s.panel);
 
   const loop = useMemo(() => new Loop(dt => {
     const r = root.current, m = main.current, p = page.current;
@@ -308,10 +328,11 @@ export function Chrome({ store }: { store: Store }) {
     const gx = I + w + 4 + seam.bend.x;
     if (pill.current) pill.current.style.transform = `translate(${gx.toFixed(2)}px, ${seam.gy.toFixed(2)}px) translate(-50%, -50%)`;
     if (grab.current) grab.current.style.transform = `translateX(${(I + w + 4 - 10).toFixed(2)}px)`;
-    let panes: ReturnType<Split['panes']> = [];
-    if (view.current.shown) {
+    let all: ReturnType<Split['panes']> = [];
+    if (view.current.shown || split.n >= 2) {
       moving = split.step(dt, lw, lh) || moving;
-      panes = split.n >= 2 ? split.panes() : [];
+      all = split.n >= 2 ? split.panes() : [];
+      const panes = all.filter(q => q.id !== PANEL);
       const seams = split.seams();
       seams.forEach((sm, j) => {
         const g = p.querySelector<HTMLElement>(`.wb-split-grab[data-seam="${j}"]`);
@@ -321,9 +342,10 @@ export function Chrome({ store }: { store: Store }) {
       });
       const held = split.held >= 0 ? seams[split.held] : null;
       p.querySelector('.wb-split-line')?.setAttribute('d', held ? stringLine(held.x, lh, RADIUS, held) : '');
-      const focus = panes.find(q => q.id === view.current.focus);
+      const focus = view.current.shown ? panes.find(q => q.id === view.current.focus) : undefined;
       p.querySelector('.wb-split-ring')?.setAttribute('d', focus ? stringRect(focus.x0 - RING, focus.x1 + RING, lh + 2 * RING, RADIUS + RING) : '');
     }
+    const panes = all.filter(q => q.id !== PANEL), tail = all.find(q => q.id === PANEL);
     // the outer pane takes the sidebar's string (the design's layoutSplit), so a bow bends the page itself: the host
     // masks each page along its edges' tables; while any bows, BOTTOM draws the pages' ground (bowed the same) where a
     // bulge leaves the page's box
@@ -339,8 +361,23 @@ export function Chrome({ store }: { store: Store }) {
       path.style.fill = grounds.current[i] ?? '';
     });
     const content = box(p);
+    // the extension panel's card is the split's last pane: it follows its box, bows along its seam, and fades in with its
+    // width; the host puts the extension's page in its body, along the same string
+    const card = extCard.current, body = extBody.current;
+    let panel: object | undefined;
+    if (card && body) {
+      const pw = tail ? tail.x1 - tail.x0 : 0;
+      card.style.display = tail ? '' : 'none';
+      if (tail) {
+        card.style.left = `${a + tail.x0}px`; card.style.width = `${pw}px`;
+        card.style.opacity = `${clamp(pw / SPLIT.minPane, 0, 1)}`;
+        card.style.clipPath = tail.L && Math.abs(tail.L.bend) > 0.01 ? `path('${stringRect(0, pw, lh, RADIUS, tail.L)}')` : '';
+        const head = body.offsetTop;
+        panel = { ...box(body), ...paneEdges(lh - head, RADIUS, tail.L && { ...tail.L, gy: tail.L.gy - head }) };
+      }
+    }
     const report = {
-      ...content, ...sideEdges,
+      ...content, ...sideEdges, ...(panel ? { panel } : {}),
       panes: panes.map((q, i) => ({ row: q.id, rect: { ...content.rect, x: content.rect.x + q.x0, width: q.x1 - q.x0 }, radii: content.radii, ...edges[i] })),
     };
     const key = JSON.stringify(report);
@@ -358,9 +395,14 @@ export function Chrome({ store }: { store: Store }) {
   const spaceRef = useRef(s.space);
   useLayoutEffect(() => {
     if (spaceRef.current !== s.space) { spaceRef.current = s.space; split.reset(); }
-    split.sync(sp.split?.ids ?? [], sp.split?.stops ?? []); loop.kick();
-  }, [JSON.stringify(sp.split), s.space]);
-  useEffect(() => { loop.kick(); }, [sp.active, shown]);
+    // the panel went (closed, or Chrome hid it): its card stays while the pane springs shut, then the split lets it go
+    if (lastPanel.current && !s.panel && split.ids.includes(PANEL)) { setLeaving(lastPanel.current); split.close(PANEL); }
+    lastPanel.current = s.panel;
+    split.keep = new Set(shown ? [] : pageIds);
+    split.sync(ids, s.panel && pageIds.length ? panelStops(shown ? sp.split!.stops : [], s.panel.width, page.current?.clientWidth ?? 0) : sp.split?.stops ?? []);
+    loop.kick();
+  }, [JSON.stringify(sp.split), s.space, JSON.stringify(ids), s.panel?.width, leaving]);
+  useEffect(() => { loop.kick(); }, [sp.active, shown, s.panel?.id, leaving]);
   useEffect(() => {
     const ro = new ResizeObserver(() => loop.kick());
     ro.observe(root.current!);
@@ -391,7 +433,7 @@ export function Chrome({ store }: { store: Store }) {
   };
   // @source split-grab
   const at = (e: PointerEvent) => { const q = page.current!.getBoundingClientRect(); return { x: e.clientX - q.left, y: e.clientY - q.top }; };
-  const seams = shown && sp.split ? sp.split.ids.length - 1 : 0;
+  const seams = ids.length - 1;
   // a held seam follows the pointer and lets go wherever the release lands (the capture may be lost to the page above)
   const letGo = () => { if (split.held < 0) return; split.release(); setHeldSeam(-1); loop.kick(); };
 
@@ -417,7 +459,7 @@ export function Chrome({ store }: { store: Store }) {
 
     <div class="wb-main" ref={main}>
       <svg class="wb-bulge" ref={bulge} aria-hidden="true">{Array.from({ length: SPLIT.maxPanes }, (_, i) => <path key={i} />)}</svg>
-      <div class={`wb-main-in${shown ? ' wb-split' : ''}${heldSeam >= 0 ? ' wb-split-held' : ''}`} ref={page}
+      <div class={`wb-main-in${seams > 0 ? ' wb-split' : ''}${heldSeam >= 0 ? ' wb-split-held' : ''}`} ref={page}
         onPointerMove={e => { if (split.held >= 0) { const q = at(e); split.drag(q.x, q.y); } }} onPointerUp={letGo} onPointerCancel={letGo}>
         {shown && <svg class="wb-split-svg" aria-hidden="true"><path class="wb-split-ring" style={{ stroke: sp.accent, translate: `0 ${-RING}px` }} /><path class="wb-split-line" /></svg>}
         {Array.from({ length: seams }, (_, j) => <Fragment key={j}>
@@ -429,6 +471,7 @@ export function Chrome({ store }: { store: Store }) {
             onKeyDown={e => { if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return; e.preventDefault(); split.nudge(j, e.key === 'ArrowRight' ? 1 : -1); loop.kick(); }} />
         </Fragment>)}
       </div>
+      {(s.panel ?? leaving) && <ExtPanel panel={(s.panel ?? leaving)!} card={extCard} body={extBody} onClose={() => act.closePanel(store.get())} />}
     </div>
 
     <svg class="wb-seam" aria-hidden="true" style={{ ['--wb-accent' as string]: sp.accent }}>

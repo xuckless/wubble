@@ -70,6 +70,7 @@ namespace wubble {
 
 class ExtensionsStrip;
 class BookmarkWatch;
+class ExtPanes;
 class Omnibox;
 class PeekThumb;
 class TabWatch;
@@ -156,6 +157,8 @@ class WubbleHostView : public views::View,
   // Where the active page is, in the widget, clear of its scrollbar: Chrome's UI over the page lies in it (the find
   // bar).
   gfx::Rect PageBox() const;
+  // The window's extension side panels, kept in panes beside the pages (extpanel.h).
+  ExtPanes& ExtensionPanes() { return *extpanes_; }
   // Where Chrome's bubbles for the shell's buttons hang from (the extensions menu, an action's popup: the rect the
   // shell last gave), and their arrow.
   views::View* Anchor(views::BubbleBorder::Arrow* arrow) const;
@@ -184,6 +187,8 @@ class WubbleHostView : public views::View,
   // the store has the peek open, never in MIDDLE too. Chrome never attaches them to its own contents view
   // (g_wubble_hosted).
   void Place();
+  // The id of the extension whose side panel the store shows in this window, or empty.
+  std::string PanelId() const;
   // The tab of this window that shows store row `row` (its stamp), if any.
   content::WebContents* RowContents(int64_t row) const;
   // The page of this window's peek, while the store has one here.
@@ -312,6 +317,9 @@ class WubbleHostView : public views::View,
   std::unique_ptr<Omnibox> omnibox_;
   std::unique_ptr<BookmarkWatch> bookmark_watch_;
   std::unique_ptr<ExtensionsStrip> extensions_;
+  // The extension side panels, and where the shell puts the one the store shows (layout.content {panel}).
+  std::unique_ptr<ExtPanes> extpanes_;
+  Pane panel_;
   // Each tab of the strip's observer, by its handle.
   std::map<int32_t, std::unique_ptr<TabWatch>> watches_;
   std::array<base::WeakPtr<WubbleHandler>, kSurfaces> handlers_;

@@ -17,6 +17,7 @@ pub mod boost;
 pub mod boosting;
 pub mod click_guard;
 pub mod dye;
+pub mod extpanel;
 pub mod find;
 pub mod gesture;
 pub mod harness;

@@ -22,6 +22,7 @@ use crate::archive::{Archive, Archived};
 use crate::autoscroll::Pointer;
 use crate::boost::Boost;
 use crate::boosting::{Editor, SiteRows, SponsorTab};
+use crate::extpanel::ExtPanel;
 use crate::media::downloader::{Downloader, MediaPrefs};
 use crate::notices::Notices;
 use crate::pagetheme::ThemeTable;
@@ -50,6 +51,11 @@ pub const MAX_ESSENTIALS: usize = 12;
 pub const MAX_FOLDER_DEPTH: usize = 5;
 /// Recently closed tabs kept for undo.
 pub const MAX_CLOSED: usize = 12;
+/// An extension panel's width, px, on the φ scale (13·φ^(n/2), as `shell/src/core/tokens.ts`): narrowest, the sheet's
+/// width at first, widest.
+pub const PANEL_MIN: u32 = 233;
+pub const PANEL_DEFAULT: u32 = 377;
+pub const PANEL_MAX: u32 = 610;
 /// The extended sidebar's width range and default, px: the shell's φ scale (shell/src/core/tokens.ts chrome
 /// `sidebarMin`, `sidebarMax`, `sidebarDefault`: 13·φ^5, 13·φ^6.5, 13·φ^5.5, rounded down).
 pub const SIDEBAR_MIN: u32 = 144;
@@ -267,6 +273,8 @@ pub struct Saved {
     /// Newest last.
     pub closed: Vec<Closed>,
     pub sidebar: Sidebar,
+    /// The width extension panels open at: the last one the user set, px.
+    pub panel_width: u32,
     pub sleep: SleepPolicy,
     pub appearance: Appearance,
     pub agents: Agents,
@@ -350,6 +358,7 @@ impl Default for Saved {
             routes: Vec::new(),
             closed: Vec::new(),
             sidebar: Sidebar::default(),
+            panel_width: PANEL_DEFAULT,
             sleep: SleepPolicy::default(),
             appearance: Appearance::default(),
             agents: Agents::default(),
@@ -497,6 +506,9 @@ pub struct Session {
     /// Each window's drag of a sidebar row out of its tab list (`tabdrag.rs`, `Surface::TabDrag`).
     #[serde(default)]
     pub drags: BTreeMap<WindowId, crate::tabdrag::Drag>,
+    /// Each window's extension side panel while Chrome shows one (`extpanel.rs`).
+    #[serde(default)]
+    pub panels: BTreeMap<WindowId, ExtPanel>,
 }
 
 /// A tab's video controls, and the site its page is on (for the site's speed and hiding).

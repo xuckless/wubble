@@ -124,6 +124,15 @@
 /* web view */
 .wb-main { position: absolute; left: var(--wb-inset); top: var(--wb-inset); bottom: var(--wb-inset); z-index: 1; }
 .wb-main-in { position: absolute; top: 0; bottom: 0; right: 0; left: 0; overflow: hidden; background: var(--wb-page-bg, var(--wb-web)); }
+/* An extension's side panel: the split's last pane, a card whose box chrome.tsx's loop sets (left, width, a fade while it
+   opens, a clip along a bowed seam). Its body is a hole: the host draws the extension's page there (layout.content
+   {panel}), clipped to the body's corners and the same string. */
+.wb-extpanel { position: absolute; top: 0; bottom: 0; z-index: 2; display: flex; flex-direction: column; overflow: hidden;
+  border-radius: var(--wb-r-lg); background: var(--wb-shell); }
+.wb-extpanel-head { display: flex; align-items: center; gap: var(--wb-s-4); height: var(--wb-row); padding: 0 var(--wb-s-3) 0 var(--wb-s-5); flex: none; color: var(--wb-ink); }
+.wb-extpanel-head > * { flex: none; }
+.wb-extpanel-name { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--wb-t-lead); font-weight: 600; }
+.wb-extpanel-body { flex: 1; min-height: 0; border-radius: 0 0 var(--wb-r-lg) var(--wb-r-lg); background: var(--wb-web); }
 
 /* @source command-css */
 .wb-cmd-layer { position: absolute; inset: 0; z-index: 7; }

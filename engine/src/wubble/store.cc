@@ -57,6 +57,7 @@
 #include "wubble/boost.h"
 #include "wubble/browse.h"
 #include "wubble/find.h"
+#include "wubble/extpanel.h"
 #include "wubble/hooks.h"
 #include "wubble/host_view.h"
 #include "wubble/import.h"
@@ -558,6 +559,13 @@ const Store::EffectRow Store::kEffects[] = {
        const std::string* step = effect.FindString("step");
        if (host && surface && step) {
          host->Overlay(*surface, *step);
+       }
+     }},
+    // {window, id}: the pane's close button: Chrome closes its side panel (it reports the entry hidden: Action::ExtPanel).
+    {"CloseExtPanel",
+     [](Store& store, const base::DictValue& effect) {
+       if (WubbleHostView* host = HostOf(store.profile_, effect)) {
+         ExtPanes::Close(host->browser());
        }
      }},
     // {on}: agent sessions, while the setting is on (//wubble/agents.h).
