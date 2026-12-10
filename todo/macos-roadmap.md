@@ -1,0 +1,75 @@
+# wubble on macOS: the roadmap
+
+Written 2026-12-10. wubble runs on Linux (Chromium 159.0.8154.58, Helium's series, `//wubble`, `wubble-core`); Windows
+code is written and handed to a reviewer ([windows-roadmap.md](windows-roadmap.md)). macOS is built and checked by the
+lead over `ssh pixl-mac` (M2 Pro), **only after the owner's go** (owner, 2026-12-10). Until then the [L] items below may
+be written here. Plan for Linux: [chromium-roadmap.md](chromium-roadmap.md). Decisions:
+[docs/decisions.md](../docs/decisions.md).
+
+Tags: `[m]` measured, `[g]` estimate, `[u]` unverified. **[L]** code we write on Linux now (it cannot compile here:
+Chromium's macOS build needs a Mac with Xcode); **[M]** needs pixl-mac (build, run, hand checks); **[D]** deferred.
+
+## Pace (how the estimates are made)
+
+Measured on 2026-12-09/10 in this tree `[m]`: a code lane takes 15–25 min and 5–6 run in parallel in that time; an
+integrator merge round 10–15 min; a full Chromium build after a deep patch 1.5–2 h, an incremental one 10–30 min;
+a real-input check run about 25 min. So estimates are wall-clock hours, counted in builds and check runs. macOS adds
+one cost Linux lacks: every compile check needs pixl-mac (no cross-build), so fix passes are serial there.
+
+## What carries over unchanged
+
+The Preact shell, the store (`wubble-core`), the agent relay (`wubble-mcp`, already POSIX), and the views host
+(`host_view`, the three layers): Chromium's Mac UI is views over `NativeWidgetMac`, so it should port without a rewrite
+`[u]`. The per-platform seams written for Windows each take a `_mac` file: `frame.h`, `agents_socket.h`,
+`agent_apps_file.h`, `import_keys.h`, `updates.h`, `paths.h`, and `media.cc`'s ffmpeg block.
+
+## M0: the first build draws a window (~4–5 h `[g]`: ~45 min of code, then builds)
+
+- [ ] **[L]** Vendor Helium for macOS ([imputnet/helium-macos](https://github.com/imputnet/helium-macos), GPL-3.0) as
+  `engine/helium-macos/`, as win-build vendored helium-windows; credit it; add the `mac` value to the `series` target
+  column and to `engine/apply.py`. Helium began on macOS, so its Mac patches are its most exercised `[u]`.
+- [ ] **[L]** `engine/build-macos.py`: fetch, apply, `gn gen`, build, as `build-linux.sh` / `build-windows.py`; arm64
+  first (x86_64 and universal [D]).
+- [ ] **[L]** `//wubble` `BUILD.gn`: an `is_mac` block beside `is_linux` and `is_win`; the `_mac` seam files:
+  - `frame_mac.mm`: a borderless full-size-content window, macOS's own traffic lights moved to where wubble draws them
+    (native hover, full screen and tiling for free), the sidebar drag through `performWindowDragWithEvent:`, native
+    corners;
+  - the agent socket's peer check with `getpeereid`/`LOCAL_PEERCRED` (fails closed, like Linux and Windows);
+  - paths under `~/Library/Application Support/Wubble`; agent app files at their macOS homes;
+  - Chrome password import through the Keychain's "Chrome Safe Storage" (Chromium's `os_crypt` Mac, BSD-3);
+  - the restart-to-update check against the bundle; ffmpeg constants.
+- [ ] **[L]** Branding: bundle id, Info.plist, helper apps (Renderer/GPU/Plugin), `.icns` from `scripts/make-icons.py`.
+- [ ] **[M]** Build stock helium-macos first (toolchain smoke, ~2 h `[g]`), then wubble (~2 h), then 2–4 compile-fix
+  passes (10–30 min each; round 3 needed eight fix commits on Linux `[m]`). Gate: the setup page draws in the composed
+  window, `wubble-core` linked, `cargo test` green on the Mac.
+
+## M1: usable every day (~4–6 h `[g]`: one coding wave, 1–2 builds, two check runs)
+
+- [ ] **[L]** Keys: Cmd for Ctrl through the existing accelerator table (one table, a platform column), and macOS's app
+  menu bar (Chrome's `MainMenuBuilder`, its commands routed to the store as the host routes keys).
+- [ ] **[L]** Trackpad: swipe back/forward, pinch zoom and elastic scroll stay Chromium's (`RenderWidgetHostViewMac`);
+  the host's layers must not swallow them.
+- [ ] **[L]** System: full screen in its own Space, light/dark from the system (with the themes lane's
+  System/Light/Dark), notifications, file dialogs, print, default-browser registration, file drag in and out.
+- [ ] **[L]** Imports and logins: Safari import; passkeys and Touch ID (request the restricted entitlement early on
+  the owner's Apple developer account).
+- [ ] **[M]** A check harness on the Mac: `scripts/shot.py` drives DevTools, so it runs as is; real input via macOS's
+  own event posting (needs the Accessibility grant on pixl-mac, once, by the owner). Windows open on pixl-mac's screen.
+- [ ] **[M]** The Linux round-4 check list, re-run on the Mac.
+
+## M2: release (~2–3 h `[g]`, the owner at the keychain)
+
+- [ ] **[L]** Signing script: Developer ID, hardened runtime, entitlements (JIT for V8, the helpers' own), then
+  `notarytool` and `stapler`; a `.dmg`. The signing identity is in the owner's keychain: the owner unlocks it.
+- [ ] **[L]** Updates from wubble's signed release manifest (`updates_mac`), never a third-party updater feed.
+- [ ] **[D]** DRM, the owner's choice: the `WKWebView` FairPlay tab already decided (decisions: DRM), and/or Widevine
+  with castLabs EVS VMP signing, which is how Phi ships it on macOS (`Phi Framework.sig` in its release;
+  `.local/research/phi-report.md` section 4).
+
+## Unknowns that could break the plan
+
+- `NativeWidgetMac` and our layered host: transparency, the rounded page clip and TOP over the page may behave
+  differently through remote_cocoa `[u]`.
+- Helium's macOS release cadence may trail Linux's Chromium version; the base must match `engine/helium-linux` or we
+  carry both.
+- Real-input checks need pixl-mac's Accessibility and Screen Recording grants, which only the owner can give.
