@@ -1,0 +1,61 @@
+Little windows' frame. On Linux, Chrome draws its own frame only for normal windows (as the title bar preference says),
+web apps and floating windows; a popup gets the window manager's title bar, and the borderless frame //wubble draws in
+(linux-borderless-frame.patch, g_wubble_frame) is never used. Every window g_wubble_frame takes (wubble's little window
+is a popup) gets the custom frame, without the title and icon row Chrome's frame draws for a window without a tab
+strip, so it is borderless as wubble's normal windows are.
+--- a/chrome/browser/ui/views/frame/browser_native_widget_aura_linux.cc
++++ b/chrome/browser/ui/views/frame/browser_native_widget_aura_linux.cc
+@@ -22,6 +22,7 @@
+ #include "ui/ozone/public/ozone_platform.h"
+ #include "ui/platform_window/platform_window.h"
+ #include "ui/views/widget/widget.h"
++#include "wubble/hooks.h"  // nogncheck
+ 
+ BrowserNativeWidgetAuraLinux::BrowserNativeWidgetAuraLinux(
+     BrowserWidget* browser_widget,
+@@ -139,6 +140,12 @@
+     return false;
+   }
+ 
++  // wubble: a window //wubble draws (borderless, g_wubble_frame) takes the
++  // custom frame whatever its type or the title bar preference.
++  if (g_wubble_frame && g_wubble_frame(browser_view())) {
++    return true;
++  }
++
+   // If the platform does not support server side decorations, ignore the user
+   // preference and return true.
+   if (!ui::OzonePlatform::GetInstance()
+--- a/chrome/browser/ui/views/frame/browser_frame_view_linux.h
++++ b/chrome/browser/ui/views/frame/browser_frame_view_linux.h
+@@ -43,6 +43,9 @@
+   bool CaptionButtonsOnTrailingEdge() const override;
+   BoundsAndMargins GetCaptionButtonBounds() const override;
+   gfx::RoundedCornersF GetWindowRoundedCorners() const override;
++  // OpaqueBrowserFrameViewLayoutDelegate:
++  bool ShouldShowWindowIcon() const override;
++  bool ShouldShowWindowTitle() const override;
+ 
+   // Gets the shadow metrics (radius, offset, and number of shadows).  This will
+   // always return shadow values, even if shadows are not actually drawn.
+--- a/chrome/browser/ui/views/frame/browser_frame_view_linux.cc
++++ b/chrome/browser/ui/views/frame/browser_frame_view_linux.cc
+@@ -217,6 +217,18 @@
+   return !provider->leading_buttons().empty();
+ }
+ 
++// wubble: a borderless window (a popup wubble draws) has no title row: the
++// client starts at its top edge.
++bool BrowserFrameViewLinux::ShouldShowWindowIcon() const {
++  return !layout_->WubbleFrame() &&
++         OpaqueBrowserFrameView::ShouldShowWindowIcon();
++}
++
++bool BrowserFrameViewLinux::ShouldShowWindowTitle() const {
++  return !layout_->WubbleFrame() &&
++         OpaqueBrowserFrameView::ShouldShowWindowTitle();
++}
++
+ bool BrowserFrameViewLinux::CaptionButtonsOnTrailingEdge() const {
+   auto* const provider = views::WindowButtonOrderProvider::GetInstance();
+   return !provider->trailing_buttons().empty();
