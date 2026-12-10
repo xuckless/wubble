@@ -17,6 +17,7 @@ use crate::media::downloader::{JobCmd, JobId, JobInput, MediaFx, MediaPrefs};
 use crate::media::{Refusal, Resolution};
 use crate::notices::{Hovered, ToastButton};
 use crate::pagetools::{HintCall, Notice, PageToolPrefs, ReaderCall, Tool};
+use crate::prompts::{Asked, Indicator, PermissionCall, SiteAct};
 use crate::reader::ReaderEvent;
 use crate::routing::Route;
 use crate::shot::{Capture, ShotEvent, ShotOutput};
@@ -387,6 +388,43 @@ pub enum Action {
         input: Input,
         at: At,
         zoom: f64,
+    },
+
+    // ----- permission prompts and the address field's indicators (prompts.rs)
+    /// Chrome made a permission prompt for `tab` (the host is its prompt in a window wubble draws); a newer one of the
+    /// tab's replaces it.
+    PermissionAsked {
+        tab: TabId,
+        asked: Asked,
+    },
+    /// Chrome dropped `tab`'s prompt `prompt` (answered, the page left, the tab hidden: Chrome makes it again when
+    /// shown).
+    PermissionGone {
+        tab: TabId,
+        prompt: u64,
+    },
+    /// The user answered the prompt `prompt` `window` shows: Allow or Block, and the "Remember for this site" toggle.
+    AnswerPermission {
+        window: WindowId,
+        prompt: u64,
+        allow: bool,
+        #[serde(default)]
+        remember: bool,
+    },
+    /// The user pressed the badge of the quiet prompt `prompt` `window` shows: Chrome asks out loud.
+    ShowQuietPermission {
+        window: WindowId,
+        prompt: u64,
+    },
+    /// Chrome's location-bar icons on `tab` now (none: an empty list).
+    Indicators {
+        tab: TabId,
+        indicators: Vec<Indicator>,
+    },
+    /// A row of the site menu for the page `window` shows (its indicators' acts).
+    SiteAct {
+        window: WindowId,
+        act: SiteAct,
     },
 
     // ----- the tab list's tools (archive.rs, tidy.rs, sitesound.rs, tabmenu.rs)
@@ -917,6 +955,17 @@ pub enum Effect {
     /// The media downloader's fetches, files and joins (`media::downloader::MediaFx`).
     Media {
         media: MediaFx,
+    },
+    /// Answer `tab`'s permission prompt `prompt` with Chrome's `call` (prompts.rs); nothing when it is gone.
+    Permission {
+        tab: TabId,
+        prompt: u64,
+        call: PermissionCall,
+    },
+    /// The site menu's `act` on `tab`'s page (prompts.rs SiteAct).
+    SiteAct {
+        tab: TabId,
+        act: SiteAct,
     },
     /// The saved document changed: write `State::save` (atomically, debounced: the host's call).
     Persist,

@@ -46,6 +46,8 @@ pub enum Surface {
     ShotPicker,
     /// The middle-click autoscroll's pointer over the page (`autoscroll.rs`, `Session::autoscroll`): drawn only.
     Autoscroll,
+    /// A site's permission prompt under the address field (`prompts.rs`, `Session::prompting`).
+    Permission,
 }
 
 /// Surfaces of one layer show one at a time.
@@ -74,6 +76,9 @@ pub enum Layer {
     Picker,
     /// The pointer the shell draws in place of the system's: takes no input at all.
     Pointer,
+    /// A site's question beside the page: it takes the pointer only over itself and never the keys, and stays while
+    /// the page is used and other surfaces come and go.
+    Prompt,
 }
 
 impl Layer {
@@ -84,7 +89,7 @@ impl Layer {
 }
 
 /// Each surface's layer. Add a surface as a row; a new layer is a new [`Layer`].
-pub const LAYERS: [(Surface, Layer); 18] = [
+pub const LAYERS: [(Surface, Layer); 19] = [
     (Surface::CommandBar, Layer::Transient),
     (Surface::Menu, Layer::Transient),
     (Surface::Spaces, Layer::Transient),
@@ -103,6 +108,7 @@ pub const LAYERS: [(Surface, Layer); 18] = [
     (Surface::ReaderDock, Layer::Dock),
     (Surface::ShotPicker, Layer::Picker),
     (Surface::Autoscroll, Layer::Pointer),
+    (Surface::Permission, Layer::Prompt),
 ];
 
 impl Surface {

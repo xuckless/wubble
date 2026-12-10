@@ -53,6 +53,7 @@ pub fn reduce(state: &mut State, action: Action) -> Vec<Effect> {
     apply(state, action, &mut fx);
     boosting::follow(state, &saved, &mut fx);
     crate::pagetools::settle(state, &mut fx);
+    crate::prompts::settle(state, &mut fx);
     // A tab's new title alone is not worth a write (a page may tick it every second): the next
     // write takes it, and the host writes once more as the profile goes.
     if updated {
@@ -1173,6 +1174,12 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
         | Action::SponsorFound { .. }
         | Action::SponsorSkipped { .. }
         | Action::SponsorUndo { .. } => boosting::apply(state, action, fx)?,
+        Action::PermissionAsked { .. }
+        | Action::PermissionGone { .. }
+        | Action::AnswerPermission { .. }
+        | Action::ShowQuietPermission { .. }
+        | Action::Indicators { .. }
+        | Action::SiteAct { .. } => crate::prompts::apply(state, action, fx)?,
         Action::SetRoutes { routes } => state.saved.routes = routes,
         Action::Import { source, at, arc } => {
             let saved = &mut state.saved;
