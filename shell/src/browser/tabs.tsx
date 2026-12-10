@@ -1,0 +1,193 @@
+// Ported from the design: xuckless/the-wallpaper-project, branch pixl-playroom, commit d0dada2,
+// src/wubble/browser/tabs.tsx. Part of wubble, GPL-3.0-only.
+//
+// Changed: a row is a store row (model.ts Item): a pinned row, a folder (its rows under it while open) or an unpinned
+// row, one list, so a drag across the pinned rule pins or unpins and a drop under an open folder files a row in it
+// (the store's Move). A row's icon is its tab's favicon (Favicon). A closing row stays out of the list until the store
+// drops it or unloads it (a pinned row stays, without its tab). Left out until their pieces land: the tab peek
+// (onHover) and the tab menu (onMenu, right-click).
+/**
+ * The tab list. Every row sits on its own spring at slot·pitch, so closing, opening and reordering
+ * all settle the same way. The active indicator follows on the follow spring and stretches along
+ * its travel (volume kept on the cross axis). Dragging a row lifts it 1:1; the others make room.
+ */
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { K, LIST_CALM, Loop, Stretch, clamp, spring, squashOf, step, type Spring } from '../core/physics';
+import { chrome } from '../core/tokens';
+import { Favicon, Icon, SPACE_ICONS } from './icons';
+import { PAGE_TITLES, pageOf, type Item, type Space, type Tab } from './model';
+import '../pages/touch.css';
+
+/** A row's title: our pages by the design's names, else the page's, else its address. */
+export const titleOf = (tab: Tab | undefined) => {
+  const page = tab && pageOf(tab.url);
+  return page ? PAGE_TITLES[page] : tab?.title || tab?.url || 'New tab';
+};
+
+// @source tabs
+const TABS = {
+  pitch: chrome.row + chrome.rowGap, // 40: row 36 + gap 4
+  lift: 1.025,          // a dragged row grows a little and casts a shadow
+  dragStart: 6,         // px before a press becomes a drag
+  exitMs: 190,          // closing row leaves 20% faster than rows enter (240)
+} as const;
+
+interface RowAnim { y: Spring; s: Spring; el: HTMLElement | null }
+
+/** A line's key: rows and folders have ids of their own kind. */
+const keyOf = (item: Item) => item.kind === 'row' ? `r${item.tab.id}` : `f${item.id}`;
+
+export function TabList({ items, active, rail, onPick, onClose, onDrop, onToggle, accent, split }: {
+  /** the rows of the Space's split, marked */
+  split?: number[]; items: Item[]; active: number | null; rail: boolean; accent: string;
+  onPick(row: number): void; onClose(row: number): void; onDrop(item: Item, target: Item, down: boolean): void; onToggle(folder: number): void;
+}) {
+  const anim = useRef(new Map<string, RowAnim>());
+  const ind = useRef<HTMLDivElement>(null);
+  const indY = useRef(spring(0));
+  const stretch = useRef(new Stretch());
+  const drag = useRef<null | { key: string; from: number; to: number; y0: number; start: number; moved: boolean; pointer: number }>(null);
+  const [closing, setClosing] = useState<number[]>([]);
+  const [dragKey, setDragKey] = useState<string | null>(null);
+  const isClosing = (item: Item) => item.kind === 'row' && closing.includes(item.tab.id);
+  const visible = items.filter(i => !isClosing(i));
+  // a closed row is gone once the store drops it or its tab
+  useEffect(() => { setClosing(c => c.filter(id => items.some(i => i.kind === 'row' && i.tab.id === id && i.tab.live))); }, [items]);
+
+  const slotOf = (key: string) => {
+    const d = drag.current;
+    // the loop is created once, so read the list through the ref (a closure would keep the first render's items)
+    let i = visibleRef.current.findIndex(t => keyOf(t) === key);
+    if (d && d.moved && key !== d.key) {
+      // rows between the drag's origin and its current slot shift one pitch to make room
+      if (d.from < d.to && i > d.from && i <= d.to) i--;
+      else if (d.from > d.to && i >= d.to && i < d.from) i++;
+    }
+    return i;
+  };
+
+  const visibleRef = useRef(visible); visibleRef.current = visible;
+  const activeKey = active === null ? null : `r${active}`;
+  const activeRef = useRef(activeKey); activeRef.current = activeKey;
+  const loop = useRef<Loop>();
+  if (!loop.current) loop.current = new Loop((dt) => {
+    let moving = false;
+    const d = drag.current;
+    for (const t of visibleRef.current) {
+      const a = anim.current.get(keyOf(t));
+      if (!a?.el) continue;
+      const dragging = d && d.moved && d.key === keyOf(t);
+      if (dragging) { a.y.x = d.y0; a.y.v = 0; moving = true; }
+      else moving = step(a.y, slotOf(keyOf(t)) * TABS.pitch, K.follow[0], 26, dt) || moving;
+      moving = step(a.s, dragging ? TABS.lift : 1, 500, 30, dt) || moving;
+      a.el.style.transform = `translate3d(0, ${a.y.x.toFixed(2)}px, 0) scale(${a.s.x.toFixed(4)})`;
+    }
+    // indicator: follow + stretch; while dragging the active row it rides with it; none while the selection is elsewhere
+    const at = activeRef.current === null ? -1 : slotOf(activeRef.current);
+    const target = d && d.moved && d.key === activeRef.current ? d.y0 : Math.max(0, at) * TABS.pitch;
+    moving = step(indY.current, target, K.follow[0], K.follow[1], dt) || moving;
+    moving = stretch.current.update(indY.current.x, dt, 0.35 * LIST_CALM) || moving;
+    const sx = stretch.current.x;
+    if (ind.current) {
+      ind.current.style.opacity = at < 0 ? '0' : '1';
+      ind.current.style.transform = `translate3d(0, ${indY.current.x.toFixed(2)}px, 0) scale(${squashOf(sx).toFixed(4)}, ${sx.toFixed(4)})`;
+      ind.current.style.transformOrigin = stretch.current.dir > 0 ? '50% 30%' : '50% 70%'; // the trailing edge leads the stretch
+    }
+    return moving;
+  });
+
+  useLayoutEffect(() => {
+    // new rows start at their slot, so they appear in place (and fade in via CSS)
+    visible.forEach((t, i) => { if (!anim.current.has(keyOf(t))) anim.current.set(keyOf(t), { y: spring(i * TABS.pitch), s: spring(1), el: null }); });
+    loop.current!.kick();
+  });
+  useEffect(() => () => loop.current!.stop(), []);
+
+  const close = (row: number) => {
+    setClosing(c => [...c, row]);
+    setTimeout(() => { anim.current.delete(`r${row}`); onClose(row); }, TABS.exitMs);
+  };
+  const press = (item: Item) => item.kind === 'row' ? onPick(item.tab.id) : onToggle(item.id);
+
+  const down = (e: PointerEvent, i: number, item: Item) => {
+    if (e.button === 1 && item.kind === 'row') { e.preventDefault(); close(item.tab.id); return; } // middle click closes
+    if (e.button !== 0 || (e.target as HTMLElement).closest('.wb-tab-x')) return;
+    drag.current = { key: keyOf(item), from: i, to: i, y0: i * TABS.pitch, start: e.clientY, moved: false, pointer: e.pointerId };
+  };
+  const move = (e: PointerEvent) => {
+    const d = drag.current;
+    if (!d) return;
+    const dy = e.clientY - d.start;
+    if (!d.moved && Math.abs(dy) > TABS.dragStart) { d.moved = true; (e.currentTarget as HTMLElement).setPointerCapture(d.pointer); setDragKey(d.key); }
+    if (!d.moved) return;
+    // 1:1 inside the list, rubber-banded past its ends
+    const raw = d.from * TABS.pitch + dy, max = (visible.length - 1) * TABS.pitch;
+    d.y0 = raw < 0 ? -18 * (1 - 1 / (-raw / 18 + 1)) : raw > max ? max + 18 * (1 - 1 / ((raw - max) / 18 + 1)) : raw;
+    d.to = clamp(Math.round(d.y0 / TABS.pitch), 0, visible.length - 1);
+    loop.current!.kick();
+  };
+  const up = (item: Item) => {
+    const d = drag.current;
+    drag.current = null;
+    setDragKey(null);
+    if (!d) return;
+    if (d.moved) { if (d.to !== d.from) onDrop(visible[d.from], visible[d.to], d.to > d.from); loop.current!.kick(); }
+    else press(item);
+  };
+
+  // the rule under the pinned rows
+  const pinned = visible.filter(i => i.pinned).length;
+  return <div class={`wb-tabs${rail ? ' wb-tabs-rail' : ''}`} style={{ height: Math.max(0, items.length * TABS.pitch - chrome.rowGap) }} role="tablist" aria-orientation="vertical" aria-label="Tabs">
+    <div class="wb-tab-ind" ref={ind} aria-hidden="true" style={{ ['--wb-accent' as string]: accent }} />
+    {pinned > 0 && pinned < visible.length && <div class="wb-tabs-rule" aria-hidden="true" style={{ transform: `translateY(${pinned * TABS.pitch - chrome.rowGap / 2 - 1}px)` }} />}
+    {items.map((item, i) => {
+      const key = keyOf(item), on = key === activeKey, title = item.kind === 'row' ? titleOf(item.tab) : item.name;
+      const indent = rail ? undefined : { paddingLeft: `${10 + item.depth * 14}px` };
+      return <div key={key} ref={el => { let a = anim.current.get(key); if (!a) { a = { y: spring(i * TABS.pitch), s: spring(1), el: null }; anim.current.set(key, a); } a.el = el; if (el) el.style.transform = `translate3d(0, ${a.y.x.toFixed(2)}px, 0)`; }}
+        class={`wb-tab${on ? ' wb-tab-on' : ''}${isClosing(item) ? ' wb-tab-closing' : ''}${dragKey === key ? ' wb-tab-drag' : ''}${item.pinned ? ' wb-tab-pinned' : ''}${item.kind === 'folder' ? ' wb-tab-folder' : ''}`}
+        style={indent} role="tab" aria-selected={on} aria-expanded={item.kind === 'folder' ? !item.collapsed : undefined} aria-label={rail ? title : undefined} tabIndex={on ? 0 : -1} data-squeeze=""
+        onPointerDown={e => down(e, visible.indexOf(item), item)} onPointerMove={move} onPointerUp={() => up(item)} onPointerCancel={() => { drag.current = null; setDragKey(null); }}
+        onKeyDown={e => {
+          if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const j = clamp(i + (e.key === 'ArrowDown' ? 1 : -1), 0, items.length - 1); press(items[j]); ((e.currentTarget.parentElement!.querySelectorAll('.wb-tab')[j]) as HTMLElement)?.focus(); }
+          if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); press(item); }
+          if ((e.key === 'Delete' || e.key === 'Backspace') && item.kind === 'row') close(item.tab.id);
+        }}>
+        <span class="wb-tab-icon">{item.kind === 'row' ? <Favicon tab={item.tab} size={16} /> : <Icon name={item.collapsed ? 'folder' : 'folderOpen'} size={16} />}</span>
+        {!rail && <span class="wb-tab-title">{title}</span>}
+        {!rail && item.kind === 'row' && split?.includes(item.tab.id) && <span class="wb-tab-split" title="In split view"><Icon name="split" size={13} /></span>}
+        {!rail && item.kind === 'row' && (item.tab.live || !item.pinned) && <button class="wb-tab-x" tabIndex={-1} aria-label={`Close ${title}`} onClick={e => { e.stopPropagation(); close(item.tab.id); }}><Icon name="close" size={12} stroke={2} /></button>}
+      </div>;
+    })}
+  </div>;
+}
+
+// @source spaces-switcher
+/**
+ * The Space switcher: drawn icons, a glass capsule that follows and stretches between them.
+ * wubble, as 0.6.6 (crates/wubble-ui/ui/kit/chrome/space-switcher.slint SpaceCurrent, spaces-button.slint; owner,
+ * 2026-11-19: every Space is switched to through the popup): the current Space's tile over the capsule in its colour
+ * (it never travels; the colour still moves), then the "^": the touch kit's menu chevron in the tile's look, pointing
+ * up at rest (the popup grows upward) and turning down while the popup is `open`. Either opens the Spaces popup
+ * (`onToggle`, with the switcher's box), or closes it while open; a click wobbles the tile once more.
+ */
+export function SpaceSwitcher({ space, open, vertical, onToggle }: { space: Space; open: boolean; vertical: boolean; onToggle(box: Element): void }) {
+  const [hit, setHit] = useState<[number, 'a' | 'b'] | null>(null);
+  const tiles = [
+    { label: `${space.name} Space`, glyph: <SpaceGlyph icon={space.icon} /> },
+    { label: 'Spaces', glyph: <span class="wb-icon"><Icon name="chevron" size={17} class={`tp-chev${open ? '' : ' up'}`} /></span> },
+  ];
+  return <div class={`wb-spaces${vertical ? ' wb-spaces-v' : ''}`}>
+    <span class="wb-spaces-ind" aria-hidden="true" style={{ background: space.accent }} />
+    {tiles.map((t, i) => <button key={i} class={`wb-space${i ? '' : ' wb-space-on'}${hit && hit[0] === i ? ` wb-wob-${hit[1]}` : ''}`}
+      aria-label={t.label} title={t.label} aria-haspopup="menu" aria-expanded={open}
+      onClick={e => { setHit(h => [i, h && h[0] === i && h[1] === 'a' ? 'b' : 'a']); onToggle(e.currentTarget.parentElement!); }}>
+      {t.glyph}
+    </button>)}
+  </div>;
+}
+
+/** A Space's icon: the design's drawn ones by id; anything else (an emoji from Arc) as itself. */
+export function SpaceGlyph({ icon, size = 17 }: { icon: string; size?: number }) {
+  if (!SPACE_ICONS[icon]) return <span class="wb-icon" aria-hidden="true">{icon}</span>;
+  return <svg class="wb-icon" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={SPACE_ICONS[icon]} /></svg>;
+}
