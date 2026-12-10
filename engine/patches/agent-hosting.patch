@@ -1,0 +1,77 @@
+Agent sessions on Chrome's DevTools protocol (//wubble/agents.h). While wubble hosts them, Chrome's remote debugging
+server listens on the profile's private socket in approval mode, so each connection waits for Chrome's own "Allow
+remote debugging?" dialog. Two seams:
+- A tab an agent opens: DevTools' Target.createTarget opens it through Navigate; g_wubble_agent_tab (//wubble/hooks.h)
+  holds a flag around that call while wubble hosts, and //wubble reports the tab Chrome inserts as an agent's
+  (TabOpened {agent}): a row of the Agent space.
+- "Turn off in settings" in the connection dialog and the remote-debugging infobar opens wubble's setting
+  (g_wubble_debugging_settings) instead of chrome://inspect, whose switch is Chrome's own server, not wubble's.
+Without the hooks (--wubble-stock) both run as stock.
+--- a/chrome/browser/devtools/devtools_connection_dialog.cc
++++ b/chrome/browser/devtools/devtools_connection_dialog.cc
+@@ -19,6 +19,9 @@
+ #include "ui/base/mojom/window_open_disposition.mojom.h"
+ #include "ui/base/page_transition_types.h"
+ #include "ui/views/widget/widget.h"
++#include "wubble/hooks.h"  // nogncheck
++
++const char* (*g_wubble_debugging_settings)() = nullptr;
+ 
+ DEFINE_LOCAL_ELEMENT_IDENTIFIER_VALUE(kCancelButtonId);
+ 
+@@ -91,7 +94,10 @@
+ }
+ 
+ void DevToolsConnectionDialog::OnDisable(const ui::Event& event) {
+-  GURL internal_url("chrome://inspect#remote-debugging");
++  const char* wubble_settings =
++      g_wubble_debugging_settings ? g_wubble_debugging_settings() : nullptr;
++  GURL internal_url(wubble_settings ? wubble_settings
++                                    : "chrome://inspect#remote-debugging");
+   NavigateParams params(browser_, internal_url, ui::PAGE_TRANSITION_LINK);
+   params.disposition = ui::mojom::WindowOpenDisposition::kNewForegroundTab;
+   Navigate(&params);
+--- a/chrome/browser/devtools/devtools_remote_server_infobar_delegate.cc
++++ b/chrome/browser/devtools/devtools_remote_server_infobar_delegate.cc
+@@ -27,6 +27,7 @@
+ #include "ui/base/page_transition_types.h"
+ #include "ui/gfx/text_constants.h"
+ #include "ui/strings/grit/ui_strings.h"
++#include "wubble/hooks.h"  // nogncheck
+ 
+ DevToolsRemoteServerInfobarDelegate::DevToolsRemoteServerInfobarDelegate() =
+     default;
+@@ -71,7 +72,10 @@
+   if (!browser) {
+     return ConfirmInfoBarDelegate::Accept();
+   }
+-  GURL internal_url("chrome://inspect#remote-debugging");
++  const char* wubble_settings =
++      g_wubble_debugging_settings ? g_wubble_debugging_settings() : nullptr;
++  GURL internal_url(wubble_settings ? wubble_settings
++                                    : "chrome://inspect#remote-debugging");
+   NavigateParams params(browser, internal_url, ui::PAGE_TRANSITION_LINK);
+   params.disposition = ui::mojom::WindowOpenDisposition::kNewForegroundTab;
+   Navigate(&params);
+--- a/chrome/browser/devtools/protocol/target_handler.cc
++++ b/chrome/browser/devtools/protocol/target_handler.cc
+@@ -30,6 +30,9 @@
+ #include "ui/base/mojom/window_open_disposition.mojom.h"
+ #include "ui/base/page_transition_types.h"
+ #include "ui/gfx/geometry/rect.h"
++#include "wubble/hooks.h"  // nogncheck
++
++std::optional<base::AutoReset<bool>> (*g_wubble_agent_tab)() = nullptr;
+ 
+ namespace {
+ NavigateParams CreateNavigateParams(Profile* profile,
+@@ -230,6 +233,9 @@
+       profile, gurl, ui::PAGE_TRANSITION_AUTO_TOPLEVEL, create_new_window,
+       create_in_background, target_browser_interface);
+ 
++  // wubble: while it hosts agent sessions, the tab Chrome inserts is an agent's.
++  const std::optional<base::AutoReset<bool>> wubble_agent_tab =
++      g_wubble_agent_tab ? g_wubble_agent_tab() : std::nullopt;
+   Navigate(&params);
+   if (!params.navigated_or_inserted_contents) {
+     return protocol::Response::ServerError("Failed to open a new tab");
