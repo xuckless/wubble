@@ -1,0 +1,65 @@
+Dark mode per site (wubble-core pagetheme.rs, as wubble 0.6.6 had it, there over DevTools' Emulation domain): a page's
+theme is its web preferences. g_wubble_page_dark (//wubble/page_hooks.h) says a page's theme: dark sets
+prefers-color-scheme: dark and Blink's forced dark (auto dark mode), light sets light and no forced dark, none leaves
+Chrome's. Chrome asks as it computes a WebContents' preferences and again after each navigation (the site's choice);
+//wubble has it compute them again when a choice changes (WebContents::OnWebPreferencesChanged). Unset
+(--wubble-stock), stock.
+--- a/chrome/browser/chrome_content_browser_client.cc
++++ b/chrome/browser/chrome_content_browser_client.cc
+@@ -869,6 +869,11 @@
+ using web_app::ChromeContentBrowserClientIsolatedWebAppsPart;
+ #endif
+ 
++#include "wubble/page_hooks.h"  // nogncheck
++
++std::optional<bool> (*g_wubble_page_dark)(content::WebContents* contents) =
++    nullptr;
++
+ namespace {
+ 
+ const char kAIManagerUserDataKey[] = "ai_manager";
+@@ -4207,6 +4212,13 @@
+               : blink::mojom::PreferredColorScheme::kLight;
+     }
+   }
++  // wubble: the page's own theme (its site's, or the default), if it has one.
++  if (const std::optional<bool> dark =
++          web_contents && g_wubble_page_dark ? g_wubble_page_dark(web_contents)
++                                             : std::nullopt) {
++    preferred_color_scheme = *dark ? blink::mojom::PreferredColorScheme::kDark
++                                   : blink::mojom::PreferredColorScheme::kLight;
++  }
+   return {preferred_color_scheme, preferred_root_scrollbar_color_scheme};
+ }
+ 
+@@ -4862,6 +4874,13 @@
+ #endif
+   web_prefs->force_dark_mode_enabled =
+       prefs->GetBoolean(prefs::kWebKitForceDarkModeEnabled);
++  // wubble: a dark page is darkened by Blink where it has no dark theme of its
++  // own; a light one never.
++  if (const std::optional<bool> dark =
++          g_wubble_page_dark ? g_wubble_page_dark(web_contents)
++                             : std::nullopt) {
++    web_prefs->force_dark_mode_enabled = *dark;
++  }
+ 
+ #if BUILDFLAG(IS_CHROMEOS)
+   web_prefs->always_show_focus =
+@@ -5220,6 +5239,16 @@
+       web_prefs->preferred_root_scrollbar_color_scheme !=
+           old_preferred_root_scrollbar_color_scheme;
+ 
++  // wubble: the theme of the page the navigation brought (its site's).
++  if (g_wubble_page_dark) {
++    const bool force_dark =
++        g_wubble_page_dark(web_contents)
++            .value_or(profile->GetPrefs()->GetBoolean(
++                prefs::kWebKitForceDarkModeEnabled));
++    prefs_changed |= web_prefs->force_dark_mode_enabled != force_dark;
++    web_prefs->force_dark_mode_enabled = force_dark;
++  }
++
+ #if BUILDFLAG(IS_ANDROID)
+   if (auto* theme_client =
+           night_mode::WebContentsThemeClient::FromWebContents(web_contents)) {

@@ -24,3 +24,4 @@ page-scripts.patch
 agent-secrets.patch
 password-saving.patch
 click-guard.patch
+page-theme.patch
