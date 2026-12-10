@@ -28,7 +28,8 @@ import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } fro
 import { box, request } from '../bridge';
 import { Loop, reducedMotion } from '../core/physics';
 import { chrome } from '../core/tokens';
-import { act, addressOf, current, splitShown, type Command, type State, type Store, type Tab } from './model';
+import { act, addressOf, current, dispatch, splitShown, type Command, type State, type Store, type Tab } from './model';
+import { hoverOn, tipOf } from './notices';
 import { Favicon, Icon } from './icons';
 import { SpaceSwitcher, TabList } from './tabs';
 import { Seam, SEAM } from './seam';
@@ -121,6 +122,19 @@ export function useWindowDrag() {
 
 /** The focus ring sits this far outside the focused pane (the page covers the inside), px. */
 const RING = 1.5;
+
+/** A sideways scroll over the sidebar, summed per frame: a touchpad's wheel stream is one store action a frame, the same
+ *  totals (the host stamps the time). */
+const swipe = {
+  dx: 0, dy: 0, raf: 0,
+  add(dx: number, dy: number) {
+    swipe.dx += dx; swipe.dy += dy;
+    swipe.raf ||= requestAnimationFrame(() => {
+      dispatch({ type: 'SidebarScroll', dx: swipe.dx, dy: swipe.dy });
+      swipe.dx = swipe.dy = swipe.raf = 0;
+    });
+  },
+};
 
 export function Chrome({ store }: { store: Store }) {
   const s = store.state.value;
@@ -217,20 +231,33 @@ export function Chrome({ store }: { store: Store }) {
   const spacesOpen = opened('Spaces');
 
   const { tab } = current(s);
+  // the last pointer's kind sizes the chrome (the store's touch::InputKind): a finger while mouse-sized, a real mouse
+  // while touch-sized
+  useEffect(() => {
+    const touched = (e: PointerEvent) => {
+      const kind = e.pointerType === 'touch' ? 'Touch' : e.pointerType === 'mouse' ? 'MouseMove' : null;
+      if (kind && (kind === 'Touch') !== store.get().touch) dispatch({ type: 'Pointer', input: { [kind]: { x: e.screenX, y: e.screenY } } });
+    };
+    addEventListener('pointerdown', touched, true);
+    addEventListener('pointermove', touched, true);
+    return () => { removeEventListener('pointerdown', touched, true); removeEventListener('pointermove', touched, true); };
+  }, []);
   return <div class={`wb-chrome${hidden ? ' wb-hidden' : ''}`} ref={root} {...drag}>
     <div class="wb-frame-drag" data-drag="" aria-hidden="true" />
-    <aside ref={side} class={`wb-side ${compact ? 'wb-side-rail' : ''}`} aria-label="Sidebar" inert={hidden}>
+    <aside ref={side} class={`wb-side ${compact ? 'wb-side-rail' : ''}`} aria-label="Sidebar" inert={hidden}
+      // a sideways two-finger scroll switches the Space (the store's touch::SpaceSwipe); the input kind sizes the rows
+      onWheel={e => { if (e.deltaX) swipe.add(e.deltaX, e.deltaY); }}>
       <div class="wb-side-top" data-drag="">
         <Lights />
         {!compact && <div class="wb-nav">
-          <button class="wb-ib wb-press" aria-label={hidden ? 'Show sidebar' : 'Hide sidebar'} title="Sidebar" onClick={cycleSidebar}><Icon name="sidebar" /></button>
-          <button class="wb-ib wb-press" aria-label="Back" disabled={!tab?.back} onClick={act.back}><Icon name="back" /></button>
-          <button class="wb-ib wb-press" aria-label="Forward" disabled={!tab?.forward} onClick={act.forward}><Icon name="forward" /></button>
-          <button class="wb-ib wb-press" aria-label="Reload" onClick={act.reload}><Icon name="reload" /></button>
+          <button class="wb-ib wb-press" aria-label={hidden ? 'Show sidebar' : 'Hide sidebar'} {...tipOf(0)} onClick={cycleSidebar}><Icon name="sidebar" /></button>
+          <button class="wb-ib wb-press" aria-label="Back" {...tipOf(1)} disabled={!tab?.back} onClick={act.back}><Icon name="back" /></button>
+          <button class="wb-ib wb-press" aria-label="Forward" {...tipOf(2)} disabled={!tab?.forward} onClick={act.forward}><Icon name="forward" /></button>
+          <button class="wb-ib wb-press" aria-label="Reload" {...tipOf(3)} onClick={act.reload}><Icon name="reload" /></button>
         </div>}
       </div>
       {compact
-        ? <button class="wb-ib wb-rail-addr wb-press" aria-label="Search or type an address" onClick={e => { const r = e.currentTarget.getBoundingClientRect(); openCommand('here')({ x: r.right, y: r.top + r.height / 2 }); }}><Icon name="search" /></button>
+        ? <button class="wb-ib wb-rail-addr wb-press" aria-label="Search or type an address" {...tipOf(4)} onClick={e => { const r = e.currentTarget.getBoundingClientRect(); openCommand('here')({ x: r.right, y: r.top + r.height / 2 }); }}><Icon name="search" /></button>
         : <Address s={s} onOpen={openCommand('here')} />}
       {sp.essentials.length > 0 && <div class={`wb-favs${compact ? ' wb-favs-rail' : ''}`} style={{ ['--wb-accent' as string]: sp.accent }}>
         {sp.essentials.map(t => <Fav key={t.id} tab={t} on={t.id === sp.active} onOpen={() => act.pick(store.get(), t.id)} />)}
@@ -239,9 +266,10 @@ export function Chrome({ store }: { store: Store }) {
         <span key={sp.id} class="wb-in">{sp.name}</span>
       </div>}
       <div class="wb-tabs-wrap" onDblClick={e => { if (e.target === e.currentTarget) openCommand('new')({ x: e.clientX, y: e.clientY }); }}>
-        <TabList key={sp.id} items={sp.items} active={sp.active} rail={compact} accent={sp.accent} split={sp.split?.ids}
+        <TabList key={sp.id} items={sp.items} active={sp.active} rail={compact} touch={s.touch} accent={sp.accent} split={sp.split?.ids}
           onPick={row => act.pick(store.get(), row)} onClose={act.close} onDrop={act.drop} onToggle={act.toggle}
-          onMenu={(target, at) => act.menu(store.get(), target, at)} onMute={act.mute} onRename={act.rename} renaming={s.renaming} />
+          onMenu={(target, at) => act.menu(store.get(), target, at)} onMute={act.mute} onRename={act.rename} renaming={s.renaming}
+          onHover={t => t === 'press' ? hoverOn.dismiss() : t ? hoverOn.row(t.id, t.el) : hoverOn.none()} />
         <button class={`wb-newtab wb-press${compact ? ' wb-newtab-rail' : ''}`} onClick={e => { const r = e.currentTarget.getBoundingClientRect(); openCommand('new')({ x: r.left + 20, y: r.top + r.height / 2 }); }}>
           <span class="wb-tab-icon"><Icon name="plus" size={15} stroke={2} /></span>{!compact && <span>New tab</span>}
         </button>
@@ -251,7 +279,7 @@ export function Chrome({ store }: { store: Store }) {
         <SpaceSwitcher space={sp} open={spacesOpen} vertical={compact}
           onToggle={el => spacesOpen ? request('overlay.close', { surface: 'Spaces' }) : request('overlay.open', { surface: 'Spaces', anchor: box(el).rect })} />
         <Extensions vertical={compact} open={opened('Extensions')} />
-        <button class="wb-ib wb-press" aria-label="Settings" title="Settings" onClick={() => act.openSettings(store.get())}><Icon name="settings" /></button>
+        <button class="wb-ib wb-press" aria-label="Settings" {...tipOf(5)} onClick={() => act.openSettings(store.get())}><Icon name="settings" /></button>
       </div>
     </aside>
 

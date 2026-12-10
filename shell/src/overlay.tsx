@@ -24,6 +24,9 @@
 // The tab menu (Menu; browser/tab-menu.tsx) opens from a right-click on a BOTTOM row or folder (OpenMenu): the store
 // holds its entries and where (State.menu) and lives as the Spaces popup does; a pick is MenuPick {index}, a click
 // away or Escape closes it (overlay.close {surface: Menu}).
+// The notices (browser/notices.tsx: the tab peek, the tooltip, the status bubble, the toast) show over the page as the
+// store's hover machines decide, each a surface of its own; what they show is the store's (`notices`), the status
+// bubble's page box and the peek's picture the host's (`notices` here).
 // Every state comes from the host (an `overlay` event, or a reply), with what opened the bar, the page's rect (the bar
 // lies over the page, as the design's lies in its web view) and whether GPU glass is there; the bar is translucent
 // only while the host blurs under it.
@@ -44,6 +47,7 @@ import { SpacesMenu, type Rect } from './browser/spaces-menu';
 import { ExtensionsPopover } from './browser/extensions-popover';
 import { VideoStrip, type StripVideo } from './browser/video-strip';
 import { TabMenu } from './browser/tab-menu';
+import { StatusBubble, TabPeek, Toast, Tooltip } from './browser/notices';
 
 type Phase = 'closed' | 'opening' | 'open' | 'closing';
 interface OverlayState {
@@ -52,6 +56,8 @@ interface OverlayState {
   anchor: Rect; glass: boolean;
   /** the video under the video controls, while they show */
   video: StripVideo | null;
+  /** the host's part of the notices: the status bubble's page and corner, the tab peek's picture */
+  notices?: { status: { box: Rect | null; mirrored: boolean }; thumb: { row: number; src: string } };
 }
 
 const store = createStore();
@@ -125,6 +131,8 @@ function Overlay() {
   const leaving = o.state === 'closing';
   const { x, y, width, height } = o.content;
   return <>
+    <TabPeek s={s} phase={s.surfaces.TabCard} thumb={o.notices?.thumb ?? { row: -1, src: '' }} />
+    <StatusBubble s={s} phase={s.surfaces.StatusBubble} page={o.notices?.status.box ?? null} mirrored={!!o.notices?.status.mirrored} />
     {o.strip !== 'closed' && v && stripUi && <VideoStrip key={v.tab} v={v} leaving={o.strip === 'closing'} strip={strip} tab={tab} speeds={speeds}
       onDone={() => o.strip === 'closing' ? close('VideoStrip') : present('VideoStrip', strip.current, tab.current, speeds.current)} />}
     {o.extensions !== 'closed' && <div class={extsGlass ? 'wb-native-glass' : ''}>
@@ -150,6 +158,8 @@ function Overlay() {
           o.sheet === 'closing' ? { surface: 'AgentSheet', done: true } : { surface: 'AgentSheet', panels: sheet.current ? [box(sheet.current)] : [] }).then(follow)} />
     </div>}
     </div>}
+    <Tooltip s={s} phase={s.surfaces.Tooltip} />
+    <Toast s={s} phase={s.surfaces.Toast} />
   </>;
 }
 

@@ -77,6 +77,7 @@
   opacity: 0; scale: .8; cursor: pointer; transition: opacity .15s, scale .2s var(--wb-ease-out), background-color .15s; }
 .wb-tab:hover .wb-tab-x, .wb-tab:focus-visible .wb-tab-x { opacity: 1; scale: 1; }
 .wb-tab-x:hover { background: rgb(255 255 255 / .1); color: var(--wb-ink); }
+.wb-tabs-touch .wb-tab, .wb-tabs-touch .wb-tab-ind { height: 44px; } /* touch-sized rows (tokens chrome.rowTouch) */
 .wb-tabs-rail .wb-tab { left: 50%; right: auto; width: 40px; margin-left: -20px; justify-content: center; padding: 0; }
 .wb-tabs-rail .wb-tab-ind { left: 50%; right: auto; width: 40px; margin-left: -20px; }
 .wb-newtab { display: flex; align-items: center; gap: 10px; height: 36px; padding: 0 10px; border: 0; border-radius: 10px; background: transparent; color: var(--wb-mist); font-size: 13.5px; cursor: pointer; text-align: left; }

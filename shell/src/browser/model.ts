@@ -40,6 +40,8 @@ interface CoreState {
     surfaces: Record<string, Surfaces>;
     /** each window's open tab menu (tabmenu.rs Menu) and the folder it renames */
     menus: Record<string, Menu>; renaming: Record<string, number>;
+    notices?: Record<string, { [K in keyof Notices]: { of: Notices[K] } }>;
+    touch?: boolean;
   };
   /** each row's marks (//wubble/bridge.rs state_json, tabmarks.rs): an agent drives it; its sound badge and what a
    *  press on it does */
@@ -53,11 +55,22 @@ export interface Menu {
   entries: { label: string; icon: string; danger: boolean; run: unknown }[];
 }
 
+/** A box in the window, CSS px (wubble-core video.rs Rect). */
+export interface Rect4 { x: number; y: number; w: number; h: number }
+/** What each of the window's notices shows, its key with it (wubble-core notices.rs Notices, each one's `of`); whether
+ *  it shows is its surface's phase (TabCard, Tooltip, StatusBubble, Toast). */
+export interface Notices {
+  card: { key: number; at: Rect4 };
+  tip: { key: number; at: Rect4 };
+  status: { tab: number; host: string; rest: string };
+  toast: { id: number; text: string; button: { label: string } | null; sticky: boolean };
+}
+
 /** A window's surfaces that are not closed, by name (surface.rs Surface, Phase). */
 export type Surfaces = Partial<Record<string, 'Opening' | 'Open' | 'Closing'>>;
 
 /** How the shell moves (state.rs Appearance; wubble's settings page, Appearance). */
-export interface Appearance { breathe: boolean; calm: boolean }
+export interface Appearance { breathe: boolean; calm: boolean; touch: 'Auto' | 'Touch' | 'Mouse' }
 
 /** What only Chrome knows of a tab, by its id (the host's `tabs` event). `favicon` is a PNG data: URL, or empty. */
 interface ChromeTab {
@@ -115,13 +128,17 @@ export interface State {
   pip: PipTab | null;
   /** this window's tab menu while the store has it open, and the folder whose name is being edited */
   menu: Menu | null; renaming: number | null;
+  /** what this window's notices show (notices.tsx), until the first */
+  notices: { [K in keyof Notices]: { of: Notices[K] } } | null;
+  /** the chrome is touch-sized (rows 44 px: the store's, from Settings and the pointer last used) */
+  touch: boolean;
 }
 
 /** Before the store's first state: the design's first Space, empty. */
 const EMPTY: Space = { id: 0, name: SPACES[0].name, icon: SPACES[0].id, accent: SPACES[0].accent, dye: SPACES[0].dye, container: '', items: [], essentials: [], active: null, split: null };
 
 function view(window: number, core: CoreState | null, chrome: ChromeTab[]): State {
-  if (!core) return { window, little: null, spaces: [EMPTY], space: 0, sidebar: 'extended', width: 252, appearance: { ...appearance }, surfaces: {}, pip: null, menu: null, renaming: null };
+  if (!core) return { window, little: null, spaces: [EMPTY], space: 0, sidebar: 'extended', width: 252, appearance: { ...appearance, touch: 'Auto' }, surfaces: {}, pip: null, menu: null, renaming: null, notices: null, touch: false };
   const { saved, session } = core;
   const tabOf = new Map<number, string>();
   for (const [id, t] of Object.entries(session.tabs)) if (typeof t.holder === 'object') tabOf.set(t.holder.Row, id);
@@ -160,6 +177,7 @@ function view(window: number, core: CoreState | null, chrome: ChromeTab[]): Stat
     window, spaces, little: little ? tabView(Number(little[0]), little[0], little[1].page) : null, space: Math.max(0, spaces.findIndex(s => s.id === shown)),
     sidebar: saved.sidebar.mode.toLowerCase() as SidebarMode, width: saved.sidebar.width, appearance: saved.appearance,
     surfaces: session.surfaces[window] ?? {}, pip, menu: session.menus?.[window] ?? null, renaming: session.renaming?.[window] ?? null,
+    notices: session.notices?.[window] ?? null, touch: !!session.touch,
   };
 }
 
@@ -216,7 +234,7 @@ export function address(href: string) {
   return { host: scheme, path: url.href.slice(url.protocol.length - 1).replace(/\/$/, '') };
 }
 
-const dispatch = (action: object) => request('store.dispatch', { action });
+export const dispatch = (action: object) => request('store.dispatch', { action });
 const nodeOf = (item: Item): Node => item.kind === 'row' ? { Row: item.tab.id } : { Folder: item.id };
 const move = (node: Node, to: Place, index: number) => dispatch({ type: 'Move', node, to, index });
 /** Past the end of any list: the store puts it last. */

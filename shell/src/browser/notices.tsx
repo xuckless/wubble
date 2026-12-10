@@ -1,0 +1,206 @@
+// Copyright 2026 The wubble Authors. Licensed under GPL-3.0-only.
+//
+// The shell's notices, drawn in TOP: the tab peek beside a hovered sidebar row, the tooltip of a hovered icon button,
+// the status bubble of a hovered link and the toast. Each is a store surface (wubble-core notices.rs, surface.rs layer
+// Notice): its phase says whether it shows (opening, open) or fades out (closing), and the store's `notices` row says
+// what it shows, its key with it, kept while it fades. Nothing here decides when one shows: BOTTOM reports where the
+// pointer is (`hoverOn`), the host the hovered link, and the store's hover machines do the rest. Once shown a notice
+// says so (overlay.open {surface, panels}: a toast with a button takes the pointer over its panel), and once its exit
+// has played, that it is gone (overlay.close {surface, done}).
+//
+// The tab peek is the design's (xuckless/the-wallpaper-project, pixl-playroom, src/wubble/browser/peek.tsx TabPeek and
+// browser.css .wb-peek, the owner's own): one card that travels from row to row on the follow spring, stretching, its
+// contents swapping; its intent and warm times are the store's (hovercard.rs TAB_PEEK). Changed: the page's picture is
+// Chrome's thumbnail of the row's tab (the host's), its address model.ts `address`.
+// The tooltip, toast and status bubble are wubble 0.6.6's (tag v0.6.6, crates/wubble-ui/ui/components/{tooltip,toast,
+// status-bubble}.slint and their kit bodies, the owner's own; the design has none of them): the motion is the design's
+// touch tooltip (pages/touch.css .tp-tip), the timing the store's (TOOLTIP, STATUS_BUBBLE, notices.rs TOAST_TIMES).
+import type { RefObject } from 'preact';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { box, request } from '../bridge';
+import { K, Loop, Stretch, clamp, spring, squashOf, step } from '../core/physics';
+import { Favicon, Icon } from './icons';
+import { address, dispatch, type Rect4, type State, type Tab } from './model';
+import { titleOf } from './tabs';
+import './notices.css';
+
+const cls = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(' ');
+
+/** The sidebar's icon buttons with a tooltip: what it says and the shortcut Chrome runs it on. A button's index here is
+ *  its key in the store (notices.rs Hovered::Button). A new button is a row. */
+export const TIPS = [
+  { label: 'Toggle sidebar', keys: '' },
+  { label: 'Back', keys: 'Alt+Left' },
+  { label: 'Forward', keys: 'Alt+Right' },
+  { label: 'Reload', keys: 'Ctrl+R' },
+  { label: 'Search or type an address', keys: 'Ctrl+L' },
+  { label: 'Settings', keys: '' },
+] as const;
+export type Tip = number;
+
+const rectOf = (el: Element): Rect4 => { const r = el.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; };
+
+/** BOTTOM: where the pointer is among the things with a notice: a row (its box out to the sidebar's edge, where the
+ *  peek hangs), an icon button (its box), or none. */
+export const hoverOn = {
+  row: (row: number, el: Element) => {
+    const r = rectOf(el), side = el.closest('.wb-side')?.getBoundingClientRect();
+    return dispatch({ type: 'Hover', on: { Row: { row, at: { ...r, w: (side?.right ?? r.x + r.w) - r.x } } } });
+  },
+  button: (tip: Tip, el: Element) => dispatch({ type: 'Hover', on: { Button: { tip, at: rectOf(el) } } }),
+  none: () => dispatch({ type: 'Hover', on: null }),
+  /** a press, a drag, a menu, a scroll: no peek, no tooltip */
+  dismiss: () => dispatch({ type: 'DismissHover' }),
+};
+
+/** An icon button's tooltip, by its row of TIPS: the handlers that report the pointer on it. */
+export const tipOf = (tip: Tip) => ({
+  onPointerEnter: (e: PointerEvent) => { if (e.pointerType !== 'touch') hoverOn.button(tip, e.currentTarget as Element); },
+  onPointerLeave: () => hoverOn.none(),
+  onPointerDown: () => hoverOn.dismiss(),
+});
+
+/** Once `closing`, waits for the exit `el` (and what is in it) plays, then runs `gone`: at once when nothing plays. */
+function useGone(el: RefObject<Element>, closing: boolean, gone: () => void) {
+  useEffect(() => {
+    if (!closing) return;
+    let live = true;
+    // the exit starts with the class this render set: its animations exist from the next frame
+    const raf = requestAnimationFrame(() => {
+      const playing = el.current?.getAnimations({ subtree: true }) ?? [];
+      Promise.allSettled(playing.map(a => a.finished)).then(() => { if (live) gone(); });
+    });
+    return () => { live = false; cancelAnimationFrame(raf); };
+  }, [closing]);
+}
+
+/** Says the surface shows, with its panels (none: it takes no pointer), once it renders open. */
+function usePresent(surface: string, on: boolean, panels: () => Element[], deps: unknown[] = []) {
+  useEffect(() => {
+    if (on) request('overlay.open', { surface, panels: panels().map(p => box(p)) });
+  }, [on, ...deps]);
+}
+const closed = (surface: string) => () => request('overlay.close', { surface, done: true });
+
+type Phase = 'Opening' | 'Open' | 'Closing' | undefined;
+
+// @source tab-peek
+export const PEEK = {
+  gap: 14,        // px between the sidebar's edge and the card
+  stretch: 0.135, // at most 13.5% longer along its travel (a card is heavier than an indicator)
+} as const;
+
+/** The row `id` wherever it is in the window's Spaces. */
+const rowOf = (s: State, id: number): Tab | undefined => {
+  for (const sp of s.spaces) {
+    const found = [...sp.items.flatMap(i => i.kind === 'row' ? [i.tab] : []), ...sp.essentials].find(t => t.id === id);
+    if (found) return found;
+  }
+};
+
+/** The tab peek: title, address and the top of the page (for a row not on screen) on thick glass beside the row. */
+export function TabPeek({ s, phase, thumb }: { s: State; phase: Phase; thumb: { row: number; src: string } }) {
+  const card = useRef<HTMLDivElement>(null);
+  const n = s.notices?.card.of;
+  const y = useRef(spring(0)), st = useRef(new Stretch());
+  const want = useRef({ x: 0, y: 0 }), fresh = useRef(true);
+  const loop = useRef<Loop>();
+  if (!loop.current) loop.current = new Loop(dt => {
+    let m = step(y.current, want.current.y, K.follow[0], 22, dt);
+    m = st.current.update(y.current.x, dt, PEEK.stretch) || m;
+    const sx = st.current.x;
+    if (card.current) {
+      card.current.style.transform = `translate3d(${want.current.x.toFixed(1)}px, ${y.current.x.toFixed(2)}px, 0) translateY(-50%) scale(${squashOf(sx).toFixed(4)}, ${sx.toFixed(4)})`;
+    }
+    return m;
+  });
+  useEffect(() => () => loop.current!.stop(), []);
+  const sp = s.spaces[s.space];
+  const tab = n && rowOf(s, n.key);
+  const withThumb = !!n && n.key !== sp.active;
+  const shown = phase === 'Opening' || phase === 'Open';
+  useLayoutEffect(() => {
+    if (!n || !shown) return;
+    const h = withThumb ? 206 : 66;
+    want.current = { x: n.at.x + n.at.w + PEEK.gap, y: clamp(n.at.y + n.at.h / 2, h / 2 + 12, innerHeight - h / 2 - 12) };
+    if (fresh.current) { y.current.x = want.current.y; y.current.v = 0; fresh.current = false; }
+    loop.current!.kick();
+  }, [n?.key, n?.at.y, shown]);
+  usePresent('TabCard', phase === 'Opening', () => []);
+  useGone(card, phase === 'Closing', () => { fresh.current = true; closed('TabCard')(); });
+  if (!phase || !n || !tab) return null;
+  const { host, path } = address(tab.url);
+  const src = thumb.row === n.key ? thumb.src : '';
+  return <div class="wb-peek-pos" ref={card} aria-hidden="true">
+    <div class={cls('wb-peek wb-thick wb-glass', phase === 'Closing' && 'wb-peek-out')}>
+      {withThumb && <div key={`t${n.key}`} class="wb-peek-thumb wb-in" style={src ? { backgroundImage: `url(${src})` } : undefined}>
+        {!src && <Favicon tab={tab} size={34} />}
+      </div>}
+      <div key={n.key} class="wb-peek-text wb-in">
+        <span class="wb-peek-title wb-round"><Favicon tab={tab} size={14} />{titleOf(tab)}</span>
+        <span class="wb-peek-addr">{host}{path}</span>
+      </div>
+    </div>
+  </div>;
+}
+
+/** The window's one tooltip, hanging centred under its button (it flips above without room below) and staying 4 px
+ *  inside the window. The first one appears in place; while warm the next glides and resizes. */
+export function Tooltip({ s, phase }: { s: State; phase: Phase }) {
+  const GAP = 8, EDGE = 4, HEIGHT = 30, PAD = 11;
+  const n = s.notices?.tip.of;
+  const tip = n ? TIPS[n.key] : undefined;
+  const el = useRef<HTMLSpanElement>(null), meas = useRef<HTMLSpanElement>(null);
+  const [w, setW] = useState(0);
+  // the first of a run appears in place; the next glides from the last
+  const was = useRef<Phase>(undefined);
+  const jump = !was.current || was.current === 'Closing';
+  useEffect(() => { was.current = phase; }, [phase]);
+  useLayoutEffect(() => { setW((meas.current?.offsetWidth ?? 0) + 2 * PAD); }, [tip?.label]);
+  usePresent('Tooltip', phase === 'Opening', () => []);
+  useGone(el, phase === 'Closing', closed('Tooltip'));
+  if (!phase || !n || !tip) return null;
+  const x = n.at.x + n.at.w / 2, bottom = n.at.y + n.at.h;
+  const left = Math.max(EDGE, Math.min(x - w / 2, innerWidth - w - EDGE));
+  const below = bottom + GAP;
+  const at = below + HEIGHT + EDGE <= innerHeight ? below : Math.max(EDGE, n.at.y - GAP - HEIGHT);
+  return <div class={cls('wb-note wb-tip-pos', jump && 'jump')} aria-hidden="true"
+    style={{ transform: `translate(${left}px, ${at}px)`, width: w || undefined }}>
+    <span ref={el} class={cls('wb-tip', phase !== 'Closing' && 'shown')}>
+      <span key={tip.label} class="wb-in">{tip.label}</span>
+      {tip.keys && <span class="wb-tip-keys">{tip.keys}</span>}
+    </span>
+    <span class="wb-tip-meas" ref={meas}>{tip.label}{tip.keys ? ` ${tip.keys}` : ''}</span>
+  </div>;
+}
+
+/** A brief notice. With a button it takes the pointer over itself; a sticky one has a close button too. */
+export function Toast({ s, phase }: { s: State; phase: Phase }) {
+  const el = useRef<HTMLDivElement>(null);
+  const t = s.notices?.toast.of;
+  const shown = phase === 'Opening' || phase === 'Open';
+  usePresent('Toast', phase === 'Opening' || phase === 'Open', () => t?.button && el.current ? [el.current] : [], [t?.id]);
+  useGone(el, phase === 'Closing', closed('Toast'));
+  if (!phase || !t) return null;
+  const answer = (acted: boolean) => () => dispatch({ type: 'ToastAnswered', toast: t.id, acted });
+  return <div ref={el} class={cls('wb-note wb-toast wb-glass wb-thick', shown && 'shown', t.button && 'wb-toast-act')} role="status">
+    <span key={t.id} class="wb-in">{t.text}</span>
+    {t.button && <button class="wb-toast-btn wb-press" disabled={!shown} onClick={answer(true)}>{t.button.label}</button>}
+    {t.button && t.sticky && <button class="wb-ib wb-press" aria-label="Close" disabled={!shown} onClick={answer(false)}><Icon name="close" size={15} /></button>}
+  </div>;
+}
+
+/** The hovered link's address at its page's bottom-left (Chromium's status bubble): the host in ink, the rest in haze.
+ *  It takes the page's bottom-right while the pointer is by its corner (`mirrored`, the host's). */
+export function StatusBubble({ s, phase, page, mirrored }: { s: State; phase: Phase; page: { x: number; y: number; width: number; height: number } | null; mirrored: boolean }) {
+  const el = useRef<HTMLDivElement>(null);
+  const link = s.notices?.status.of;
+  usePresent('StatusBubble', phase === 'Opening', () => []);
+  useGone(el, phase === 'Closing', closed('StatusBubble'));
+  if (!phase || !link || !page) return null;
+  return <div class="wb-status-page" style={{ left: page.x, top: page.y, width: page.width, height: page.height }}>
+    <div ref={el} class={cls('wb-note wb-status wb-glass wb-thick', phase !== 'Closing' && 'shown', mirrored && 'mirrored')} aria-hidden="true">
+      <span class="wb-status-host">{link.host}</span><span class="wb-status-rest">{link.rest}</span>
+    </div>
+  </div>;
+}
