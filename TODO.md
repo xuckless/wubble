@@ -32,7 +32,7 @@ Rust state store (`wubble-core`).
 2. **Phase 3, the rest:** DRM deferred by the owner (agent sessions and containers are done).
 3. **Phase 2 leftovers:** busy reasons not yet wired (downloads, WebRTC, unsaved input, beforeunload, DevTools), state
    diffs to the shell (whole state today), the store's reduce off the UI thread if it shows in profiles, the start
-   page's voice/code buttons, Helium marks left (vector icons, onboarding logo, `helium://`).
+   page's voice/code buttons (left out by decision), Helium marks left (vector icons, onboarding logo, `helium://`).
 4. **Phase 0 hand checks:** security key, phone passkey, Web Store install, gestures on the real desktop.
 5. **Phase 4 — Ship v1 & cadence:** Chrome built-ins smoke checklist, one Linux package, updates (the check is done), and the Chromium
    rebase/security build routine (Chrome ships a milestone about every 2 weeks). macOS later.

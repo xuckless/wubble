@@ -8,7 +8,8 @@
 // field hands over to the window's command bar in this tab (`start.command`): a click opens it out of the field, typing
 // opens it with what was typed, and keys typed until the bar has the focus follow (the design's gap, through the
 // host). The bubble rests (core/idle.ts) unless breathe is on; the tab's visibility pauses it (core/physics.ts Loop).
-// Left out: the voice bus (no microphone yet) and the show-code button (no Source panel).
+// Left out, by decision (docs/decisions.md, "Start page voice and code buttons left out"): the voice bus (the design's
+// microphone glow: no grant path, no shared bus across pages) and the show-code button (the design's Source panel).
 /** wubble://start: the living bubble on its own liquid, a search field and shortcuts to real sites. */
 import { signal } from '@preact/signals';
 import { useEffect, useRef } from 'preact/hooks';
