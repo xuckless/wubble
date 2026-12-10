@@ -21,9 +21,11 @@
 // anchor}: its box in the window, which is TOP's page too); it follows its phases as the command bar does (overlay.open
 // {surface: Spaces, panels} once in, overlay.close {surface: Spaces, done: true} once out), over the whole window rather
 // than the page's rect, and translucent only while the host blurs under it.
-// The tab menu (Menu; browser/tab-menu.tsx) opens from a right-click on a BOTTOM row or folder (OpenMenu): the store
-// holds its entries and where (State.menu) and lives as the Spaces popup does; a pick is MenuPick {index}, a click
-// away or Escape closes it (overlay.close {surface: Menu}).
+// The context menu (Menu; browser/tab-menu.tsx) opens from a right-click on a BOTTOM row or folder (OpenMenu), or is
+// Chrome's (a page's, a field's in wubble's own UI: the host's ChromeMenu), over the command bar and the popovers: the
+// store holds its entries, where and its open submenus (State.menu) and it lives as the Spaces popup does, its panels
+// reported as each comes in; a pick is MenuPick {index}, a submenu MenuSub {open}, a click away or Escape closes it
+// (overlay.close {surface: Menu}).
 // The notices (browser/notices.tsx: the tab peek, the tooltip, the status bubble, the toast) show over the page as the
 // store's hover machines decide, each a surface of its own; what they show is the store's (`notices`), the status
 // bubble's page box and the peek's picture the host's (`notices` here).
@@ -200,9 +202,10 @@ function Overlay() {
         onDone={() => o.extensions === 'closing' ? close('Extensions') : present('Extensions', exts.current)} />
     </div>}
     {o.menu !== 'closed' && m && <div class={tabMenuGlass ? 'wb-native-glass' : ''}>
-      <TabMenu key={JSON.stringify(m.target)} at={m.at} items={m.entries} root={root} panel={tabMenu} leaving={o.menu === 'closing'}
-        onPick={index => act.pickMenu(s, index)} onDismiss={() => request<OverlayState>('overlay.close', { surface: 'Menu' }).then(follow)}
-        onDone={() => o.menu === 'closing' ? close('Menu') : present('Menu', tabMenu.current)} />
+      <TabMenu key={JSON.stringify(m.target)} at={m.at} items={m.entries} open={m.open} root={root} panel={tabMenu} leaving={o.menu === 'closing'}
+        onPick={index => act.pickMenu(s, index)} onSub={open => act.subMenu(s, open)}
+        onDismiss={() => request<OverlayState>('overlay.close', { surface: 'Menu' }).then(follow)}
+        onIn={panels => present('Menu', ...panels)} onDone={() => close('Menu')} />
     </div>}
     {o.spaces !== 'closed' && <div class={menuGlass ? 'wb-native-glass' : ''}>
       <SpacesMenu store={store} anchor={o.anchor} leaving={o.spaces === 'closing'} panel={menu}

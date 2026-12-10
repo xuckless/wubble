@@ -59,11 +59,13 @@ interface CoreState {
   marks: Record<string, Marks>;
 }
 export interface Marks { agent: boolean; sound: 'Playing' | 'Muted' | null; label: string | null }
-/** A row's or folder's menu, as the store opened it (tabmenu.rs Menu): where, and its entries (`run` is the store's; the
- *  shell picks by index, MenuPick). An entry without a label is a divider. */
+/** A context menu, as the store opened it (tabmenu.rs Menu): a row's, a folder's or Chrome's (//wubble/menus.cc); where,
+ *  its entries (`run` is the store's, 'Sub' a submenu's row and 'Separator' a divider; the shell picks by index,
+ *  MenuPick), each under its submenu's row (`parent`), and the submenus shown (`open`, MenuSub). */
 export interface Menu {
-  target: { Row: number } | { Folder: number }; at: { x: number; y: number };
-  entries: { label: string; icon: string; danger: boolean; run: unknown }[];
+  target: { Row: number } | { Folder: number } | { Chrome: number }; at: { x: number; y: number };
+  entries: { label: string; icon: string; danger: boolean; run: unknown; disabled?: boolean; parent?: number | null; key?: string }[];
+  open?: number[];
 }
 
 /** A box in the window, CSS px (wubble-core video.rs Rect). */
@@ -369,6 +371,8 @@ export const act = {
   /** The row's or folder's menu, at the pointer (window coordinates): the store opens it as a surface (OpenMenu). */
   menu: (s: State, target: Menu['target'], at: { x: number; y: number }) => dispatch({ type: 'OpenMenu', window: s.window, target, at }),
   pickMenu: (s: State, index: number) => dispatch({ type: 'MenuPick', window: s.window, index }),
+  /** The submenus of the window's menu that show (tabmenu.rs Menu::open): each a submenu's row of the one before. */
+  subMenu: (s: State, open: number[]) => dispatch({ type: 'MenuSub', window: s.window, open }),
   rename: (folder: number, name: string) => dispatch({ type: 'RenameFolder', folder, name }),
   /** A press on a row's sound badge: the tab's mute; a row without a tab is marked only by its site's. */
   mute: (tab: Tab) => dispatch(tab.live ? { type: 'ToggleMute', row: tab.id } : { type: 'ToggleMuteSite', row: tab.id }),
