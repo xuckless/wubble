@@ -37,11 +37,12 @@ CEF/Slint browser, kept at git tag `v0.6.6`; its features are the parity bar, in
     ~/Dev/wubble/.local/bin/cargo.sh build --release -p wubble-mcp   # the agent relay, target/release/wubble-mcp
     npm --prefix shell run build   # shell only: then run wubble with --wubble-shell-dir=$HOME/Dev/wubble/shell/dist (no engine rebuild)
 
-Reading code: `skink code outline PATH` and `skink code show 'PATH#Name'` before reading a whole file; `skink code find
-NAME`, `search` (syntax patterns) and `edit` (answers with the new errors) need no server and work in any worktree. The
-language-server tools (`refs`, `def`, `hover`, `rename`, `diagnostics`) run only through
-`~/Dev/wubble/.local/bin/skink-lsp.sh refs 'PATH#Name'` (one at a time, a memory cap; ~35 s cold). Grep stays for
-strings, CSS, patches and Chromium's tree.
+Reading code (skink 1.4+): `skink code map DIR` for a folder at a glance, `outline PATH`, then `show 'PATH#Name'
+'PATH#Other'` before reading a whole file; `find NAME` and `search` (syntax patterns) to locate. Edit with `edit`,
+`replace`, `insert`, `signature`, `move` or `rename`: each answers with the errors it added. `refs`, `callers`,
+`calls`, `impls`, `def` and `hover` need a language server: one shared, warm server per worktree (the first call
+takes ~35 s, the next ones well under a second); run `skink code --stop` in your worktree when your lane is done.
+C++ has outline, show, find and search (no clangd here yet). Grep stays for strings, CSS, patches and Chromium's tree.
 
 Checks before handing work back: `cargo.sh test --workspace`, `cargo.sh fmt --all -- --check`, `cargo.sh clippy
 --workspace --all-targets -- -D warnings`, `cd shell && npx tsc --noEmit -p .`, and `apply.py --check` when a patch changed.
