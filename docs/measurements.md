@@ -736,3 +736,22 @@ full-window canvas every vsync), as much as the video itself. Capping the scene 
 
 A 2-pane split at rest (by hand, 30 s, settled profile): 0.20–0.23 % of a core against 0.17 % for one page. A fresh
 profile's first one or two launches cost about 4.8 % from one-time background work, split or not: measure after it settles.
+
+## Release 0.7.0: hosted against stock (Linux, 2026-12-10)
+
+`scripts/bench/linux-compare.py --engine` on the 0.7.0 build (Helium 0.23.1.1, Chromium 159.0.8154.58), one round,
+20 s a state; i7-14700F, RTX 5060, the invisible display at 60 Hz, 1200x760. Hosted / stock:
+
+| State | G instr/s | CPU % median | main process % | GPU process % | renderer % | PSS MB |
+|---|---|---|---|---|---|---|
+| idle | 0.0 / 0.0 | 0.0 / 0.0 | 0.0 / 0.0 | 0.0 / 0.0 | 0.0 / 0.0 | 1024 / 943 |
+| animation | 0.3 / 0.2 | 7.8 / 7.4 | 1.0 / 1.0 | 3.4 / 3.9 | 2.9 / 2.9 | 1068 / 937 |
+| video (1080p60) | 2.9 / 2.8 | 30.4 / 30.4 | 1.0 / 1.0 | 3.9 / 3.9 | 25.5 / 24.7 | 1109 / 1034 |
+| video + find bar | 3.2 / 2.8 | 39.2 / 29.9 | 1.0 / 1.0 | 6.9 / 3.9 | 30.4 / 24.5 | 1061 / 1016 |
+| video + command bar | 3.1 / 2.8 | 33.2 / 30.4 | 1.0 / 1.0 | 5.9 / 3.9 | 25.5 / 25.1 | 1073 / 969 |
+| scroll | 0.3 / 0.3 | 6.9 / 6.9 | 1.0 / 1.0 | 3.4 / 3.4 | 2.0 / 2.0 | 1061 / 911 |
+| typing | 0.1 / 0.1 | 4.9 / 4.4 | 1.0 / 1.0 | 1.0 / 1.0 | 2.0 / 2.0 | 1016 / 928 |
+
+The main process is stock's in every state; idle is zero. The bars cost GPU and renderer time while they are open (TOP's
+glass over the video, allowed for short-lived surfaces); the shell's WebUIs cost 80 to 150 MB PSS. Video presented 59 of
+60 (1.2 dropped/s against 0.1) in this one round: a second round decides whether that is real.
