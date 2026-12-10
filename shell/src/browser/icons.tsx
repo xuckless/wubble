@@ -64,6 +64,11 @@ const P: Record<string, string> = {
   touch: 'M9 11V5.5a1.5 1.5 0 0 1 3 0V10l5.2 1a2 2 0 0 1 1.6 2.3l-.9 5A2.5 2.5 0 0 1 15.4 20.5H11a3 3 0 0 1-2.4-1.2L5.2 15a1.5 1.5 0 0 1 2.3-1.9L9 14.5',
   room: 'M4 5h16v14H4zM14 5v14M16.5 9.5h1.5M16.5 12.5h1.5',
   foundations: 'M12 3.5l8.5 4.5-8.5 4.5L3.5 8zM3.5 12l8.5 4.5 8.5-4.5M3.5 16l8.5 4.5 8.5-4.5',
+  // wubble: 0.6.6's list pages' icons (tag v0.6.6, ui/kit/derived.slint clock, star, gauge; the archive's `stack` is above; the agent the settings Agents section's)
+  clock: 'M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zM12 7.5V12l3 2',
+  star: 'M12 3.8l2.5 5.2 5.7.8-4.1 4 1 5.7L12 16.8 6.9 19.5l1-5.7-4.1-4 5.7-.8z',
+  gauge: 'M4.5 17a7.5 7.5 0 1 1 15 0M12 17l3.5-4.5',
+  agent: 'M6.5 8.5h11v9h-11zM12 8.5V5.5M12 5.5h.01M9.5 12.5h.01M14.5 12.5h.01M4 12v2M20 12v2',
 };
 
 /** Space icons. The Slint port exports the same paths so the app and the reference never drift. */
@@ -90,7 +95,10 @@ export function Mark({ size = 18 }: { size?: number }) {
 export const faviconOf = (url: string, size = 16) =>
   `chrome://favicon2/?size=${size}&scaleFactor=${devicePixelRatio}x&allowGoogleServerFallback=0&pageUrl=${encodeURIComponent(url)}`;
 
-const PAGE_ICON: Record<PageId, string> = { start: 'bubble', settings: 'settings' };
+export const PAGE_ICON: Record<PageId, string> = {
+  start: 'bubble', settings: 'settings', history: 'clock', bookmarks: 'star', downloads: 'download', passwords: 'lock', archive: 'stack',
+  tasks: 'gauge', agent: 'agent',
+};
 
 /** A tab's icon (or a suggestion's: anything with a favicon URL): our page's icon, the site's own favicon, or the
  *  globe. Never a letter in a square. */

@@ -32,7 +32,7 @@ export default defineConfig({
     // the WebUI's policy allows no inline script: Chromium has modulepreload, so no polyfill either
     modulePreload: { polyfill: false },
     rolldownOptions: {
-      input: { index: resolve(root, 'index.html'), overlay: resolve(root, 'overlay.html'), little: resolve(root, 'little.html'), start: resolve(root, 'start.html'), settings: resolve(root, 'settings.html') },
+      input: { index: resolve(root, 'index.html'), overlay: resolve(root, 'overlay.html'), little: resolve(root, 'little.html'), start: resolve(root, 'start.html'), settings: resolve(root, 'settings.html'), list: resolve(root, 'list.html') },
       output: { entryFileNames: 'assets/[name].js', chunkFileNames: 'assets/[name].js', assetFileNames: 'assets/[name][extname]' },
     },
   },

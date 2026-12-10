@@ -254,13 +254,35 @@ export const current = (s: State) => {
 };
 
 /** wubble's own pages, the design's wubble:// pages (its PAGE_TITLES and their tab icons): the start page, which is
- *  Chrome's new tab page (chrome://newtab, as a new row has it until it loads, opens chrome://wubble-start), and
- *  Settings (chrome://wubble-settings). //wubble/pages.h serves them. */
-export type PageId = 'start' | 'settings';
-export const PAGE_TITLES: Record<PageId, string> = { start: 'Start page', settings: 'Settings' };
+ *  Chrome's new tab page (chrome://newtab, as a new row has it until it loads, opens chrome://wubble-start), Settings
+ *  (chrome://wubble-settings), and 0.6.6's list pages (tag v0.6.6, core pages.rs PAGE_LINKS), each on its own host,
+ *  where Chrome's own history, bookmarks, downloads and passwords pages forward (//wubble/webui.cc TakeOver).
+ *  //wubble/pages.h serves them. */
+export type PageId = 'start' | 'settings' | 'history' | 'bookmarks' | 'downloads' | 'passwords' | 'archive' | 'tasks' | 'agent';
+export const PAGE_TITLES: Record<PageId, string> = {
+  start: 'Start page', settings: 'Settings', history: 'History', bookmarks: 'Bookmarks', downloads: 'Downloads', passwords: 'Passwords',
+  archive: 'Archive', tasks: 'Task manager', agent: 'Agent activity',
+};
 /** Where each opens. */
-export const PAGE_URLS: Record<PageId, string> = { start: 'chrome://newtab/', settings: 'chrome://wubble-settings/' };
-const PAGE_ORIGINS: Record<string, PageId> = { 'chrome://newtab': 'start', 'chrome://wubble-start': 'start', 'chrome://wubble-settings': 'settings' };
+export const PAGE_URLS: Record<PageId, string> = {
+  start: 'chrome://newtab/', settings: 'chrome://wubble-settings/', history: 'chrome://wubble-history/', bookmarks: 'chrome://wubble-bookmarks/',
+  downloads: 'chrome://wubble-downloads/', passwords: 'chrome://wubble-passwords/', archive: 'chrome://wubble-archive/', tasks: 'chrome://wubble-tasks/',
+  agent: 'chrome://wubble-agent/',
+};
+/** The pages Settings links to, in 0.6.6's nav order (PAGE_LINKS), with its notes. */
+export const PAGE_LINKS: { id: PageId; note: string; find: string }[] = [
+  { id: 'history', note: 'Pages you visited, by day', find: 'visited recent browsing' },
+  { id: 'bookmarks', note: 'Saved pages and their folders', find: 'favourites favorites saved pages folders' },
+  { id: 'downloads', note: 'Files you downloaded', find: 'files' },
+  { id: 'passwords', note: 'Saved sign-ins', find: 'logins sign-ins accounts credentials' },
+  { id: 'archive', note: 'Tabs put away after a while unvisited', find: 'archived old tabs closed tabs' },
+  { id: 'tasks', note: 'Tabs and processes, their memory and CPU', find: 'tasks tabs memory cpu processes' },
+  { id: 'agent', note: 'What agent sessions did in wubble', find: 'agents mcp sessions log ai' },
+];
+const PAGE_ORIGINS: Record<string, PageId> = {
+  'chrome://newtab': 'start', 'chrome://wubble-start': 'start',
+  ...Object.fromEntries(Object.entries(PAGE_URLS).map(([id, url]) => [url.slice(0, -1), id as PageId])),
+};
 /** The page of ours `url` is, if it is one. */
 export function pageOf(url: string): PageId | undefined {
   const u = URL.parse(url);
