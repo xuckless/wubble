@@ -1,0 +1,94 @@
+wubble:// in place of Helium's helium:// as the scheme Chrome's own pages show as (the omnibox, the tab search, the
+suggestions as the scheme is typed) and open by: Helium's override-chrome-protocol.patch names it kHeliumUIScheme, so
+its value changes and every place Helium uses it follows. helium:// stays a standard scheme the browser handles (so
+the omnibox reads it as an address, not a search), and the URL fixer reads a typed helium:// page as wubble:// (both
+then open as chrome://, Helium's browser_navigator.cc rewrite).
+--- a/content/public/common/url_constants.h
++++ b/content/public/common/url_constants.h
+@@ -19,7 +19,10 @@
+ inline constexpr char kChromeDevToolsScheme[] = "devtools";
+ inline constexpr char kChromeErrorScheme[] = "chrome-error";
+ inline constexpr char kChromeUIScheme[] = "chrome";  // Used for WebUIs.
+-inline constexpr char kHeliumUIScheme[] = "helium";  // also used for webuis :3
++// wubble: wubble:// is the scheme chrome:// pages show as and open by; Helium's helium:// still opens them (the URL
++// fixer reads it as wubble://).
++inline constexpr char kHeliumUIScheme[] = "wubble";  // also used for webuis :3
++inline constexpr char kHeliumOldUIScheme[] = "helium";
+ inline constexpr char kChromeNativeScheme[] = "chrome-native";
+ inline constexpr char kChromeUIUntrustedScheme[] = "chrome-untrusted";
+ inline constexpr char kViewSourceScheme[] = "view-source";
+--- a/content/common/url_schemes.cc
++++ b/content/common/url_schemes.cc
+@@ -63,6 +63,7 @@
+   url::AddStandardScheme(kChromeDevToolsScheme, url::SCHEME_WITH_HOST);
+   url::AddStandardScheme(kChromeUIScheme, url::SCHEME_WITH_HOST);
+   url::AddStandardScheme(kHeliumUIScheme, url::SCHEME_WITH_HOST);
++  url::AddStandardScheme(kHeliumOldUIScheme, url::SCHEME_WITH_HOST);
+   url::AddStandardScheme(kChromeUIUntrustedScheme, url::SCHEME_WITH_HOST);
+   url::AddStandardScheme(kChromeErrorScheme, url::SCHEME_WITH_HOST);
+   for (auto& scheme : schemes.standard_schemes)
+--- a/components/url_formatter/url_fixer.cc
++++ b/components/url_formatter/url_fixer.cc
+@@ -40,7 +40,9 @@
+ 
+ // Hardcode these constants to avoid dependences on //chrome and //content.
+ const char kChromeUIScheme[] = "chrome";
+-const char kHeliumUIScheme[] = "helium";
++// wubble: wubble://, and Helium's helium:// read as it (content/public/common/url_constants.h).
++const char kHeliumUIScheme[] = "wubble";
++const char kHeliumOldUIScheme[] = "helium";
+ const char kDevToolsScheme[] = "devtools";
+ const char kChromeUIDefaultHost[] = "version";
+ const char kViewSourceScheme[] = "view-source";
+@@ -625,11 +627,14 @@
+   bool chrome_url =
+       (scheme == url::kAboutScheme)
+       || (scheme == kChromeUIScheme)
+-      || (scheme == kHeliumUIScheme);
++      || (scheme == kHeliumUIScheme)
++      || (scheme == kHeliumOldUIScheme);
+   bool devtools_url = (scheme == kDevToolsScheme);
+   if (chrome_url || devtools_url || url::IsStandard(scheme)) {
+-    // Replace the about: scheme with the chrome: scheme.
+-    std::string url(scheme == url::kAboutScheme ? kChromeUIScheme : scheme);
++    // Replace the about: scheme with the chrome: scheme, and helium: with wubble:.
++    std::string url(scheme == url::kAboutScheme      ? kChromeUIScheme
++                    : scheme == kHeliumOldUIScheme ? kHeliumUIScheme
++                                                   : scheme);
+     url.append(url::kStandardSchemeSeparator);
+ 
+     // We need to check whether the |username| is valid because it is our
+--- a/components/omnibox/browser/builtin_provider.cc
++++ b/components/omnibox/browser/builtin_provider.cc
+@@ -74,7 +74,7 @@
+     for (const std::u16string& url :
+          client_->GetBuiltinsToProvideAsUserTypes()) {
+       DCHECK(url.starts_with(u"chrome://"));
+-      AddBuiltinMatch(std::u16string(url).replace(0, 6, u"helium"),
++      AddBuiltinMatch(std::u16string(url).replace(0, 6, u"wubble"),
+                       std::u16string(), styles);
+     }
+   } else {
+--- a/chrome/browser/resources/tab_search/tab_search_item.ts
++++ b/chrome/browser/resources/tab_search/tab_search_item.ts
+@@ -216,8 +216,8 @@
+ 
+     // Show chrome:// if it's a chrome internal url
+     const protocol = new URL(normalizeURL(data.tab.url)).protocol;
+-    if (protocol === 'chrome:' || protocol === 'helium:') {
+-      this.$.secondaryTextInner.prepend(document.createTextNode('helium://'));
++    if (protocol === 'chrome:' || protocol === 'wubble:') {
++      this.$.secondaryTextInner.prepend(document.createTextNode('wubble://'));
+     }
+   }
+ 
+--- a/chrome/browser/profiles/profile_io_data.cc
++++ b/chrome/browser/profiles/profile_io_data.cc
+@@ -45,6 +45,7 @@
+ #endif
+       content::kChromeUIScheme,
+       content::kHeliumUIScheme,
++      content::kHeliumOldUIScheme,
+       content::kChromeUIUntrustedScheme,
+       url::kDataScheme,
+ #if BUILDFLAG(IS_CHROMEOS)
