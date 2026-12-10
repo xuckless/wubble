@@ -16,15 +16,15 @@ extension items in [09-extensions.md](09-extensions.md), its other items shelved
 
 ## Order inside the build
 
-1. The CPU patches first, because they decide when the build happens: road 3 (`CALayerHost`), road 2's zero-copy, hiding a view's compositor on `Hide()`.
+1. The CPU patches first, because they decide when the build happens: road 3 (`CALayerHost`, macOS), road 2's kept buffer (Linux), hiding a view's compositor on `Hide()` ([01-optimization.md](01-optimization.md), the one plan).
 2. Then every other patch of the queue, written unbuilt under `patches/chromium/`: the extension queue (P1 to P5 and the items of Extensions below), then tabs, page interaction, media, downloads and the task manager.
-3. Then the one build; then road 3's three experiments on it.
+3. Then the one build; then road 3's experiments 1 and 2 on it ([page-road-3.md](../../docs/research/page-road-3.md)).
 
 ## Optimization
 
-- [ ] 3. A CEF patch so the GPU process presents the page itself through a CAContext id / `CALayerHost` while off-screen mode stays (estimated 2 to 5 % main; the GPU process also loses its capture copy): about 300 lines in CEF, private API, no Wayland counterpart; three experiments listed in `docs/research/page-layer.md`. When it is ready it triggers the one engine build
+- [ ] Road 3 (macOS): a CEF patch so the GPU process presents the page through a `CALayerHost` while windowless mode stays (a `CefWindowInfo` opt-in, an `AcceleratedWidgetMac` in place of the null widget, a `DisplayCALayerTree` on a layer handed to the embedder, no capture). About 300 to 500 lines, copied from Chrome's `RecyclableCompositorMac` and `NativeWidgetMacNSWindowHost`; private API, as Chrome ships it. The design: [page-road-3.md](../../docs/research/page-road-3.md). When it is ready it triggers the one engine build
 
-- [ ] 2. Zero-copy of CEF's IOSurface (Linux: dmabuf) and CEF's own begin-frame source (estimated 6 to 10 %). The copy, by a CEF patch: OSR keeps the frame's buffer until wubble releases it and delivers RGBA; wubble imports each pooled dmabuf (IOSurface) once and samples it, so the copy and its wait in the paint callback (`vendor/welding/src/native_frame/mod.rs`), the swizzle blit and the per-frame import go
+- [ ] Road 2 (Linux): windowless mode keeps the frame's dmabuf until the embedder releases it (the compositor's `wl_buffer.release`), so wubble attaches it to the page's subsurface with no copy. The macOS half (IOSurface zero-copy) and CEF's own begin-frame source are dropped: road 3 replaces them
 
 - [ ] CEF OSR patch: hide a view's compositor on `Hide()` (frees each hidden tab's backbuffer) (M6)
 
