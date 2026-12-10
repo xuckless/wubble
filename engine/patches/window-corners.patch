@@ -1,0 +1,29 @@
+Round all four corners of wubble's borderless frame on Linux (Chrome rounds only the top two, under its
+toolbar): the window clip region and the window's rounded corners. Part of wubble, GPL-3.0-only.
+
+--- a/chrome/browser/ui/views/frame/browser_frame_view_linux.cc
++++ b/chrome/browser/ui/views/frame/browser_frame_view_linux.cc
+@@ -56,9 +56,11 @@
+           ? gfx::InsetsF(layout_->RestoredMirroredFrameBorderInsets())
+           : gfx::InsetsF();
+   float radius = GetRestoredCornerRadiusDip();
++  // wubble's borderless frame has no toolbar on top: all four corners are round.
++  const float bottom = layout_->WubbleFrame() ? radius : 0;
+   return views::GetRestoredClipRegion(
+       gfx::RectF(GetLocalBounds()), border,
+-      gfx::RoundedCornersF(radius, radius, 0, 0));
++      gfx::RoundedCornersF(radius, radius, bottom, bottom));
+ }
+ 
+ // static
+@@ -243,7 +245,9 @@
+   if (auto* const widget = GetWidget();
+       widget && !widget->IsFullscreen() && !widget->IsMaximized()) {
+     const float radius_dip = GetRestoredCornerRadiusDip();
+-    return gfx::RoundedCornersF(radius_dip, radius_dip, 0, 0);
++    // wubble's borderless frame: all four corners are round.
++    const float bottom_dip = layout_->WubbleFrame() ? radius_dip : 0;
++    return gfx::RoundedCornersF(radius_dip, radius_dip, bottom_dip, bottom_dip);
+   }
+   return gfx::RoundedCornersF();
+ }
