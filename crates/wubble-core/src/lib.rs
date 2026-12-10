@@ -13,6 +13,7 @@ pub mod arc;
 pub mod archive;
 pub mod boost;
 pub mod click_guard;
+pub mod gesture;
 pub mod hints;
 pub mod hovercard;
 pub mod pagetheme;
