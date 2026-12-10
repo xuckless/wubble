@@ -16,7 +16,7 @@ CEF/Slint browser, kept at git tag `v0.6.6`; its features are the parity bar, in
 | Path | Role |
 |---|---|
 | `engine/helium-linux/`, `engine/helium-windows/`, `engine/helium-macos/` | Helium for Linux, Windows and macOS, vendored unmodified (credit in `THIRD_PARTY_NOTICES.md`); the other two use helium-linux's `helium-chromium` |
-| `engine/src/wubble/` | `//wubble` (C++): window host, WebUI, the store's executor, the hooks Chrome calls. What the platform decides is one header with `_linux`/`_posix` and `_win` bodies picked in `BUILD.gn`: `frame.h`, `agents_socket.h`, `agent_apps_file.h`, `import_keys.h`, `updates.h`; paths from UTF-8 through `paths.h` |
+| `engine/src/wubble/` | `//wubble` (C++): window host, WebUI, the store's executor, the hooks Chrome calls. What the platform decides is one header with `_linux`/`_posix` and `_win` bodies picked in `BUILD.gn`: `frame.h`, `agents_socket.h`, `agent_apps_file.h`, `import_keys.h`, `updates.h`, and `input.h` (`_aura` for Linux and Windows, `_mac`); paths from UTF-8 through `paths.h` |
 | `engine/patches/` | Our hook patches on top of Helium's, applied in `series` order; a line may name its targets after the patch (`native-font-win.patch win`), none means every target |
 | `engine/apply.py` | Puts `//wubble`, the store and the shell's build into a Chromium tree, applies `series` strictly and stamps each patch, then brands (`brand.py`); `apply.sh` runs it |
 | `engine/build-linux.sh`, `engine/build-windows.py`, `engine/build-win-cross.sh`, `engine/build-macos.py` | The Linux build in Helium's container; the native Windows build (the reviewer's); a cross build from Linux (untested); the native macOS build (written, unbuilt) |
