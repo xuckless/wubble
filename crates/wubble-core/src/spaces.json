@@ -1,0 +1,21 @@
+{
+  "colours": [
+    { "id": "sky", "name": "Sky", "accent": "#7CC8FF", "dye": ["#2F5FC4", "#7563D8", "#237E69"] },
+    { "id": "lilac", "name": "Lilac", "accent": "#B8A6FF", "dye": ["#6A4FD0", "#A84886", "#2F5FC4"] },
+    { "id": "blush", "name": "Blush", "accent": "#FF9ED8" },
+    { "id": "mint", "name": "Mint", "accent": "#8AF2D0", "dye": ["#1F8A72", "#2F5FC4", "#5E8F3A"] },
+    { "id": "amber", "name": "Amber", "accent": "#FFD98A", "light": "#D9B857" },
+    { "id": "coral", "name": "Coral", "accent": "#FF8F7F", "light": "#D95757" },
+    { "id": "pure", "name": "Pure", "accent": "#FFFFFF", "light": "#3AA4D5", "dye": ["#383838", "#383838", "#383838"] },
+    { "id": "lime", "name": "Lime", "accent": "#8AE25A", "light": "#73BD4B" },
+    { "id": "mist", "name": "Mist", "accent": "#66CCFF", "light": "#57AED9" },
+    { "id": "aqua", "name": "Aqua", "accent": "#5BDEE3", "light": "#4BB9BD" },
+    { "id": "iris", "name": "Iris", "accent": "#7566FF", "light": "#6357D9" },
+    { "id": "petal", "name": "Petal", "accent": "#D966FF", "light": "#B857D9" }
+  ],
+  "spaces": [
+    { "name": "Personal", "icon": "personal", "colour": "sky" },
+    { "name": "Work", "icon": "work", "colour": "lilac" },
+    { "name": "Study", "icon": "study", "colour": "mint" }
+  ]
+}

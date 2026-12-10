@@ -340,33 +340,18 @@ pub struct Saved {
     pub warn_quit: bool,
 }
 
-/// The design's spaces (`tokens.ts` `spaces`): name, icon id, accent, dyes.
-pub const DEFAULT_SPACES: [(&str, &str, &str, [&str; 3]); 3] = [
-    (
-        "Personal",
-        "personal",
-        "#7CC8FF",
-        ["#2F5FC4", "#7563D8", "#237E69"],
-    ),
-    ("Work", "work", "#B8A6FF", ["#6A4FD0", "#A84886", "#2F5FC4"]),
-    (
-        "Study",
-        "study",
-        "#8AF2D0",
-        ["#1F8A72", "#2F5FC4", "#5E8F3A"],
-    ),
-];
-
-/// The `n`th default space (the design's, in turn) with id `id`.
+/// The `n`th default space (`theme::TABLE`'s, in turn) with id `id`.
 pub fn default_space(n: usize, id: SpaceId) -> Space {
-    let (name, icon, accent, dye) = DEFAULT_SPACES[n % DEFAULT_SPACES.len()];
+    let spaces = &crate::theme::TABLE.spaces;
+    let space = &spaces[n % spaces.len()];
+    let colour = crate::theme::TABLE.colour(&space.colour);
     Space {
         id,
-        name: name.into(),
-        icon: icon.into(),
+        name: space.name.clone(),
+        icon: space.icon.clone(),
         theme: Theme {
-            accent: accent.into(),
-            dye: dye.map(String::from),
+            accent: colour.accent.clone(),
+            dye: colour.dye.clone().unwrap_or_default(),
         },
         ..Space::default()
     }
@@ -374,7 +359,7 @@ pub fn default_space(n: usize, id: SpaceId) -> Space {
 
 impl Default for Saved {
     fn default() -> Self {
-        let spaces: Vec<Space> = (0..DEFAULT_SPACES.len())
+        let spaces: Vec<Space> = (0..crate::theme::TABLE.spaces.len())
             .map(|n| default_space(n, SpaceId(n as u64 + 1)))
             .collect();
         Saved {

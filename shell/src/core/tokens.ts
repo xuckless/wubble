@@ -3,6 +3,12 @@
  * Wubble design tokens. The single source of truth: CSS custom properties are generated from this at
  * runtime (`tokenCss()`); the host's native skin (engine/src/wubble/skin.h) mirrors its sizes.
  */
+import SPACES from '../../../crates/wubble-core/src/spaces.json';
+
+/** A Space colour's accent from the one table of Space colours (crates/wubble-core/src/spaces.json: the design's film
+ *  colours and the presets, which the store reads too). */
+const film = (id: string) => SPACES.colours.find(c => c.id === id)!.accent;
+
 // @source colour
 export const color = {
   // ground, dark first
@@ -10,18 +16,18 @@ export const color = {
   // ink
   ink: '#F2F4FA', mist: '#A3A9B8', haze: '#7E8496',
   // film: the soap-bubble sheen
-  sky: '#7CC8FF', lilac: '#B8A6FF', blush: '#FF9ED8', mint: '#8AF2D0',
-  coral: '#FF8F7F', amber: '#FFD98A',
+  sky: film('sky'), lilac: film('lilac'), blush: film('blush'), mint: film('mint'),
+  coral: film('coral'), amber: film('amber'),
   web: '#0E1016',
 } as const;
 
 /** Each Space retints the liquid, the glass and the film bias. Dye colours are deep so the ground stays dark. */
 // @source spaces
-export const spaces = [
-  { id: 'personal', name: 'Personal', accent: color.sky, dye: ['#2F5FC4', '#7563D8', '#237E69'] },
-  { id: 'work', name: 'Work', accent: color.lilac, dye: ['#6A4FD0', '#A84886', '#2F5FC4'] },
-  { id: 'study', name: 'Study', accent: color.mint, dye: ['#1F8A72', '#2F5FC4', '#5E8F3A'] },
-] as const;
+// Changed (wubble): the design's three, from the table the store makes them from (spaces.json `spaces`).
+export const spaces = SPACES.spaces.map(sp => {
+  const c = SPACES.colours.find(c => c.id === sp.colour)!;
+  return { id: sp.icon, name: sp.name, accent: c.accent, dye: c.dye! };
+});
 
 /** φ, the golden ratio. Every length in the shell is on one scale built from it (docs/decisions.md, "The φ scale"):
  *  13 px, the body text, times a power of φ. */

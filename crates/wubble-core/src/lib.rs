@@ -51,6 +51,7 @@ pub mod surface;
 pub mod tabdrag;
 pub mod tabmarks;
 pub mod tabmenu;
+pub mod theme;
 pub mod tidy;
 pub mod touch;
 pub mod update;

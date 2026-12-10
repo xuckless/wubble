@@ -7,7 +7,7 @@
 // (RenameSpace, SetSpaceIcon, SetSpaceTheme, DeleteSpace); nothing is kept here but the field's text and the delete
 // button's first press.
 import { useState } from 'preact/hooks';
-import { color } from '../core/tokens';
+import SPACES from '../../../crates/wubble-core/src/spaces.json';
 import { Icon, SPACE_ICONS } from './icons';
 import { SpaceGlyph } from './tabs';
 import './space-edit.css';
@@ -16,8 +16,9 @@ import './space-edit.css';
 export interface Editable { id: number; name: string; icon: string; accent: string; agent?: boolean }
 export interface SpaceOps { rename(name: string): void; icon(icon: string): void; tint(accent: string): void; remove(): void }
 
-/** The Space colours, the design's order (0.6.6 SpaceColours.all). */
-export const SPACE_COLOURS = [['Sky', color.sky], ['Lilac', color.lilac], ['Blush', color.blush], ['Mint', color.mint], ['Amber', color.amber], ['Coral', color.coral]] as const;
+/** The Space colours: the design's in its order (0.6.6 SpaceColours.all), then the presets (spaces.json, the store's
+ *  table: wubble-core theme.rs). */
+export const SPACE_COLOURS = SPACES.colours.map(c => [c.name, c.accent] as const);
 
 /** The icon after `icon` in the design's order; one that is none of them (an emoji, Arc's) starts the order. */
 export const nextIcon = (icon: string) => {

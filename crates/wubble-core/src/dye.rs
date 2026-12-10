@@ -1,7 +1,7 @@
 //! The three dyes of a Space's backdrop from its one accent. Ported from wubble 0.6.6 (tag v0.6.6,
 //! crates/wubble-core/src/space.rs `dye`, `hsl`, `from_hsl`, with its tests), colours as `#rrggbb` strings.
 
-use crate::state::DEFAULT_SPACES;
+use crate::theme::TABLE;
 
 /// Hue offset of the second and third dye from the accent, degrees.
 pub const DYE_HUE_STEP: f64 = 45.0;
@@ -22,13 +22,13 @@ fn hex([r, g, b]: Rgb) -> String {
     format!("#{r:02X}{g:02X}{b:02X}")
 }
 
-/// An accent's dyes: the design's own three for one of the design's accents (`DEFAULT_SPACES`), else the accent, then
+/// An accent's dyes: the table's own three for a Space colour that has them (`theme::TABLE`), else the accent, then
 /// its hue turned by +/- `DYE_HUE_STEP`, at the design's lightness and saturation. `None` for text that is no
 /// `#rrggbb`.
 pub fn dye(accent: &str) -> Option<[String; 3]> {
     let tint = parse(accent)?;
-    if let Some((.., own)) = DEFAULT_SPACES.iter().find(|s| parse(s.2) == Some(tint)) {
-        return Some(own.map(str::to_string));
+    if let Some(own) = TABLE.of_accent(accent).and_then(|c| c.dye.clone()) {
+        return Some(own);
     }
     let (h, s, l) = hsl(tint);
     let s = s.clamp(DYE_SATURATION.0, DYE_SATURATION.1);

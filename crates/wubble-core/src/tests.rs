@@ -4275,7 +4275,7 @@ fn import_takes_a_spaces_colours_where_arc_kept_them() {
         dyes: dyes.iter().map(|d| d.to_string()).collect(),
         ..ImportedSpace::default()
     };
-    let fallback = default_space(DEFAULT_SPACES.len(), SpaceId(0)).theme;
+    let fallback = default_space(crate::theme::TABLE.spaces.len(), SpaceId(0)).theme;
     let cases = [
         ("no colours: wubble's", space(None, &[]), fallback.clone()),
         (
