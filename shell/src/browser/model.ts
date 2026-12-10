@@ -38,6 +38,8 @@ interface CoreState {
     appearance: Appearance;
     boosts: CoreBoost[]; boosting: boolean;
     pagetools: PageToolPrefs;
+    /** prefs.rs BrowsePrefs: only what the windows read */
+    browse?: { full_urls: boolean };
   };
   session: {
     windows: Record<string, number>; tabs: Record<string, { holder: 'Peek' | 'LittleWindow' | { Row: number }; window: number; page: Page }>;
@@ -148,6 +150,8 @@ export interface State {
   /** extended width, px */
   width: number;
   appearance: Appearance;
+  /** Settings > Always show full URLs: the address field shows the scheme, the whole host and the path */
+  fullUrls: boolean;
   surfaces: Surfaces;
   /** this window's middle-click autoscroll while it runs (Surface::Autoscroll), else null */
   autoscroll: Pointer | null;
@@ -172,7 +176,7 @@ export interface State {
 const EMPTY: Space = { id: 0, name: SPACES[0].name, icon: SPACES[0].id, accent: SPACES[0].accent, dye: SPACES[0].dye, container: '', items: [], essentials: [], active: null, selected: null, split: null };
 
 function view(window: number, core: CoreState | null, chrome: ChromeTab[]): State {
-  if (!core) return { window, little: null, spaces: [EMPTY], space: 0, sidebar: 'extended', width: 252, appearance: { ...appearance, touch: 'Auto' }, surfaces: {}, autoscroll: null, pip: null, menu: null, renaming: null, notices: null, touch: false, editor: null, site: null, reader: 'none' };
+  if (!core) return { window, little: null, spaces: [EMPTY], space: 0, sidebar: 'extended', width: 252, appearance: { ...appearance, touch: 'Auto' }, fullUrls: false, surfaces: {}, autoscroll: null, pip: null, menu: null, renaming: null, notices: null, touch: false, editor: null, site: null, reader: 'none' };
   const { saved, session } = core;
   const tabOf = new Map<number, string>();
   for (const [id, t] of Object.entries(session.tabs)) if (typeof t.holder === 'object') tabOf.set(t.holder.Row, id);
@@ -215,7 +219,7 @@ function view(window: number, core: CoreState | null, chrome: ChromeTab[]): Stat
     : (mode?.Off as { readerable?: boolean } | undefined)?.readerable ? 'available' : 'none';
   return {
     window, spaces, little: little ? tabView(Number(little[0]), little[0], little[1].page) : null, space: Math.max(0, spaces.findIndex(s => s.id === shown)),
-    sidebar: saved.sidebar.mode.toLowerCase() as SidebarMode, width: saved.sidebar.width, appearance: saved.appearance,
+    sidebar: saved.sidebar.mode.toLowerCase() as SidebarMode, width: saved.sidebar.width, appearance: saved.appearance, fullUrls: !!saved.browse?.full_urls,
     surfaces: session.surfaces[window] ?? {}, autoscroll: session.autoscroll?.[window] ?? null, pip, menu: session.menus?.[window] ?? null, renaming: session.renaming?.[window] ?? null,
     notices: session.notices?.[window] ?? null, touch: !!session.touch, ...boosts(window, core), reader,
   };
@@ -298,12 +302,16 @@ export function pageOf(url: string): PageId | undefined {
 /** The address as the design shows it (chrome.tsx addressOf): the host without www and the path; our pages as `wubble` +
  *  `://start`; other schemes as `file` + `:///…`, Chrome's pages by the scheme they show as (wubble-scheme.patch):
  *  `wubble` + `://history`. */
-export const addressOf = (s: State) => address(current(s).tab?.url ?? '');
+export const addressOf = (s: State) => address(current(s).tab?.url ?? '', s.fullUrls);
 
-export function address(href: string) {
+/** `full`: Settings' Always show full URLs, an http(s) page as its scheme, host (www and port kept) and whole path. */
+export function address(href: string, full = false) {
   const url = URL.parse(href), page = pageOf(href);
   if (!url) return { host: '', path: '' };
   if (page) return { host: 'wubble', path: `://${page}` };
+  if (full && (url.protocol === 'http:' || url.protocol === 'https:')) {
+    return { host: `${url.protocol}//${url.host}`, path: `${url.pathname === '/' ? '' : url.pathname}${url.search}${url.hash}` };
+  }
   if (url.protocol === 'http:' || url.protocol === 'https:') {
     return { host: url.hostname.replace(/^www\./, ''), path: url.pathname !== '/' ? url.pathname : '' };
   }
