@@ -235,6 +235,10 @@ void WubbleHandler::Request(const base::ListValue& args) {
                          result.has_value() ? std::move(result).value() : base::Value(std::move(result).error()));
 }
 
+bool IsWubblePage(const GURL& url) {
+  return url.SchemeIs(content::kChromeUIScheme) && std::ranges::find(kHosts, url.host(), &Host::host) != std::end(kHosts);
+}
+
 void RegisterWebUI(const base::FilePath& shell_dir) {
   for (const Host& host : kHosts) {
     content::WebUIConfigMap::GetInstance().AddWebUIConfig(std::make_unique<WubbleUIConfig>(host, shell_dir));

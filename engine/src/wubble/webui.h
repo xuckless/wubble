@@ -16,6 +16,8 @@
 #include "base/values.h"
 #include "content/public/browser/web_ui_message_handler.h"
 
+class GURL;
+
 namespace wubble {
 
 inline constexpr char kHost[] = "wubble";
@@ -40,6 +42,9 @@ class WubbleHandler : public content::WebUIMessageHandler {
 
   base::WeakPtrFactory<WubbleHandler> weak_factory_{this};
 };
+
+// Whether `url` is one of wubble's own pages: the shell's (chrome://wubble) or one in a tab (//wubble/pages.h).
+bool IsWubblePage(const GURL& url);
 
 // Registers chrome://wubble and wubble's pages in tabs (//wubble/pages.h). Not for off-the-record profiles. A non-empty `shell_dir` serves the shell's files from
 // disk instead of the embedded copy (the dev loop: rebuild the shell, reload the page).

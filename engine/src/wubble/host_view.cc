@@ -209,7 +209,8 @@ constexpr ToolKey kToolKeys[] = {
 };
 // Those of the transient layer (surface.rs LAYERS), in the order Escape closes them: they take TOP's focus and lie over
 // the peek.
-constexpr std::string_view kTransient[] = {"CommandBar", "Spaces", "Extensions", "Menu", "SiteMenu"};
+// A context menu (Menu) first: it opens over the others (Escape closes the topmost first).
+constexpr std::string_view kTransient[] = {"Menu", "CommandBar", "Spaces", "Extensions", "SiteMenu"};
 // How long keys wait for a command bar's field (WubbleHostView::Hold) before they go where the focus is: longer than
 // TOP's first load, which a bar's field reports within (overlay.focused).
 constexpr base::TimeDelta kHoldLimit = base::Seconds(2);
@@ -773,6 +774,9 @@ Result WubbleHostView::Call(std::string_view op, const base::DictValue& args) {
            host.card_ = parsed.empty() ? Pane() : parsed.front();
          } else if (std::ranges::find(kOverPage, surface) != kOverPage.end()) {
            host.over_panels_.insert_or_assign(std::string(surface), std::move(parsed));
+         } else if (surface == "Menu") {
+           // a context menu opens over the command bar, which keeps its own panels
+           host.menu_panels_ = std::move(parsed);
          } else if (surface == "ShotPicker") {
            // no blur: TOP draws its backdrop, and the transient layer's panels stay its own
          } else {
@@ -845,6 +849,8 @@ Result WubbleHostView::Call(std::string_view op, const base::DictValue& args) {
              "ToggleFolder",   "Unsplit",       "VideoCommand",   "VideoPointer",
              // the tab list's tools (//wubble/sites.h has tidy's own op, tabs.tidy)
              "CloseDuplicates", "MenuPick",     "OpenMenu",       "RenameFolder",  "ToggleMute",   "ToggleMuteSite",
+             // a context menu's submenus (tabmenu.rs Menu::open)
+             "MenuSub",
              // the notices and touch input (notices.rs): where the pointer is, a toast's answer
              "DismissHover",   "Hover",         "Pointer",        "SidebarScroll", "ToastAnswered",
              // Boosts (boosting.rs)
@@ -1496,11 +1502,20 @@ void WubbleHostView::Overlay(std::string_view surface, std::string_view step) {
         state && state->FindByDottedPath(base::StrCat({"session.renaming.", base::NumberToString(host.window_)}));
     renaming ? host.surfaces_[kBottom]->RequestFocus() : kFocusPage(host);
   };
-  // Native blur under a transient surface's panels (TOP reported them: overlay.open {panels}), and none.
-  static constexpr auto kGlass = [](WubbleHostView& host) { host.glass_->Set(host.panels_); };
+  // Native blur under a transient surface's panels (TOP reported them: overlay.open {panels}) and a context menu's over
+  // them, and none.
+  static constexpr auto kGlass = [](WubbleHostView& host) {
+    std::vector<Pane> panes = host.panels_;
+    panes.insert(panes.end(), host.menu_panels_.begin(), host.menu_panels_.end());
+    host.glass_->Set(panes);
+  };
   static constexpr auto kClearGlass = [](WubbleHostView& host) {
     host.panels_.clear();
-    host.glass_->Set({});
+    kGlass(host);
+  };
+  static constexpr auto kClearMenuGlass = [](WubbleHostView& host) {
+    host.menu_panels_.clear();
+    kGlass(host);
   };
   // Show the overlay page (made on first use), its pointer decided by the host (TopTargeter).
   static constexpr auto kShowTop = [](WubbleHostView& host) {
@@ -1574,8 +1589,8 @@ void WubbleHostView::Overlay(std::string_view surface, std::string_view step) {
          kShowTop(host);
          host.surfaces_[kTop]->RequestFocus();
        }},
-      // The transient layer shows one surface at a time, so its surfaces share `panels_`. The sheet has none: it is
-      // modal over them, and its steps would take their blur away.
+      // The transient layer shows one surface at a time, so its surfaces share `panels_`; a context menu over them has
+      // its own (`menu_panels_`). The sheet has none: it is modal over them, and its steps would take their blur away.
       {"CommandBar", "Glass", kGlass},
       {"CommandBar", "ClearGlass", kClearGlass},
       {"Spaces", "Glass", kGlass},
@@ -1583,7 +1598,7 @@ void WubbleHostView::Overlay(std::string_view surface, std::string_view step) {
       {"Extensions", "Glass", kGlass},
       {"Extensions", "ClearGlass", kClearGlass},
       {"Menu", "Glass", kGlass},
-      {"Menu", "ClearGlass", kClearGlass},
+      {"Menu", "ClearGlass", kClearMenuGlass},
       {"SiteMenu", "Glass", kGlass},
       {"SiteMenu", "ClearGlass", kClearGlass},
       // The peek's page in its card (Place reads the phase), focused.
