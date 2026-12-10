@@ -24,7 +24,6 @@
 #include "chrome/browser/ui/webui/favicon_source.h"
 #include "components/favicon_base/favicon_url_parser.h"
 #include "content/public/browser/browser_context.h"
-#include "content/public/browser/browser_url_handler.h"
 #include "content/public/browser/url_data_source.h"
 #include "content/public/browser/web_contents.h"
 #include "content/public/browser/web_ui.h"
@@ -97,8 +96,8 @@ constexpr Host kHosts[] = {
     {kAgentsHost, "list.html", false},
 };
 
-// A browser URL handler (content::BrowserURLHandler): Chrome's page a row of kHosts `takes` becomes that row's page,
-// as Chrome's NTP location policy rewrites chrome://newtab (chrome_content_browser_client.cc
+// g_wubble_take_over, a browser URL handler (content::BrowserURLHandler): Chrome's page a row of kHosts `takes` becomes
+// that row's page, as Chrome's NTP location policy rewrites chrome://newtab (chrome_content_browser_client.cc
 // HandleNewTabPageLocationOverride).
 bool TakeOver(GURL* url, content::BrowserContext* context) {
   if (!url->SchemeIs(content::kChromeUIScheme) || context->IsOffTheRecord()) {
@@ -250,7 +249,7 @@ void RegisterWebUI(const base::FilePath& shell_dir) {
   for (const Host& host : kHosts) {
     content::WebUIConfigMap::GetInstance().AddWebUIConfig(std::make_unique<WubbleUIConfig>(host, shell_dir));
   }
-  content::BrowserURLHandler::GetInstance()->AddHandlerPair(&TakeOver, content::BrowserURLHandler::null_handler());
+  g_wubble_take_over = &TakeOver;
   g_wubble_normal_page = [](std::string_view host) {
     const auto* row = std::ranges::find(kHosts, host, &Host::host);
     return row != std::end(kHosts) && !row->in_private;

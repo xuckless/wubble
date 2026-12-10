@@ -350,8 +350,9 @@ impl Exec {
                 } else {
                     "closed"
                 };
+                let noun = if tabs.len() == 1 { "tab" } else { "tabs" };
                 text(format!(
-                    "Session {} ended; its {} tabs {what}.",
+                    "Session {} ended; its {} {noun} {what}.",
                     session.0,
                     tabs.len()
                 ))

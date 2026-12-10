@@ -15,7 +15,7 @@ export function AgentsPage() {
   const status = !st.host ? 'Wubble is not hosting agents.' : st.connections ? `${st.connections} agent app${st.connections === 1 ? '' : 's'} connected now.` : 'Hosting; no agent app is connected now.';
   return <PageFrame title="Agent activity" note={status} toolbar={<Button label="Agents (MCP) settings" href="chrome://wubble-settings/#agents" />}>
     {st.log.length === 0 && st.tabs.length === 0
-      ? <Empty text="No agent has used wubble yet. Sessions appear here once you turn agents on in Settings and approve one." />
+      ? <Empty text="No agent has used Wubble yet. Sessions appear here once you turn agents on in Settings and approve one." />
       : <>
         {runs(st.log, c => dayOf(c.at)).map(day => <div key={day.key}>
           <Group text={day.key} />

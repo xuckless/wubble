@@ -13,7 +13,7 @@
 .st-pin h1 { margin: 0 0 var(--wb-s-6) var(--wb-s-2); font-size: var(--wb-t-display); line-height: 1; }
 
 /* search: a capsule, like the address bar; the sheen ring lights while it has focus or a query */
-.st-search { display: flex; align-items: center; gap: var(--wb-s-4); height: var(--wb-row); padding: 0 var(--wb-s-3) 0 var(--wb-s-5); border-radius: calc(var(--wb-row) / 2); color: var(--wb-mist); cursor: text; }
+.st-search { position: relative; display: flex; align-items: center; gap: var(--wb-s-4); height: var(--wb-row); padding: 0 var(--wb-s-3) 0 var(--wb-s-5); border-radius: calc(var(--wb-row) / 2); color: var(--wb-mist); cursor: text; }
 .st-search input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; background: transparent; color: var(--wb-ink); font: inherit; font-size: var(--wb-t-body); outline: none; }
 .st-search input::placeholder { color: var(--wb-haze); }
 .st-search input::-webkit-search-cancel-button { display: none; }

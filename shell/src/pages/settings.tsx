@@ -292,7 +292,7 @@ const ROWS: RowDef[] = [
   { id: 'routes', sec: 'general', group: 'Sites and Spaces', title: 'Open sites in a Space', note: 'A link from another app, or a tab a page or an extension opens on its own, opens in the Space of the first rule its address matches. Links you open from a page stay beside it.', find: 'routing route rules air traffic control site space link open' },
   { id: 'containers', sec: 'general', group: 'Sites and Spaces', title: 'Containers', find: 'container partition cookies site data separate identity accounts' },
 
-  { id: 'import-found', sec: 'import', title: 'From this computer', note: 'Browsers wubble found here. It looks when this section first comes into view, reading only which profiles each has; nothing is imported until you choose, and nothing leaves this computer.', find: 'import migrate arc chrome chromium brave vivaldi edge opera helium firefox zen bookmarks history passwords spaces' },
+  { id: 'import-found', sec: 'import', title: 'From this computer', note: 'Browsers Wubble found here. It looks when this section first comes into view, reading only which profiles each has; nothing is imported until you choose, and nothing leaves this computer.', find: 'import migrate arc chrome chromium brave vivaldi edge opera helium firefox zen bookmarks history passwords spaces' },
   { id: 'import-pick', sec: 'import', title: 'From a file or folder', note: 'Arc’s StorableSidebar.json or its whole folder copied from a Mac or PC, a browser’s profile folder, or a bookmarks .html file.', find: 'import migrate arc storablesidebar json folder profile mac windows html bookmarks file' },
 
   { id: 'sidebar', sec: 'appearance', key: 'sidebar', title: 'Sidebar', find: 'rail icons hidden full' },

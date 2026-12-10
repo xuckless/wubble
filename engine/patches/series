@@ -40,6 +40,7 @@ middle-click-autoscroll.patch
 caption-buttons.patch
 middle-click-cursor.patch
 find-bar.patch
+url-takeover.patch
 onboarding-skin.patch
 webui-skin-controls.patch
 error-pages.patch
