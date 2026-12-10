@@ -10,6 +10,7 @@
 
 pub mod action;
 pub mod arc;
+pub mod boost;
 pub mod click_guard;
 pub mod hints;
 pub mod reader;
