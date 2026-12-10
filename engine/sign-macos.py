@@ -16,8 +16,8 @@ nothing here or in the repo names one. Nothing edits the bundle after it is sign
 --dry-run prints the commands (the plan is a pure function of the bundle) and runs none; it needs neither identity,
 profile nor a Mac. Written without a Mac at hand: check each step on first use (todo/macos-roadmap.md M2).
 
-Entitlements follow Chromium's own plists (chrome/app/*-entitlements.plist, BSD-3-Clause): the renderer helper has
-the JIT, the plugin helper unsigned memory and no library validation. Restricted ones (passkeys, keychain access
+Entitlements follow Chromium's own plists (chrome/app/*-entitlements.plist, BSD-3-Clause): the renderer and GPU
+helpers have the JIT, the plain helper no library validation, the app its devices. Restricted ones (passkeys, keychain access
 groups) need a provisioning profile and are the owner's M2 step, not here.
 """
 import argparse
@@ -30,20 +30,35 @@ import sys
 import tempfile
 from pathlib import Path
 
-# Role -> entitlements. A bundle's role is its name's suffix (Chromium's helper apps: "<Name> Helper (Renderer).app"),
-# the top bundle is "main", everything else (loose dylibs, the crashpad handler, other helpers) "plain". To give a
-# role more, add keys here, not a branch below.
+# Role -> entitlements, Chromium 159's (chrome/app/app-entitlements.plist for the app, helper-entitlements.plist,
+# helper-renderer-entitlements.plist and helper-gpu-entitlements.plist for the helpers, as
+# chrome/installer/mac/signing/parts.py gives them out). A bundle's role is its name's suffix (content's and chrome's
+# helper apps, content/public/app/mac_helpers.gni: "<Name> Helper (Renderer).app"), the top bundle is "main",
+# everything else (loose dylibs, the crashpad handler, the alerts helper, wubble-mcp) "plain". To give a role more, add
+# keys here, not a branch below.
 ENTITLEMENTS = {
-    "main": ["com.apple.security.device.audio-input", "com.apple.security.device.camera"],
-    "renderer": ["com.apple.security.cs.allow-jit"],
-    "gpu": [],
-    "plugin": [
-        "com.apple.security.cs.allow-unsigned-executable-memory",
-        "com.apple.security.cs.disable-library-validation",
+    "main": [
+        "com.apple.security.device.audio-input",
+        "com.apple.security.device.bluetooth",
+        "com.apple.security.device.camera",
+        "com.apple.security.device.print",
+        "com.apple.security.device.usb",
+        "com.apple.security.personal-information.location",
+        "com.apple.security.personal-information.photos-library",
     ],
+    "helper": ["com.apple.security.cs.disable-library-validation"],
+    "renderer": ["com.apple.security.cs.allow-jit"],
+    "gpu": ["com.apple.security.cs.allow-jit"],
     "plain": [],
 }
-ROLE_SUFFIXES = {" (Renderer).app": "renderer", " (GPU).app": "gpu", " (Plugin).app": "plugin"}
+ROLE_SUFFIXES = {
+    " Helper.app": "helper",
+    " Helper (Renderer).app": "renderer",
+    " Helper (GPU).app": "gpu",
+    " Helper (Aperitif).app": "helper",
+    " Helper (Aperitif Renderer).app": "renderer",
+    " Helper (Aperitif GPU).app": "gpu",
+}
 BUNDLE_EXTENSIONS = (".app", ".framework", ".xpc")
 MACHO_MAGICS = {
     bytes.fromhex(m)

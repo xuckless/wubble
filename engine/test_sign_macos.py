@@ -17,14 +17,16 @@ FILES = {  # path in the fake bundle -> its role when signed
     "Contents/Frameworks/W Framework.framework/Versions/1/W Framework": "plain",
     "Contents/Frameworks/W Framework.framework/Versions/1/Libraries/libx.dylib": "plain",
     f"{HELPERS}/W Helper (Renderer).app/Contents/MacOS/W Helper (Renderer)": "plain",
-    f"{HELPERS}/W Helper (Plugin).app/Contents/MacOS/W Helper (Plugin)": "plain",
+    f"{HELPERS}/W Helper.app/Contents/MacOS/W Helper": "plain",
+    f"{HELPERS}/W Helper (Alerts).app/Contents/MacOS/W Helper (Alerts)": "plain",
     f"{HELPERS}/W Helper (GPU).app/Contents/MacOS/W Helper (GPU)": "plain",
     f"{HELPERS}/chrome_crashpad_handler": "plain",
 }
 BUNDLES = {
     "Contents/Frameworks/W Framework.framework": "plain",
     f"{HELPERS}/W Helper (Renderer).app": "renderer",
-    f"{HELPERS}/W Helper (Plugin).app": "plugin",
+    f"{HELPERS}/W Helper.app": "helper",
+    f"{HELPERS}/W Helper (Alerts).app": "plain",
     f"{HELPERS}/W Helper (GPU).app": "gpu",
 }
 
@@ -64,10 +66,9 @@ class Plan(unittest.TestCase):
         for c in cmds[:signs]:
             self.assertIn("runtime", c)
             self.assertIn("ID", c)
-            expected = {"renderer": "renderer", "plugin": "plugin", "main": "main"}
             role = dict(sign.units(self.app))[Path(c[-1])]
-            self.assertEqual("--entitlements" in c, role in expected, c[-1])
-            if role in expected:
+            self.assertEqual("--entitlements" in c, bool(sign.ENTITLEMENTS[role]), c[-1])
+            if sign.ENTITLEMENTS[role]:
                 self.assertTrue(c[c.index("--entitlements") + 1].endswith(f"{role}.entitlements"))
         self.assertTrue(any("wubble-1.2.3-macos-aarch64.dmg" in part for part in cmds[-1]))
         self.assertTrue(all("PROF" in c for c in cmds if "notarytool" in c))
