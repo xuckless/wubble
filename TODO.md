@@ -24,15 +24,21 @@ Rust state store (`wubble-core`).
 - **Round 3 (2026-12-09, night):** the 0.6.6 inventory's 20 lanes and round 2's four (context menus, folders by drop,
   password autofill, extension side panels) merged on `integ/round3` with their duplicates folded; cargo, fmt, clippy
   and tsc green. Not built yet: the engine build and the lanes' hand checks are phase B.
-- **Not committed yet.** Open owner questions are listed in the last report.
+- **Round 3 built** (`chromium` at 3a67db4); its hand checks' findings went to lane polish.
+- **Round 4 (2026-12-10):** eleven lanes plus polish merged on `integ/round4` with their duplicates folded (one window
+  seam `frame.h`, one restart-to-update check, one Toast type, one autofill products table), cargo, fmt, clippy and tsc
+  green: Chrome's downloads, bookmark, crash-restore and infobar surfaces, autofill beyond passwords, `<select>` and
+  date pickers, and the Windows port's code (apply.py with a target column, helium-windows vendored, the platform
+  seams, the frame, agents, fonts, imports, updates). Windows code is unbuilt: the owner's reviewer builds it
+  ([todo/windows-roadmap.md](todo/windows-roadmap.md)).
 
 ## Next, in this order
-1. **Round 3, phase B:** build `integ/round3`, run each lane's `scripts/shot.py` plan (fixtures in `scripts/fixtures/`),
-   fix what fails, then fast-forward `chromium`.
+1. **Round 4, phase B:** build `integ/round4` on Linux (pickers' `use_external_popup_menu` rebuilds content/blink),
+   run the lanes' `scripts/shot.py` checks, fix what fails, fast-forward `chromium`. Windows: the reviewer's first build.
 2. **Phase 3, the rest:** DRM deferred by the owner (agent sessions and containers are done).
 3. **Phase 2 leftovers:** busy reasons not yet wired (downloads, WebRTC, unsaved input, beforeunload, DevTools), state
-   diffs to the shell (whole state today), the store's reduce off the UI thread if it shows in profiles, the start
-   page's voice/code buttons (left out by decision), Helium marks left (vector icons, onboarding logo, `helium://`).
+   diffs to the shell (whole state today), the store's reduce off the UI thread if it shows in profiles, Helium marks
+   left (vector icons, onboarding logo, `helium://`).
 4. **Phase 0 hand checks:** security key, phone passkey, Web Store install, gestures on the real desktop.
 5. **Phase 4 — Ship v1 & cadence:** Chrome built-ins smoke checklist, one Linux package, updates (the check is done), and the Chromium
    rebase/security build routine (Chrome ships a milestone about every 2 weeks). macOS later.
