@@ -11,6 +11,7 @@
 // not a surface's state.
 import { useRef, useState } from 'preact/hooks';
 import { Icon } from './icons';
+import { tipOf } from './notices';
 
 type Pt = { x: number; y: number };
 /** The page's pane within TOP (a split shows several), logical px. */
@@ -66,9 +67,9 @@ export function ShotOverlay({ pane, leaving, onPick, onCapture, onCancel }: {
     <div class="wb-shot-dock" role="toolbar" aria-label="Screenshot" data-hidden={drag ? '' : undefined}
       style={{ left: left + pane.width / 2 }} inert={!!drag}>
       <span class="wb-shot-hint">Drag to capture a region</span>
-      <button class="wb-ib wb-press" aria-label="Visible page" title="Visible page" onClick={() => onCapture(false)}><Icon name="eye" /></button>
-      <button class="wb-ib wb-press" aria-label="Full page" title="Full page" onClick={() => onCapture(true)}><Icon name="expand" /></button>
-      <button class="wb-ib wb-press" aria-label="Cancel" title="Cancel" onClick={onCancel}><Icon name="close" /></button>
+      <button class="wb-ib wb-press" aria-label="Visible page" {...tipOf('Visible page')} onClick={() => onCapture(false)}><Icon name="eye" /></button>
+      <button class="wb-ib wb-press" aria-label="Full page" {...tipOf('Full page')} onClick={() => onCapture(true)}><Icon name="expand" /></button>
+      <button class="wb-ib wb-press" aria-label="Cancel" {...tipOf('Cancel')} onClick={onCancel}><Icon name="close" /></button>
     </div>
   </div>;
 }

@@ -5059,8 +5059,12 @@ fn on_row(row: ItemId) -> Option<crate::notices::Hovered> {
     Some(crate::notices::Hovered::Row { row, at: at(40.0) })
 }
 
-fn on_button(tip: u32) -> Option<crate::notices::Hovered> {
-    Some(crate::notices::Hovered::Button { tip, at: at(0.0) })
+fn on_button(y: f64) -> Option<crate::notices::Hovered> {
+    Some(crate::notices::Hovered::Button {
+        text: format!("Button at {y}"),
+        keys: String::new(),
+        at: at(y),
+    })
 }
 
 fn tick(now: u64) -> A {
@@ -5223,13 +5227,17 @@ fn a_tooltip_follows_the_buttons_and_gives_way_to_the_rows() {
     script(
         &mut s,
         vec![
-            ("a button", hover(on_button(2), 0), vec![]),
+            ("a button", hover(on_button(0.0), 0), vec![]),
             (
                 "after 280 ms",
                 tick(280),
                 vec![overlay(Surface::Tooltip, Step::Show)],
             ),
-            ("the next button: glides", hover(on_button(3), 300), vec![]),
+            (
+                "the next button: glides",
+                hover(on_button(40.0), 300),
+                vec![],
+            ),
             (
                 "onto a row: the tip leaves, the card waits",
                 hover(on_row(b), 400),
@@ -5250,6 +5258,192 @@ fn a_tooltip_follows_the_buttons_and_gives_way_to_the_rows() {
             Hover::Pending { key: b, due: 820 }
         )
     );
+}
+
+fn page_tip(tab: TabId, text: &str, x: f64, now: u64) -> A {
+    A::PageTip {
+        tab,
+        text: text.into(),
+        x,
+        y: 100.0,
+        page: at(0.0),
+        now,
+    }
+}
+
+#[test]
+fn a_pages_title_is_the_one_tooltip_at_its_pointer() {
+    use crate::hovercard::Hover;
+    use crate::notices::{TipAt, TipOn};
+    let (mut s, [a, b, ..]) = world();
+    let (ta, tb) = (tab(a), tab(b));
+    let shown_at = |s: &State| match s.session.notices[&W].tip.of.at {
+        TipAt::Pointer { x, .. } => x,
+        TipAt::Under(_) => f64::NAN,
+    };
+    script(
+        &mut s,
+        vec![
+            (
+                "a title: the intent starts",
+                page_tip(ta, "Save", 10.0, 0),
+                vec![],
+            ),
+            (
+                "the pointer moves on it",
+                page_tip(ta, "Save", 20.0, 100),
+                vec![],
+            ),
+            (
+                "after 280 ms",
+                tick(280),
+                vec![overlay(Surface::Tooltip, Step::Show)],
+            ),
+            (
+                "moving on the same title",
+                page_tip(ta, "Save", 30.0, 300),
+                vec![],
+            ),
+        ],
+    );
+    assert_eq!(
+        shown_at(&s),
+        20.0,
+        "it shows where the pointer was, and stays"
+    );
+    script(
+        &mut s,
+        vec![
+            (
+                "another title: it moves, shown",
+                page_tip(ta, "Open", 50.0, 400),
+                vec![],
+            ),
+            (
+                "another page off its text: not ours",
+                page_tip(tb, "", 0.0, 410),
+                vec![],
+            ),
+            (
+                "the shell's pointer leaving a row: not ours",
+                hover(None, 420),
+                vec![],
+            ),
+        ],
+    );
+    let n = &s.session.notices[&W];
+    assert_eq!(
+        (n.tip.hover, n.tip.of.text.as_str()),
+        (
+            Hover::Shown {
+                key: TipOn::Page(ta)
+            },
+            "Open"
+        )
+    );
+    assert_eq!(shown_at(&s), 50.0);
+    script(
+        &mut s,
+        vec![
+            ("off the title", page_tip(ta, "", 0.0, 500), vec![]),
+            (
+                "hidden at once",
+                tick(500),
+                vec![overlay(Surface::Tooltip, Step::Hide)],
+            ),
+            (
+                "warm: the next title at once",
+                page_tip(ta, "Close", 0.0, 600),
+                vec![overlay(Surface::Tooltip, Step::Show)],
+            ),
+            (
+                "a shell button after it: glides",
+                hover(on_button(0.0), 700),
+                vec![],
+            ),
+        ],
+    );
+    assert_eq!(s.session.notices[&W].tip.of.at, TipAt::Under(at(0.0)));
+}
+
+#[test]
+fn a_press_a_key_or_a_scroll_hushes_a_pages_tooltip_until_its_text_changes() {
+    use crate::hovercard::Hover;
+    use crate::notices::TipOn;
+    let (mut s, [a, ..]) = world();
+    let ta = tab(a);
+    let tip = |s: &State| s.session.notices[&W].tip.hover;
+    script(
+        &mut s,
+        vec![
+            ("a title", page_tip(ta, "Save", 0.0, 0), vec![]),
+            (
+                "shown",
+                tick(280),
+                vec![overlay(Surface::Tooltip, Step::Show)],
+            ),
+            (
+                "a press in the page",
+                A::DismissHover { window: W },
+                vec![overlay(Surface::Tooltip, Step::Hide)],
+            ),
+            (
+                "the same title again",
+                page_tip(ta, "Save", 5.0, 1_000),
+                vec![],
+            ),
+        ],
+    );
+    assert_eq!(tip(&s), Hover::Idle, "hushed");
+    reduce(&mut s, page_tip(ta, "Open", 5.0, 1_100));
+    assert_eq!(
+        tip(&s),
+        Hover::Pending {
+            key: TipOn::Page(ta),
+            due: 1_380
+        },
+        "new words"
+    );
+    // pressed while it waits, then off the text: the hush is over
+    reduce(&mut s, A::DismissHover { window: W });
+    reduce(&mut s, page_tip(ta, "Open", 5.0, 1_200));
+    assert_eq!(tip(&s), Hover::Idle, "hushed while it waited");
+    reduce(&mut s, page_tip(ta, "", 0.0, 1_300));
+    assert_eq!(s.session.notices[&W].hushed, None);
+    reduce(&mut s, page_tip(ta, "Open", 5.0, 1_400));
+    assert_eq!(
+        tip(&s),
+        Hover::Pending {
+            key: TipOn::Page(ta),
+            due: 1_680
+        }
+    );
+}
+
+#[test]
+fn a_pages_tooltip_goes_with_a_tab_switch_a_new_document_or_its_tab() {
+    let (_, [a, b, ..]) = world();
+    let (ta, tb) = (tab(a), tab(b));
+    let cases: Vec<(&str, A, bool)> = vec![
+        ("another page in front", A::TabActivated { tab: tb }, true),
+        ("a new document", A::PageStarted { tab: ta }, true),
+        ("its page closed", A::TabClosed { tab: ta }, true),
+        (
+            "a new document elsewhere",
+            A::PageStarted { tab: tb },
+            false,
+        ),
+        ("no such tab", page_tip(TabId(999), "Save", 0.0, 400), false),
+    ];
+    for (name, action, hides) in cases {
+        let (mut s, _) = world();
+        reduce(&mut s, page_tip(ta, "Save", 0.0, 0));
+        reduce(&mut s, tick(280));
+        let fx = reduce(&mut s, action);
+        let hide = overlay(Surface::Tooltip, Step::Hide);
+        assert_eq!(fx.contains(&hide), hides, "{name}");
+        assert_eq!(s.session.notices[&W].hushed, None, "{name}: not hushed");
+    }
 }
 
 fn link(tab: TabId, url: &str, now: u64) -> A {

@@ -3,7 +3,8 @@
 // The host's part of the shell's notices (wubble-core notices.rs; TOP draws them, browser/notices.tsx). The store
 // decides when each shows; here are what only Chrome knows: the link a page hovers (Chrome's UpdateTargetURL, through
 // engine/patches/status-bubble.patch) and where the pointer is over that page, so the status bubble keeps out of its
-// way, and the picture of the row the tab peek shows (Chrome's tab hover card thumbnail, ThumbnailTabHelper). Toasts
+// way, the `title` a page shows as its tooltip (Chrome's UpdateTooltipUnderCursor, through
+// engine/patches/page-tooltips.patch) with where the pointer is, and the picture of the row the tab peek shows (Chrome's tab hover card thumbnail, ThumbnailTabHelper). Toasts
 // come from the store (Action::ShowToast, notices::toast).
 
 #ifndef WUBBLE_NOTICES_H_
@@ -36,8 +37,11 @@ std::pair<tabs::TabInterface*, WubbleHostView*> HostOf(content::WebContents* con
 // The host drawing `contents`' window, for what wubble draws over a page (a normal window, never a little one).
 WubbleHostView* DrawnHost(content::WebContents* contents);
 
-// Installs the status bubble's hooks; from wubble::Start.
+// Installs the status bubble's and the page tooltip's hooks; from wubble::Start.
 void StartNotices();
+// A press, a key or a scroll in `contents`' page: the tooltip of a `title` under the pointer goes (the store's
+// DismissHover, which keeps it away until the words change, as Chromium's TooltipController does).
+void PageInput(content::WebContents* contents);
 
 // The picture of the row the tab peek shows: Chrome's thumbnail of the row's tab (the one its hover cards show, taken
 // as the tab goes to the background), as a JPEG data: URL. One per window.

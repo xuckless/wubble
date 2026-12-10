@@ -23,7 +23,7 @@ import { box, request } from '../bridge';
 import { popover, size, space } from '../core/tokens';
 import { Icon } from './icons';
 import { dispatch, type State } from './model';
-import { closed, useArmed, useGone, usePresent, type Phase } from './notices';
+import { closed, tipOf, type Phase, useArmed, useGone, usePresent } from './notices';
 import type { Rect } from './popover';
 
 /** A window's prompt (prompts.rs Prompting). */
@@ -55,10 +55,10 @@ export function Badges({ s }: { s: State }) {
     ? request('overlay.close', { surface: 'SiteMenu' })
     : request('overlay.open', { surface: 'SiteMenu', anchor: box(e.currentTarget).rect });
   return <span class="wb-badges">
-    {quiet && <button class="wb-badge wb-press wb-badge-blocked" aria-label={said} title={said}
+    {quiet && <button class="wb-badge wb-press wb-badge-blocked" aria-label={said} {...tipOf(said)}
       onClick={() => dispatch({ type: 'ShowQuietPermission', window: s.window, prompt: quiet.prompt })}><Icon name="bellOff" size="sm" /></button>}
     {s.indicators.map(i => <button key={i.kind} class={`wb-badge wb-press${i.blocked ? ' wb-badge-blocked' : ''}`}
-      aria-label={i.tip} title={i.tip} aria-haspopup="menu" onClick={menu}>
+      aria-label={i.tip} {...tipOf(i.tip)} aria-haspopup="menu" onClick={menu}>
       <Icon name={glyphOf(i.kind)} size="sm" />{i.count > 0 && <span class="wb-badge-count">{i.count}</span>}
     </button>)}
   </span>;

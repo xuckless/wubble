@@ -5,6 +5,9 @@
 
 Signs, notarizes and packs a built Wubble.app (engine/build-macos.py's out/Default/<name>.app), as
 scripts/release/package-macos.sh of tag v0.6.6 did for the CEF app, on the owner's Mac:
+  0. Widevine's VMP signature of the framework's binary (castLabs EVS, engine/evs.py: EVS_ACCOUNT_NAME and EVS_PASSWD
+     from the environment; skipped with a line saying so when unset), into its Resources/<binary>.sig, before any
+     codesign (castLabs' order on macOS, helium-macos' sign_and_package_app.sh), so the seal covers the .sig;
   1. codesign every Mach-O file and bundle inside out (hardened runtime, secure timestamp), each with its role's
      entitlements (ENTITLEMENTS below), then the app; verify;
   2. notarytool submit --wait the app (zipped by ditto), stapler staple, spctl assess;
@@ -13,11 +16,12 @@ scripts/release/package-macos.sh of tag v0.6.6 did for the CEF app, on the owner
 The identity ("Developer ID Application: ...", WUBBLE_SIGN_IDENTITY) and the notarytool keychain profile
 (`xcrun notarytool store-credentials NAME ...`, WUBBLE_NOTARY_PROFILE) come only from the flags or the environment:
 nothing here or in the repo names one. Nothing edits the bundle after it is signed.
---dry-run prints the commands (the plan is a pure function of the bundle) and runs none; it needs neither identity,
-profile nor a Mac. Written without a Mac at hand: check each step on first use (todo/macos-roadmap.md M2).
+--dry-run prints the commands (the plan is a pure function of the bundle), VMP signing included, and runs none; it
+needs neither identity, profile, EVS account nor a Mac. Written without a Mac at hand: check each step on first use (todo/macos-roadmap.md M2).
 
 Entitlements follow Chromium's own plists (chrome/app/*-entitlements.plist, BSD-3-Clause): the renderer and GPU
-helpers have the JIT, the plain helper no library validation, the app its devices. Restricted ones (passkeys, keychain access
+helpers have the JIT, the plain helpers no library validation (which Widevine's CDM, signed by Google, needs: Helium's
+widevine-helper-entitlements.patch gives Chrome's own signer the same), the app its devices. Restricted ones (passkeys, keychain access
 groups) need a provisioning profile and are the owner's M2 step, not here.
 """
 import argparse
@@ -29,6 +33,8 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+
+import evs
 
 # Role -> entitlements, Chromium 159's (chrome/app/app-entitlements.plist for the app, helper-entitlements.plist,
 # helper-renderer-entitlements.plist and helper-gpu-entitlements.plist for the helpers, as
@@ -99,14 +105,18 @@ def entitlements_plists(work):
     return plists
 
 
-def plan(app, identity, profile, version, arch, out, work, plists):
-    """Every command of the release, in order, as argv lists. Pure: reads the bundle, runs and writes nothing."""
+def plan(app, identity, profile, version, arch, out, work, plists, vmp):
+    """Every command of the release, in order, as argv lists, VMP signing first when `vmp`. Pure: reads the bundle,
+    runs and writes nothing."""
     app, out, work = Path(app), Path(out), Path(work)
     sign = ["codesign", "--force", "--timestamp", "--options", "runtime", "--sign", identity]
     notarize = lambda path: ["xcrun", "notarytool", "submit", str(path), "--keychain-profile", profile, "--wait"]
     name = f"wubble-{version}-macos-{arch}"
     dmg, stage, zipped = out / f"{name}.dmg", work / "dmg", work / "app.zip"
     commands = []
+    # Chrome checks "<Name> Framework" against Resources/"<Name> Framework.sig" (chrome/common/media/cdm_host_file_path.cc)
+    for framework in app.glob("Contents/Frameworks/* Framework.framework") if vmp else []:
+        commands.append(evs.sign(framework / framework.stem, framework / "Resources" / f"{framework.stem}.sig"))
     for path, role in units(app):
         entitlements = ["--entitlements", str(plists[role])] if role in plists else []
         commands.append([*sign, *entitlements, str(path)])
@@ -153,10 +163,13 @@ def main():
         sys.exit(f"sign-macos: unknown processor {platform.machine()}: pass --arch")
     version = args.version or plistlib.loads((args.app / "Contents" / "Info.plist").read_bytes())["CFBundleShortVersionString"]
 
+    skip = evs.skipped("the framework")
+    if skip:
+        print(f"sign-macos: {skip}", flush=True)
     with tempfile.TemporaryDirectory(prefix="wubble-sign-") as work:
         plists = entitlements_plists(work)
         commands = plan(args.app, args.identity or "<identity>", args.notary_profile or "<profile>", version,
-                        args.arch, args.out, work, plists)
+                        args.arch, args.out, work, plists, vmp=args.dry_run or not skip)
         for command in commands:
             print("+", shlex.join(command), flush=True)
             if not args.dry_run:

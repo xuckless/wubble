@@ -16,7 +16,7 @@ import { Swap } from '../pages/touch-kit';
 import { chrome, size } from '../core/tokens';
 import { Icon } from './icons';
 import { dispatch, type State } from './model';
-import { useEntered } from './notices';
+import { tipOf, useEntered } from './notices';
 import type { Rect } from './popover';
 import './find-bar.css';
 
@@ -60,9 +60,9 @@ export function FindBar({ s, find, content, leaving, panel, onDone }: {
           else if (e.key === 'Escape') { e.preventDefault(); to({ type: 'FindClose' }); }
         }} />
       <span class={`wb-find-count wb-num${empty ? ' none' : ''}`} aria-live="polite"><Swap k={text} dir="x">{text || ' '}</Swap></span>
-      <button class="wb-ib wb-press wb-find-prev" aria-label="Previous match" title="Previous match" onClick={() => step(false)}><Icon name="chevron" /></button>
-      <button class="wb-ib wb-press" aria-label="Next match" title="Next match" onClick={() => step(true)}><Icon name="chevron" /></button>
-      <button class="wb-ib wb-press" aria-label="Close find" title="Close find" onClick={() => to({ type: 'FindClose' })}><Icon name="close" /></button>
+      <button class="wb-ib wb-press wb-find-prev" aria-label="Previous match" {...tipOf('Previous match')} onClick={() => step(false)}><Icon name="chevron" /></button>
+      <button class="wb-ib wb-press" aria-label="Next match" {...tipOf('Next match')} onClick={() => step(true)}><Icon name="chevron" /></button>
+      <button class="wb-ib wb-press" aria-label="Close find" {...tipOf('Close find')} onClick={() => to({ type: 'FindClose' })}><Icon name="close" /></button>
     </div>
   </div>;
 }

@@ -14,6 +14,11 @@ engine/helium-linux and at our tree):
   4. args.gn: Helium's flags.gn and flags.windows.gn plus WUBBLE_ARGS (written only when it changed), gn gen, and
      autoninja for the targets given (default Helium's release targets: chrome, chromedriver, setup, mini_installer).
   5. The agent relay (crates/wubble-mcp, cargo release) beside the browser as out\\Default\\wubble-mcp.exe.
+  6. Natively, Widevine's VMP signatures (castLabs EVS, engine/evs.py; EVS_ACCOUNT_NAME and EVS_PASSWD from the environment,
+     skipped with a line saying so when unset), as helium-windows' signing.py: chrome.dll as an intermediate, chrome.exe
+     into chrome.exe.sig, both beside them in out\\Default, where Chrome's host check reads them (DIR_ASSETS). On
+     Windows VMP signing comes AFTER Authenticode: when wubble signs its binaries (todo/windows-roadmap.md), that goes
+     before this step, and the installer must carry the two .sig files (mini_installer's chrome.release lists neither).
 Run it from a shell where python, git, npm and cargo are on PATH, with Visual Studio 2026 and the Windows SDK
 installed as todo/windows-roadmap.md's reviewer's guide says; the build steps run in Visual Studio's environment
 (Helium's toolchain.run_build_process). The tree lives in WUBBLE_WIN_BUILD (default
@@ -29,6 +34,8 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+
+import evs
 
 ENGINE = Path(__file__).resolve().parent
 ROOT = ENGINE.parent
@@ -152,6 +159,12 @@ def main():
     if HOST["native"]:
         run("cargo", "build", "--release", "--locked", "-p", "wubble-mcp", "--bin", "wubble-mcp", cwd=ROOT)
         shutil.copy2(ROOT / "target" / "release" / "wubble-mcp.exe", OUT / "wubble-mcp.exe")
+        skip = evs.skipped("chrome.exe and chrome.dll")
+        if skip:
+            print(skip, flush=True)
+        else:
+            run(*evs.sign("--intermediate", OUT / "chrome.dll"))
+            run(*evs.sign(OUT / "chrome.exe", OUT / "chrome.exe.sig"))
     print("build end", flush=True)
 
 

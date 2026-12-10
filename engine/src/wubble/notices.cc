@@ -26,7 +26,10 @@
 #include "components/url_formatter/url_formatter.h"
 #include "content/public/browser/visibility.h"
 #include "content/public/browser/web_contents.h"
+#include "ui/display/screen.h"
 #include "ui/events/event.h"
+#include "ui/gfx/text_elider.h"
+#include "ui/views/view.h"
 #include "url/gurl.h"
 #include "url/third_party/mozilla/url_parse.h"
 #include "wubble/autoscroll.h"
@@ -103,7 +106,24 @@ constexpr Exclusive kExclusive[] = {
     {EXCLUSIVE_ACCESS_BUBBLE_TYPE_POINTERLOCK_EXIT_INSTRUCTION, "Press Esc to show your cursor"},
 };
 
+// A page's tooltip is cut to Chromium's own length (views/corewm/tooltip_state_manager.cc kMaxTooltipLength, BSD-3-Clause;
+// Windows' number, the shorter: the store holds and sends it). The tooltip wraps and ends in an ellipsis long before.
+constexpr size_t kMaxTooltipLength = 1024;
+
+// The words of each window's page tooltip the store has last heard (empty: none): a move over the same words, once its
+// tooltip shows, tells it nothing (it stays where it showed), and a press or key in a page with none has no tip to take.
+std::map<int, std::u16string>& PageTips() {
+  static base::NoDestructor<std::map<int, std::u16string>> said;
+  return *said;
+}
+
 }  // namespace
+
+void PageInput(content::WebContents* contents) {
+  if (WubbleHostView* host = DrawnHost(contents); host && !PageTips()[host->window()].empty()) {
+    Store::Of(host->browser()->GetProfile()).Dispatch(Action("DismissHover").Set("window", host->window()));
+  }
+}
 
 void StartNotices() {
   // The zoom a key set, as 0.6.6's toast said it: "110%".
@@ -155,6 +175,43 @@ void StartNotices() {
       host->AvoidPointer(at.y() > page.height() - kBubbleInset - kBubbleHeight - kMousePadding &&
                          at.x() < kBubbleInset + page.width() / 3.f + kBubblePadding + kMousePadding);
     }
+    return true;
+  };
+  // A page's tooltip is wubble's (the store's Tooltip, a page row), at the pointer inside the page; wubble's own UI has
+  // none of Chromium's (its hints are the store's). A little window's page keeps Chromium's: it has no TOP.
+  g_wubble_tooltip = [](content::WebContents* contents, const std::u16string& text) {
+    if (WubbleHostView::ForContents(contents)) {
+      return true;
+    }
+    // an inner page (a PDF's viewer) has its tab's
+    content::WebContents* page_contents = contents->GetOutermostWebContents();
+    auto [tab, host] = HostOf(page_contents);
+    if (!host || host->kind() != WubbleHostView::Kind::kWindow) {
+      return false;
+    }
+    std::u16string& said = PageTips()[host->window()];
+    if (text == said && (text.empty() || host->Phase("Tooltip") != "closed")) {
+      return true;
+    }
+    said = text;
+    gfx::Point at = display::Screen::Get()->GetCursorScreenPoint();
+    views::View::ConvertPointFromScreen(host, &at);
+    gfx::Rect page = page_contents->GetContainerBounds();
+    gfx::Point origin = page.origin();
+    views::View::ConvertPointFromScreen(host, &origin);
+    page.set_origin(origin);
+    Store::Of(host->browser()->GetProfile())
+        .Dispatch(Action("PageTip")
+                      .Set("tab", tab->GetHandle().raw_value())
+                      .Set("text", base::UTF16ToUTF8(gfx::TruncateString(text, kMaxTooltipLength, gfx::WORD_BREAK)))
+                      .Set("x", at.x())
+                      .Set("y", at.y())
+                      .Set("page", base::DictValue()
+                                       .Set("x", page.x())
+                                       .Set("y", page.y())
+                                       .Set("w", page.width())
+                                       .Set("h", page.height()))
+                      .Set("now", NowMs()));
     return true;
   };
 }

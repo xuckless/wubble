@@ -380,6 +380,9 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
             let window = t.window;
             // another page in front: the bubble of a link in the one before goes
             notices::unlink(state, window, |t| t != tab, fx);
+            // and a row's drag out of the list ends with its ghost (a cancel reads no clock): BOTTOM
+            // ends its drags, this is the store's own end should one be left
+            drag::input(state, window, crate::tabdrag::Input::Cancel, 0, fx);
             // Another page shows now: the controls over the one before go.
             if state
                 .session
@@ -1199,8 +1202,12 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
             crate::pagetools::use_tool(state, window, tool, now, fx)?
         }
         Action::PageStarted { tab } => {
-            // a new document, with no selection tint yet (theme.rs follow gives it its own)
+            // a new document, with no selection tint yet (theme.rs follow gives it its own), and none
+            // of the old one's link or tooltip
             state.session.tints.insert(tab, String::new());
+            if let Some(window) = state.session.tabs.get(&tab).map(|t| t.window) {
+                notices::unlink(state, window, |t| t == tab, fx);
+            }
             crate::pagetools::page_started(state, tab, fx)
         }
         Action::PageLoaded { tab } => {
@@ -1336,6 +1343,7 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
         action @ (Action::Hover { .. }
         | Action::DismissHover { .. }
         | Action::LinkHovered { .. }
+        | Action::PageTip { .. }
         | Action::ShowToast { .. }
         | Action::ToastAnswered { .. }
         | Action::SidebarScroll { .. }

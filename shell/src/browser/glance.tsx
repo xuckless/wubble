@@ -11,6 +11,7 @@ import { box, request } from '../bridge';
 import { glass } from '../core/tokens';
 import { act, type Store } from './model';
 import { Icon } from './icons';
+import { tipOf } from './notices';
 
 /** Zen's glance buttons, top to bottom: [label, icon, what it does]. */
 const BUTTONS: [string, string, (store: Store) => unknown][] = [
@@ -36,7 +37,7 @@ export function Glance<T>({ store, leaving, onState }: { store: Store; leaving: 
       onAnimationEnd={e => { if (leaving && e.target === e.currentTarget) request('overlay.close', { surface: 'Peek', done: true }); }} />
     <div ref={card} class={`wb-glance-card${leaving ? ' wb-glance-out' : ''}`} aria-hidden="true" />
     <div class="wb-glance-side" role="toolbar" aria-label="Peek">
-      {BUTTONS.map(([label, icon, run]) => <button key={label} class="wb-ib wb-glance-b wb-press" data-squeeze="" aria-label={label} title={label}
+      {BUTTONS.map(([label, icon, run]) => <button key={label} class="wb-ib wb-glance-b wb-press" data-squeeze="" aria-label={label} {...tipOf(label)}
         disabled={leaving} onClick={() => run(store)}><Icon name={icon} /></button>)}
     </div>
   </div>;

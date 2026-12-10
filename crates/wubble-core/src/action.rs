@@ -620,15 +620,15 @@ pub enum Action {
     },
 
     // ----- notices and touch input (notices.rs)
-    /// The pointer in `window`'s sidebar is on this thing now (a row: its tab peek; an icon button:
-    /// its tooltip), or on none of them.
+    /// The pointer in `window`'s shell is on this thing now (a row: its tab peek; an element with a
+    /// hint: its tooltip), or on none of them.
     Hover {
         window: WindowId,
         on: Option<Hovered>,
         now: u64,
     },
-    /// A press, a drag, a menu or a scroll in `window`'s sidebar: no tab peek or tooltip, and no
-    /// instant next one.
+    /// A press, a drag, a menu or a scroll in `window`'s shell, or a press, a key or a scroll in
+    /// its page: no tab peek or tooltip, and no instant next one.
     DismissHover {
         window: WindowId,
     },
@@ -638,6 +638,17 @@ pub enum Action {
         tab: TabId,
         host: String,
         rest: String,
+        now: u64,
+    },
+    /// `tab`'s page shows `text` as its tooltip under the pointer (a `title`; Chrome's
+    /// `UpdateTooltipUnderCursor`), empty when it shows none: the pointer at `x`, `y` and the page's
+    /// box (window px).
+    PageTip {
+        tab: TabId,
+        text: String,
+        x: f64,
+        y: f64,
+        page: crate::video::Rect,
         now: u64,
     },
     /// Show `text` in `window`'s toast, replacing the one there: for `notices::TOAST_TIMES`, or

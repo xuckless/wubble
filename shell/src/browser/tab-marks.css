@@ -1,16 +1,26 @@
 /* A tab row's marks, as wubble 0.6.6 placed them (tag v0.6.6, crates/wubble-ui/ui/kit/chrome/tab-row.slint): the speaker
-   before the close button (Chromium's tab alert indicator place); on the rail the sound badge on the favicon's top-right;
-   on both layouts the agent badge on its bottom-right, an indicator only. */
+   before the close button (Chromium's tab alert indicator place); on the rail the close badge on the favicon's top-left
+   and the sound badge on its top-right; on both layouts the agent badge on its bottom-right, an indicator only. */
 .wb-tab-icon { position: relative; }
-.wb-tab-sound { width: var(--wb-controlSm); height: var(--wb-controlSm); flex: none; display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--wb-r-sm);
+/* each colour through its row (.wb-tab …): the kit's reset (.wb button { color: inherit }) outranks one class */
+.wb-tab .wb-tab-sound { width: var(--wb-controlSm); height: var(--wb-controlSm); flex: none; display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--wb-r-sm);
   background: transparent; color: var(--wb-haze); cursor: pointer; }
-.wb-tab-sound:hover { background: rgb(255 255 255 / .1); color: var(--wb-ink); }
-.wb-tab-agent { width: var(--wb-controlSm); height: var(--wb-controlSm); flex: none; display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--wb-r-sm);
+.wb-tab .wb-tab-sound:hover { background: rgb(255 255 255 / .1); color: var(--wb-ink); }
+.wb-tab .wb-tab-agent { width: var(--wb-controlSm); height: var(--wb-controlSm); flex: none; display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--wb-r-sm);
   background: transparent; color: var(--wb-sky); cursor: pointer; }
-.wb-tab-agent:hover { background: rgb(255 255 255 / .1); color: var(--wb-coral); }
-.wb-tab-badge { position: absolute; width: var(--wb-iconSm); height: var(--wb-iconSm); display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%;
-  background: var(--wb-ink); color: var(--wb-shell); pointer-events: none; }
-.wb-tab-badge-sound { top: calc(-1 * var(--wb-s-3)); right: calc(-1 * var(--wb-s-3)); pointer-events: auto; cursor: pointer; }
-.wb-tab-badge-agent { bottom: calc(-1 * var(--wb-s-3)); right: calc(-1 * var(--wb-s-3)); }
+.wb-tab .wb-tab-agent:hover { background: rgb(255 255 255 / .1); color: var(--wb-coral); }
+/* 0.6.6's badges: the window's light at its own size, centred on the icon's corner, white .18 with its glyph in ink at
+   the lights' weight (chrome.tsx LIGHTS); one that takes a press turns its light's colour (data-light) under the pointer,
+   its glyph the lights' dark. Close shows while the row is hovered, as .wb-tab-x; none shows while the row is held. */
+.wb-tab .wb-tab-badge { position: absolute; width: var(--wb-iconSm); height: var(--wb-iconSm); display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%;
+  background: rgb(255 255 255 / .18); color: var(--wb-ink); pointer-events: none; transition: opacity .15s, scale .2s var(--wb-ease-out), color .15s; }
+.wb-tab .wb-tab-badge svg { stroke-width: 2.4; }
+.wb-tab button.wb-tab-badge { pointer-events: auto; cursor: pointer; }
+.wb-tab button.wb-tab-badge:hover { background: linear-gradient(var(--l-a), var(--l-b)); color: rgb(0 0 0 / .58); }
+.wb-tab .wb-tab-badge-close { top: calc(var(--wb-iconSm) / -2); left: calc(var(--wb-iconSm) / -2); opacity: 0; scale: .8; }
+.wb-tab:hover:not(.wb-tab-drag) .wb-tab-badge-close { opacity: 1; scale: 1; }
+.wb-tab .wb-tab-badge-sound { top: calc(var(--wb-iconSm) / -2); right: calc(var(--wb-iconSm) / -2); }
+.wb-tab .wb-tab-badge-agent { bottom: calc(var(--wb-iconSm) / -2); right: calc(var(--wb-iconSm) / -2); }
+.wb-tab.wb-tab-drag .wb-tab-badge { opacity: 0; scale: .8; }
 .wb-tab-rename { flex: 1; min-width: 0; height: var(--wb-controlSm); padding: 0 var(--wb-s-3); border: 0; border-radius: var(--wb-r-sm); background: rgb(255 255 255 / .1);
   color: var(--wb-ink); font: inherit; outline: none; }

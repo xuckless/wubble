@@ -13,7 +13,7 @@
 // (pagetools.rs Tool::Theme, the row checked as the store has it; page_theme_entries).
 import type { RefObject } from 'preact';
 import { box, request } from '../bridge';
-import { useEntered } from './notices';
+import { tipOf, useEntered } from './notices';
 import { chrome, size } from '../core/tokens';
 import { BoostPanel, type BoostDraft } from './boost-panel';
 import { Icon } from './icons';
@@ -31,7 +31,7 @@ const THEMES = [['auto', 'Auto'], ['dark', 'Dark'], ['light', 'Light']] as const
  *  has it too, without the Boosts' rows: its store refuses their toggles and editor (the table is its profile's). */
 export function SiteButton({ s }: { s: State }) {
   const open = !!s.surfaces.SiteMenu;
-  return <button class={`wb-ib wb-press${open ? ' wb-ib-on' : ''}`} aria-label="This site" title="This site"
+  return <button class={`wb-ib wb-press${open ? ' wb-ib-on' : ''}`} aria-label="This site" {...tipOf('This site')}
     aria-expanded={open}
     onClick={e => open ? request('overlay.close', { surface: 'SiteMenu' }) : request('overlay.open', { surface: 'SiteMenu', anchor: box(e.currentTarget).rect })}>
     <Icon name="code" />
@@ -52,7 +52,7 @@ export function SiteMenu({ store, anchor, leaving, panel, onDone }: {
     {delay => <>
       {s.indicators.length > 0 && <>
         {s.indicators.flatMap(ind => [
-          <div key={ind.kind} class="tp-mrow" style={delay(i++)}><Icon name={glyphOf(ind.kind)} /><span class="wb-pop-name" title={ind.tip}>{ind.tip}</span></div>,
+          <div key={ind.kind} class="tp-mrow" style={delay(i++)}><Icon name={glyphOf(ind.kind)} /><span class="wb-pop-name" {...tipOf(ind.tip)}>{ind.tip}</span></div>,
           ...(KINDS[ind.kind]?.acts ?? []).map(([label, act]) => <button key={act} role="menuitem" class="tp-mrow" style={delay(i++)} onClick={siteAct(act)}>
             <span class="st-mcheck" /><span class="wb-pop-name">{label}</span>
           </button>),
@@ -63,7 +63,7 @@ export function SiteMenu({ store, anchor, leaving, panel, onDone }: {
         <div class="wb-mrule" aria-hidden="true" style={delay(i++)} />
       </>}
       {blocker && <>
-        <button role="menuitem" class="tp-mrow" style={delay(i++)} title={blocker.title || blocker.name}
+        <button role="menuitem" class="tp-mrow" style={delay(i++)} {...tipOf(blocker.title || blocker.name)}
           onClick={pick(() => request('extensions.run', { id: BLOCKER, rect: anchor }))}>
           <Icon name="shield" /><span class="wb-pop-name">{blocker.badge ? `Blocked on this page: ${blocker.badge}` : 'Content blocker'}</span>
         </button>
@@ -86,7 +86,7 @@ export function SiteMenu({ store, anchor, leaving, panel, onDone }: {
             disabled={!site.boosting} onClick={pick(() => act.toggleBoost(s, b.id))}>
             <span class="st-mcheck">{b.enabled && <Icon name="check" />}</span><span class="wb-pop-name">{b.name}</span>
           </button>
-          <button class="wb-ib wb-press" aria-label={`Edit “${b.name}”`} title={`Edit “${b.name}”`} onClick={pick(() => act.editBoost(s, b.id))}>
+          <button class="wb-ib wb-press" aria-label={`Edit “${b.name}”`} {...tipOf(`Edit “${b.name}”`)} onClick={pick(() => act.editBoost(s, b.id))}>
             <Icon name="code" size="sm" />
           </button>
         </div>)}

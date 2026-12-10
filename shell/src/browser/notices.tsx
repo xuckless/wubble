@@ -29,42 +29,45 @@ import './notices.css';
 
 const cls = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(' ');
 
-/** The sidebar's icon buttons with a tooltip: what it says and the shortcut Chrome runs it on. A button's index here is
- *  its key in the store (notices.rs Hovered::Button). A new button is a row. */
-export const TIPS = [
-  { label: 'Toggle sidebar', keys: 'Ctrl+S' },
-  { label: 'Back', keys: 'Alt+Left' },
-  { label: 'Forward', keys: 'Alt+Right' },
-  { label: 'Reload', keys: 'Ctrl+R' },
-  { label: 'Search or type an address', keys: 'Ctrl+L' },
-  { label: 'Settings', keys: '' },
-  { label: 'Stop loading', keys: 'Esc' },
-  { label: 'Downloads', keys: 'Ctrl+J' },
-  { label: 'Developer tools', keys: 'F12' },
-] as const;
-export type Tip = number;
+/** The shell's hints that name a shortcut: what each says and the key Chrome runs it on (`tipOf(...TIPS.back)`). A new
+ *  one is a row. */
+export const TIPS = {
+  sidebar: ['Toggle sidebar', 'Ctrl+S'],
+  back: ['Back', 'Alt+Left'],
+  forward: ['Forward', 'Alt+Right'],
+  reload: ['Reload', 'Ctrl+R'],
+  address: ['Search or type an address', 'Ctrl+L'],
+  stop: ['Stop loading', 'Esc'],
+  downloads: ['Downloads', 'Ctrl+J'],
+  devtools: ['Developer tools', 'F12'],
+} as const;
 
 const rectOf = (el: Element): Rect4 => { const r = el.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; };
 
-/** BOTTOM: where the pointer is among the things with a notice: a row (its box out to the sidebar's edge, where the
- *  peek hangs), an icon button (its box), or none. */
+/** BOTTOM and TOP: where the pointer is among the things with a notice: a row (its box out to the sidebar's edge, where
+ *  the peek hangs), an element with a hint (its words and its box), or none. */
 export const hoverOn = {
   row: (row: number, el: Element) => {
     const r = rectOf(el), side = el.closest('.wb-side')?.getBoundingClientRect();
     return dispatch({ type: 'Hover', on: { Row: { row, at: { ...r, w: (side?.right ?? r.x + r.w) - r.x } } } });
   },
-  button: (tip: Tip, el: Element) => dispatch({ type: 'Hover', on: { Button: { tip, at: rectOf(el) } } }),
+  button: (text: string, keys: string, el: Element) => dispatch({ type: 'Hover', on: { Button: { text, keys, at: rectOf(el) } } }),
   none: () => dispatch({ type: 'Hover', on: null }),
   /** a press, a drag, a menu, a scroll: no peek, no tooltip */
   dismiss: () => dispatch({ type: 'DismissHover' }),
 };
 
-/** An icon button's tooltip, by its row of TIPS: the handlers that report the pointer on it. */
-export const tipOf = (tip: Tip) => ({
-  onPointerEnter: (e: PointerEvent) => { if (e.pointerType !== 'touch') hoverOn.button(tip, e.currentTarget as Element); },
+/** An element's hint, the window's one tooltip (never `title`: Chromium's own would show; `npm test` keeps it out):
+ *  the handlers that report the pointer on it (none without words), and `data-tip`, which says so to a row around it
+ *  (tabs.tsx: the row takes the pointer back as it leaves the hint). `keys`: the shortcut, after the words. */
+export const tipOf = (text: string | null | undefined, keys = ''): {
+  'data-tip'?: ''; onPointerEnter?: (e: PointerEvent) => void; onPointerLeave?: () => void; onPointerDown?: () => void;
+} => text ? {
+  'data-tip': '',
+  onPointerEnter: (e: PointerEvent) => { if (e.pointerType !== 'touch') hoverOn.button(text, keys, e.currentTarget as Element); },
   onPointerLeave: () => hoverOn.none(),
   onPointerDown: () => hoverOn.dismiss(),
-});
+} : {};
 
 /** In after two frames, so a panel is drawn before it moves in (the design's usePresence). */
 export function useEntered() {
@@ -193,34 +196,46 @@ export function TabPeek({ s, phase, thumb }: { s: State; phase: Phase; thumb: { 
   </div>;
 }
 
-/** The window's one tooltip, hanging centred under its button (it flips above without room below) and staying 3 px
- *  inside the window. The first one appears in place; while warm the next glides and resizes. */
+/** The window's one tooltip (0.6.6's: one for the shell's hints and a page's `title`). A hint hangs centred under its
+ *  element, a page's tip below and right of the pointer, where Chromium puts it (0.6.6's POINTER_OFFSET 12, 20, on the
+ *  φ scale), inside the page's box clear of its rounded corners; either flips above without room below and keeps
+ *  inside sideways. Long words wrap at a sheet's width, at most six lines, then an ellipsis (notices.css). The first one
+ *  appears in place; while warm the next glides and resizes. */
 export function Tooltip({ s, phase }: { s: State; phase: Phase }) {
-  const GAP = space[4], EDGE = space[2], HEIGHT = size.control, PAD = space[4];
-  const n = s.notices?.tip.of;
-  const tip = n ? TIPS[n.key] : undefined;
+  const GAP = space[4], EDGE = space[2], CLEAR = space[3], AFTER = { x: space[5], y: space[6] };
+  const tip = s.notices?.tip.of;
   const el = useRef<HTMLSpanElement>(null), meas = useRef<HTMLSpanElement>(null);
-  const [w, setW] = useState(0);
+  const [box, setBox] = useState({ w: 0, h: 0 });
   // the first of a run appears in place; the next glides from the last
   const was = useRef<Phase>(undefined);
   const jump = !was.current || was.current === 'Closing';
   useEffect(() => { was.current = phase; }, [phase]);
-  // measured once the tooltip is drawn: a label the store already holds while it is closed has no span to measure
-  useLayoutEffect(() => { if (meas.current) setW(meas.current.offsetWidth + 2 * PAD); }, [tip?.label, !phase]);
+  // measured once the tooltip is drawn: words the store already holds while it is closed have no span to measure
+  useLayoutEffect(() => {
+    // rounded up from the true box: offsetWidth rounds down a fraction, and the last letter then wrapped below the capsule
+    const r = meas.current?.getBoundingClientRect();
+    if (r) setBox({ w: Math.ceil(r.width), h: Math.ceil(r.height) });
+  }, [tip?.text, tip?.keys, !phase]);
   usePresent('Tooltip', phase === 'Opening', () => []);
   useGone(el, phase === 'Closing', closed('Tooltip'));
-  if (!phase || !n || !tip) return null;
-  const x = n.at.x + n.at.w / 2, bottom = n.at.y + n.at.h;
-  const left = Math.max(EDGE, Math.min(x - w / 2, innerWidth - w - EDGE));
-  const below = bottom + GAP;
-  const at = below + HEIGHT + EDGE <= innerHeight ? below : Math.max(EDGE, n.at.y - GAP - HEIGHT);
+  if (!phase || !tip?.text) return null;
+  const { w, h } = box;
+  // the room it keeps inside, and the point it hangs from (below it, else above `top`)
+  const [room, x, below, top] = 'Under' in tip.at
+    ? [{ x: EDGE, y: EDGE, w: innerWidth - 2 * EDGE, h: innerHeight - 2 * EDGE },
+      tip.at.Under.x + tip.at.Under.w / 2 - w / 2, tip.at.Under.y + tip.at.Under.h + GAP, tip.at.Under.y - GAP]
+    : [{ x: tip.at.Pointer.page.x + CLEAR, y: tip.at.Pointer.page.y + CLEAR, w: tip.at.Pointer.page.w - 2 * CLEAR, h: tip.at.Pointer.page.h - 2 * CLEAR },
+      tip.at.Pointer.x + AFTER.x, tip.at.Pointer.y + AFTER.y, tip.at.Pointer.y - GAP];
+  const left = clamp(x, room.x, room.x + room.w - w);
+  const at = below + h <= room.y + room.h ? below : Math.max(room.y, top - h);
+  const words = <>
+    <span key={tip.text} class="wb-in wb-tip-text">{tip.text}</span>
+    {tip.keys && <span class="wb-tip-keys">{tip.keys}</span>}
+  </>;
   return <div class={cls('wb-note wb-tip-pos', jump && 'jump')} aria-hidden="true"
-    style={{ transform: `translate(${left}px, ${at}px)`, width: w || undefined }}>
-    <span ref={el} class={cls('wb-tip', phase !== 'Closing' && 'shown')}>
-      <span key={tip.label} class="wb-in">{tip.label}</span>
-      {tip.keys && <span class="wb-tip-keys">{tip.keys}</span>}
-    </span>
-    <span class="wb-tip-meas" ref={meas}>{tip.label}{tip.keys ? ` ${tip.keys}` : ''}</span>
+    style={{ transform: `translate(${left}px, ${at}px)`, width: w || undefined, height: h || undefined }}>
+    <span ref={el} class={cls('wb-tip', phase !== 'Closing' && 'shown')}>{words}</span>
+    <span class="wb-tip wb-tip-meas" ref={meas}>{words}</span>
   </div>;
 }
 

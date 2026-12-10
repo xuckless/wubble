@@ -28,7 +28,7 @@ The Preact shell, the store (`wubble-core`), the agent relay (`wubble-mcp`, alre
 - [x] **[L]** Vendor Helium for macOS ([imputnet/helium-macos](https://github.com/imputnet/helium-macos), GPL-3.0) as
   `engine/helium-macos/`, as win-build vendored helium-windows; credit it; add the `mac` value to the `series` target
   column and to `engine/apply.py`. Helium began on macOS, so its Mac patches are its most exercised `[u]`.
-  Done 2026-12-10, written and unbuilt: tag 0.23.0.1 (pins helium 1d1ed34, Chromium 159.0.8154.58, the same as
+  Done 2026-12-10, written and unbuilt: tag 0.23.0.1 (pins helium 1d1ed34; re-vendored at 0.23.1.1, helium 42bc655, on 2026-12-10; Chromium 159.0.8154.58, the same as
   `engine/helium-linux`); `apply.py --target mac` (prefers Homebrew's `gpatch`). Merged 2b782ab.
 - [x] **[L]** `engine/build-macos.py`: fetch, apply, `gn gen`, build, as `build-linux.sh` / `build-windows.py`; arm64
   first (x86_64 and universal [D]). Done 2026-12-10, written and unbuilt (`--arch x86_64` is there, untried). Merged 2b782ab; it puts `wubble-mcp` and
@@ -92,7 +92,8 @@ The Preact shell, the store (`wubble-core`), the agent relay (`wubble-mcp`, alre
   command bar opens (`Hold`, below).
 - [ ] **[L]** Trackpad: swipe back/forward, pinch zoom and elastic scroll stay Chromium's (`RenderWidgetHostViewMac`);
   the host's layers must not swallow them.
-  Written, unbuilt (lane mac-inputlayer): the host's input layer behind one seam, `input.h` (`PassThrough`,
+  Merged 98ced9c (lane mac-inputlayer, 2026-12-10; Linux built and re-checked with real input on Wayland and X11,
+  the same as 867d150; macOS unbuilt): the host's input layer behind one seam, `input.h` (`PassThrough`,
   `Interceptor` with `Verdict` pass/drop/hold and `Replay`, `ShowPointer`); `input_aura.cc` is the old Aura code
   moved (Linux, Windows), `input_mac.mm` the AppKit one: TOP's view class gets a `hitTest:` (added at runtime, as
   Chromium's `override_ns_next_step_frame_hit_test.mm` does) that answers nil outside `TopTakes`, a local `NSEvent`
@@ -100,8 +101,11 @@ The Preact shell, the store (`wubble-core`), the agent relay (`wubble-mcp`, alre
   `-[NSApplication sendEvent:]`, and `NSCursor`'s arrow ends autoscroll. The monitor's mask leaves out swipe, magnify,
   rotate, pressure and wheel events. `//ui/aura` and `//ui/platform_window` are deps of the Linux and Windows blocks
   only. Check first: clicks, wheel and hover reach the page through TOP where it draws nothing (a video's controls
-  open, the notices) and stop at its panels; type Cmd+K then letters at once: they land in the bar in order; Option+F
-  hint letters; a press on the video controls keeps the page's focus; autoscroll's end shows the arrow at once.
+  open, the notices) and stop at its panels; type Cmd+K then letters at once: they land in the bar in order (on Linux the first letters of a batch sent
+  with no gap after Ctrl+K can still reach the page before Chrome runs the key: 867d150 too, not the seam's); Option+F
+  hint letters; a press on a no-focus surface (a `<datalist>` or autofill dropdown, the password chip and prompt:
+  `kNoFocus`) keeps the page's focus (the video controls are not one: a click on them takes the focus until they hide,
+  as on Linux); autoscroll's end shows the arrow at once.
   Then, over the page with TOP closed and with a TOP surface open elsewhere: two-finger swipe back and forward
   (Chromium's `HistorySwiper`, its arrow; wubble's `gesture.rs`, unwired, must stay off on macOS), pinch zoom and
   smart zoom (two-finger double tap), elastic overscroll at each edge inside the page's rounded clip, momentum scroll, force click (Look Up), the
@@ -138,9 +142,17 @@ The Preact shell, the store (`wubble-core`), the agent relay (`wubble-mcp`, alre
 - [ ] **[L]** Updates from wubble's signed release manifest (`updates_mac`), never a third-party updater feed.
   The manifest fetch is `updates.cc`'s `Fetch` (no platform code); manifest platform `macos-aarch64`/`macos-x86_64` names
   the `.dmg` sign-macos.py writes; the bundle check is mac-seams' `updates_mac`.
-- [ ] **[D]** DRM, the owner's choice: the `WKWebView` FairPlay tab already decided (decisions: DRM), and/or Widevine
-  with castLabs EVS VMP signing, which is how Phi ships it on macOS (`Phi Framework.sig` in its release;
-  `.local/research/phi-report.md` section 4).
+- [ ] **[L]** Widevine VMP with castLabs EVS (decisions "DRM: Widevine from Helium"): `engine/sign-macos.py` VMP-signs
+  `<Name> Framework` into its `Resources/<Name> Framework.sig` before any codesign (castLabs' order on macOS, helium-macos
+  0.23.1.1's `sign_and_package_app.sh`), when EVS_ACCOUNT_NAME and EVS_PASSWD are set (`engine/evs.py`; `--dry-run`
+  prints it); `enable_cdm_host_verification=true` from Helium's `flags.macos.gn`; the plain helpers keep
+  `disable-library-validation`, which Google's CDM needs. **2026-12-10 (lane helium0231):** written, unrun. Left: the
+  owner's EVS account; Helium also signs those helpers with a library constraint (its
+  `helper-library-constraint.plist`: the team's libraries or Google's `libwidevinecdm`), which `sign-macos.py` does not
+  pass yet (`codesign --library-constraint`, the team id from the identity); a check on a Widevine test page. As Phi
+  ships it (`Phi Framework.sig`; `.local/research/phi-report.md` section 4).
+- [ ] **[D]** FairPlay-only content (Apple TV+, Apple Music): a `WKWebView` tab, later (the 2026-12-08 DRM plan's
+  macOS half).
 
 ## Unknowns that could break the plan
 

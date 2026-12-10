@@ -128,6 +128,8 @@ class WubbleHostView : public views::View,
   Kind kind() const { return kind_; }
   // The store's id of this window.
   int window() const { return window_; }
+  // A surface's phase in this window as the store has it: closed, opening, open, closing.
+  std::string Phase(std::string_view surface = "CommandBar") const;
 
   // The browser is closing: stop following it. The view goes with its BrowserView.
   void DetachBrowser();
@@ -225,8 +227,6 @@ class WubbleHostView : public views::View,
   base::expected<base::Value, std::string> Open(const AutocompleteMatch& match, std::string_view mode);
   // An event of a surface (CommandBar, Peek): Open, Presented, Close, Closed.
   void SurfaceEvent(std::string_view surface, std::string_view event);
-  // A surface's phase in this window as the store has it: closed, opening, open, closing.
-  std::string Phase(std::string_view surface = "CommandBar") const;
   // Escape closes the topmost surface open (the command bar or the Spaces popup over a peek).
   void Escape();
   // Whether any of `surfaces` is not closed in this window.
@@ -355,6 +355,8 @@ class WubbleHostView : public views::View,
   // them back if the bar never reports its field (the store did not open it, TOP's renderer went away).
   bool holding_ = false;
   base::OneShotTimer hold_limit_;
+  // The buttons whose press Intercept dropped (a kNoFocus surface's click, ui::EventFlags): it drops their release too.
+  int taken_buttons_ = 0;
   std::unique_ptr<Interceptor> interceptor_;
   base::WeakPtrFactory<WubbleHostView> weak_factory_{this};
 };

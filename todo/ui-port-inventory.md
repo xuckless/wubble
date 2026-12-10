@@ -78,6 +78,8 @@ Ctrl+, opens wubble's.
   code, 5–6 lanes per wave. Each round then costs a 10–15 min merge, a build and a ~25 min real-input check. Every row
   here builds incrementally (10–30 min: WebUI resources, `//wubble`, views code), with no Blink or mojom change, unless
   it says `deep` (1.5–2 h). "½" means it shares a lane with another row.
+- **Rows F1–F9** (the finishing touches) are the small surfaces Chrome draws itself: a bubble, a tooltip, a scrollbar, a
+  colour. Each is a patch or a few lines of CSS, not a page.
 - **P:** P1 seen daily, P2 sometimes, P3 rare.
 
 ## Pages (chrome:// and other WebUI pages)
@@ -152,7 +154,7 @@ Ctrl+, opens wubble's.
 
 | # | UI | Reached by | State | Porting takes | Source | Size | P |
 |---|---|---|---|---|---|---|---|
-| D1 | Permission prompts outside wubble's prompt: the `<permission>` element's, and any in a little window | a page asks | stock Chrome (skinned, at the site icon); every other prompt in a hosted tab is own (TOP) | Route little windows' too (whether a little window can show TOP's prompt `[u]`) | 0.6.6 `crates/wubble-ui/ui/components/permission-prompt.slint` | 1 | P3 |
+| D1 | Permission prompts outside wubble's prompt: the `<permission>` element's, and any in a little window | a page asks | stock Chrome (skinned, at the site icon); every other prompt in a hosted tab is own (TOP), but Helium's Widevine prompt (D26) | Route little windows' too (whether a little window can show TOP's prompt `[u]`) | 0.6.6 `crates/wubble-ui/ui/components/permission-prompt.slint` | 1 | P3 |
 | D2 | Device choosers (USB, HID, Serial, Bluetooth) | a page asks | stock Chrome (`ChooserBubbleUiViews`, at the site anchor `[u]`) | wubble's prompt with a list of devices (the menu's rows) | derive (the prompt) | 1 | P3 |
 | D3 | Screen sharing: the picker, the "sharing this tab" bar, the indicator | `getDisplayMedia` | picker stock Chrome (tab-modal, skinned); then the portal's own dialog on Wayland (system); the tab-sharing bar is not a confirm infobar, so it stays in Chrome's container under the host `[u]` | The picker in the sheet (tabs and windows as rows); the sharing bar as a toast with Stop | derive (the sheet, the toast) | 2 | P2 |
 | D4 | Page info (connection, certificate, cookies, permissions, Helium's fingerprinting row) | the address field's site icon, command bar "Site information" | stock Chrome (skinned, at the site icon) | Fold it into wubble's site menu through Chrome's `PageInfoUI` interface (Chrome's model, wubble's view) | derive (the site menu) | 2 | P2 |
@@ -177,13 +179,14 @@ Ctrl+, opens wubble's.
 | D23 | Find bar in a little window | Ctrl+F in a popup window | restyled (Helium's find bar with the skin) | Leave, or TOP's find bar if little windows get TOP | 0.6.6 `find-bar.slint` | — | P3 |
 | D24 | File dialogs (open, save as, upload, folder) and the system print dialog | downloads asking where, uploads, Save page, print preview's "system dialog" | system (GTK or the portal) | Leave as system UI: out of scope | — | — | — |
 | D25 | Certificate viewer | page info | restyled (P16) | Leave | — | — | P3 |
+| D26 | Helium's Widevine prompt (install consent with its privacy note and Google's terms, "Installing Widevine…" with the download's progress, a failure's Retry, "component updates are off" with Open Helium services, Relaunch on Linux; per site "Use Widevine…"; the "Block on other sites by default" box), then Chrome's reload infobar | a site asks for Widevine (`RequestWidevineAccess`) | stock Helium (`helium_widevine_permission_bubble_view.cc`, skinned, at the site icon): `prompts.cc` kChromesPrompt keeps it out of wubble's prompt, whose Allow would skip `WidevineRequest::OnAccepted` (no consent, nothing installs) | wubble's prompt with the request's stages: the store's PermissionAsked gains the explanation, the stage and its progress, the box and the two button labels (`GetAllowAlwaysText`, `GetBlockText`); Allow runs `OnAccepted` and keeps the prompt while it asks to (`helium::WidevineRequest`, `//chrome/browser/media:helium_widevine`); the reload infobar is a confirm infobar, so it is the toast already `[u]` | 0.6.6 `permission-prompt.slint` (the prompt), derive (the progress: the downloads popover's bar) | 1 | P2 |
 
 Already wubble's own (no row above): the prompt for every other permission, the address field's badges and site
 menu (Chrome's content-setting bubbles' actions), the sheet (alert, confirm, prompt, beforeunload, HTTP sign-in, links to
 other apps, many downloads, extension install, the agent's Allow, the bookmark sheet), the toast (zoom, fullscreen,
 quit, crash restore, confirm infobars, the default-browser offer), the downloads popover (with a file's security
 page), the extensions popover and side-panel panes, the autofill dropdown and the password offer, `<select>` lists,
-the find bar, DevTools' pane, the status bubble, hover cards, tooltips, the PiP card, the video strip, reader, boosts,
+the find bar, DevTools' pane, the status bubble of a hovered link (not its loading text: F1), hover cards, the tooltips of the shell's own buttons (not a page's `title`: F2), the PiP card, the video strip, reader, boosts,
 screenshots, link hints, the autoscroll pointer, little windows. Restyled and done: date, time and colour pickers
 (`picker-skin.patch`); Chrome's menus, bubbles and dialogs take the colour mixer, font, shapes and motion
 (`native-*.patch`). Hidden for good: Chrome's task manager (Shift+Esc is wubble's Tasks), the avatar and incognito
@@ -202,6 +205,32 @@ bubbles, the global media controls, the tab strip and toolbar.
 | M7 | Text field menus inside Chrome's native dialogs | right-click in a Views field | restyled (the skin) | Leave | — | — | P3 |
 | M8 | The tray icon's menu while background apps run | Settings > System > background apps | system (`StatusIcon`) `[u]` | Leave as system UI | — | — | P3 |
 
+## Finishing touches
+
+Added 2026-12-10 at the owner's ask ("the hovering link preview / link name … and similar other small 'finishing touch'
+items"). Small surfaces Chrome or Helium still draws that a user sees without opening anything.
+
+| # | UI | Reached by | State | Porting takes | Source | Size | P |
+|---|---|---|---|---|---|---|---|
+| F1 | Status bubble: the white bubble at the page's bottom-left. A hovered link is already wubble's (`status-bubble.patch`: `g_wubble_target_url`, store row `StatusBubble`, `notices.cc`, `notices.tsx` `.wb-status`, in the windows wubble draws); what stays Chrome's is the loading text ("Loading…", "Waiting for…", "Establishing secure connection…", Chrome's `StatusBubble::SetStatus`, never hooked), and the link in little windows and popups `[u]` (which of the two the owner saw) | opening a page, a slow load, a link hover in a popup | stock Chrome (white `StatusBubbleViews`, in the page's view) | Hide Chrome's bubble in hosted windows and route `SetStatus`'s text (the tab's `CoreTabHelper::GetStatusText`) to the same store row, so TOP's capsule shows "Loading…" in the link's place (the row gains a `text` beside the link's `host` and `rest`; one capsule, the link wins while hovered, as Chrome's does). 0.6.6 had the link only, so the loading text is derived. Little windows: hide too, or leave | 0.6.6 `crates/wubble-ui/ui/components/status-bubble.slint` (1–16; the kit body `kit/overlay/a/a-status-bubble.slint`, `kit/chrome/split-view.slint` 176–190 under the pane's own controls; `wubble_core::hovercard::STATUS_BUBBLE`: 80 ms in, 250 ms out) | ½ | P1 |
+| F2 | Page `title` tooltips, and tooltips in Chrome's own views and chrome:// pages | resting on a page element with a `title`, a Views button | wubble's own for the shell and pages: the store's Tooltip shows the shell's hints (`tipOf`, no `title` in BOTTOM or TOP) and a page's `title` by the pointer, chrome:// pages' too (`page-tooltips.patch`, `PageTip`; lane `tips`, unbuilt); Chromium's shows over none of them. Views buttons keep Chromium's, restyled (inverse tooltip colour, `native-colors.patch`; the 160 ms scale-and-drop, `native-motion.patch`) | Check the page tooltips after the build (`scripts/fixtures/tooltips.html`) | 0.6.6 `crates/wubble-ui/ui/components/tooltip.slint` (the kit Tooltip), `hovercard.rs` TOOLTIP (280/520 ms); design `pages/touch.tsx` DOCK | 1 | P2 |
+| F3 | Scrollbars: the page's, chrome:// pages', the host's own lists | scrolling any page | stock Chrome: the page's root scrollbar follows the page's scheme (`native-dark.patch`, `page-theme.patch`), but is the classic one, not thin and not over the page `[u]`; the shell's lists and pages have their own (`scroller.tsx`) | Turn on Chromium's overlay and Fluent scrollbars for hosted windows (a default feature, as 0.6.6's "Thin scrollbars over the page" switch did, `OverlayScrollbar`); `scrollbar-color` and a thin `::-webkit-scrollbar` in the WebUI skin for chrome:// pages | 0.6.6 `crates/wubble-core/src/settings.rs` 520 (`OVERLAY_SCROLLBARS`: a switch there, off by default) | ½ | P1 |
+| F4 | Link, image and selected-text drag image | dragging a link, image or text out of a page | stock Chrome (the platform's drag image of Chromium's `DragImage`) `[u]` | Leave, or draw one in the window as 0.6.6 did (the pointer, Chromium's image or the title and URL) | 0.6.6 `crates/wubble-ui/ui/kit/chrome/drag-ghost.slint`, `crates/wubble-core/src/pagedrag.rs`, model `PageGhost` | 1 | P3 |
+| F5 | Text selection, find-in-page match and caret colours inside a page | selecting text, Ctrl+F | stock Chrome (selection from the renderer preferences' accent, the match colours Blink's orange and yellow, the caret the text's); the shell's own fields set theirs `[u]` | Pass the accent as the selection colour in the renderer preferences (the mixer already has it); leave the match colours (a page's content, legible on any page); selection handles are touch only | none in 0.6.6 (CEF's defaults) | ½ | P3 |
+| F6 | Focus rings on chrome:// pages, web pages and Chrome's views | Tab | restyled for Views (`kColorSysStateFocusRing` is the accent, `native-colors.patch`); a web page's default `:focus-visible` ring is Blink's, and whether chrome:// pages' follow the accent `[u]` | Check; set `focus_ring_color` in the renderer preferences, and the WebUI skin's `--cr-focus-outline-color` | 0.6.6 split-view focus ring (`overlay.rs` 135) only | ½ | P3 |
+| F7 | Spellcheck suggestions and "Add to dictionary" in the page context menu | right-click a misspelled word | in wubble's menu if Chrome's model carries them (M1 draws the model) `[u]`; Helium's spellcheck service is off, so only local suggestions exist `[u]` | Check once (with M1); no 0.6.6 equivalent | none | ½ | P2 |
+| F8 | The page's background before first paint, a white flash on a dark page | opening a tab, navigating, a new window | `[u]` (the host's own pages set theirs with `WebContentsSetBackgroundColor`, `host_view.cc` 1347; a navigated page's first frame before it paints is unchecked) | Check with a slow dark page; set the initial `WebContents` background to the Space's dark ground (`SetBackgroundColor` on `RenderWidgetHostView`) | none in 0.6.6 | ½ | P2 |
+| F9 | The "Open in app" chip, install-app chip | a site with an installable web app | hidden (the location bar's chips are under the host) `[u]` | Leave until wubble has a web-app story (P19) | none | — | P3 |
+
+Checked and already wubble's own, so no row: the full-screen "Press Esc" and the pointer-lock bubbles (a toast,
+`notice-toasts.patch`, `notices.cc` `kExclusive`), the page-zoom bubble (a toast, "110%"), the download bubble (the
+downloads popover and its sidebar pulse, `download-bubble.patch`), `<select>` lists (`select-popups.patch`), date, time
+and colour pickers (`picker-skin.patch`), JavaScript alert, confirm and prompt, beforeunload and the HTTP sign-in (the
+sheet), the window's resize zones (`frame-resize.patch`, `linux-borderless-frame.patch`: a 4 DIP band, 16 DIP corners,
+the resize cursor), the sidebar's tabs (no loading throbber in 0.6.6's rows either: the address field's beam and the
+reload button's Stop show loading). The IME candidate window is the system's (leave). Text selection handles exist on
+touch screens only.
+
 ## Helium-specific
 
 Most of Helium's UI is Chrome's toolbar, tab strip and location bar, which the host hides. What is left:
@@ -217,30 +246,31 @@ Most of Helium's UI is Chrome's toolbar, tab strip and location bar, which the h
 | H7 | Flags page | restyled | P15 |
 | H8 | Crash report offer at launch (`ui/crash-dialog.patch`) | own as a toast offer; offers hundreds of reports after headless runs (open bug) | the roadmap's open bugs |
 | H9 | PDF viewer | stock Helium | P10 |
-| H10 | Find bar, status bubble, toasts, infobars, exclusive access bubble | hidden or replaced in normal windows; the find bar shows in little windows | D18, D19, D23 |
+| H10 | Find bar, status bubble, toasts, infobars, exclusive access bubble | find bar, toasts and the exclusive access bubble are replaced in normal windows (the last as a toast); the status bubble is replaced for a hovered link only (`status-bubble.patch`), while Chrome's loading text and the little windows' bubble are stock and white (F1); the find bar shows in little windows | F1, D18, D19, D23 |
 | H11 | About, update status | restyled | P14 |
 | H12 | Profile picker, custom avatars | stock Helium | P12 |
 | H13 | Arc and Zen importers | own (wubble's Settings > Import runs them) | — |
+| H14 | Protected content settings (one switch for all profiles that deletes Widevine when off; Widevine's ask or off, allowed and blocked lists) and page info's Widevine row (`settings/drm-settings.patch`, `ui/drm-page-info.patch`) | restyled (Chrome's Site settings sub-page), stock Chrome (page info) | Settings table, Privacy (a linked sub-page); D4 |
 
 ## Counts
 
-65 rows above (20 pages, 12 errors and interstitials, 25 dialogs and bubbles, 8 menus; the Settings table counts as
-one row, P1):
+75 rows above (20 pages, 12 errors and interstitials, 26 dialogs and bubbles, 8 menus, 9 finishing touches; the
+Settings table counts as one row, P1):
 
 | State | Rows | Which |
 |---|---|---|
-| own | 3 | E10 (by scheme only: it needs Chrome's security level), M1 (with Chrome's leftover rows), M2 |
-| restyled | 22 | P1–P7, P9, P11, P14–P17, E1–E5, E8, D23, D25, M7 |
-| stock Chrome | 20 | P13, P18, P19, E9, E11, E12, D1–D5, D7, D8, D10–D14, D20, D22 |
-| stock Helium | 6 | P8, P10, P12, D6, D15, D18 |
-| hidden | 7 | D9, D16, D17, D19 (in Chrome's container under the host), D21, M3, M4 |
+| own | 4 | E10 (by scheme only: it needs Chrome's security level), M1 (with Chrome's leftover rows), M2, F2 (pages and the shell; unbuilt; Views buttons restyled) |
+| restyled | 23 | P1–P7, P9, P11, P14–P17, E1–E5, E8, D23, D25, M7, F6 |
+| stock Chrome | 24 | P13, P18, P19, E9, E11, E12, D1–D5, D7, D8, D10–D14, D20, D22, F1, F3, F4, F5 |
+| stock Helium | 7 | P8, P10, P12, D6, D15, D18, D26 |
+| hidden | 8 | D9, D16, D17, D19 (in Chrome's container under the host), D21, M3, M4, F9 |
 | system | 2 | D24, M8 |
 | third-party | 2 | P20, E7 |
 | not built | 1 | E6 |
-| unknown | 2 | M5, M6 |
+| unknown | 4 | M5, M6, F7, F8 |
 
-By what porting takes: 9 rows to leave as they are (P16, P18, P19, P20, E7, D24, M5, M7, M8), 6 that need nothing
-more (E2, E8, D21, M2, M3, M4), E6 not built, and 49 to port, hide or route.
+By what porting takes: 10 rows to leave as they are (P16, P18, P19, P20, E7, D24, M5, M7, M8, F9), 6 that need nothing
+more (E2, E8, D21, M2, M3, M4), E6 not built, and 58 to port, hide, route or check.
 
 In Chrome's Settings (P1), by section: 7 to hide whole or in part in hosted profiles (Layout; Appearance's theme,
 toolbar and frame rows; Behavior; Profiles' Import; Performance; Accessibility's UI density; the nav's Extensions and
@@ -254,7 +284,7 @@ Sizes add up as lane-waves. Lanes run 5–6 at a time, so a round of lanes of at
 wall-clock time: code, a 10–15 min merge, one incremental build (10–30 min) and a ~25 min real-input check. Nothing
 here needs a deep build.
 
-**Round 1, P1 (7 lanes, about 10 lane-waves, one round):**
+**Round 1, P1 (8 lanes, about 11½ lane-waves, one round):**
 1. `settingshide` (½): Chrome's Settings in hosted profiles. A loadTimeData flag and `page_visibility.ts` hide Layout,
    Appearance's theme, toolbar and frame rows, Behavior, Profiles' Import, Performance and UI density. The zoom
    indicator is pinned on, and the nav's Extensions and About open wubble's sections (P14). This alone answers the
@@ -266,13 +296,17 @@ here needs a deep build.
 5. `cleardata` (1½): P2, Settings' Clear browsing data group; then the bare `chrome://settings` forwards to wubble's.
 6. `securitychip` (1): E10, Chrome's security level in the address field.
 7. `skinfix` (1½): E1's and P17's light pages, E11's folder listing, D13's white extension frame.
+8. `finishing1` (1): the finishing touches seen daily: F1, the status bubble's loading text in TOP's capsule and Chrome's
+   bubble hidden; F3, overlay and thin scrollbars on, `scrollbar-color` on chrome:// pages.
 
-**Round 2, P2 (about 25 lane-waves, two rounds):**
+**Round 2, P2 (about 26 lane-waves, two rounds):**
 - 2a: `print` (P9), `pdf` (P10, P15's flag rows), `siteinfo` (D4, D5), `sheet3` (E9, D14, D20), `notices2` (D18, D15,
-  D19), `entrypoints` (M1, D17, D8, and the Performance decision row), `downloads2` (P5).
+  D19), `entrypoints` (M1, D17, D8, and the Performance decision row), `downloads2` (P5), `finishing2` (1½: F2 page tooltips, F7 spellcheck, F8 first-paint background; each starts as a
+  check).
 - 2b: `translate` (D6), `passwords2` (P4, D10), `extensions2` (P3), `keys` (the key editor, Settings table: System),
-  `setup` (P11), `screenshare` (D3). D22 only if the owner reverses "PiP window controls".
+  `setup` (P11), `screenshare` (D3), `drmprompt` (D26). D22 only if the owner reverses "PiP window controls".
 
-**Round 3, P3 (about 17 lane-waves, whenever):** P6, P7, P8 forwards; P12 and P13 profiles and guest; D1, D2, D11, D12
+**Round 3, P3 (about 19 lane-waves, whenever):** `finishing3` (F4 drag image, F5 selection colour, F6 focus rings; F9
+stays hidden); P6, P7, P8 forwards; P12 and P13 profiles and guest; D1, D2, D11, D12
 (little windows' prompts, device choosers, passkeys, autofill offers); D7 QR; D16 site access; E12; M6; the autofill
 list page.
