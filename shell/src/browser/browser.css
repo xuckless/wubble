@@ -47,7 +47,7 @@
 .wb-ib:hover:not(:disabled) { background: rgb(255 255 255 / .07); color: var(--wb-ink); }
 .wb-ib:disabled { opacity: .35; cursor: default; }
 .wb-ib-on { color: var(--wb-ink); background: rgb(255 255 255 / .1); }
-.wb-rail-addr { width: var(--wb-row); height: var(--wb-row); }
+.wb-rail-addr { width: var(--wb-rail-tile); height: var(--wb-rail-tile); }
 
 /* address: a row high, radius 8 */
 .wb-address { position: relative; display: flex; align-items: center; gap: var(--wb-s-4); width: 100%; height: var(--wb-row); padding: 0 var(--wb-s-4); border: 0; border-radius: var(--wb-r-md);
@@ -62,7 +62,7 @@
 .wb-space-name { height: var(--wb-icon); padding: 0 var(--wb-s-4); font-size: var(--wb-t-label); line-height: var(--wb-icon); font-weight: 500; color: var(--wb-mist); }
 .wb-space-name span { display: inline-block; }
 
-/* tabs: rows 34, pitch 37 */
+/* tabs: rows 34, pitch 37 (the rail's tiles 43, pitch 46) */
 .wb-tabs-wrap { display: flex; flex-direction: column; gap: var(--wb-s-2); min-height: 0; flex: 1 1 auto !important; overflow: hidden; }
 .wb-tabs { position: relative; flex: none; }
 .wb-tab-ind { position: absolute; left: 0; right: 0; top: 0; height: var(--wb-row); border-radius: var(--wb-r-md); pointer-events: none;
@@ -82,14 +82,15 @@
 .wb-tab:hover .wb-tab-x, .wb-tab:focus-visible .wb-tab-x { opacity: 1; scale: 1; }
 .wb-tab-x:hover { background: rgb(255 255 255 / .1); color: var(--wb-ink); }
 .wb-tabs-touch .wb-tab, .wb-tabs-touch .wb-tab-ind { height: var(--wb-rowTall); } /* touch-sized rows (tokens chrome.rowTouch) */
-.wb-tabs-rail .wb-tab { left: 50%; right: auto; width: var(--wb-row); margin-left: calc(var(--wb-row) / -2); justify-content: center; padding: 0; }
-.wb-tabs-rail .wb-tab-ind { left: 50%; right: auto; width: var(--wb-row); margin-left: calc(var(--wb-row) / -2); }
+.wb-tabs-rail .wb-tab { left: 50%; right: auto; width: var(--wb-rail-tile); height: var(--wb-rail-tile); margin-left: calc(var(--wb-rail-tile) / -2); justify-content: center; padding: 0; }
+.wb-tabs-rail .wb-tab-ind { left: 50%; right: auto; width: var(--wb-rail-tile); height: var(--wb-rail-tile); margin-left: calc(var(--wb-rail-tile) / -2); }
 .wb-newtab { display: flex; align-items: center; gap: var(--wb-s-4); height: var(--wb-row); padding: 0 var(--wb-s-4); border: 0; border-radius: var(--wb-r-md); background: transparent; color: var(--wb-mist); font-size: var(--wb-t-body); cursor: pointer; text-align: left; }
 .wb-newtab:hover { background: rgb(255 255 255 / .045); color: var(--wb-ink); }
-.wb-newtab-rail { width: var(--wb-row); padding: 0; justify-content: center; align-self: center; }
+.wb-newtab-rail { width: var(--wb-rail-tile); height: var(--wb-rail-tile); padding: 0; justify-content: center; align-self: center; }
 
 .wb-side-bottom { margin-top: auto; display: flex; align-items: center; justify-content: space-between; gap: var(--wb-s-2); padding: 0; }
 .wb-side-bottom-rail { flex-direction: column; gap: var(--wb-s-4); padding: 0; }
+.wb-side-bottom-rail .wb-ib, .wb-side-bottom-rail .wb-space, .wb-side-bottom-rail .wb-spaces-ind { width: var(--wb-rail-tile); height: var(--wb-rail-tile); }
 /* Source and Settings sit together at the end of the row (wubble: the extensions button just before Settings) */
 .wb-side-bottom:not(.wb-side-bottom-rail) > .wb-spaces + .wb-ib { margin-left: auto; }
 
@@ -203,7 +204,8 @@
    favourites grid). */
 .wb-tabs-rule { position: absolute; left: var(--wb-s-4); right: var(--wb-s-4); top: 0; height: 1px; background: rgb(255 255 255 / .09); pointer-events: none; }
 .wb-favs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--wb-s-4); }
-.wb-favs-rail { grid-template-columns: var(--wb-row); gap: var(--wb-s-3); }
+.wb-favs-rail { grid-template-columns: var(--wb-rail-tile); gap: var(--wb-s-3); }
+.wb-favs-rail .wb-fav { height: var(--wb-rail-tile); }
 .wb-fav { height: var(--wb-row); display: grid; place-items: center; border: 0; border-radius: var(--wb-r-md); background: transparent; cursor: pointer; }
 .wb-fav > .wb-icon { display: grid; place-items: center; transition: scale .36s var(--wb-ease-spring); }
 .wb-fav:hover > .wb-icon { scale: 1.1; }
@@ -327,6 +329,15 @@
 .wb-pip-title > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .wb-pip-title small { display: block; color: var(--wb-mist); font-size: var(--wb-t-tiny); }
 .wb-pip-rail { flex-direction: column; padding: var(--wb-s-3) 0; margin: 0 0 var(--wb-s-4); }
+.wb-pip-rail .wb-ib, .wb-pip-rail .wb-pip-title { width: var(--wb-rail-tile); height: var(--wb-rail-tile); flex: none; justify-content: center; }
+
+/* wubble (owner, 2026-12-09): the rail's tiles are --wb-rail-tile (43, tokens chrome.railTile), their glyphs and
+   favicons --wb-rail-icon (21); the extended sidebar keeps rows of 34 and icons of 16. Every glyph or favicon of a
+   rail tile, through the tile that holds it: */
+.wb-tabs-rail .wb-tab-icon, .wb-newtab-rail .wb-tab-icon { width: var(--wb-rail-icon); height: var(--wb-rail-icon); }
+:is(.wb-rail-addr, .wb-tabs-rail .wb-tab-icon, .wb-newtab-rail .wb-tab-icon, .wb-favs-rail .wb-fav > .wb-icon, .wb-side-bottom-rail .wb-ib,
+  .wb-side-bottom-rail .wb-space, .wb-side-bottom-rail .wb-space > span.wb-icon, .wb-pip-rail .wb-ib, .wb-pip-rail .wb-pip-title) > :is(svg, img) {
+  width: var(--wb-rail-icon); height: var(--wb-rail-icon); }
 
 /* reader-controls.tsx: the strip is a row of the kit's controls; the integrator places it (the store's surface row). */
 .wb-rdock { display: flex; align-items: center; gap: var(--wb-s-4); padding: var(--wb-s-2) var(--wb-s-4); }

@@ -72,6 +72,8 @@ export const chrome = {
   inset: space[4],     // 8: gap between the window edge, the glass and the web view
   sidebarMin: phi(10), sidebarMax: phi(13), sidebarDefault: phi(11), // 144, 296, 183 (wubble-core state.rs SIDEBAR_*)
   rail: phi(6),        // 55: icon-only sidebar
+  railTile: size.rowTall,   // 43: the rail's tiles (tab rows, address, new tab, essentials, bottom bar, PiP card)
+  railIcon: size.controlSm, // 21: their glyphs and favicons
   row: size.row, rowGap: space[2],  // tab rows 34, 3 apart
   rowTouch: size.rowTall,           // 43 on touch
   peekEdge: space[4],  // hidden sidebar peeks when the pointer is this close to the left edge
@@ -130,7 +132,7 @@ export function tokenCss() {
   for (const [k, s] of Object.entries(popover)) v.push(`--wb-pop-${k}:${s}px`);
   for (const [k, [px]] of Object.entries(type)) v.push(`--wb-t-${k}:${px}px`);
   v.push(`--wb-thick-over-content:${thickOverContent}`);
-  v.push(`--wb-inset:${chrome.inset}px`, `--wb-rail:${chrome.rail}px`, `--wb-sidebar:${chrome.sidebarDefault}px`, `--wb-stroke:${stroke}`);
+  v.push(`--wb-inset:${chrome.inset}px`, `--wb-rail:${chrome.rail}px`, `--wb-rail-tile:${chrome.railTile}px`, `--wb-rail-icon:${chrome.railIcon}px`, `--wb-sidebar:${chrome.sidebarDefault}px`, `--wb-stroke:${stroke}`);
   for (const [k, e] of Object.entries(motion.ease)) v.push(`--wb-ease-${k}:cubic-bezier(${e.join(',')})`);
   v.push(`--wb-font-display:${font.display}`, `--wb-font-ui:${font.ui}`);
   return v.join(';');

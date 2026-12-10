@@ -41,6 +41,7 @@ export const titleOf = (tab: Tab | undefined) => {
 const TABS = {
   pitch: chrome.row + chrome.rowGap, // 37: row 34 + gap 3
   touchPitch: chrome.rowTouch + chrome.rowGap, // 46
+  railPitch: chrome.railTile + chrome.rowGap,  // 46: the rail's tiles
   lift: 1.025,          // a dragged row grows a little and casts a shadow
   dragStart: 6,         // px before a press becomes a drag
   exitMs: 190,          // closing row leaves 20% faster than rows enter (240)
@@ -101,7 +102,7 @@ export function TabList({ items, active, rail, touch, onPick, onClose, onDrop, o
 }) {
   // the loop is created once: it reads the pitch through the ref
   const pitchRef = useRef<number>(TABS.pitch);
-  pitchRef.current = touch ? TABS.touchPitch : TABS.pitch;
+  pitchRef.current = rail ? TABS.railPitch : touch ? TABS.touchPitch : TABS.pitch;
   const anim = useRef(new Map<string, RowAnim>());
   const ind = useRef<HTMLDivElement>(null);
   const indY = useRef(spring(0));
