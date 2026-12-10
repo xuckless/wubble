@@ -165,7 +165,7 @@ S = RD + ".Session"
 call(session, S, "Start")
 OPS = {
     "key": ("NotifyKeyboardKeysym", "(ub)", lambda a: (int(a[0]), a[1] == "1")),
-    "wheel": ("NotifyPointerAxisDiscrete", "(ui)", lambda a: (0, int(a[0]))),
+    "wheel": ("NotifyPointerAxisDiscrete", "(ui)", lambda a: (int(a[1]) if a[1:] else 0, int(a[0]))),
     "move": ("NotifyPointerMotionRelative", "(dd)", lambda a: (float(a[0]), float(a[1]))),
     "button": ("NotifyPointerButton", "(ib)", lambda a: (int(a[0]), a[1] == "1")),
 }

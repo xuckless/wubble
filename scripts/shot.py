@@ -11,8 +11,8 @@ Steps, `;`-separated in --do, or one a line in --steps FILE (# comments):
   several, space-separated, go in one batch with no gap: `key ctrl+k h e l l o`) | pointer X Y (the seat's pointer
   to the display's pixel X, Y: real input through the compositor, which DevTools' synthetic mouse skips) |
   nudge DX DY (the seat's pointer by DX, DY from where it is: a held button stays held) | button NAME [down|up] (the
-  seat's left, middle or right button where the pointer is: a click, or only its press or release) | wheel N (the
-  seat's wheel, N notches, down for N > 0)
+  seat's left, middle or right button where the pointer is: a click, or only its press or release) | wheel N [h] (the
+  seat's wheel, N notches, down for N > 0; h: sideways, right for N > 0)
   DevTools steps (CMD must have --user-data-dir=P and --remote-debugging-port=0; EXPR may use `req(op, args)`, a
   bridge request answering with the host's reply, in chrome:// pages):
   js EXPR (in BOTTOM, chrome://wubble/; prints the result) | top EXPR (in TOP, overlay.html) | at PREFIX EXPR (in the
@@ -161,7 +161,7 @@ STEPS = {
     "pointer": lambda run, arg: run.seat.send(("move", -10000, -10000), ("move", *arg.split())),
     "nudge": lambda run, arg: run.seat.send(("move", *arg.split())),
     "button": lambda run, arg: run.seat.button(*arg.split()),
-    "wheel": lambda run, arg: run.seat.send(("wheel", arg)),
+    "wheel": lambda run, arg: run.seat.send(("wheel", arg.split()[0], int(arg.split()[1:] == ["h"]))),
     "js": lambda run, arg: run.show("js", run.js(BOTTOM, arg)),
     "top": lambda run, arg: run.show("top", run.js(TOP, arg)),
     "at": at,
