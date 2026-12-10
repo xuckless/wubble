@@ -367,6 +367,8 @@ export const act = {
   },
   /** The row's or folder's menu, at the pointer (window coordinates): the store opens it as a surface (OpenMenu). */
   menu: (s: State, target: Menu['target'], at: { x: number; y: number }) => dispatch({ type: 'OpenMenu', window: s.window, target, at }),
+  /** wubble's own menu of its UI, Chrome's commands and the store's shortcuts (the host's menu.open), out of `at`. */
+  ownMenu: (menu: 'sidebar' | 'reload', at: { x: number; y: number }) => request('menu.open', { menu, ...at }),
   pickMenu: (s: State, index: number) => dispatch({ type: 'MenuPick', window: s.window, index }),
   /** The submenus of the window's menu that show (tabmenu.rs Menu::open): each a submenu's row of the one before. */
   subMenu: (s: State, open: number[]) => dispatch({ type: 'MenuSub', window: s.window, open }),

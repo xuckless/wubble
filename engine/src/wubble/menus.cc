@@ -15,14 +15,19 @@
 
 #include "base/containers/span.h"
 #include "base/functional/bind.h"
+#include "base/memory/raw_ptr.h"
 #include "base/memory/ref_counted_memory.h"
 #include "base/memory/weak_ptr.h"
 #include "base/no_destructor.h"
 #include "base/scoped_observation.h"
 #include "base/strings/utf_string_conversions.h"
 #include "chrome/app/chrome_command_ids.h"
+#include "chrome/browser/devtools/devtools_window.h"
 #include "chrome/browser/profiles/profile.h"
+#include "chrome/browser/ui/browser_commands.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
+#include "chrome/browser/ui/tabs/tab_strip_model.h"
+#include "chrome/browser/ui/views/frame/browser_view.h"
 #include "components/renderer_context_menu/render_view_context_menu_base.h"
 #include "content/public/browser/context_menu_params.h"
 #include "content/public/browser/render_frame_host.h"
@@ -103,6 +108,73 @@ constexpr Glyph kGlyphs[] = {
 // had no page menu at all).
 constexpr int kFieldCommands[] = {IDC_CONTENT_CONTEXT_CUT, IDC_CONTENT_CONTEXT_COPY, IDC_CONTENT_CONTEXT_PASTE,
                                   IDC_CONTENT_CONTEXT_SELECTALL};
+
+// wubble's own menus of its UI, as 0.6.6 had them (crates/wubble/src/menu.rs sidebar_entries and reload_entries; no
+// icons): each row a command of Chrome's, run as its key runs it (Chrome's hook hands New Tab to the command bar,
+// WubbleHostView::Command), or one of the store's shortcuts (wubble-core action.rs Shortcut, as serde writes it); the
+// key shown is Chrome's for the command. A menu is its rows here, in order.
+struct OwnRow {
+  std::string_view menu;
+  std::string_view label;
+  int command = 0;
+  std::string_view shortcut = {};
+  // Only while DevTools inspects the window's page (Chrome's own reload menu shows only then; 0.6.6 always, this row
+  // only then).
+  bool devtools = false;
+};
+constexpr OwnRow kOwnRows[] = {
+    // a right-click on the sidebar's empty glass: what the sidebar offers, in the window's Space
+    {"sidebar", "New Tab", IDC_NEW_TAB},
+    {"sidebar", "New Space", 0, "NewSpace"},
+    {"sidebar", "New Folder", 0, "NewFolder"},
+    // a right-click on the reload button
+    {"reload", "Normal Reload", IDC_RELOAD},
+    {"reload", "Hard Reload", IDC_RELOAD_BYPASSING_CACHE},
+    {"reload", "Empty Cache and Hard Reload", IDC_RELOAD_CLEARING_CACHE, {}, true},
+};
+
+// One of wubble's own menus while it shows: its rows of kOwnRows, by their place there plus one (a menu's command 0 is
+// "none"), run in its window.
+class OwnMenu : public ui::SimpleMenuModel::Delegate {
+ public:
+  OwnMenu(WubbleHostView& host, std::string_view name) : host_(&host) {
+    content::WebContents* page = host.browser()->GetTabStripModel()->GetActiveWebContents();
+    const bool devtools = page && DevToolsWindow::GetInstanceForInspectedWebContents(page);
+    for (size_t i = 0; i < std::size(kOwnRows); ++i) {
+      if (kOwnRows[i].menu == name && (!kOwnRows[i].devtools || devtools)) {
+        model_.AddItem(static_cast<int>(i) + 1, base::UTF8ToUTF16(kOwnRows[i].label));
+      }
+    }
+  }
+  OwnMenu(const OwnMenu&) = delete;
+  OwnMenu& operator=(const OwnMenu&) = delete;
+  ~OwnMenu() override = default;
+
+  ui::SimpleMenuModel& model() { return model_; }
+
+  // ui::SimpleMenuModel::Delegate:
+  bool GetAcceleratorForCommandId(int command_id, ui::Accelerator* accelerator) const override {
+    const BrowserView* view = BrowserView::GetBrowserViewForBrowser(host_->browser());
+    const int command = Row(command_id).command;
+    return view && command && view->GetAccelerator(command, accelerator);
+  }
+  void ExecuteCommand(int command_id, int event_flags) override {
+    const OwnRow& row = Row(command_id);
+    if (row.command) {
+      chrome::ExecuteCommand(host_->browser(), row.command);
+    } else {
+      Store::Of(host_->browser()->GetProfile())
+          .Dispatch(Action("Shortcut").Set("window", host_->window()).Set("shortcut", row.shortcut));
+    }
+  }
+
+ private:
+  static const OwnRow& Row(int command_id) { return kOwnRows[command_id - 1]; }
+
+  // The menu goes with its window (ShowMenu), before the host.
+  raw_ptr<WubbleHostView> host_;
+  ui::SimpleMenuModel model_{this};
+};
 
 // Item `index` of `model`'s icon for the store: a check on a checked one, the command's glyph, the picture Chrome has
 // for it (an extension's, as a data: URL), or none.
@@ -309,6 +381,17 @@ void StartMenus() {
              contents);
     return nullptr;
   };
+}
+
+bool ShowOwnMenu(WubbleHostView& host, std::string_view name, gfx::Point at) {
+  if (!host.browser() || !std::ranges::contains(kOwnRows, name, &OwnRow::menu)) {
+    return false;
+  }
+  auto menu = std::make_unique<OwnMenu>(host, name);
+  ui::SimpleMenuModel& model = menu->model();
+  ShowMenu(host, at,
+           {.model = model.AsWeakPtr(), .keys = true, .closed = base::BindOnce([](std::unique_ptr<OwnMenu>) {}, std::move(menu))});
+  return true;
 }
 
 void ChromeMenuDone(const base::DictValue& effect) {

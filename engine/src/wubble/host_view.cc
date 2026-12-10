@@ -95,6 +95,8 @@
 #include "ui/display/screen.h"
 #include "ui/events/event.h"
 #include "ui/events/keycodes/keyboard_codes.h"
+#include "ui/gfx/geometry/point_conversions.h"
+#include "ui/gfx/geometry/point_f.h"
 #include "ui/gfx/geometry/rect_conversions.h"
 #include "ui/gfx/geometry/rect_f.h"
 #include "ui/gfx/geometry/size_conversions.h"
@@ -119,6 +121,7 @@
 #include "wubble/agents.h"
 #include "wubble/autoscroll.h"
 #include "wubble/extensions.h"
+#include "wubble/menus.h"
 #include "wubble/notices.h"
 #include "wubble/omnibox.h"
 #include "wubble/sites.h"
@@ -257,6 +260,11 @@ Pane ParsePane(const base::DictValue& value) {
           .blur = std::max(number(&value, "blur"), 0.f),
           .left = ParseEdge(value.FindDict("left")),
           .right = ParseEdge(value.FindDict("right"))};
+}
+
+// {x, y}: a point in the window (the shell's CSS px, the host's DIPs).
+gfx::Point ParsePoint(const base::DictValue& value) {
+  return gfx::ToRoundedPoint(gfx::PointF(value.FindDouble("x").value_or(0), value.FindDouble("y").value_or(0)));
 }
 
 using Result = base::expected<base::Value, std::string>;
@@ -965,6 +973,16 @@ Result WubbleHostView::Call(std::string_view op, const base::DictValue& args) {
       {"extensions.anchor",
        [](WubbleHostView& host, const base::DictValue& args) -> Result {
          host.anchor_->SetBoundsRect(ParsePane(args).rect);
+         return base::Value();
+       }},
+      // {menu, x, y}: a right-click on the sidebar's empty glass (`sidebar`) or the reload button (`reload`): wubble's
+      // own menu there (menus.h ShowOwnMenu), out of the pointer.
+      {"menu.open",
+       [](WubbleHostView& host, const base::DictValue& args) -> Result {
+         const std::string* menu = args.FindString("menu");
+         if (!menu || !ShowOwnMenu(host, *menu, ParsePoint(args))) {
+           return base::unexpected("no such menu");
+         }
          return base::Value();
        }},
       // {rect}: the address field's site icon moved, or (no rect) is not on screen.

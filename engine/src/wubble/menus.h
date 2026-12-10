@@ -11,10 +11,13 @@
 // editable field there has the menu with Cut, Copy, Paste and Select All (0.6.6's field menu), with their keys, and
 // anywhere else a right-click shows nothing (the tab rows and folders have their own menus, which the shell opens).
 //
-// The same path shows any other of Chrome's menu models there (ShowMenu).
+// The same path shows any other of Chrome's menu models there (ShowMenu), and wubble's own menus of its UI (the
+// sidebar's, the reload button's: ShowOwnMenu).
 
 #ifndef WUBBLE_MENUS_H_
 #define WUBBLE_MENUS_H_
+
+#include <string_view>
 
 #include "base/containers/span.h"
 #include "base/functional/callback.h"
@@ -54,6 +57,10 @@ struct MenuSource {
 // comes back as Effect::ChromeMenuDone. The window's menu before it closes unanswered. `page`: the page it is of, which
 // it goes with (it goes with the window in any case).
 void ShowMenu(WubbleHostView& host, gfx::Point at, MenuSource source, content::WebContents* page = nullptr);
+
+// wubble's own menu `name` of its UI, as 0.6.6 had it: `sidebar` (a right-click on its empty glass) or `reload` (on
+// the reload button), out of `at` (the host's DIPs); false for no such menu.
+bool ShowOwnMenu(WubbleHostView& host, std::string_view name, gfx::Point at);
 
 // Effect::ChromeMenuDone {window, menu, item}: runs `item` of the window's Chrome menu `menu` (none: nothing), and
 // closes it. A menu another one replaced is gone already, and its answer does nothing.
