@@ -26,6 +26,7 @@
 #include "third_party/blink/public/mojom/frame/media_player_action.mojom.h"
 #include "ui/gfx/geometry/point.h"
 #include "url/origin.h"
+#include "wubble/page_script.h"
 #include "wubble/store.h"
 
 namespace wubble {
@@ -110,8 +111,7 @@ globalThis.__wubbleVideo ??= (() => {
 void RunKit(content::WebContents* contents,
             std::string_view call,
             content::RenderFrameHost::JavaScriptResultCallback done) {
-  contents->GetPrimaryMainFrame()->ExecuteJavaScriptInIsolatedWorld(
-      base::UTF8ToUTF16(base::StrCat({kKit, call})), std::move(done), ISOLATED_WORLD_ID_CHROME_INTERNAL);
+  RunIsolated(contents, base::StrCat({kKit, call}), std::move(done));
 }
 
 // A control on the element: kit.cmd(name, arg).
