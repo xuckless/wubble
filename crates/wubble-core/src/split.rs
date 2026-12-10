@@ -28,11 +28,17 @@ impl Split {
     /// `row` added right of `beside`; `None` when full or already in.
     pub fn with(&self, beside: ItemId, row: ItemId) -> Option<Split> {
         let at = self.rows.iter().position(|r| *r == beside)? + 1;
+        self.at(at, row)
+    }
+
+    /// `row` added as pane `index` (0: the left end; past the end: the right end), the panes
+    /// even again; `None` when full or already in.
+    pub fn at(&self, index: usize, row: ItemId) -> Option<Split> {
         if self.rows.len() >= MAX_PANES || self.rows.contains(&row) {
             return None;
         }
         let mut rows = self.rows.clone();
-        rows.insert(at, row);
+        rows.insert(index.min(rows.len()), row);
         let stops = even(rows.len());
         Some(Split { rows, stops })
     }
@@ -100,6 +106,30 @@ mod tests {
         }
         let full = split(&[1, 2, 3], &even(3));
         assert_eq!(full.with(ItemId(1), ItemId(4)), None, "three is full");
+    }
+
+    #[test]
+    fn at_adds_at_either_end() {
+        let one = split(&[1], &[]);
+        let two = split(&[1, 2], &even(2));
+        let cases = [
+            ("one, left", &one, 0, 3, Some(split(&[3, 1], &even(2)))),
+            ("one, right", &one, 1, 3, Some(split(&[1, 3], &even(2)))),
+            ("two, left", &two, 0, 3, Some(split(&[3, 1, 2], &even(3)))),
+            (
+                "two, past the end",
+                &two,
+                9,
+                3,
+                Some(split(&[1, 2, 3], &even(3))),
+            ),
+            ("already in", &two, 0, 2, None),
+        ];
+        for (name, group, index, row, want) in cases {
+            assert_eq!(group.at(index, ItemId(row)), want, "{name}");
+        }
+        let full = split(&[1, 2, 3], &even(3));
+        assert_eq!(full.at(0, ItemId(4)), None, "three is full");
     }
 
     #[test]
