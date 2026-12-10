@@ -37,6 +37,9 @@
 // (overlay.close {done: true}); only the store closes them.
 // The autoscroll's pointer (Autoscroll; browser/autoscroll.tsx) is drawn where the page's middle-click autoscroll runs, in
 // place of the system pointer the host hides: it takes no pointer at all, reports no panels, and says it is in and out.
+// The permission prompt (Permission; browser/prompt.tsx) shows the window's loud prompt under the address field's site
+// icon (the host's `siteIcon`), else at the page's top left: in, it reports its panel, where TOP takes the pointer, never
+// the keys; out, it says so. Only the store closes it (an answer, or Chrome dropping the prompt).
 // Every state comes from the host (an `overlay` event, or a reply), with what opened the bar, the page's rect (the bar
 // lies over the page, as the design's lies in its web view) and whether GPU glass is there; the bar is translucent
 // only while the host blurs under it.
@@ -64,6 +67,7 @@ import { BoostEditor, SiteMenu } from './browser/boosts';
 import { ReaderControls } from './browser/reader-controls';
 import { ShotOverlay } from './browser/shot-overlay';
 import { AutoscrollCursor } from './browser/autoscroll';
+import { PermissionPrompt } from './browser/prompt';
 import { useEntered } from './browser/notices';
 import type { PageToolPrefs } from './browser/model';
 
@@ -80,6 +84,8 @@ interface OverlayState {
   notices?: { status: { box: Rect | null; mirrored: boolean }; thumb: { row: number; src: string } };
   /** the page tools (WubbleHostView::PageToolsState) */
   tools: PageTools;
+  /** the address field's site icon, where the permission prompt hangs; null while it is not on screen */
+  siteIcon?: Rect | null;
 }
 /** The reader's dock's and the screenshot picker's phases, the page tools' settings and the selected page's box in the
  *  window. */
@@ -220,6 +226,7 @@ function Overlay() {
     </div>}
     <Tooltip s={s} phase={s.surfaces.Tooltip} />
     <Toast s={s} phase={s.surfaces.Toast} />
+    <PermissionPrompt s={s} phase={s.surfaces.Permission} icon={o.siteIcon ?? null} page={o.content} />
     <AutoscrollCursor s={s} />
   </>;
 }

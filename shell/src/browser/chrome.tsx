@@ -45,6 +45,7 @@ import { Extensions, follow } from './extensions';
 import { SITE, followSite, pageInfo } from './site';
 import { PipCard } from './pip-card';
 import { SiteButton } from './boosts';
+import { Badges } from './prompt';
 import { DesktopLayer, useGlass } from './layer';
 
 // @source address-loading
@@ -93,9 +94,13 @@ function Address({ s, onOpen }: { s: State; onOpen: (from: { x: number; y: numbe
       <Icon name={secure ? 'lock' : 'bubble'} size="sm" class="wb-address-icon" />
       <span class="wb-address-text">{a.host}<span>{a.path}</span></span>
     </button>
-    {s.reader !== 'none' && <button class={`wb-ib wb-press wb-address-reader${s.reader === 'on' ? ' on' : ''}`}
-      aria-label={s.reader === 'on' ? 'Leave reader' : 'Reader'} title={s.reader === 'on' ? 'Leave reader' : 'Reader'}
-      aria-pressed={s.reader === 'on'} onClick={() => act.tool(s, 'Reader')}><Icon name="book" /></button>}
+    {/* wubble: the permission and content badges (./prompt.tsx), then the reader's book */}
+    <span class="wb-address-end">
+      <Badges s={s} />
+      {s.reader !== 'none' && <button class={`wb-ib wb-press wb-address-reader${s.reader === 'on' ? ' on' : ''}`}
+        aria-label={s.reader === 'on' ? 'Leave reader' : 'Reader'} title={s.reader === 'on' ? 'Leave reader' : 'Reader'}
+        aria-pressed={s.reader === 'on'} onClick={() => act.tool(s, 'Reader')}><Icon name="book" /></button>}
+    </span>
   </div>;
 }
 
