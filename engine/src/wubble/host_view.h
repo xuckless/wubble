@@ -150,6 +150,9 @@ class WubbleHostView : public views::View,
   gfx::Rect PageBox() const;
   // The window's extension side panels, kept in panes beside the pages (extpanel.h).
   ExtPanes& ExtensionPanes() { return *extpanes_; }
+  // g_wubble_devtools: Chrome docked, closed or undocked the DevTools of `inspected`, a page of this window: the store
+  // hears it and the pane follows.
+  void DevToolsDocked(content::WebContents* inspected);
   // Where Chrome's bubbles for the shell's buttons hang from (the extensions menu, an action's popup: the rect the
   // shell last gave), and their arrow.
   views::View* Anchor(views::BubbleBorder::Arrow* arrow) const;
@@ -308,6 +311,8 @@ class WubbleHostView : public views::View,
   // The extension side panels, and where the shell puts the one the store shows (layout.content {panel}).
   std::unique_ptr<ExtPanes> extpanes_;
   Pane panel_;
+  // Where the shell puts the docked DevTools (layout.content {devtools}).
+  Pane dock_;
   // Each tab of the strip's observer, by its handle.
   std::map<int32_t, std::unique_ptr<TabWatch>> watches_;
   std::array<base::WeakPtr<WubbleHandler>, kSurfaces> handlers_;

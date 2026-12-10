@@ -32,6 +32,7 @@
 #include "base/types/expected_macros.h"
 #include "chrome/app/chrome_command_ids.h"
 #include "chrome/browser/autocomplete/autocomplete_classifier_factory.h"
+#include "chrome/browser/devtools/devtools_window.h"
 #include "chrome/browser/picture_in_picture/picture_in_picture_window_manager.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/ui/recently_audible_helper.h"
@@ -199,15 +200,19 @@ constexpr std::string_view kStoreCloses[] = {"AgentSheet", "TabCard",    "Toolti
                                              "Toast",      "ReaderDock", "ShotPicker", "Autoscroll"};
 // The page tools' keys (wubble 0.6.6's keymap, crates/wubble-core/src/keymap.rs: Mod+Alt+R reader mode, Mod+Shift+S a
 // region's screenshot; Alt+F, link hints, is Chrome's app menu key: Command takes it), each with its tool
-// (pagetools.rs Tool, as serde writes it). A window registers them as it is made.
+// (pagetools.rs Tool, as serde writes it), or the docked DevTools pane's (0.6.6's Mod+Alt+Shift+Left/Right, DockWider
+// and DockNarrower: devtools.rs Event, as serde writes it). A window registers them as it is made.
 struct ToolKey {
   ui::KeyboardCode key;
   int modifiers;
   std::string_view tool;
+  std::string_view dock;
 };
 constexpr ToolKey kToolKeys[] = {
     {ui::VKEY_R, ui::EF_CONTROL_DOWN | ui::EF_ALT_DOWN, R"("Reader")"},
     {ui::VKEY_S, ui::EF_CONTROL_DOWN | ui::EF_SHIFT_DOWN, R"({"Shot":"Region"})"},
+    {ui::VKEY_LEFT, ui::EF_CONTROL_DOWN | ui::EF_ALT_DOWN | ui::EF_SHIFT_DOWN, {}, "Wider"},
+    {ui::VKEY_RIGHT, ui::EF_CONTROL_DOWN | ui::EF_ALT_DOWN | ui::EF_SHIFT_DOWN, {}, "Narrower"},
 };
 // Those of the transient layer (surface.rs LAYERS), in the order Escape closes them: they take TOP's focus and lie over
 // the peek.
@@ -624,6 +629,8 @@ Result WubbleHostView::Call(std::string_view op, const base::DictValue& args) {
          }
          const base::DictValue* panel = args.FindDict("panel");
          host.panel_ = panel ? ParsePane(*panel) : Pane();
+         const base::DictValue* devtools = args.FindDict("devtools");
+         host.dock_ = devtools ? ParsePane(*devtools) : Pane();
          host.Place();
          // Chrome's tab-modal dialogs sit over the page (hosted-anchors.patch): they follow it
          content::WebContents* active = host.browser_ ? host.browser_->GetTabStripModel()->GetActiveWebContents() : nullptr;
@@ -776,6 +783,8 @@ Result WubbleHostView::Call(std::string_view op, const base::DictValue& args) {
              "SetSidebarWidth",
              // the extension panel pane's close button (extpanel.rs)
              "CloseExtPanel", "SetExtPanelWidth",
+             // the docked DevTools pane's seam and buttons (devtools.rs)
+             "DockPane",
              "ToggleFolder",   "Unsplit",       "VideoCommand",   "VideoPointer",
              // the tab list's tools (//wubble/sites.h has tidy's own op, tabs.tidy)
              "CloseDuplicates", "MenuPick",     "OpenMenu",       "RenameFolder",  "ToggleMute",   "ToggleMuteSite",
@@ -1169,7 +1178,14 @@ void WubbleHostView::Place() {
   }
   // The extension's side panel the store shows, in its pane (never over a fullscreen page).
   extpanes_->Place(fullscreen ? std::string() : PanelId(), panel_);
+  // The docked DevTools of the page shown (Chrome's: devtools-pane.patch), in the pane when the shell lays it out.
+  extpanes_->Dock(fullscreen || !active ? nullptr : DevToolsWindow::GetInTabWebContents(active, nullptr), dock_);
   surfaces_[kBottom]->SetVisible(!fullscreen);
+}
+
+void WubbleHostView::DevToolsDocked(content::WebContents* inspected) {
+  extpanes_->Docked(inspected);
+  Place();
 }
 
 std::string WubbleHostView::PanelId() const {
@@ -1879,6 +1895,10 @@ bool WubbleHostView::AcceleratorPressed(const ui::Accelerator& accelerator) {
   const auto* key = std::ranges::find_if(kToolKeys, [&accelerator](const ToolKey& entry) {
     return entry.key == accelerator.key_code() && entry.modifiers == accelerator.modifiers();
   });
+  if (key != std::end(kToolKeys) && !key->dock.empty()) {
+    Report(Action("DockPane").Set("window", window_).Set("event", key->dock));
+    return true;
+  }
   if (key != std::end(kToolKeys)) {
     UseTool(key->tool);
     return true;

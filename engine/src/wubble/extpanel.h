@@ -7,6 +7,10 @@
 // says where (layout.content {panel}). A view lives as long as Chrome keeps its stand-in (Chrome's cache of the
 // entry's view: dropped when the panel is closed for good), so a panel Chrome replaced and shows again is still there.
 // Closing the pane is Chrome's SidePanelUI::Close.
+//
+// The same pane shows the docked DevTools of the page the window shows (engine/patches/devtools-pane.patch,
+// devtools.rs): Chrome owns it (DevToolsWindow), ExtPanes shows its WebContents in a web view of its own, where the
+// shell's pane says (layout.content {devtools}).
 
 #ifndef WUBBLE_EXTPANEL_H_
 #define WUBBLE_EXTPANEL_H_
@@ -22,6 +26,10 @@
 
 class BrowserWindowInterface;
 class Profile;
+
+namespace content {
+class WebContents;
+}  // namespace content
 
 namespace extensions {
 class Extension;
@@ -50,6 +58,13 @@ class ExtPanes {
   // Effect::CloseExtPanel: Chrome closes its side panel.
   static void Close(BrowserWindowInterface* browser);
 
+  // g_wubble_devtools: Chrome docked, closed or undocked `inspected`'s DevTools: Action::DevTools.
+  void Docked(content::WebContents* inspected);
+  // Shows `devtools`, the docked DevTools of the page the window shows (none: null), in `pane`.
+  void Dock(content::WebContents* devtools, const Pane& pane);
+  // Effect::LeaveDevTools: Chrome closes `inspected`'s docked DevTools, or moves it to a window of its own.
+  static void Leave(content::WebContents* inspected, bool undock);
+
  private:
   struct Kept {
     raw_ptr<views::View> view;
@@ -58,6 +73,10 @@ class ExtPanes {
     // The mask of its edges while a seam bows them.
     std::unique_ptr<EdgeMask> mask;
   };
+  // `view` as a page of the MIDDLE layer, hidden until shown, under the glass.
+  views::View* Keep(std::unique_ptr<views::View> view);
+  // Shows `kept` in `pane` (none: an empty rect) or hides it.
+  static void Show(Kept& kept, const Pane& pane);
   // Chrome let go of `id`'s stand-in number `serial`.
   void Drop(const std::string& id, int serial);
 
@@ -67,6 +86,8 @@ class ExtPanes {
   const int window_;
   int serial_ = 0;
   std::map<std::string, Kept> kept_;
+  // The docked DevTools' web view, made on first docking.
+  Kept devtools_{.serial = 0};
   base::WeakPtrFactory<ExtPanes> weak_factory_{this};
 };
 

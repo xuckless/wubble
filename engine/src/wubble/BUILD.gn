@@ -218,6 +218,7 @@ source_set("wubble") {
     "//chrome/app:command_ids",
     "//chrome/browser",
     "//chrome/browser/bookmarks",
+    "//chrome/browser/devtools",
     "//chrome/browser/download",
     "//chrome/browser/extensions/api/passwords_private",
     "//chrome/browser/history",
