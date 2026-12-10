@@ -53,6 +53,7 @@ pub fn reduce(state: &mut State, action: Action) -> Vec<Effect> {
     apply(state, action, &mut fx);
     boosting::follow(state, &saved, &mut fx);
     crate::pagetools::settle(state, &mut fx);
+    crate::find::settle(state, &mut fx);
     // A tab's new title alone is not worth a write (a page may tick it every second): the next
     // write takes it, and the host writes once more as the profile goes.
     if updated {
@@ -996,6 +997,16 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
             let window = crate::pagetools::window_of(state, tab)?;
             notices::toast(state, window, notice.text(), None, false, now, fx);
         }
+        // ----- find in page (find.rs)
+        Action::FindQuery { window, query } => crate::find::query(state, window, query, fx)?,
+        Action::FindStep { window, forward } => crate::find::stepped(state, window, forward, fx)?,
+        Action::FindClose { window } => crate::find::close(state, window, fx)?,
+        Action::FindResult {
+            tab,
+            count,
+            active,
+            done,
+        } => crate::find::result(state, tab, count, active, done)?,
         Action::SetPageTools { pagetools } => crate::pagetools::set_prefs(state, pagetools, fx)?,
         Action::MediaSeen { tab, candidate } => downloader::seen(state, tab, candidate, fx),
         Action::MediaResolved { tab, id, result } => {

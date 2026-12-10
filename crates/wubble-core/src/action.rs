@@ -551,6 +551,29 @@ pub enum Action {
         tool: Tool,
         now: u64,
     },
+    // ----- find in page (find.rs)
+    /// The find bar's field of `window` now holds `query`.
+    FindQuery {
+        window: WindowId,
+        query: String,
+    },
+    /// The bar's previous (`forward` false) or next match.
+    FindStep {
+        window: WindowId,
+        forward: bool,
+    },
+    /// The bar's close button, Escape.
+    FindClose {
+        window: WindowId,
+    },
+    /// `tab`'s page counted `count` matches of the search, the `active` one selected, `done` once every frame is
+    /// scoped (Chromium's `FindTabHelper`: `DidReceiveFindReply`).
+    FindResult {
+        tab: TabId,
+        count: u32,
+        active: u32,
+        done: bool,
+    },
     /// A new document started loading in `tab`'s main frame.
     PageStarted {
         tab: TabId,
@@ -875,6 +898,23 @@ pub enum Effect {
     Jumps {
         tab: TabId,
         jumps: Vec<JumpRow>,
+    },
+    /// Search `tab`'s page for `text`, the same text again going on to the next match (`forward`: or the previous);
+    /// the page reports with `Action::FindResult`.
+    FindStart {
+        tab: TabId,
+        text: String,
+        forward: bool,
+    },
+    /// End `tab`'s search; `clear`: the matches lose their highlight and the selection goes, else the active one stays
+    /// selected.
+    FindStop {
+        tab: TabId,
+        clear: bool,
+    },
+    /// `window`'s find bar asked for again: its field takes the keys.
+    FindFocus {
+        window: WindowId,
     },
     /// Run a reader script in `tab`'s page, and report it (`Action::Reader`).
     ReaderScript {

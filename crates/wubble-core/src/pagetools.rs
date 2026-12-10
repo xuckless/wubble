@@ -17,6 +17,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use crate::action::Effect;
+use crate::find::{self, Ask, Finding};
 use crate::hints::{self, HintEffect, HintEvent, HintKey, Hints, Target};
 use crate::notices;
 use crate::pagetheme::{self, PageTheme};
@@ -71,6 +72,12 @@ pub enum Tool {
     Shot(ShotRequest),
     /// The picker's Escape and cancel button.
     CancelShot,
+    /// Find in page: the bar (Ctrl+F), or its field again.
+    Find,
+    /// The next match (Ctrl+G, F3), the bar opening if it was shut.
+    FindNext,
+    /// The previous match (Ctrl+Shift+G, Shift+F3).
+    FindPrevious,
 }
 
 /// A window's link hints and the page they are on.
@@ -95,6 +102,9 @@ pub struct Tools {
     pub hints: BTreeMap<WindowId, Hinting>,
     /// A window's screenshot while it is not idle.
     pub shots: BTreeMap<WindowId, Shooting>,
+    /// A window's find bar while it shows (`find.rs`).
+    #[serde(default)]
+    pub finds: BTreeMap<WindowId, Finding>,
 }
 
 /// A reader script the host runs in a tab's page (`engine/src/wubble/scripts/reader.js`).
@@ -153,7 +163,7 @@ impl Notice {
 }
 
 /// The tab a window shows: its space's selected row's.
-fn selected(state: &State, window: WindowId) -> Option<TabId> {
+pub(crate) fn selected(state: &State, window: WindowId) -> Option<TabId> {
     let space = state.session.windows.get(&window)?;
     let row = state.saved.space(*space)?.active?;
     state.session.tab_of(Holder::Row(row))
@@ -334,6 +344,9 @@ pub(crate) fn use_tool(
             }
             hint_event(state, window, HintEvent::Toggle, now, fx)?;
         }
+        Tool::Find => find::ask(state, window, Ask::Open, fx)?,
+        Tool::FindNext => find::ask(state, window, Ask::Step { forward: true }, fx)?,
+        Tool::FindPrevious => find::ask(state, window, Ask::Step { forward: false }, fx)?,
         Tool::CycleTheme => {
             let tab = selected(state, window)?;
             let url = state.session.tabs.get(&tab)?.page.url.clone();
@@ -370,6 +383,7 @@ const NO_TOAST: u64 = 0;
 /// A new document started loading in `tab`: its reader starts off, and the hints and the picker
 /// over it go.
 pub(crate) fn page_started(state: &mut State, tab: TabId, fx: &mut Vec<Effect>) {
+    find::page_started(state, tab, fx);
     reader_event(state, tab, ReaderEvent::PageStarted, NO_TOAST, fx);
     if let Some(window) = hint_window(state, tab) {
         hint_event(state, window, HintEvent::Cancel, NO_TOAST, fx);
