@@ -215,6 +215,7 @@ source_set("wubble") {
     "import.cc",
     "import.h",
     "import_keys.h",
+    "input.h",
     "install_hooks.h",
     "media.cc",
     "media.h",
@@ -383,7 +384,6 @@ source_set("wubble") {
     "//third_party/inspector_protocol:crdtp",
     "//third_party/blink/public/common",
     "//third_party/blink/public/mojom:script_type_mojo_bindings",
-    "//ui/aura",
     "//ui/base",
     "//ui/base/clipboard",
     "//ui/compositor",
@@ -396,7 +396,6 @@ source_set("wubble") {
     "//ui/gfx/animation/keyframe",
     "//ui/menus",
     "//ui/native_theme",
-    "//ui/platform_window",
     "//ui/shell_dialogs",
     "//ui/views",
     "//ui/views/controls/webview",
@@ -412,10 +411,13 @@ source_set("wubble") {
       "import_keys_linux.cc",
       "import_keys_posix.cc",
       "import_keys_posix.h",
+      "input_aura.cc",
       "updates_linux.cc",
     ]
     deps += [
       "//dbus",
+      "//ui/aura",
+      "//ui/platform_window",
       "//ui/platform_window/wm",
     ]
   }
@@ -425,16 +427,19 @@ source_set("wubble") {
       "agents_socket_win.cc",
       "frame_win.cc",
       "import_keys_win.cc",
+      "input_aura.cc",
       "updates_win.cc",
     ]
     libs = [ "crypt32.lib" ]
-    deps += [ "//chrome/browser/upgrade_detector" ]
+    deps += [
+      "//chrome/browser/upgrade_detector",
+      "//ui/aura",
+    ]
   }
 
   # macOS: the POSIX files where macOS is POSIX (the socket's peer check is net's getpeereid there), its own where it is
   # not; frame_mac.mm hands the lights' box to Chrome's browser NSWindow (mac-frame.patch).
-  # Known Mac blockers, Aura-only and left for the input seam's lane: host_view.cc (TopTargeter, the key-hold rewriter
-  # on the window's WindowTreeHost), autoscroll.cc (Aura's CursorClient), and "//ui/aura" in the deps above.
+  # Known Mac blocker: input.h has no macOS body yet.
   if (is_mac) {
     sources += [
       "agent_apps_file_posix.cc",

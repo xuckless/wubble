@@ -79,9 +79,6 @@
 #include "content/public/common/url_constants.h"
 #include "third_party/blink/public/common/input/web_input_event.h"
 #include "third_party/blink/public/common/page/page_zoom.h"
-#include "ui/aura/window.h"
-#include "ui/aura/window_targeter.h"
-#include "ui/aura/window_tree_host.h"
 #include "ui/events/event.h"
 #include "ui/base/accelerators/accelerator.h"
 #include "ui/base/base_window.h"
@@ -542,21 +539,6 @@ class ViewportView : public views::WebView {
 
 BEGIN_METADATA(ViewportView)
 END_METADATA
-
-// On TOP's native view: an event TOP does not take (WubbleHostView::TopTakes) goes to the page under it. As Ardia's
-// BrowserView::ShouldDescendIntoChildForEventHandling did with its shell's input regions.
-class TopTargeter : public aura::WindowTargeter {
- public:
-  explicit TopTargeter(WubbleHostView& host) : host_(host) {}
-
-  bool SubtreeShouldBeExploredForEvent(aura::Window* window, const ui::LocatedEvent& event) override {
-    return aura::WindowTargeter::SubtreeShouldBeExploredForEvent(window, event) &&
-           host_->TopTakes(ConvertEventLocationToWindowCoordinates(window, event));
-  }
-
- private:
-  raw_ref<WubbleHostView> host_;
-};
 
 WubbleHostView::WubbleHostView(BrowserWindowInterface* browser, BrowserView* browser_view)
     : browser_(browser),
@@ -1885,7 +1867,7 @@ void WubbleHostView::Overlay(std::string_view surface, std::string_view step) {
     host.menu_panels_.clear();
     kGlass(host);
   };
-  // Show the overlay page (made on first use), its pointer decided by the host (TopTargeter).
+  // Show the overlay page (made on first use), its pointer decided by the host (TopTakes).
   static constexpr auto kShowTop = [](WubbleHostView& host) {
     raw_ptr<views::WebView>& top = host.surfaces_[kTop];
     if (top) {
@@ -1895,7 +1877,7 @@ void WubbleHostView::Overlay(std::string_view surface, std::string_view step) {
       // Views never hit TOP: Widget::ShouldDescendIntoChildForEventHandling asks views which view is on top at a
       // point, and TOP's view over the whole window would keep every event from BOTTOM's and the page's native views
       // (the widget took it, they got a mouse exit, and a click landed nowhere). Its native view takes what it takes
-      // through TopTargeter.
+      // through PassThrough.
       top->SetCanProcessEventsWithinSubtree(false);
       top->SetOnEscCallback(base::BindRepeating(
           [](WubbleHostView* host) {
@@ -1904,10 +1886,9 @@ void WubbleHostView::Overlay(std::string_view surface, std::string_view step) {
           },
           base::Unretained(&host)));
     }
-    // its native view is made as it shows, and again with a new renderer
-    if (aura::Window* window = top->holder()->GetNativeViewContainer()) {
-      window->SetEventTargeter(std::make_unique<TopTargeter>(host));
-    }
+    // its native view is made as it shows, and again with a new renderer; an event TOP does not take goes to the page
+    // under it
+    PassThrough(*top->holder(), base::BindRepeating(&WubbleHostView::TopTakes, base::Unretained(&host)));
   };
   // A surface over the page that never took the focus by itself goes; it gives the focus back to the page when a
   // click on it took it.
@@ -2258,40 +2239,33 @@ void WubbleHostView::Emit(std::string_view topic, const base::Value& payload) {
 }
 
 void WubbleHostView::AddedToWidget() {
-  rewriter_.Observe(GetWidget()->GetNativeWindow()->GetHost());
+  interceptor_ =
+      Interceptor::Watch(*GetWidget(), base::BindRepeating(&WubbleHostView::Intercept, base::Unretained(this)));
   Fit();
   Announce(/*fresh=*/true);
 }
 
 void WubbleHostView::RemovedFromWidget() {
-  rewriter_.Reset();
-  held_.reset();
+  interceptor_.reset();
+  holding_ = false;
   hold_limit_.Stop();
 }
 
 void WubbleHostView::Hold() {
   const std::string phase = Phase();
-  if (held_ || phase == "opening" || phase == "open") {
+  if (holding_ || phase == "opening" || phase == "open") {
     return;
   }
-  held_.emplace();
+  holding_ = true;
   hold_limit_.Start(FROM_HERE, kHoldLimit, this, &WubbleHostView::Release);
 }
 
 void WubbleHostView::Release() {
-  if (!held_) {
-    return;
-  }
-  const std::vector<std::unique_ptr<ui::Event>> held = std::move(*held_);
-  held_.reset();
+  holding_ = false;
   hold_limit_.Stop();
-  const base::WeakPtr<WubbleHostView> alive = weak_factory_.GetWeakPtr();
-  // Through the window's rewriters again, as if typed now: a key that opens a bar anew holds the ones after it.
-  for (const std::unique_ptr<ui::Event>& event : held) {
-    if (!alive || !rewriter_.IsObserving()) {
-      return;
-    }
-    std::ignore = rewriter_.GetSource()->SendEventToSink(event.get());
+  // as if typed now: a key that opens a bar anew holds the ones after it
+  if (interceptor_) {
+    interceptor_->Replay();
   }
 }
 
@@ -2337,10 +2311,10 @@ void WubbleHostView::UseTool(std::string_view tool) {
              .Set("now", NowMs()));
 }
 
-ui::EventDispatchDetails WubbleHostView::RewriteEvent(const ui::Event& event, const Continuation continuation) {
+Verdict WubbleHostView::Intercept(const ui::Event& event) {
   // the link hints' letters, before the page has them
-  if (!held_ && event.IsKeyEvent() && HintKey(*event.AsKeyEvent())) {
-    return DiscardEvent(continuation);
+  if (!holding_ && event.IsKeyEvent() && HintKey(*event.AsKeyEvent())) {
+    return Verdict::kDrop;
   }
   // a press on a surface that never takes the focus (kNoFocus) is TOP's click, not a press
   if (event.type() == ui::EventType::kMousePressed || event.type() == ui::EventType::kMouseReleased) {
@@ -2355,14 +2329,10 @@ ui::EventDispatchDetails WubbleHostView::RewriteEvent(const ui::Event& event, co
       if (event.type() == ui::EventType::kMousePressed) {
         Emit("overlay.press", base::Value(base::DictValue().Set("x", at.x()).Set("y", at.y())));
       }
-      return DiscardEvent(continuation);
+      return Verdict::kDrop;
     }
   }
-  if (!held_ || !event.IsKeyEvent()) {
-    return SendEvent(continuation, &event);
-  }
-  held_->push_back(event.Clone());
-  return DiscardEvent(continuation);
+  return holding_ && event.IsKeyEvent() ? Verdict::kHold : Verdict::kPass;
 }
 
 bool WubbleHostView::AcceleratorPressed(const ui::Accelerator& accelerator) {
