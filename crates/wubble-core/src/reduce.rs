@@ -999,10 +999,10 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
         Action::OpenMenu { window, target, at } => tabs::open_menu(state, window, target, at, fx)?,
         Action::OpenHistory {
             window,
-            tab,
+            row,
             at,
             entries,
-        } => tabs::open_history(state, window, tab, at, entries, fx)?,
+        } => tabs::open_history(state, window, row, at, entries, fx)?,
         Action::MenuPick { window, index } => {
             let menu = state.session.menus.get(&window)?;
             let run = menu.entries.get(index)?.run.clone();

@@ -322,7 +322,7 @@ pub(super) fn open_menu(
 pub(super) fn open_history(
     state: &mut State,
     window: WindowId,
-    tab: TabId,
+    row: ItemId,
     at: Point,
     entries: Vec<(String, i32)>,
     fx: &mut Vec<Effect>,
@@ -330,7 +330,7 @@ pub(super) fn open_history(
     const MAX_HISTORY: usize = 12;
     const MAX_TITLE: usize = 80;
     state.session.windows.get(&window)?;
-    state.session.tabs.get(&tab)?;
+    let tab = state.session.tab_of(Holder::Row(row))?;
     let entries: Vec<Entry> = entries
         .into_iter()
         .filter(|(_, offset)| *offset != 0)

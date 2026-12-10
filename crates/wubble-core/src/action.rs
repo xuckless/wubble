@@ -453,7 +453,7 @@ pub enum Action {
     /// `(title, offset)` from the current one (Chrome's `NavigationController`, as the host listed them).
     OpenHistory {
         window: WindowId,
-        tab: TabId,
+        row: ItemId,
         at: Point,
         entries: Vec<(String, i32)>,
     },

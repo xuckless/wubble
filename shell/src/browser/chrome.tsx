@@ -93,6 +93,9 @@ function Address({ s, onOpen }: { s: State; onOpen: (from: { x: number; y: numbe
       <Icon name={secure ? 'lock' : 'bubble'} size="sm" class="wb-address-icon" />
       <span class="wb-address-text">{a.host}<span>{a.path}</span></span>
     </button>
+    {tab && /^https?:/.test(tab.url) && <button class={`wb-ib wb-press wb-address-star${tab.bookmarked ? ' on' : ''}${s.reader !== 'none' ? ' wb-beside-reader' : ''}`}
+      aria-label={tab.bookmarked ? 'Edit bookmark' : 'Bookmark this page'} title={tab.bookmarked ? 'Edit bookmark' : 'Bookmark this page'}
+      aria-pressed={tab.bookmarked} onClick={act.bookmark}><Icon name="star" /></button>}
     {s.reader !== 'none' && <button class={`wb-ib wb-press wb-address-reader${s.reader === 'on' ? ' on' : ''}`}
       aria-label={s.reader === 'on' ? 'Leave reader' : 'Reader'} title={s.reader === 'on' ? 'Leave reader' : 'Reader'}
       aria-pressed={s.reader === 'on'} onClick={() => act.tool(s, 'Reader')}><Icon name="book" /></button>}
@@ -164,14 +167,24 @@ export function SideBody({ store, compact }: { store: Store; compact: boolean })
   const opened = (surface: string) => s.surfaces[surface] === 'Opening' || s.surfaces[surface] === 'Open';
   const spacesOpen = opened('Spaces');
   const { tab } = current(s);
+  // a right click on back or forward: the page's history there, under the button
+  const history = (e: MouseEvent, forward: boolean) => {
+    e.preventDefault();
+    const r = (e.currentTarget as Element).getBoundingClientRect();
+    if (tab) act.history(s, tab.id, forward, { x: r.left, y: r.bottom });
+  };
   return <>
     <div class="wb-side-top" data-drag="" data-ride="">
       <Lights />
       {!compact && <div class="wb-nav">
         <button class="wb-ib wb-press" aria-label={hidden ? 'Show sidebar' : 'Hide sidebar'} {...tipOf(0)} onClick={() => act.sidebar(hidden ? 'extended' : 'hidden')}><Icon name="sidebar" /></button>
-        <button class="wb-ib wb-press" aria-label="Back" {...tipOf(1)} disabled={!tab?.back} onClick={act.back}><Icon name="back" /></button>
-        <button class="wb-ib wb-press" aria-label="Forward" {...tipOf(2)} disabled={!tab?.forward} onClick={act.forward}><Icon name="forward" /></button>
-        <button class="wb-ib wb-press" aria-label="Reload" {...tipOf(3)} onClick={act.reload}><Icon name="reload" /></button>
+        <button class="wb-ib wb-press" aria-label="Back" {...tipOf(1)} disabled={!tab?.back} onClick={act.back}
+          onContextMenu={e => history(e, false)}><Icon name="back" /></button>
+        <button class="wb-ib wb-press" aria-label="Forward" {...tipOf(2)} disabled={!tab?.forward} onClick={act.forward}
+          onContextMenu={e => history(e, true)}><Icon name="forward" /></button>
+        {tab?.loading
+          ? <button class="wb-ib wb-press" aria-label="Stop" {...tipOf(6)} onClick={act.stop}><Icon name="close" /></button>
+          : <button class="wb-ib wb-press" aria-label="Reload" {...tipOf(3)} onClick={act.reload}><Icon name="reload" /></button>}
       </div>}
     </div>
     {compact

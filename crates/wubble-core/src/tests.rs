@@ -1911,9 +1911,9 @@ fn shortcuts_spaces_split_move_pin_and_copy() {
 #[test]
 fn history_menu_lists_offsets_and_goes() {
     let (mut s, [a, ..]) = world();
-    let open = |tab, entries: Vec<(&str, i32)>| A::OpenHistory {
+    let open = |row, entries: Vec<(&str, i32)>| A::OpenHistory {
         window: W,
-        tab,
+        row,
         at: Default::default(),
         entries: entries
             .into_iter()
@@ -1921,12 +1921,9 @@ fn history_menu_lists_offsets_and_goes() {
             .collect(),
     };
     // an unknown tab, or nothing but the current entry: no menu
-    assert_eq!(reduce(&mut s, open(TabId(999), vec![("x", -1)])), []);
-    assert_eq!(reduce(&mut s, open(tab(a), vec![("here", 0)])), []);
-    let fx = reduce(
-        &mut s,
-        open(tab(a), vec![("one", -1), ("two", -2), ("here", 0)]),
-    );
+    assert_eq!(reduce(&mut s, open(ItemId(999), vec![("x", -1)])), []);
+    assert_eq!(reduce(&mut s, open(a, vec![("here", 0)])), []);
+    let fx = reduce(&mut s, open(a, vec![("one", -1), ("two", -2), ("here", 0)]));
     assert!(!fx.is_empty());
     let menu = &s.session.menus[&W];
     assert_eq!(menu.target, crate::tabmenu::Target::History(tab(a)));
