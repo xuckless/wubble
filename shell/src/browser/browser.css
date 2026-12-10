@@ -42,8 +42,9 @@
 .wb-light:nth-child(3) { --l-a: #5ABB1C; --l-b: #70C24D; }
 .wb-lights:hover .wb-light, .wb-light:focus-visible { color: rgb(0 0 0 / .58); }
 .wb-light:active { filter: brightness(.82); }
-.wb-side-rail .wb-lights { gap: var(--wb-s-2); }
-.wb-side-rail .wb-light { width: var(--wb-s-4); height: var(--wb-s-4); }
+/* the rail keeps the lights' own 13 px (they were 8, too small to hit): the gap closes to 2 so the three span exactly
+   a rail tile (3 × 13 + 2 × 2 = 43, --wb-rail-tile) */
+.wb-side-rail .wb-lights { gap: var(--wb-s-1); }
 
 .wb-nav { display: flex; gap: var(--wb-s-1); }
 .wb-ib { position: relative; width: var(--wb-control); height: var(--wb-control); display: grid; place-items: center; border: 0; border-radius: var(--wb-r-md); background: transparent;
