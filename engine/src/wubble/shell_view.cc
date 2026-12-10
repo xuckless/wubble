@@ -23,8 +23,8 @@ content::WebContents* ShellView::OpenURLFromTab(
     base::OnceCallback<void(content::NavigationHandle&)> navigation_handle_callback) {
   // A drop's navigation: a new tab from no page (Blink makes its initiator a unique opaque origin; with Chrome's
   // kOpenAllUrlsOrFilesOnDrop the rest of a drop's addresses come as background tabs).
-  const bool new_tab = params.disposition == WindowOpenDisposition::NEW_FOREGROUND_TAB ||
-                       params.disposition == WindowOpenDisposition::NEW_BACKGROUND_TAB;
+  const bool new_tab = params.disposition == WindowOpenDisposition::kNewForegroundTab ||
+                       params.disposition == WindowOpenDisposition::kNewBackgroundTab;
   if (params.is_renderer_initiated && new_tab && params.initiator_origin && params.initiator_origin->opaque()) {
     dropped_.Run(params.url, from_page_);
   }
