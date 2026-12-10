@@ -21,6 +21,7 @@ mod tabs;
 use crate::action::{Action, Effect, Host, ImportReport, OpenMode, Shortcut, Transition};
 use crate::arc::{Bookmark, ImportedSpace};
 use crate::archive::{Archived, MAX_ARCHIVED};
+use crate::boosting;
 use crate::notices;
 use crate::routing::Route;
 use crate::sitesound::MuteEvent;
@@ -34,7 +35,8 @@ use crate::state::{
 use crate::surface::{LAYERS, Phase, Surface, SurfaceEvent, transition};
 use crate::video::{self, Fold, Slot, VideoEffect, VideoInput, VideoState};
 
-/// Applies `action` and returns what Chrome must do, in order: the action's effects, then
+/// Applies `action` and returns what Chrome must do, in order: the action's effects, then what
+/// `boosting::follow` keeps in line (editors, page scripts, SponsorBlock), then
 /// `StampRow` for each tab that shows another row than before, then `OrderTabs` for each window
 /// whose strip order changed, then `Hosting` when the host hosts otherwise than the setting says,
 /// then `Persist` when the saved document changed (beyond a tab's title).
@@ -45,6 +47,7 @@ pub fn reduce(state: &mut State, action: Action) -> Vec<Effect> {
     let updated = matches!(action, Action::TabUpdated { .. });
     let mut fx = Vec::new();
     apply(state, action, &mut fx);
+    boosting::follow(state, &saved, &mut fx);
     // A tab's new title alone is not worth a write (a page may tick it every second): the next
     // write takes it, and the host writes once more as the profile goes.
     if updated {
@@ -1010,6 +1013,16 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
                 fx.push(Effect::Unfreeze { tab });
             }
         }
+        Action::NewBoost { .. }
+        | Action::EditBoost { .. }
+        | Action::ToggleBoost { .. }
+        | Action::BoostEdit { .. }
+        | Action::BoostZapped { .. }
+        | Action::SetBoosting { .. }
+        | Action::SetSponsor { .. }
+        | Action::SponsorFound { .. }
+        | Action::SponsorSkipped { .. }
+        | Action::SponsorUndo { .. } => boosting::apply(state, action, fx)?,
         Action::SetRoutes { routes } => state.saved.routes = routes,
         Action::Import { source, at, arc } => {
             let saved = &mut state.saved;

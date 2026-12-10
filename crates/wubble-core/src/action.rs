@@ -9,6 +9,7 @@ use std::collections::BTreeMap;
 
 use crate::arc::Imported;
 use crate::archive::ArchiveAfter;
+use crate::boosting::{Edit, JumpRow};
 use crate::notices::{Hovered, ToastButton};
 use crate::routing::Route;
 use crate::sleep::{Busy, SleepPolicy};
@@ -460,6 +461,59 @@ pub enum Action {
         input: InputEvent,
     },
 
+    // ----- Boosts and SponsorBlock (boosting.rs)
+    /// The editor on a new Boost for the site of the page `window` shows (a web page's).
+    NewBoost {
+        window: WindowId,
+    },
+    /// The editor on stored Boost `id`, over the page `window` shows.
+    EditBoost {
+        window: WindowId,
+        id: i64,
+    },
+    /// Stored Boost `id` on or off (the site menu): the page `window` shows reloads.
+    ToggleBoost {
+        window: WindowId,
+        id: i64,
+    },
+    /// A change in `window`'s editor.
+    BoostEdit {
+        window: WindowId,
+        edit: Edit,
+    },
+    /// The element picker on `tab`'s page ended: the selector of the element picked, as the page answered (checked
+    /// by `boost::zap_rule`), or none.
+    BoostZapped {
+        tab: TabId,
+        selector: Option<String>,
+    },
+    /// Settings: Boosts apply to pages, or none does.
+    SetBoosting {
+        on: bool,
+    },
+    /// Settings: SponsorBlock on or off (its server and categories stay as saved: no page sets a URL the host
+    /// fetches).
+    SetSponsor {
+        on: bool,
+    },
+    /// The answer to `Effect::SponsorLookup`: the body, or none when no answer came (offline, an error status).
+    SponsorFound {
+        tab: TabId,
+        video: String,
+        body: Option<String>,
+    },
+    /// `tab`'s page took jump `jump` of the table it was given, at `now` (ms).
+    SponsorSkipped {
+        tab: TabId,
+        jump: usize,
+        now: u64,
+    },
+    /// Undo the skip `tab`'s page took at `now` (ms): the button of the toast it showed.
+    SponsorUndo {
+        tab: TabId,
+        now: u64,
+    },
+
     // ----- shell surfaces, sidebar, routing, import
     Surface {
         window: WindowId,
@@ -622,12 +676,40 @@ pub enum Effect {
         site: String,
         muted: bool,
     },
+    /// Load `tab`'s page again (a Boost's script changed, a tab menu's Reload).
     Reload {
         tab: TabId,
     },
     /// Put `text` on the clipboard.
     Clipboard {
         text: String,
+    },
+    /// Every document starts with these scripts (`boost::page_scripts`, after the page kit): sent when the Boosts
+    /// change, and with the first action of a store that has some.
+    PageScripts {
+        scripts: [String; 2],
+    },
+    /// `tab`'s page shows this Boost CSS now (the editor's preview, or the stored Boosts' again).
+    BoostCss {
+        tab: TabId,
+        css: String,
+    },
+    /// The element picker on `tab`'s page, on or off; it answers with `Action::BoostZapped`.
+    Zap {
+        tab: TabId,
+        on: bool,
+    },
+    /// Fetch `url` (no cookies) and answer with `Action::SponsorFound { tab, video }`.
+    SponsorLookup {
+        tab: TabId,
+        video: String,
+        url: String,
+    },
+    /// The jumps `tab`'s page carries out (none: it stops skipping); it reports each it takes
+    /// (`Action::SponsorSkipped`).
+    Jumps {
+        tab: TabId,
+        jumps: Vec<JumpRow>,
     },
     /// The saved document changed: write `State::save` (atomically, debounced: the host's call).
     Persist,

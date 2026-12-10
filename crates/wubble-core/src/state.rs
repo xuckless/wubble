@@ -19,11 +19,14 @@ use serde::{Deserialize, Serialize};
 
 use crate::arc::Bookmark;
 use crate::archive::{Archive, Archived};
+use crate::boost::Boost;
+use crate::boosting::{Editor, SiteRows, SponsorTab};
 use crate::notices::Notices;
 use crate::routing::Route;
 use crate::sitesound::Mute;
 use crate::sleep::{Busy, Liveness, SleepPolicy};
 use crate::split::Split;
+use crate::sponsor;
 use crate::surface::{Phase, Surface};
 use crate::tabmarks::Marks;
 use crate::tabmenu::Menu;
@@ -222,6 +225,12 @@ pub struct Saved {
     pub archive: Archive,
     /// The rows the archive took, newest first, at most `archive::MAX_ARCHIVED`.
     pub archived: Vec<Archived>,
+    /// The user's Boosts, every site's (`boost.rs`; the editor and the page scripts: `boosting.rs`).
+    pub boosts: Vec<Boost>,
+    /// Settings: Boosts apply to pages (off: no page gets any).
+    pub boosting: bool,
+    /// Settings: SponsorBlock, off until the user turns it on (`sponsor.rs`).
+    pub sponsor: sponsor::Config,
 }
 
 /// The design's spaces (`tokens.ts` `spaces`): name, icon id, accent, dyes.
@@ -279,6 +288,9 @@ impl Default for Saved {
             video: VideoPrefs::default(),
             archive: Archive::default(),
             archived: Vec::new(),
+            boosts: Vec::new(),
+            boosting: true,
+            sponsor: sponsor::Config::default(),
         }
     }
 }
@@ -382,6 +394,14 @@ pub struct Session {
     /// The chrome is touch-sized: `touch::is_touch` of `Appearance::touch` and `input` (set by `reduce`).
     #[serde(default)]
     pub touch: bool,
+    /// Each window's Boost editor (`Surface::Boost`).
+    pub editors: BTreeMap<WindowId, Editor>,
+    /// What each window's site menu lists while it is not closed (`Surface::SiteMenu`).
+    pub site: BTreeMap<WindowId, SiteRows>,
+    /// SponsorBlock of each tab showing a YouTube video while the setting is on.
+    pub sponsor: BTreeMap<TabId, SponsorTab>,
+    /// The host has the page scripts (`Effect::PageScripts`) since the store loaded.
+    pub scripted: bool,
 }
 
 /// A tab's video controls, and the site its page is on (for the site's speed and hiding).
@@ -423,6 +443,7 @@ impl State {
         }
         let used = saved.spaces.iter().map(|s| s.id.0);
         let used = used.chain(saved.rows.keys().chain(saved.folders.keys()).map(|i| i.0));
+        let used = used.chain(saved.boosts.iter().map(|b| b.id.max(0) as u64));
         saved.next_id = saved.next_id.max(used.max().unwrap_or(0) + 1);
         saved.schema = SCHEMA;
         Ok(State {

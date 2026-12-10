@@ -12,6 +12,7 @@ pub mod action;
 pub mod arc;
 pub mod archive;
 pub mod boost;
+pub mod boosting;
 pub mod click_guard;
 pub mod gesture;
 pub mod hints;

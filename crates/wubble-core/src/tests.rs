@@ -2715,8 +2715,8 @@ fn surfaces_of_a_layer_show_one_at_a_time() {
     open(&mut s, Surface::Peek);
     open(&mut s, Surface::CommandBar);
     // LAYERS' order: CommandBar, Menu, Spaces, Extensions, Peek, AgentSheet, VideoStrip, the
-    // notices (TabCard, Tooltip, StatusBubble, Toast), SidebarButton, SidebarPeek
-    let n = [Closed; 6];
+    // notices (TabCard, Tooltip, StatusBubble, Toast), SidebarButton, SidebarPeek, SiteMenu, Boost
+    let n = [Closed; 8];
     assert_eq!(
         phases(&s, W).as_slice(),
         [

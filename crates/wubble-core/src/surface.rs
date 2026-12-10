@@ -36,6 +36,10 @@ pub enum Surface {
     /// The hidden sidebar slid in over the page as a card, asked for at the window's left edge;
     /// only while the sidebar is hidden.
     SidebarPeek,
+    /// The Boost editor at the page's right edge (`boosting.rs`, `Session::editors`).
+    Boost,
+    /// The site menu over the address: the page's Boosts (`Session::site`).
+    SiteMenu,
 }
 
 /// Surfaces of one layer show one at a time.
@@ -56,6 +60,8 @@ pub enum Layer {
     Float,
     /// The hidden sidebar's peek: takes the pointer only over its card.
     Edge,
+    /// A panel beside the page that stays while the page is used (the Boost editor).
+    Panel,
 }
 
 impl Layer {
@@ -66,7 +72,7 @@ impl Layer {
 }
 
 /// Each surface's layer. Add a surface as a row; a new layer is a new [`Layer`].
-pub const LAYERS: [(Surface, Layer); 13] = [
+pub const LAYERS: [(Surface, Layer); 15] = [
     (Surface::CommandBar, Layer::Transient),
     (Surface::Menu, Layer::Transient),
     (Surface::Spaces, Layer::Transient),
@@ -80,6 +86,8 @@ pub const LAYERS: [(Surface, Layer); 13] = [
     (Surface::Toast, Layer::Notice),
     (Surface::SidebarButton, Layer::Float),
     (Surface::SidebarPeek, Layer::Edge),
+    (Surface::SiteMenu, Layer::Transient),
+    (Surface::Boost, Layer::Panel),
 ];
 
 impl Surface {
