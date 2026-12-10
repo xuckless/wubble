@@ -1,0 +1,124 @@
+wubble's look on the rest of Chrome's chrome:// controls (after webui-skin.patch): rows have no rules between them and
+take the settings row's radius and hover wash (settings.css .st-row); cr-toggle is the settings toggle (touch-kit's
+small one: 42 x 26, a 20 px knob 3 px in, the bare knob when off, the accent track when on; colours come from the
+mixer's colors.css); dialogs and action menus take the design's radii (21, 13). Tabs, inputs and the checkbox keep
+Chrome's shapes.
+--- a/ui/webui/resources/cr_elements/cr_action_menu/cr_action_menu.css
++++ b/ui/webui/resources/cr_elements/cr_action_menu/cr_action_menu.css
+@@ -25,7 +25,7 @@
+ :host dialog {
+   background-color: var(--cr-menu-background-color);
+   border: none;
+-  border-radius: var(--cr-menu-border-radius, 4px);
++  border-radius: var(--cr-menu-border-radius, 13px);
+   box-shadow: var(--cr-menu-shadow);
+   margin: 0;
+   min-width: 128px;
+--- a/ui/webui/resources/cr_elements/cr_dialog/cr_dialog.css
++++ b/ui/webui/resources/cr_elements/cr_dialog/cr_dialog.css
+@@ -14,7 +14,7 @@
+ dialog {
+   background-color: var(--cr-dialog-background-color, white);
+   border: 0;
+-  border-radius: var(--cr-dialog-border-radius, 8px);
++  border-radius: var(--cr-dialog-border-radius, 21px);
+   bottom: 50%;
+   box-shadow: 0 0 16px rgba(0, 0, 0, 0.12),
+               0 16px 16px rgba(0, 0, 0, 0.24);
+--- a/ui/webui/resources/cr_elements/cr_shared_style_lit.css
++++ b/ui/webui/resources/cr_elements/cr_shared_style_lit.css
+@@ -75,6 +75,13 @@
+   display: flex;
+   min-height: var(--cr-section-min-height);
+   padding: 0 var(--cr-section-padding);
++  /* wubble: settings.css .st-row. */
++  border-radius: 8px;
++  transition: background-color .15s;
++}
++
++.cr-row:hover {
++  background: rgb(255 255 255 / .04);
+ }
+ 
+ .cr-row.first,
+--- a/ui/webui/resources/cr_elements/cr_shared_vars.css
++++ b/ui/webui/resources/cr_elements/cr_shared_vars.css
+@@ -180,9 +180,10 @@
+ 
+   --cr-hairline: 1px solid rgba(var(--cr-hairline-rgb), .14);
+ 
+-  --cr-separator-height: 1px;
+-  --cr-separator-line: var(--cr-separator-height) solid
+-      var(--cr-separator-color);
++  /* wubble: the design's settings rows have no rules between them
++   * (settings.css .st-row); a row is told by its hover wash. */
++  --cr-separator-height: 0;
++  --cr-separator-line: 0 solid transparent;
+ 
+   --cr-toolbar-overlay-animation-duration: 150ms;
+   --cr-toolbar-height: 56px;
+--- a/ui/webui/resources/cr_elements/cr_toggle/cr_toggle.css
++++ b/ui/webui/resources/cr_elements/cr_toggle/cr_toggle.css
+@@ -17,19 +17,18 @@
+           var(--cr-fallback-color-on-primary));
+   --cr-toggle-checked-ripple-color: var(
+       --cr-active-neutral-on-subtle-background-color);
+-  --cr-toggle-ripple-diameter: 20px;
++  --cr-toggle-ripple-diameter: 26px;
+   --cr-toggle-unchecked-bar-color:
+-      var(--color-toggle-button-track-off,
+-          var(--cr-fallback-color-surface-variant));
++      transparent;
+   --cr-toggle-unchecked-button-color:
+       var(--color-toggle-button-thumb-off,
+           var(--cr-fallback-color-outline));
+   --cr-toggle-unchecked-ripple-color: var(
+       --cr-active-neutral-on-subtle-background-color);
+   --cr-toggle-bar-border-color: var(--cr-toggle-unchecked-button-color);
+-  --cr-toggle-bar-border: 1px solid var(--cr-toggle-bar-border-color);
+-  --cr-toggle-bar-width: 26px;
+-  --cr-toggle-knob-diameter: 8px;
++  --cr-toggle-bar-border: none;
++  --cr-toggle-bar-width: 42px;
++  --cr-toggle-knob-diameter: 20px;
+   -webkit-tap-highlight-color: transparent;
+   cursor: pointer;
+   display: block;
+@@ -53,16 +52,16 @@
+ }
+ 
+ :host(:active) {
+-  --cr-toggle-knob-diameter: 10px;
++  --cr-toggle-knob-diameter: 22px;
+ }
+ 
+ :host([checked]) {
+   --cr-toggle-bar-border-color: var(--cr-toggle-checked-bar-color);
+-  --cr-toggle-knob-diameter: 12px;
++  --cr-toggle-knob-diameter: 20px;
+ }
+ 
+ :host([checked]:active) {
+-  --cr-toggle-knob-diameter: 14px;
++  --cr-toggle-knob-diameter: 22px;
+ }
+ 
+ :host([disabled]) {
+@@ -91,7 +90,7 @@
+   border-radius: 50px;
+   box-sizing: border-box;
+   display: block;
+-  height: 16px;
++  height: 26px;
+   left: 3px;
+   opacity: 1;
+   position: initial;
+@@ -114,7 +113,7 @@
+ #knob {
+   /* Distance between knob center to the edge of the control is the same
+      for both checked and unchecked. */
+-  --cr-toggle-knob-center-edge-distance_: 8px;
++  --cr-toggle-knob-center-edge-distance_: 13px;
+ 
+   /* Direction for on/off states
+       - +1 means 'off' to the left, 'on' to the right, used in LTR.
