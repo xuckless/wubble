@@ -6,11 +6,11 @@ const assert = require("node:assert/strict");
 const find = require("../lib/find.js");
 
 /// findRelay over a fixture: `files` exist, `links` resolve.
-function relay(files, { env = {}, links = {} } = {}) {
+function relay(files, { env = {}, links = {}, platform = "linux", home = "/home/u" } = {}) {
   return find.findRelay({
     env,
-    platform: "linux",
-    home: "/home/u",
+    platform,
+    home,
     isFile: (p) => files.includes(p),
     realpath: (p) => links[p] || p,
     self: "/pkg/bin/wubble-mcp.js",
@@ -53,4 +53,12 @@ test("the launcher itself on PATH is not the relay", () => {
 test("the browser's install locations", () => {
   assert.deepEqual(find.installLocations("linux", "/h"), ["/h/.local/bin/wubble", "/h/.local/share/wubble/current/wubble"]);
   assert.deepEqual(find.onPath({ PATH: "/a::/b" }, "linux", "wubble"), ["/a/wubble", "/b/wubble"]);
+});
+
+test("Windows: the relay beside the user-level install's chrome.exe", () => {
+  const dir = "/Users/u/AppData/Local/Wubble/Application";
+  assert.deepEqual(find.installLocations("win32", "/Users/u", {}), [`${dir}/chrome.exe`]);
+  assert.deepEqual(find.installLocations("win32", "/Users/u", { LOCALAPPDATA: "/L" }), ["/L/Wubble/Application/chrome.exe"]);
+  assert.equal(relay([`${dir}/chrome.exe`, `${dir}/wubble-mcp.exe`], { platform: "win32", home: "/Users/u" }), `${dir}/wubble-mcp.exe`);
+  assert.deepEqual(find.onPath({ PATH: "/a;/b" }, "win32", "wubble-mcp"), ["/a/wubble-mcp.exe", "/b/wubble-mcp.exe"]);
 });
