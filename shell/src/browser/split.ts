@@ -2,8 +2,9 @@
 // src/wubble/browser/split.ts. Part of wubble, GPL-3.0-only.
 //
 // wubble: the panes are pages in the host's MIDDLE layer, above BOTTOM where this runs, so a pane's box goes to the
-// host (chrome.tsx, layout.content {panes}) and its clip is its rounded rect: a native page can't take a bowed path,
-// so the bows (L, R) only move the seam's pill. The geometry and springs are the design's, unchanged.
+// host (chrome.tsx, layout.content {panes}) with its bowed edges as tables (paneEdges, bow.ts: the host masks the
+// page along them while a string bows). The curves are bow.ts's (one owner with the tables, as wubble 0.6.6). The
+// geometry and springs are the design's, unchanged.
 /**
  * Split view: up to three pages side by side, divided by the same rubber strings as the sidebar.
  * Framework-free like `seam.ts`: feed it pointers, step it, read pane rects and edge paths.
@@ -24,6 +25,7 @@
  */
 import { K, band, bandClamp, clamp, spring, step, type Spring } from '../core/physics';
 import { chrome } from '../core/tokens';
+import { bowPoints, cubics, edgeTable, type Curve } from './bow';
 
 // @source split
 export const SPLIT = {
@@ -38,19 +40,16 @@ export const SPLIT = {
   keyStep: 24, keyKick: 220,
 } as const;
 
-/** A bowed vertical edge: how far it bows, and where along it the bow peaks. */
-export interface Bow { bend: number; gy: number }
+/** A bowed vertical edge: how far it bows, where along it the bow peaks, and whose curve (the split's unless said). */
+export interface Bow { bend: number; gy: number; curve?: Curve }
 
 const f = (n: number) => n.toFixed(2);
-/** Edge from (x, top) down to (x, bot), bowed to x + b at height g. Two cubics, straight when b = 0. */
-const curvesDown = (x: number, b: number, top: number, g: number, bot: number) =>
-  `C${f(x)} ${f(top + (g - top) * 0.5)} ${f(x + b)} ${f(top + (g - top) * 0.55)} ${f(x + b)} ${f(g)} ` +
-  `C${f(x + b)} ${f(g + (bot - g) * 0.45)} ${f(x)} ${f(g + (bot - g) * 0.5)} ${f(x)} ${f(bot)}`;
-const edgeDown = (x: number, b: number, top: number, g: number, bot: number) => `L${f(x)} ${f(top)} ` + curvesDown(x, b, top, g, bot);
+/** Edge from (x, top) down to (x, bot), bowed to x + b at height g (bow.ts). Two cubics, straight when b = 0. */
+const curvesDown = (x: number, b: Bow, top: number, g: number, bot: number) => cubics(bowPoints(b.curve ?? 'split', x, b.bend, top, g, bot));
+const edgeDown = (x: number, b: Bow, top: number, g: number, bot: number) => `L${f(x)} ${f(top)} ` + curvesDown(x, b, top, g, bot);
 /** The same edge traversed bottom to top. */
-const edgeUp = (x: number, b: number, bot: number, g: number, top: number) =>
-  `L${f(x)} ${f(bot)} C${f(x)} ${f(g + (bot - g) * 0.5)} ${f(x + b)} ${f(g + (bot - g) * 0.45)} ${f(x + b)} ${f(g)} ` +
-  `C${f(x + b)} ${f(top + (g - top) * 0.55)} ${f(x)} ${f(top + (g - top) * 0.5)} ${f(x)} ${f(top)}`;
+const edgeUp = (x: number, b: Bow, bot: number, g: number, top: number) =>
+  `L${f(x)} ${f(bot)} ` + cubics(bowPoints(b.curve ?? 'split', x, b.bend, top, g, bot).reverse());
 
 // @source string-rect
 /**
@@ -63,16 +62,22 @@ export function stringRect(x0: number, x1: number, h: number, r: number, L?: Bow
   const g = (b?: Bow) => clamp(b?.gy ?? h / 2, top + 4, bot - 4);
   const rr = Math.max(0, Math.min(r, (x1 - x0) / 2));
   return `M${f(x0 + rr)} 0 L${f(x1 - rr)} 0 Q${f(x1)} 0 ${f(x1)} ${f(top)} ` +
-    (R && Math.abs(R.bend) > 0.01 ? edgeDown(x1, R.bend, top, g(R), bot) : `L${f(x1)} ${f(bot)}`) +
+    (R && Math.abs(R.bend) > 0.01 ? edgeDown(x1, R, top, g(R), bot) : `L${f(x1)} ${f(bot)}`) +
     ` Q${f(x1)} ${f(h)} ${f(x1 - rr)} ${f(h)} L${f(x0 + rr)} ${f(h)} Q${f(x0)} ${f(h)} ${f(x0)} ${f(bot)} ` +
-    (L && Math.abs(L.bend) > 0.01 ? edgeUp(x0, L.bend, bot, g(L), top) : `L${f(x0)} ${f(top)}`) +
+    (L && Math.abs(L.bend) > 0.01 ? edgeUp(x0, L, bot, g(L), top) : `L${f(x0)} ${f(top)}`) +
     ` Q${f(x0)} 0 ${f(x0 + rr)} 0 Z`;
 }
 
 /** Just the bowed line (for drawing a held string). */
 export function stringLine(x: number, h: number, r: number, b: Bow) {
   const top = r, bot = h - r, g = clamp(b.gy, top + 4, bot - 4);
-  return `M${f(x)} ${f(top)} ` + curvesDown(x, b.bend, top, g, bot);
+  return `M${f(x)} ${f(top)} ` + curvesDown(x, b, top, g, bot);
+}
+
+/** The edge tables of a pane's bowed sides (bow.ts), for the host's page; none while straight. */
+export function paneEdges(h: number, r: number, L?: Bow, R?: Bow) {
+  const table = (b?: Bow) => b && edgeTable(b.curve ?? 'split', b.bend, b.gy, r, h - r, h);
+  return { left: table(L), right: table(R) };
 }
 
 export interface PaneRect { id: number; x0: number; x1: number; L?: Bow; R?: Bow }

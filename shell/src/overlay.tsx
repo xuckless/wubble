@@ -27,6 +27,9 @@
 // The notices (browser/notices.tsx: the tab peek, the tooltip, the status bubble, the toast) show over the page as the
 // store's hover machines decide, each a surface of its own; what they show is the store's (`notices`), the status
 // bubble's page box and the peek's picture the host's (`notices` here).
+// The hidden sidebar's button and peek (SidebarButton, SidebarPeek; browser/sidebar-float.tsx) show as the store decides
+// (while the sidebar is hidden; the peek when BOTTOM's left edge asks): once in they report their boxes, where TOP takes
+// the pointer, as the video controls do; the button fades out before it says it is out, the peek leaves at once.
 // Every state comes from the host (an `overlay` event, or a reply), with what opened the bar, the page's rect (the bar
 // lies over the page, as the design's lies in its web view) and whether GPU glass is there; the bar is translucent
 // only while the host blurs under it.
@@ -48,10 +51,11 @@ import { ExtensionsPopover } from './browser/extensions-popover';
 import { VideoStrip, type StripVideo } from './browser/video-strip';
 import { TabMenu } from './browser/tab-menu';
 import { StatusBubble, TabPeek, Toast, Tooltip } from './browser/notices';
+import { SidebarButton, SidebarPeek } from './browser/sidebar-float';
 
 type Phase = 'closed' | 'opening' | 'open' | 'closing';
 interface OverlayState {
-  state: Phase; peek: Phase; sheet: Phase; spaces: Phase; extensions: Phase; menu: Phase; strip: Phase; ask: AgentAsk | null; command: Partial<Command>; content: Rect;
+  state: Phase; peek: Phase; sheet: Phase; spaces: Phase; extensions: Phase; menu: Phase; strip: Phase; button: Phase; sidebarPeek: Phase; ask: AgentAsk | null; command: Partial<Command>; content: Rect;
   /** the box of the button a popover opened from (the Spaces switcher, the extensions button) */
   anchor: Rect; glass: boolean;
   /** the video under the video controls, while they show */
@@ -63,7 +67,7 @@ interface OverlayState {
 const store = createStore();
 // `n` counts the openings: each one is a fresh bar
 const none: Rect = { x: 0, y: 0, width: 0, height: 0 };
-const overlay = signal<OverlayState & { n: number }>({ state: 'closed', peek: 'closed', sheet: 'closed', spaces: 'closed', extensions: 'closed', menu: 'closed', strip: 'closed', ask: null, command: {}, content: none, anchor: none, glass: false, video: null, n: 0 });
+const overlay = signal<OverlayState & { n: number }>({ state: 'closed', peek: 'closed', sheet: 'closed', spaces: 'closed', extensions: 'closed', menu: 'closed', strip: 'closed', button: 'closed', sidebarPeek: 'closed', ask: null, command: {}, content: none, anchor: none, glass: false, video: null, n: 0 });
 const follow = (next: OverlayState) => {
   const was = overlay.value;
   // a leaving sheet keeps the ask it showed, leaving controls the video they showed
@@ -88,6 +92,7 @@ function Overlay() {
   else if (o.menu === 'closed') shownMenu.current = null;
   const m = shownMenu.current;
   const strip = useRef<HTMLDivElement>(null), tab = useRef<HTMLButtonElement>(null), speeds = useRef<HTMLDivElement>(null);
+  const floatButton = useRef<HTMLButtonElement>(null), sidePeek = useRef<HTMLElement>(null);
   /** Reports a surface's panels on screen (the host blurs under a transient one's): the command bar's (CommandBar), a
    *  popup's, the video controls'. */
   const present = (surface: string, ...panels: (HTMLElement | null)[]) => {
@@ -128,11 +133,16 @@ function Overlay() {
   }, [o.strip, JSON.stringify(v?.box), JSON.stringify(stripUi)]);
   // leaving with nothing drawn (dismissed, the video gone): out at once
   useEffect(() => { if (o.strip === 'closing' && !stripUi) close('VideoStrip'); }, [o.strip, !stripUi]);
+  // the hidden sidebar's peek leaves at once, as the design's unmounts
+  useEffect(() => { if (o.sidebarPeek === 'closing') close('SidebarPeek'); }, [o.sidebarPeek]);
   const leaving = o.state === 'closing';
   const { x, y, width, height } = o.content;
   return <>
     <TabPeek s={s} phase={s.surfaces.TabCard} thumb={o.notices?.thumb ?? { row: -1, src: '' }} />
     <StatusBubble s={s} phase={s.surfaces.StatusBubble} page={o.notices?.status.box ?? null} mirrored={!!o.notices?.status.mirrored} />
+    {o.button !== 'closed' && <SidebarButton leaving={o.button === 'closing'} panel={floatButton}
+      onDone={() => o.button === 'closing' ? close('SidebarButton') : present('SidebarButton', floatButton.current)} />}
+    {(o.sidebarPeek === 'opening' || o.sidebarPeek === 'open') && <SidebarPeek store={store} panel={sidePeek} onIn={() => present('SidebarPeek', sidePeek.current)} />}
     {o.strip !== 'closed' && v && stripUi && <VideoStrip key={v.tab} v={v} leaving={o.strip === 'closing'} strip={strip} tab={tab} speeds={speeds}
       onDone={() => o.strip === 'closing' ? close('VideoStrip') : present('VideoStrip', strip.current, tab.current, speeds.current)} />}
     {o.extensions !== 'closed' && <div class={extsGlass ? 'wb-native-glass' : ''}>

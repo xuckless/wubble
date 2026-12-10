@@ -17,8 +17,14 @@
 // row's page there. The pages lie over BOTTOM, so what is drawn here shows only in the gaps: the seams' grabs and
 // pills, the held string, and the focus ring just outside the focused pane (the design draws it just inside, over the
 // page). A pane's page takes the press that focuses it (the host reports it to the store).
-// Left out until their pieces land: the seam's string (grab, bow, pill, tails), the Source panel, the tab peek, the tab
-// menu, Undo, and the hidden sidebar's edge peek and floating button (both draw over the page, so they need TOP).
+// The seam (the design's string: grab, drag, release, the bow, its pill and tails) is a gesture here; its release sets
+// the store's mode and width (SetSidebarMode, SetSidebarWidth), and the seam's springs follow the store. A bowing
+// string bends the pages themselves: their edges go to the host as tables (bow.ts, layout.content {left, right}, as
+// wubble 0.6.6's bow::EdgeTable) and the host masks each page along them, only while a string bows; here the pages'
+// ground is drawn bowed the same (.wb-bulge, in each page's background colour, the host's reply), so an outward bow
+// shows the page's ground beyond the page's box, as the design's 72 px margin does. The sidebar's sections ride the same table. The hidden sidebar's button and its peek
+// draw over the page, so they are TOP's (sidebar-float.tsx), store rows; the window's left edge asks for the peek.
+// Left out until their pieces land: the Source panel, the tab peek, the tab menu, Undo.
 /**
  * The window's inside: sidebar (extended / rail / hidden) and the web view's place beside it.
  * Physics runs in one Loop that writes styles directly, so nothing re-renders per frame.
@@ -26,14 +32,15 @@
 import { Fragment } from 'preact';
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { box, request } from '../bridge';
-import { Loop, reducedMotion } from '../core/physics';
+import { Loop, clamp, reducedMotion } from '../core/physics';
 import { chrome } from '../core/tokens';
 import { act, addressOf, current, dispatch, splitShown, type Command, type State, type Store, type Tab } from './model';
 import { hoverOn, tipOf } from './notices';
 import { Favicon, Icon } from './icons';
 import { SpaceSwitcher, TabList } from './tabs';
 import { Seam, SEAM } from './seam';
-import { Split, stringLine, stringRect } from './split';
+import { SPLIT, Split, paneEdges, stringLine, stringRect, type Bow, type PaneRect } from './split';
+import { edgeAt } from './bow';
 import { Extensions, follow } from './extensions';
 import { PipCard } from './pip-card';
 import { DesktopLayer, useGlass } from './layer';
@@ -72,7 +79,7 @@ function Address({ s, onOpen }: { s: State; onOpen: (from: { x: number; y: numbe
   }, [was.sig]);
   const a = addressOf(s);
   const secure = tab?.url.startsWith('https:');
-  return <button ref={ref} class="wb-address" data-squeeze="" aria-label={`Address: ${a.host}${a.path}. Search or type an address`}
+  return <button ref={ref} class="wb-address" data-ride="" data-squeeze="" aria-label={`Address: ${a.host}${a.path}. Search or type an address`}
     onPointerEnter={() => { surface.film = 1; layer?.wake(); }} onPointerLeave={() => { surface.film = 0; layer?.wake(); }}
     onClick={e => { const r = e.currentTarget.getBoundingClientRect(); onOpen({ x: r.left + 40, y: r.top + r.height / 2 }); }}>
     <Icon name={secure ? 'lock' : 'bubble'} size={13} stroke={1.9} class="wb-address-icon" />
@@ -122,6 +129,60 @@ export function useWindowDrag() {
 
 /** The focus ring sits this far outside the focused pane (the page covers the inside), px. */
 const RING = 1.5;
+/** How far the seam's light runs along the page's top and bottom edges before it fades out, px. */
+const SEAM_TAIL = 72;
+/** The page's corner radius (.wb-main-in), px. */
+const RADIUS = 14;
+
+const openCommand = (mode: Command['mode']) => (from: { x: number; y: number }) => request('overlay.open', { command: { mode, from } });
+
+/** The sidebar's sections, each riding the bowed string ([data-ride]): in BOTTOM's sidebar, and in TOP's peek of a
+ *  hidden one (sidebar-float.tsx). */
+export function SideBody({ store, compact }: { store: Store; compact: boolean }) {
+  const s = store.state.value;
+  const sp = s.spaces[s.space];
+  const hidden = s.sidebar === 'hidden';
+  /** A popover of TOP is open (or on its way): its button toggles it. */
+  const opened = (surface: string) => s.surfaces[surface] === 'Opening' || s.surfaces[surface] === 'Open';
+  const spacesOpen = opened('Spaces');
+  const { tab } = current(s);
+  return <>
+    <div class="wb-side-top" data-drag="" data-ride="">
+      <Lights />
+      {!compact && <div class="wb-nav">
+        <button class="wb-ib wb-press" aria-label={hidden ? 'Show sidebar' : 'Hide sidebar'} {...tipOf(0)} onClick={() => act.sidebar(hidden ? 'extended' : 'hidden')}><Icon name="sidebar" /></button>
+        <button class="wb-ib wb-press" aria-label="Back" {...tipOf(1)} disabled={!tab?.back} onClick={act.back}><Icon name="back" /></button>
+        <button class="wb-ib wb-press" aria-label="Forward" {...tipOf(2)} disabled={!tab?.forward} onClick={act.forward}><Icon name="forward" /></button>
+        <button class="wb-ib wb-press" aria-label="Reload" {...tipOf(3)} onClick={act.reload}><Icon name="reload" /></button>
+      </div>}
+    </div>
+    {compact
+      ? <button class="wb-ib wb-rail-addr wb-press" data-ride="" aria-label="Search or type an address" {...tipOf(4)} onClick={e => { const r = e.currentTarget.getBoundingClientRect(); openCommand('here')({ x: r.right, y: r.top + r.height / 2 }); }}><Icon name="search" /></button>
+      : <Address s={s} onOpen={openCommand('here')} />}
+    {sp.essentials.length > 0 && <div class={`wb-favs${compact ? ' wb-favs-rail' : ''}`} data-ride="" style={{ ['--wb-accent' as string]: sp.accent }}>
+      {sp.essentials.map(t => <Fav key={t.id} tab={t} on={t.id === sp.active} onOpen={() => act.pick(store.get(), t.id)} />)}
+    </div>}
+    {!compact && <div class="wb-space-name" data-ride="">
+      <span key={sp.id} class="wb-in">{sp.name}</span>
+    </div>}
+    <div class="wb-tabs-wrap" data-ride="" onDblClick={e => { if (e.target === e.currentTarget) openCommand('new')({ x: e.clientX, y: e.clientY }); }}>
+      <TabList key={sp.id} items={sp.items} active={sp.active} rail={compact} touch={s.touch} accent={sp.accent} split={sp.split?.ids}
+        onPick={row => act.pick(store.get(), row)} onClose={act.close} onDrop={act.drop} onToggle={act.toggle}
+        onMenu={(target, at) => act.menu(store.get(), target, at)} onMute={act.mute} onRename={act.rename} renaming={s.renaming}
+        onHover={t => t === 'press' ? hoverOn.dismiss() : t ? hoverOn.row(t.id, t.el) : hoverOn.none()} />
+      <button class={`wb-newtab wb-press${compact ? ' wb-newtab-rail' : ''}`} onClick={e => { const r = e.currentTarget.getBoundingClientRect(); openCommand('new')({ x: r.left + 20, y: r.top + r.height / 2 }); }}>
+        <span class="wb-tab-icon"><Icon name="plus" size={15} stroke={2} /></span>{!compact && <span>New tab</span>}
+      </button>
+    </div>
+    <PipCard s={s} rail={compact} />
+    <div class={`wb-side-bottom${compact ? ' wb-side-bottom-rail' : ''}`} data-ride="">
+      <SpaceSwitcher space={sp} open={spacesOpen} vertical={compact}
+        onToggle={el => spacesOpen ? request('overlay.close', { surface: 'Spaces' }) : request('overlay.open', { surface: 'Spaces', anchor: box(el).rect })} />
+      <Extensions vertical={compact} open={opened('Extensions')} />
+      <button class="wb-ib wb-press" aria-label="Settings" {...tipOf(5)} onClick={() => act.openSettings(store.get())}><Icon name="settings" /></button>
+    </div>
+  </>;
+}
 
 /** A sideways scroll over the sidebar, summed per frame: a touchpad's wheel stream is one store action a frame, the same
  *  totals (the host stamps the time). */
@@ -139,11 +200,16 @@ const swipe = {
 export function Chrome({ store }: { store: Store }) {
   const s = store.state.value;
   const root = useRef<HTMLDivElement>(null), side = useRef<HTMLElement>(null), main = useRef<HTMLDivElement>(null), page = useRef<HTMLDivElement>(null);
+  // @source seam
+  const seamPath = useRef<SVGPathElement>(null), pill = useRef<HTMLSpanElement>(null), grab = useRef<HTMLDivElement>(null);
+  const seamTails = useRef<SVGGElement>(null), seamGroup = useRef<SVGGElement>(null), bulge = useRef<SVGSVGElement>(null);
   const seam = useMemo(() => { const x = new Seam(); x.saved = s.width; x.mode = s.sidebar; x.w.x = x.contents.x = x.targetFor(s.sidebar); return x; }, []);
+  const [held, setHeld] = useState(false);
   // the layout follows the live width: below 140 px it's the icon rail, even mid-animation
   const [narrow, setNarrow] = useState(s.sidebar === 'rail');
   const narrowRef = useRef(narrow);
   const reported = useRef('');
+  const grounds = useRef<string[]>([]);
   const layer = useContext(DesktopLayer);
   const sp = s.spaces[s.space];
   const rail = s.sidebar === 'rail';
@@ -160,23 +226,46 @@ export function Chrome({ store }: { store: Store }) {
   const loop = useMemo(() => new Loop(dt => {
     const r = root.current, m = main.current, p = page.current;
     if (!r || !m || !p) return false;
-    const W = r.clientWidth;
-    let moving = seam.step(dt);
+    const W = r.clientWidth, H = r.clientHeight;
+    let moving = seam.step(dt, H);
     const w = Math.max(0, seam.w.x);
     const nowNarrow = w < 140;
     if (nowNarrow !== narrowRef.current) { narrowRef.current = nowNarrow; setNarrow(nowNarrow); }
     const I = chrome.inset;
-    // sidebar: its box follows the contents spring (a beat behind the seam); fades out as it closes
-    const sb = side.current;
-    if (sb) {
-      sb.style.width = `${Math.max(seam.contents.x, w > 100 ? SEAM.min : SEAM.rail)}px`;
-      sb.style.opacity = (Math.min(1, w / SEAM.rail) ** 2).toFixed(3);
-    }
     // web view: right of the sidebar; the host puts the page in this box, or the split's pages in their panes
     const a = w > 0.5 ? w + I : 0;
     m.style.width = `${W - I * 2}px`;
     p.style.left = `${a}px`;
     const lw = p.clientWidth, lh = p.clientHeight;
+    // the sidebar's string: the page's left edge (in the page's coordinates), its sections and the drawn seam follow
+    // its edge table (bow.ts)
+    const sideBow: Bow = { bend: seam.bend.x, gy: seam.gy - I, curve: 'seam' };
+    const sideEdges = paneEdges(lh, RADIUS, sideBow);
+    // sidebar: its box follows the contents spring (a beat behind the seam); fades out as it closes
+    const sb = side.current;
+    if (sb) {
+      sb.style.width = `${Math.max(seam.contents.x, w > 100 ? SEAM.min : SEAM.rail)}px`;
+      sb.style.opacity = (Math.min(1, w / SEAM.rail) ** 2).toFixed(3);
+      // every section rides the bowed string at its own height (the sidebar's top is the page's), never out of the
+      // sidebar's box
+      const sw = sb.clientWidth;
+      sb.querySelectorAll<HTMLElement>('[data-ride]').forEach(el => {
+        const ride = clamp(edgeAt(sideEdges.left, el.offsetTop + el.offsetHeight / 2), -el.offsetLeft, sw - el.offsetLeft - el.offsetWidth);
+        el.style.translate = `${ride.toFixed(2)}px 0`;
+      });
+    }
+    // the drawn string: the page's border, its light running a little way along the top and bottom
+    seamGroup.current?.setAttribute('transform', `translate(${I} ${I})`);
+    seamPath.current?.setAttribute('d', seam.clip(a, lh, RADIUS, sideBow.gy));
+    const tails = seamTails.current;
+    if (tails) {
+      const x0 = a + RADIUS, x1 = Math.min(lw + a - RADIUS, x0 + SEAM_TAIL);
+      tails.querySelectorAll('linearGradient').forEach(g => { g.setAttribute('x1', `${x0}`); g.setAttribute('x2', `${x1}`); });
+      tails.querySelectorAll('path').forEach((q, i) => q.setAttribute('d', `M${x0} ${i ? lh : 0}H${x1}`));
+    }
+    const gx = I + w + 4 + seam.bend.x;
+    if (pill.current) pill.current.style.transform = `translate(${gx.toFixed(2)}px, ${seam.gy.toFixed(2)}px) translate(-50%, -50%)`;
+    if (grab.current) grab.current.style.transform = `translateX(${(I + w + 4 - 10).toFixed(2)}px)`;
     let panes: ReturnType<Split['panes']> = [];
     if (view.current.shown) {
       moving = split.step(dt, lw, lh) || moving;
@@ -189,20 +278,39 @@ export function Chrome({ store }: { store: Store }) {
         if (pl) pl.style.transform = `translate(${(sm.x + sm.bend).toFixed(2)}px, ${sm.gy.toFixed(2)}px) translate(-50%, -50%)`;
       });
       const held = split.held >= 0 ? seams[split.held] : null;
-      p.querySelector('.wb-split-line')?.setAttribute('d', held ? stringLine(held.x, lh, 14, held) : '');
+      p.querySelector('.wb-split-line')?.setAttribute('d', held ? stringLine(held.x, lh, RADIUS, held) : '');
       const focus = panes.find(q => q.id === view.current.focus);
-      p.querySelector('.wb-split-ring')?.setAttribute('d', focus ? stringRect(focus.x0 - RING, focus.x1 + RING, lh + 2 * RING, 14 + RING) : '');
+      p.querySelector('.wb-split-ring')?.setAttribute('d', focus ? stringRect(focus.x0 - RING, focus.x1 + RING, lh + 2 * RING, RADIUS + RING) : '');
     }
+    // the outer pane takes the sidebar's string (the design's layoutSplit), so a bow bends the page itself: the host
+    // masks each page along its edges' tables; while any bows, BOTTOM draws the pages' ground (bowed the same) where a
+    // bulge leaves the page's box
+    const shapes = panes.length ? panes : [{ id: -1, x0: 0, x1: lw } as PaneRect];
+    shapes[0].L = sideBow;
+    const edges = shapes.map(q => paneEdges(lh, RADIUS, q.L, q.R));
+    const bowed = edges.some(e => e.left || e.right);
+    p.classList.toggle('wb-bowed', bowed);
+    // each page's ground in its own colour (the host's reply to layout.content)
+    bulge.current?.querySelectorAll('path').forEach((path, i) => {
+      const q = bowed ? shapes[i] : undefined;
+      path.setAttribute('d', q ? stringRect(a + q.x0, a + q.x1, lh, RADIUS, q.L, q.R) : '');
+      path.style.fill = grounds.current[i] ?? '';
+    });
     const content = box(p);
-    const report = { ...content, panes: panes.map(q => ({ row: q.id, rect: { ...content.rect, x: content.rect.x + q.x0, width: q.x1 - q.x0 }, radii: content.radii })) };
+    const report = {
+      ...content, ...sideEdges,
+      panes: panes.map((q, i) => ({ row: q.id, rect: { ...content.rect, x: content.rect.x + q.x0, width: q.x1 - q.x0 }, radii: content.radii, ...edges[i] })),
+    };
     const key = JSON.stringify(report);
-    if (key !== reported.current) { reported.current = key; request('layout.content', report); }
+    if (key !== reported.current) { reported.current = key; request<string[]>('layout.content', report).then(g => { grounds.current = g ?? []; }); }
     follow();
     if (moving) layer?.wake();
     return moving;
   }), []);
   useEffect(() => { loop.kick(); return () => loop.stop(); }, []);
-  useEffect(() => { seam.mode = s.sidebar; loop.kick(); }, [s.sidebar]);
+  // the store owns the mode and the width; the seam's springs follow them
+  useEffect(() => { seam.setMode(s.sidebar); loop.kick(); }, [s.sidebar]);
+  useEffect(() => { if (!seam.held) seam.saved = s.width; loop.kick(); }, [s.width]);
   // the design's: a Space's split is laid out afresh when the Space changes
   const spaceRef = useRef(s.space);
   useLayoutEffect(() => {
@@ -217,20 +325,33 @@ export function Chrome({ store }: { store: Store }) {
   }, []);
 
   const drag = useWindowDrag();
+  // @source seam-grab
+  // the seam: grab anywhere along it; the release settles the store's mode and width (the springs are this gesture's)
+  const local = (e: PointerEvent) => { const q = root.current!.getBoundingClientRect(); return { x: e.clientX - q.left, y: e.clientY - q.top }; };
+  const gDown = (e: PointerEvent) => { (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); const q = local(e); seam.grab(q.x, q.y, root.current!.clientHeight); setHeld(true); loop.kick(); };
+  const gMove = (e: PointerEvent) => { if (!seam.held) return; const q = local(e); seam.drag(q.x, q.y); };
+  const gUp = () => {
+    if (!seam.held) return;
+    const mode = seam.release(); setHeld(false); loop.kick();
+    act.sidebar(mode);
+    if (mode === 'extended') act.sidebarWidth(seam.saved);
+  };
+  const gKey = (e: KeyboardEvent) => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    e.preventDefault();
+    const dir = e.key === 'ArrowRight' ? 1 : -1;
+    if (s.sidebar === 'rail' && dir > 0) { act.sidebar('extended'); return; }
+    if (s.sidebar === 'extended' && dir < 0 && seam.saved <= SEAM.min) { act.sidebar('rail'); return; }
+    seam.saved = clamp(seam.saved + dir * 16, SEAM.min, SEAM.max); seam.bend.v += dir * 220; seam.gy = root.current!.clientHeight / 2;
+    act.sidebarWidth(seam.saved); loop.kick();
+  };
   // @source split-grab
-  const at = (e: PointerEvent) => { const r = page.current!.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+  const at = (e: PointerEvent) => { const q = page.current!.getBoundingClientRect(); return { x: e.clientX - q.left, y: e.clientY - q.top }; };
   const seams = shown && sp.split ? sp.split.ids.length - 1 : 0;
   // a held seam follows the pointer and lets go wherever the release lands (the capture may be lost to the page above)
   const letGo = () => { if (split.held < 0) return; split.release(); setHeldSeam(-1); loop.kick(); };
 
-  const openCommand = (mode: Command['mode']) => (from: { x: number; y: number }) => request('overlay.open', { command: { mode, from } });
-  const cycleSidebar = () => act.sidebar(s.sidebar === 'hidden' ? 'extended' : 'hidden');
   const compact = (narrow || rail) && !(hidden && !narrow);
-  /** A popover of TOP is open (or on its way): its button toggles it. */
-  const opened = (surface: string) => s.surfaces[surface] === 'Opening' || s.surfaces[surface] === 'Open';
-  const spacesOpen = opened('Spaces');
-
-  const { tab } = current(s);
   // the last pointer's kind sizes the chrome (the store's touch::InputKind): a finger while mouse-sized, a real mouse
   // while touch-sized
   useEffect(() => {
@@ -242,48 +363,16 @@ export function Chrome({ store }: { store: Store }) {
     addEventListener('pointermove', touched, true);
     return () => { removeEventListener('pointerdown', touched, true); removeEventListener('pointermove', touched, true); };
   }, []);
-  return <div class={`wb-chrome${hidden ? ' wb-hidden' : ''}`} ref={root} {...drag}>
+  return <div class={`wb-chrome${held ? ' wb-held' : ''}${hidden ? ' wb-hidden' : ''}`} ref={root} {...drag}>
     <div class="wb-frame-drag" data-drag="" aria-hidden="true" />
     <aside ref={side} class={`wb-side ${compact ? 'wb-side-rail' : ''}`} aria-label="Sidebar" inert={hidden}
-      // a sideways two-finger scroll switches the Space (the store's touch::SpaceSwipe); the input kind sizes the rows
+      // a sideways two-finger scroll switches the Space (the store's touch::SpaceSwipe)
       onWheel={e => { if (e.deltaX) swipe.add(e.deltaX, e.deltaY); }}>
-      <div class="wb-side-top" data-drag="">
-        <Lights />
-        {!compact && <div class="wb-nav">
-          <button class="wb-ib wb-press" aria-label={hidden ? 'Show sidebar' : 'Hide sidebar'} {...tipOf(0)} onClick={cycleSidebar}><Icon name="sidebar" /></button>
-          <button class="wb-ib wb-press" aria-label="Back" {...tipOf(1)} disabled={!tab?.back} onClick={act.back}><Icon name="back" /></button>
-          <button class="wb-ib wb-press" aria-label="Forward" {...tipOf(2)} disabled={!tab?.forward} onClick={act.forward}><Icon name="forward" /></button>
-          <button class="wb-ib wb-press" aria-label="Reload" {...tipOf(3)} onClick={act.reload}><Icon name="reload" /></button>
-        </div>}
-      </div>
-      {compact
-        ? <button class="wb-ib wb-rail-addr wb-press" aria-label="Search or type an address" {...tipOf(4)} onClick={e => { const r = e.currentTarget.getBoundingClientRect(); openCommand('here')({ x: r.right, y: r.top + r.height / 2 }); }}><Icon name="search" /></button>
-        : <Address s={s} onOpen={openCommand('here')} />}
-      {sp.essentials.length > 0 && <div class={`wb-favs${compact ? ' wb-favs-rail' : ''}`} style={{ ['--wb-accent' as string]: sp.accent }}>
-        {sp.essentials.map(t => <Fav key={t.id} tab={t} on={t.id === sp.active} onOpen={() => act.pick(store.get(), t.id)} />)}
-      </div>}
-      {!compact && <div class="wb-space-name">
-        <span key={sp.id} class="wb-in">{sp.name}</span>
-      </div>}
-      <div class="wb-tabs-wrap" onDblClick={e => { if (e.target === e.currentTarget) openCommand('new')({ x: e.clientX, y: e.clientY }); }}>
-        <TabList key={sp.id} items={sp.items} active={sp.active} rail={compact} touch={s.touch} accent={sp.accent} split={sp.split?.ids}
-          onPick={row => act.pick(store.get(), row)} onClose={act.close} onDrop={act.drop} onToggle={act.toggle}
-          onMenu={(target, at) => act.menu(store.get(), target, at)} onMute={act.mute} onRename={act.rename} renaming={s.renaming}
-          onHover={t => t === 'press' ? hoverOn.dismiss() : t ? hoverOn.row(t.id, t.el) : hoverOn.none()} />
-        <button class={`wb-newtab wb-press${compact ? ' wb-newtab-rail' : ''}`} onClick={e => { const r = e.currentTarget.getBoundingClientRect(); openCommand('new')({ x: r.left + 20, y: r.top + r.height / 2 }); }}>
-          <span class="wb-tab-icon"><Icon name="plus" size={15} stroke={2} /></span>{!compact && <span>New tab</span>}
-        </button>
-      </div>
-      <PipCard s={s} rail={compact} />
-      <div class={`wb-side-bottom${compact ? ' wb-side-bottom-rail' : ''}`}>
-        <SpaceSwitcher space={sp} open={spacesOpen} vertical={compact}
-          onToggle={el => spacesOpen ? request('overlay.close', { surface: 'Spaces' }) : request('overlay.open', { surface: 'Spaces', anchor: box(el).rect })} />
-        <Extensions vertical={compact} open={opened('Extensions')} />
-        <button class="wb-ib wb-press" aria-label="Settings" {...tipOf(5)} onClick={() => act.openSettings(store.get())}><Icon name="settings" /></button>
-      </div>
+      <SideBody store={store} compact={compact} />
     </aside>
 
     <div class="wb-main" ref={main}>
+      <svg class="wb-bulge" ref={bulge} aria-hidden="true">{Array.from({ length: SPLIT.maxPanes }, (_, i) => <path key={i} />)}</svg>
       <div class={`wb-main-in${shown ? ' wb-split' : ''}${heldSeam >= 0 ? ' wb-split-held' : ''}`} ref={page}
         onPointerMove={e => { if (split.held >= 0) { const q = at(e); split.drag(q.x, q.y); } }} onPointerUp={letGo} onPointerCancel={letGo}>
         {shown && <svg class="wb-split-svg" aria-hidden="true"><path class="wb-split-ring" style={{ stroke: sp.accent, translate: `0 ${-RING}px` }} /><path class="wb-split-line" /></svg>}
@@ -297,5 +386,22 @@ export function Chrome({ store }: { store: Store }) {
         </Fragment>)}
       </div>
     </div>
+
+    <svg class="wb-seam" aria-hidden="true" style={{ ['--wb-accent' as string]: sp.accent }}>
+      <g ref={seamGroup} transform={`translate(${chrome.inset} ${chrome.inset})`}>
+        <path ref={seamPath} />
+        <g ref={seamTails}>
+          <defs><linearGradient id="wb-seam-fade" gradientUnits="userSpaceOnUse" y1="0" y2="0"><stop offset="0" stop-opacity="1" /><stop offset="1" stop-opacity="0" /></linearGradient></defs>
+          <path style={{ stroke: 'url(#wb-seam-fade)' }} /><path style={{ stroke: 'url(#wb-seam-fade)' }} />
+        </g>
+      </g>
+    </svg>
+    <span class="wb-pill" ref={pill} aria-hidden="true"><i /></span>
+    {!hidden && <div class="wb-grab" ref={grab} role="separator" aria-orientation="vertical" aria-label="Resize sidebar. Narrow it to collapse to icons." tabIndex={0}
+      aria-valuemin={SEAM.min} aria-valuemax={SEAM.max} aria-valuenow={Math.round(s.width)}
+      onPointerDown={gDown} onPointerMove={gMove} onPointerUp={gUp} onPointerCancel={gUp} onKeyDown={gKey}
+      onDblClick={() => act.sidebar(s.sidebar === 'rail' ? 'extended' : 'rail')} />}
+    {/* the hidden sidebar peeks from the window's left edge: the store decides (SidebarPeek, sidebar-float.tsx) */}
+    {hidden && <div class="wb-peek-edge" aria-hidden="true" onPointerEnter={() => request('overlay.open', { surface: 'SidebarPeek' })} />}
   </div>;
 }

@@ -29,7 +29,7 @@ const cls = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).j
 /** The sidebar's icon buttons with a tooltip: what it says and the shortcut Chrome runs it on. A button's index here is
  *  its key in the store (notices.rs Hovered::Button). A new button is a row. */
 export const TIPS = [
-  { label: 'Toggle sidebar', keys: '' },
+  { label: 'Toggle sidebar', keys: 'Ctrl+S' },
   { label: 'Back', keys: 'Alt+Left' },
   { label: 'Forward', keys: 'Alt+Right' },
   { label: 'Reload', keys: 'Ctrl+R' },

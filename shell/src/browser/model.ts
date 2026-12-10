@@ -280,6 +280,8 @@ export const act = {
   /** A little window's page into the window last active (the design's "open in wubble"). */
   adopt: () => request('little.adopt'),
   sidebar: (mode: SidebarMode) => dispatch({ type: 'SetSidebarMode', mode: mode[0].toUpperCase() + mode.slice(1) }),
+  /** The extended sidebar's width, px (the seam's release, its keys); the store takes whole px). */
+  sidebarWidth: (width: number) => dispatch({ type: 'SetSidebarWidth', width: Math.round(width) }),
   /** Typed text: an address, or a search with the default engine (the host decides), in the bar's mode. */
   open: (url: string, mode: Command['mode']) => request('tab.navigate', { url, mode: OPEN[mode] }),
   /** Settings is one tab, like a real browser: go to it if it's open, otherwise open it. */
