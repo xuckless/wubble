@@ -54,7 +54,7 @@ class Watch {
 };
 
 // Replies on the caller's sequence whether another wubble than the running one is installed (a package manager or the
-// installer put it there). Per platform: updates_linux.cc, updates_win.cc.
+// installer put it there). Per platform: updates_linux.cc, updates_mac.cc, updates_win.cc.
 void CheckReplaced(base::OnceCallback<void(bool)> reply);
 
 }  // namespace wubble::updates
