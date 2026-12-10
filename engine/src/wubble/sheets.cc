@@ -21,19 +21,30 @@
 #include "base/strings/utf_string_conversions.h"
 #include "base/task/sequenced_task_runner.h"
 #include "base/types/optional_util.h"
+#include "chrome/browser/bookmarks/bookmark_model_factory.h"
 #include "chrome/browser/extensions/extension_install_prompt.h"
 #include "chrome/browser/extensions/extension_install_prompt_show_params.h"
 #include "chrome/browser/external_protocol/external_protocol_handler.h"
 #include "chrome/browser/profiles/profile.h"
+#include "chrome/browser/ui/bookmarks/bookmark_stats.h"
+#include "chrome/browser/ui/bookmarks/bookmark_utils.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
 #include "chrome/browser/ui/login/login_handler.h"
+#include "chrome/browser/ui/tabs/tab_strip_model.h"
 #include "chrome/common/pref_names.h"
+#include "components/bookmarks/browser/bookmark_client.h"
+#include "components/bookmarks/browser/bookmark_model.h"
+#include "components/bookmarks/browser/bookmark_node.h"
+#include "components/bookmarks/browser/bookmark_utils.h"
+#include "components/bookmarks/common/bookmark_metrics.h"
+#include "components/bookmarks/common/bookmark_pref_names.h"
 #include "components/javascript_dialogs/app_modal_dialog_controller.h"
 #include "components/javascript_dialogs/app_modal_dialog_view.h"
 #include "components/javascript_dialogs/tab_modal_dialog_view.h"
 #include "components/prefs/pref_service.h"
 #include "components/tabs/public/tab_interface.h"
 #include "components/url_formatter/elide_url.h"
+#include "content/public/browser/page.h"
 #include "content/public/browser/visibility.h"
 #include "content/public/browser/weak_document_ptr.h"
 #include "content/public/browser/web_contents.h"
@@ -62,6 +73,9 @@ struct Reply {
   std::u16string username;
   std::u16string password;
   bool remember = false;
+  // The bookmark sheet's: the folder picked (its id), and Remove bookmark.
+  int64_t folder = -1;
+  bool remove = false;
 };
 
 // A page's question in a window's sheet: what asked waits here until the store answers it (Answer), or goes first
@@ -405,6 +419,75 @@ WubbleHostView* InstallWindow(ExtensionInstallPromptShowParams& params) {
   return last && last->browser() ? last : nullptr;
 }
 
+
+// ----- a page's bookmark (0.6.6's bookmark sheet, on Chrome's bookmark model): Ctrl+D and the address field's star.
+// The sheet's answer is what Chrome's bubble did on its close (BookmarkBubbleView): Save adds the page or changes its
+// bookmark's name and folder, Remove removes every bookmark of the page; Cancel and the page going leave things as
+// they were.
+class Bookmark final : public Pending {
+ public:
+  Bookmark(content::WebContents* page, GURL url, std::u16string title)
+      : Pending(page), url_(std::move(url)), title_(std::move(title)) {}
+
+  // Pending:
+  void Answer(bool allow) override {
+    content::WebContents* page = web_contents();
+    bookmarks::BookmarkModel* model =
+        page ? BookmarkModelFactory::GetForBrowserContext(page->GetBrowserContext()) : nullptr;
+    if (!model || !model->loaded()) {
+      return;
+    }
+    if (reply.remove) {
+      bookmarks::RemoveAllBookmarks(model, url_, FROM_HERE);
+      return;
+    }
+    if (!allow) {
+      return;
+    }
+    const bookmarks::BookmarkNode* chosen = bookmarks::GetBookmarkNodeByID(model, reply.folder);
+    const bookmarks::BookmarkNode* parent =
+        chosen && bookmarks::PruneFoldersForDisplay(model, chosen) ? chosen
+                                                                   : bookmarks::GetParentForNewNodes(model, url_);
+    const std::u16string name = reply.text.empty() ? title_ : reply.text;
+    if (const bookmarks::BookmarkNode* bookmark = model->GetMostRecentlyAddedUserNodeForURL(url_)) {
+      if (bookmark->GetTitle() != name) {
+        model->SetTitle(bookmark, name, bookmarks::metrics::BookmarkEditSource::kUser);
+      }
+      if (bookmark->parent() != parent) {
+        model->Move(bookmark, parent, parent->children().size());
+      }
+      return;
+    }
+    model->AddURL(parent, parent->children().size(), name, url_, nullptr, std::nullopt, std::nullopt,
+                  /*added_by_user=*/true);
+    RecordBookmarksAdded(Profile::FromBrowserContext(page->GetBrowserContext()));
+  }
+
+ private:
+  // content::WebContentsObserver: a new page, or this one hidden (another row shown), is not what was asked about.
+  void PrimaryPageChanged(content::Page&) override { Gone(id); }
+  void OnVisibilityChanged(content::Visibility visibility) override {
+    if (visibility == content::Visibility::HIDDEN) {
+      Gone(id);
+    }
+  }
+
+  const GURL url_;
+  const std::u16string title_;
+};
+
+// Chrome's folders the sheet offers (visible, not managed: PruneFoldersForDisplay), flattened in the tree's order.
+void AddFolders(const bookmarks::BookmarkModel* model, const bookmarks::BookmarkNode* node, int depth,
+                base::ListValue& out) {
+  for (const auto& child : node->children()) {
+    if (child->is_folder() && bookmarks::PruneFoldersForDisplay(model, child.get())) {
+      out.Append(base::DictValue().Set("id", static_cast<double>(child->id())).Set("label", child->GetTitle()).Set(
+          "depth", depth));
+      AddFolders(model, child.get(), depth + 1, out);
+    }
+  }
+}
+
 }  // namespace
 
 void Start() {
@@ -556,8 +639,43 @@ void Give(int64_t ask, const base::DictValue& reply) {
     const std::string* value = reply.FindString(key);
     return value ? base::UTF8ToUTF16(*value) : std::u16string();
   };
-  pending->second->reply = {text("text"), text("username"), text("password"),
-                            reply.FindBool("remember").value_or(false)};
+  pending->second->reply = {text("text"),
+                            text("username"),
+                            text("password"),
+                            reply.FindBool("remember").value_or(false),
+                            static_cast<int64_t>(reply.FindDouble("folder").value_or(-1)),
+                            reply.FindBool("remove").value_or(false)};
+}
+
+void AskBookmark(WubbleHostView& window) {
+  BrowserWindowInterface* browser = window.browser();
+  content::WebContents* page = browser ? browser->GetTabStripModel()->GetActiveWebContents() : nullptr;
+  bookmarks::BookmarkModel* model = page ? BookmarkModelFactory::GetForBrowserContext(page->GetBrowserContext()) : nullptr;
+  GURL url;
+  std::u16string title;
+  // As Chrome's star: nothing before the model is loaded, nothing for a page it does not bookmark, nothing while a
+  // policy keeps the bookmarks as they are.
+  if (!model || !model->loaded() || !chrome::GetURLAndTitleToBookmark(page, &url, &title) ||
+      !browser->GetProfile()->GetPrefs()->GetBoolean(bookmarks::prefs::kEditBookmarksEnabled)) {
+    return;
+  }
+  const bookmarks::BookmarkNode* bookmark = model->GetMostRecentlyAddedUserNodeForURL(url);
+  base::ListValue folders;
+  AddFolders(model, model->root_node(), 0, folders);
+  const bookmarks::BookmarkNode* parent = bookmark ? bookmark->parent() : bookmarks::GetParentForNewNodes(model, url);
+  Ask(window,
+      base::DictValue()
+          .Set("title", bookmark ? "Edit bookmark" : "Add bookmark")
+          .Set("accept", "Save")
+          .Set("cancel", "Cancel")
+          .Set("enter", true)
+          .Set("field", base::DictValue().Set(
+                            "Bookmark", base::DictValue()
+                                            .Set("name", bookmark ? bookmark->GetTitle() : title)
+                                            .Set("folder", static_cast<double>(parent->id()))
+                                            .Set("folders", std::move(folders))
+                                            .Set("can_remove", bookmark != nullptr))),
+      std::make_unique<Bookmark>(page, std::move(url), std::move(title)));
 }
 
 void Answer(int64_t ask, bool allow) {

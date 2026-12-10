@@ -139,6 +139,10 @@ extern void (*g_wubble_devtools)(content::WebContents* inspected);
 // info, permission prompts, the zoom bubble), and their arrow (written to `arrow`), or null for Chrome's own anchor (no
 // host, no address field on screen). Defined in chrome/browser/ui/views/bubble_anchor_util_views.cc.
 extern views::View* (*g_wubble_site_anchor)(const BrowserWindowInterface* browser, views::BubbleBorder::Arrow* arrow);
+// Chrome's toolbar bubbles (engine/patches/page-anchor.patch): the view at the top right corner of the page in `browser`'s
+// window, where every bubble Chrome hangs from its toolbar or location bar hangs instead (a login, translate, cookie
+// controls, a page action's), or null for Chrome's own. Defined in chrome/browser/ui/views/toolbar/toolbar_view.cc.
+extern views::View* (*g_wubble_page_anchor)(const BrowserWindowInterface* browser);
 // The host's view showing `contents`, where Chrome puts its sad tab when the page's renderer dies, or null. Defined in
 // chrome/browser/ui/sad_tab_controller.cc.
 extern views::WebView* (*g_wubble_page_view)(const content::WebContents* contents);

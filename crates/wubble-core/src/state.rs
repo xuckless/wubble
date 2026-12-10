@@ -619,6 +619,24 @@ pub enum Field {
     Text { text: String },
     /// A username and a password (HTTP authentication).
     SignIn,
+    /// A bookmark's name and folder (0.6.6's bookmark sheet): `folders` is Chrome's folder tree flattened, `folder` the
+    /// chosen one's id, `can_remove` set when the page is bookmarked already. Names and folders only, never a page's
+    /// content.
+    Bookmark {
+        name: String,
+        folder: i64,
+        folders: Vec<FolderChoice>,
+        can_remove: bool,
+    },
+}
+
+/// A folder the bookmark sheet offers, in the tree's order: `depth` is its indent.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct FolderChoice {
+    pub id: i64,
+    pub label: String,
+    pub depth: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]

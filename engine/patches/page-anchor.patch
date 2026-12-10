@@ -1,0 +1,52 @@
+Chrome's toolbar bubbles in the windows wubble draws. wubble's host hides Chrome's toolbar and location bar under its own
+views (//wubble/host_view.h), so a bubble Chrome hangs from them would land on views nobody sees: a login's manage and
+auto sign-in bubbles, translate, cookie controls, the QR code, send tab to self, file system access, memory saver, the
+sharing hub, a page action's bubble, and the bookmark bubble when it is not wubble's sheet. They all ask the toolbar for
+their anchor: ToolbarView::GetBubbleAnchor, or GetPageActionBubbleAnchor for a page action's. g_wubble_page_anchor
+(//wubble/hooks.h) gives them one view at the top right corner of the page, so they sit inside the page, under the bar,
+where an extension's popup does when its button is not on screen. The bubbles are otherwise Chrome's, with the skin the
+native-* patches give them. The hook is null outside the host (and --wubble-stock), and Chrome is stock.
+--- a/chrome/browser/ui/views/toolbar/toolbar_view.cc
++++ b/chrome/browser/ui/views/toolbar/toolbar_view.cc
+@@ -178,6 +178,7 @@
+ #include "ui/views/view_utils.h"
+ #include "ui/views/widget/tooltip_manager.h"
+ #include "ui/views/widget/widget.h"
++#include "wubble/hooks.h"  // nogncheck
+ 
+ #if defined(USE_AURA)
+ #include <array>
+@@ -194,6 +195,9 @@
+                              kActionItemEngagedIndicatorStyleKey,
+                              ActionItemEngagedIndicatorStyle::kUnderline)
+ 
++views::View* (*g_wubble_page_anchor)(const BrowserWindowInterface* browser) =
++    nullptr;
++
+ namespace {
+ 
+ constexpr int kPreferredCompactWidth = 350;
+@@ -2403,6 +2407,12 @@
+ 
+ views::BubbleAnchor ToolbarView::GetBubbleAnchor(
+     std::optional<actions::ActionId> action_id) {
++  // wubble: the toolbar is hidden under the host; a bubble of the page (a
++  // bookmark, a login, a translation) hangs from the page's top right.
++  if (views::View* const wubble_anchor =
++          g_wubble_page_anchor ? g_wubble_page_anchor(browser_) : nullptr) {
++    return views::BubbleAnchor(wubble_anchor);
++  }
+   // If a pinned toolbar actions button exists for the action_id, return that.
+   if (pinned_toolbar_actions_ && action_id.has_value() &&
+       pinned_toolbar_actions_->IsActionPinnedOrPoppedOut(action_id.value())) {
+@@ -2435,6 +2445,10 @@
+ 
+ views::BubbleAnchor ToolbarView::GetPageActionBubbleAnchor(
+     actions::ActionId action_id) {
++  if (views::View* const wubble_anchor =
++          g_wubble_page_anchor ? g_wubble_page_anchor(browser_) : nullptr) {
++    return views::BubbleAnchor(wubble_anchor);
++  }
+   page_actions::PageActionViewInterface* view =
+       GetPageActionViewInterface(action_id);
+   if (view) {

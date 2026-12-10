@@ -183,6 +183,9 @@ class WubbleHostView : public views::View,
   // of the shell's address field, as the shell last gave it), and their arrow; null while the address field is not on
   // screen (the sidebar hidden, a page fullscreen) or in a window without one.
   views::View* SiteAnchor(views::BubbleBorder::Arrow* arrow) const;
+  // The view at the page's top right corner, where Chrome's toolbar bubbles hang from (g_wubble_page_anchor); its arrow
+  // is the bubble's own (top right).
+  views::View* PageAnchor() const;
   // The `state` event: {window, state}, the store's state and which window this is.
   base::Value StateEvent() const;
   void Emit(std::string_view topic, const base::Value& payload);
@@ -297,6 +300,7 @@ class WubbleHostView : public views::View,
   raw_ptr<views::View> anchor_ = nullptr;
   // Under BOTTOM, on the address field's site icon (anchor.site): Chrome's location-icon bubbles anchor here.
   raw_ptr<views::View> site_ = nullptr;
+  raw_ptr<views::View> corner_ = nullptr;
   // The page's rect and corners as the shell reports them (layout.content), and the split's panes in it, by row
   // (empty without a split).
   Pane content_;

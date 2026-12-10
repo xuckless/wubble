@@ -530,6 +530,8 @@ WubbleHostView::WubbleHostView(BrowserWindowInterface* browser, BrowserView* bro
   anchor_->SetCanProcessEventsWithinSubtree(false);
   site_ = AddChildView(std::make_unique<views::View>());
   site_->SetCanProcessEventsWithinSubtree(false);
+  corner_ = AddChildView(std::make_unique<views::View>());
+  corner_->SetCanProcessEventsWithinSubtree(false);
   surfaces_[kBottom] = AddSurface(kAbyss, kind_ == Kind::kLittle ? kLittleUrl : kShellUrl);
   viewports_.push_back(AddChildView(std::make_unique<ViewportView>()));
   glass_ = AddChildView(std::make_unique<GlassView>());
@@ -688,7 +690,7 @@ Result WubbleHostView::Call(std::string_view op, const base::DictValue& args) {
       {"tab.stop", IDC_STOP},
       // the command bar's rows for what Chrome keeps in its hidden app menu and accelerators (shell/src/browser/command.tsx
       // CHROME): a command its state disables does nothing, as in the menu
-      // also the address pill's star: Chrome's bookmark bubble (adds the page, or edits its bookmark)
+      // also the address pill's star: the bookmark sheet (Command takes the command)
       {"cmd.bookmark", IDC_BOOKMARK_THIS_TAB},
       {"cmd.cast", IDC_ROUTE_MEDIA},
       {"cmd.caret", IDC_CARET_BROWSING_TOGGLE},
@@ -1570,6 +1572,13 @@ views::View* WubbleHostView::SiteAnchor(views::BubbleBorder::Arrow* arrow) const
   return !site_->bounds().IsEmpty() && surfaces_[kBottom]->GetVisible() ? site_.get() : nullptr;
 }
 
+views::View* WubbleHostView::PageAnchor() const {
+  // Where the page is now (the sidebar's width, a split, a docked pane move it): the corner of its box.
+  const gfx::Rect page = PageBox();
+  corner_->SetBoundsRect(gfx::Rect(page.right() - 1, page.y(), 1, 1));
+  return corner_;
+}
+
 // static
 views::WebView* WubbleHostView::PageViewOf(const content::WebContents* contents) {
   for (WubbleHostView* host : Hosts()) {
@@ -2366,6 +2375,8 @@ bool WubbleHostView::Command(int id) {
     int region;
     // an action of the store with only {window, now} (Action::QuitPressed)
     std::string_view action;
+    // a question for the sheet
+    void (*ask)(WubbleHostView& window) = nullptr;
   };
   static constexpr Taken kTaken[] = {
       {IDC_NEW_TAB, false, "new"},
@@ -2413,6 +2424,8 @@ bool WubbleHostView::Command(int id) {
       // EF_ALTGR_DOWN alone (ui::KeyEvent::InitializeNative, PlatformKeyMap::DomKeyFromKeyboardCode), which none of
       // kToolKeys' Ctrl+Alt keys (Reader, the Spaces, the sidebar) match.
       {IDC_FOCUS_MENU_BAR, true},
+      // Ctrl+D and the address field's star: 0.6.6's bookmark sheet, not Chrome's bubble (which hangs from the toolbar).
+      {IDC_BOOKMARK_THIS_TAB, false, {}, {}, {}, {}, 0, {}, &sheets::AskBookmark},
   };
   const auto* row = std::ranges::find(kTaken, id, &Taken::command);
   const bool fullscreen = GetWidget() && GetWidget()->IsFullscreen();
@@ -2426,6 +2439,10 @@ bool WubbleHostView::Command(int id) {
       Hold();
     }
     UseTool(row->tool);
+    return true;
+  }
+  if (row->ask) {
+    row->ask(*this);
     return true;
   }
   if (!row->action.empty()) {
