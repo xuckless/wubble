@@ -8,6 +8,28 @@
 .wb-sp-sw { width: var(--wb-controlSm); height: var(--wb-controlSm); padding: 0; border-radius: 999px; border: 2px solid transparent; cursor: pointer; }
 .wb-sp-sw[aria-checked=true] { border-color: var(--wb-ink); }
 .wb-sp-sw:focus-visible { outline: 2px solid var(--wb-ink); outline-offset: 2px; }
+/* the tint's strength and the grain: a label, the slider, its per cent */
+.wb-sp-amount { display: flex; align-items: center; gap: var(--wb-s-4); font-size: var(--wb-t-body); color: var(--wb-mist); }
+.wb-sp-amount input { flex: 1; min-width: 0; accent-color: var(--tp-accent, var(--wb-sky)); }
+.wb-sp-amount output { width: 4ch; text-align: right; font-variant-numeric: tabular-nums; }
+.wb-sp-more { display: flex; align-items: center; gap: var(--wb-s-4); min-height: var(--wb-control); padding: 0 var(--wb-s-4); border: 0; border-radius: var(--wb-r-md); background: transparent; color: var(--wb-mist); font: inherit; font-size: var(--wb-t-body); text-align: left; cursor: pointer; }
+.wb-sp-more span { flex: 1; }
+.wb-sp-more:hover { color: var(--wb-ink); background: rgb(255 255 255 / .05); }
+.wb-sp-more svg:last-child { transition: transform .16s var(--wb-ease-out); }
+.wb-sp-more svg.open { transform: rotate(180deg); }
+.wb-sp-custom { display: flex; flex-direction: column; align-items: center; gap: var(--wb-s-4); }
+.wb-sp-custom .wb-sp-amount { align-self: stretch; }
+/* the field: hues around (from the right, clockwise: palette.rs handle), dark at the centre as a dark Space is */
+.wb-sp-field { position: relative; width: var(--wb-field); height: var(--wb-field); border-radius: 50%; touch-action: none; cursor: crosshair;
+  background: radial-gradient(closest-side, #050505, transparent),
+    conic-gradient(from 90deg, hsl(0 80% 42%), hsl(60 80% 42%), hsl(120 80% 42%), hsl(180 80% 42%), hsl(240 80% 42%), hsl(300 80% 42%), hsl(360 80% 42%)); }
+.wb-sp-handle { position: absolute; width: var(--wb-controlSm); height: var(--wb-controlSm); margin: calc(var(--wb-controlSm) / -2) 0 0 calc(var(--wb-controlSm) / -2); padding: 0;
+  border: 2px solid rgb(255 255 255 / .7); border-radius: 50%; box-shadow: 0 1px 3px rgb(0 0 0 / .5); cursor: grab; }
+.wb-sp-handle:not(.first) { transform: scale(.75); }
+.wb-sp-handle:focus-visible { outline: 2px solid var(--wb-ink); outline-offset: 2px; }
+.wb-sp-harmony { display: flex; align-self: stretch; gap: var(--wb-s-2); padding: var(--wb-s-2); border-radius: var(--wb-r-md); background: rgb(255 255 255 / .05); }
+.wb-sp-harmony button { flex: 1; min-height: var(--wb-controlSm); padding: 0; border: 0; border-radius: var(--wb-r-sm); background: transparent; color: var(--wb-mist); font: inherit; font-size: var(--wb-t-label); cursor: pointer; }
+.wb-sp-harmony button[aria-checked=true] { color: var(--wb-ink); background: rgb(255 255 255 / .1); }
 .wb-sp-del { display: flex; align-items: center; gap: var(--wb-s-4); min-height: var(--wb-row); padding: 0 var(--wb-s-4); border: 0; border-radius: var(--wb-r-md); background: transparent; color: var(--wb-mist); font: inherit; font-size: var(--wb-t-body); text-align: left; cursor: pointer; }
 .wb-sp-del svg { flex: none; }
 .wb-sp-del:hover:not(:disabled), .wb-sp-del.asked { color: var(--wb-coral); background: rgb(255 255 255 / .05); }

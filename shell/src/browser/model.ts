@@ -25,6 +25,7 @@ import type { Finding } from './find-bar';
 import type { BoostDraft } from './boost-panel';
 import type { Drag } from './tab-drag';
 import type { Indicator, Prompting } from './prompt';
+import type { ThemeEdit } from './space-edit';
 
 /* wubble-core's state as serde writes it (crates/wubble-core/src/state.rs), the parts the shell reads. */
 export type Node = { Row: number } | { Folder: number };
@@ -448,11 +449,12 @@ export const act = {
   newSpace(s: State) {
     return dispatch({ type: 'CreateSpace', window: s.window });
   },
-  /** A Space's menu: rename, icon, colour (the store derives the dyes), delete with its tabs (the store keeps the last). */
+  /** A Space's menu: rename, icon, its look (the store derives the dyes: theme.rs Edit), delete with its tabs (the store
+   *  keeps the last). */
   spaceOps: (id: number) => ({
     rename: (name: string) => dispatch({ type: 'RenameSpace', space: id, name }),
     icon: (icon: string) => dispatch({ type: 'SetSpaceIcon', space: id, icon }),
-    tint: (accent: string) => dispatch({ type: 'SetSpaceTheme', space: id, theme: { accent } }),
+    edit: (edit: ThemeEdit) => dispatch({ type: 'EditSpaceTheme', space: id, edit }),
     remove: () => dispatch({ type: 'DeleteSpace', space: id }),
   }),
   /** The selected row to the end of the pinned list, or back to the top of the unpinned rows. */

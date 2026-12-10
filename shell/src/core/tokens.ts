@@ -58,6 +58,7 @@ export const size = {
   panel: phi(13),       // 296: a side panel's width (the Boost editor)
   sheet: phi(14),       // 377: a sheet's width
   command: phi(15),     // 479: the command bar's width
+  field: phi(10),       // 144: the Space colour editor's field
 } as const;
 /** Icon strokes: one width for every icon (lucide's 24 grid). */
 export const stroke = 1.75;
