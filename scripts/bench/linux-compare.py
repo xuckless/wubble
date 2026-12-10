@@ -1,22 +1,28 @@
 #!/usr/bin/env python3
-"""wubble against Firefox on Linux, state by state: the Mac harness's states
-(scripts/mac-checks on branch mac-checks) on the invisible display. Hand run only.
+"""wubble against another browser on Linux (Firefox, or a Chromium build such as wubble's Helium-based
+base), state by state: the Mac harness's states (scripts/mac-checks on branch mac-checks) on the
+invisible display. Hand run only.
 
     WUBBLE_HEADLESS_SIZE=1360x880@300 ~/Dev/wubble/.local/bin/run.sh timeout 900 scripts/headless.sh \\
-      python3 scripts/bench/linux-vs-firefox.py --wubble target/release/wubble
+      python3 scripts/bench/linux-compare.py --wubble target/release/wubble [--against chromium=PATH]
+    ... python3 scripts/bench/linux-compare.py --engine out/Default/wubble   # the Chromium-based wubble's gate:
+                                                    # hosted (the //wubble window host) against --wubble-stock
 
 States: a still page (idle), a page asking for every frame (animation: the rate each browser
 draws at), a looping 1080p60 VP9 video, the video under the find bar and under
-the command bar (Firefox: its find bar, its address bar), scrolling a long page (wheel notches),
+the command bar (Firefox and Chromium: the find bar, the address bar), scrolling a long page (wheel notches),
 typing into a textarea. Each runs `--seconds` (default 20) in a fresh launch of each browser on a
 throwaway profile, after the page reports it loaded and `--warmup` seconds more; wubble runs
-with WUBBLE_TRACE=1 only under --trace, Firefox with telemetry, updates and every Mozilla service off (user.js).
+with WUBBLE_TRACE=1 only under --trace, Firefox with telemetry, updates and every Mozilla service off (user.js),
+Chromium with no first run and autoplay allowed.
 
 Input: mutter's RemoteDesktop on the headless display's own bus (found through its mutter
 process; never the desktop's), a virtual keyboard and pointer that reach Wayland windows
 (xdotool would reach only X11 ones). It needs python3-gobject, as headless.sh does.
 
-Once a second: CPU % of one core per process group of the browser's tree (main, GPU process,
+Once a second: the tree's user-space instructions (each launch runs under `perf stat -e
+instructions:u -I 1000`, which counts every process the browser forks, sandboxed ones included;
+the roadmap's zero-overhead measure), CPU % of one core per process group of the browser's tree (main, GPU process,
 renderer/content, other) from /proc, the tree's RSS and PSS, the GPU (nvidia-smi: whole-GPU
 busy and board power, the tree's own SM % from pmon where the driver gives it; else sysfs
 gpu_busy_percent) and package power (powercap RAPL, where energy_uj is readable). From wubble's
@@ -25,7 +31,7 @@ From the pages: video frames decoded and dropped, how far the page scrolled, how
 arrived, whether the find and command keys took the page's focus.
 
 Results go to --out (default ~/Dev/wubble/.local/bench/<time>/): samples.csv (one row a second),
-results.md (per state, wubble against Firefox: median and p90, verdict), logs/. Nothing is
+results.md (per state, wubble against the other browser: median and p90, verdict), logs/. Nothing is
 asserted: numbers for docs/measurements.md. Standard library only.
 """
 import argparse
@@ -51,8 +57,7 @@ HERE = Path(__file__).resolve().parent
 TICK = os.sysconf("SC_CLK_TCK")
 KINDS = ("main", "gpu", "renderer", "other")
 # headless.sh's virtual monitor, WxH or WxH@R (mutter's --virtual-monitor)
-_W, _H, _R = re.fullmatch(r"(\d+)x(\d+)(?:@(\d+))?", os.environ.get("WUBBLE_HEADLESS_SIZE", "1360x880")).groups()
-SIZE, HZ = (int(_W), int(_H)), int(_R or 60)
+SIZE, HZ = common.SIZE, common.HZ
 
 # --- the fixture pages; each says when it loaded and what it saw, through `/log`
 HEAD = """<!doctype html><meta charset=utf-8><title>%s</title><style>body{margin:24px;font:16px sans-serif;background:#f4f4f4}</style>
@@ -89,8 +94,10 @@ STATES = {
     "idle": ("still", {}, None),
     "animation": ("anim", {}, None),
     "video": ("video", {}, None),
-    "video+find": ("video", {"wubble": "ctrl+f", "firefox": "ctrl+f"}, None),
-    "video+command": ("video", {"wubble": "ctrl+k", "firefox": "ctrl+l"}, None),
+    "video+find": ("video", {"wubble": "ctrl+f", "firefox": "ctrl+f", "chromium": "ctrl+f", "hosted": "ctrl+f",
+                             "stock": "ctrl+f"}, None),
+    "video+command": ("video", {"wubble": "ctrl+k", "firefox": "ctrl+l", "chromium": "ctrl+l", "hosted": "ctrl+k",
+                                "stock": "ctrl+l"}, None),
     "scroll": ("long", {}, "scroll"),
     "typing": ("type", {}, "type"),
 }
@@ -145,14 +152,39 @@ FIREFOX_PREFS = {
 }
 
 # --- the browsers: command, environment, process groups (matched on comm, then the command line)
+# Chromium's tree, wubble's (CEF) included: the zygote's children keep its command line; the GPU
+# process has GpuWatchdog, a renderer (the sandboxed zygote's) the child IO thread a zygote lacks.
+CHROMIUM_KINDS = (("gpu", ("--type=gpu-process",)), ("gpu", ("GpuWatchdog",)), ("renderer", ("--type=renderer",)),
+                  ("renderer", ("--type=zygote", "Chrome_ChildIOT")))
+def chromium(binary, prof, url, size, *flags):
+    return [binary, f"--user-data-dir={prof}", "--no-first-run", "--no-default-browser-check", f"--window-size={size}",
+            "--autoplay-policy=no-user-gesture-required", "--password-store=basic", *flags, url]
+
+
 BROWSERS = {
     "wubble": {
         "cmd": lambda b, prof, url: [b, "--profile", prof, url],
         "env": {},  # WUBBLE_TRACE=1 only with --trace
-        # the zygote's children keep its command line: the GPU process has GpuWatchdog, a
-        # renderer (the sandboxed zygote's) the child IO thread a zygote itself lacks
-        "kinds": (("gpu", ("--type=gpu-process",)), ("gpu", ("GpuWatchdog",)), ("renderer", ("--type=renderer",)),
-                  ("renderer", ("--type=zygote", "Chrome_ChildIOT"))),
+        "kinds": CHROMIUM_KINDS,
+    },
+    "chromium": {
+        # wubble's first window is 1280x800 (kit derived.slint), so Chromium's is too
+        "cmd": lambda b, prof, url: chromium(b, prof, url, "1280,800"),
+        "env": {},
+        "kinds": CHROMIUM_KINDS,
+    },
+    # The Chromium-based wubble against itself with --wubble-stock (stock Chrome's window). 1200x760: a borderless
+    # window of 80 % of the display's area or more is maximized by mutter as it maps, and Chromium 159 then never
+    # draws on the headless display (stock too).
+    "hosted": {
+        "cmd": lambda b, prof, url: chromium(b, prof, url, "1200,760"),
+        "env": {},
+        "kinds": CHROMIUM_KINDS,
+    },
+    "stock": {
+        "cmd": lambda b, prof, url: chromium(b, prof, url, "1200,760", "--wubble-stock"),
+        "env": {},
+        "kinds": CHROMIUM_KINDS,
     },
     "firefox": {
         # wubble's first window is 1280x800 (kit derived.slint), so Firefox's is too
@@ -164,74 +196,6 @@ BROWSERS = {
         "prefs": FIREFOX_PREFS,
     },
 }
-
-# The seat: a RemoteDesktop session on the headless mutter's bus; ops come one per line on stdin.
-SEAT = r"""
-import sys
-from gi.repository import Gio, GLib
-bus = Gio.DBusConnection.new_for_address_sync(sys.argv[1],
-    Gio.DBusConnectionFlags.AUTHENTICATION_CLIENT | Gio.DBusConnectionFlags.MESSAGE_BUS_CONNECTION, None, None)
-RD = "org.gnome.Mutter.RemoteDesktop"
-def call(path, iface, method, sig=None, args=(), reply=None):
-    return bus.call_sync(RD, path, iface, method, GLib.Variant(sig, args) if sig else None,
-                         GLib.VariantType(reply) if reply else None, 0, 5000, None)
-session = call("/org/gnome/Mutter/RemoteDesktop", RD, "CreateSession", reply="(o)").unpack()[0]
-S = RD + ".Session"
-call(session, S, "Start")
-OPS = {
-    "key": ("NotifyKeyboardKeysym", "(ub)", lambda a: (int(a[0]), a[1] == "1")),
-    "wheel": ("NotifyPointerAxisDiscrete", "(ui)", lambda a: (0, int(a[0]))),
-    "move": ("NotifyPointerMotionRelative", "(dd)", lambda a: (float(a[0]), float(a[1]))),
-    "button": ("NotifyPointerButton", "(ib)", lambda a: (int(a[0]), a[1] == "1")),
-}
-for line in sys.stdin:
-    op, *a = line.split()
-    method, sig, conv = OPS[op]
-    call(session, S, method, sig, conv(a))
-call(session, S, "Stop")
-"""
-KEYSYMS = {"ctrl": 0xFFE3, "shift": 0xFFE1, "alt": 0xFFE9, "escape": 0xFF1B, "\n": 0xFF0D}
-BTN_LEFT = 0x110
-
-
-class Seat:
-    def __init__(self):
-        name = os.environ.get("WAYLAND_DISPLAY", "")
-        if not name.startswith("wubble-headless-"):
-            sys.exit("linux-vs-firefox: run it inside scripts/headless.sh (see --help)")
-        self.p = subprocess.Popen(["python3", "-I", "-c", SEAT, self.bus(name)], stdin=subprocess.PIPE, text=True)
-        self.send(("move", -10000, -10000), ("move", SIZE[0] // 2, SIZE[1] // 2))  # the display's centre
-
-    @staticmethod
-    def bus(name):
-        """The headless mutter's session bus: from the environment of the mutter serving `name`."""
-        for pid in filter(str.isdigit, os.listdir("/proc")):
-            try:
-                with open(f"/proc/{pid}/cmdline", "rb") as f:
-                    args = f.read().decode(errors="replace").split("\0")
-                if "mutter" not in os.path.basename(args[0]) or name not in args:
-                    continue
-                with open(f"/proc/{pid}/environ", "rb") as f:
-                    env = dict(e.split("=", 1) for e in f.read().decode(errors="replace").split("\0") if "=" in e)
-                return env["DBUS_SESSION_BUS_ADDRESS"]
-            except (OSError, KeyError):
-                continue
-        sys.exit(f"linux-vs-firefox: no mutter serving {name}")
-
-    def send(self, *ops):
-        self.p.stdin.write("".join(" ".join(map(str, op)) + "\n" for op in ops))
-        self.p.stdin.flush()
-
-    def key(self, chord):
-        syms = [KEYSYMS.get(k) or ord(k) for k in ([chord] if len(chord) == 1 else chord.split("+"))]
-        self.send(*[("key", s, 1) for s in syms], *[("key", s, 0) for s in reversed(syms)])
-
-    def click(self):
-        self.send(("move", 1, 1), ("move", -1, -1), ("button", BTN_LEFT, 1), ("button", BTN_LEFT, 0))
-
-    def close(self):
-        self.p.stdin.close()
-        self.p.wait(5)
 
 
 def drive_scroll(seat, secs):
@@ -367,7 +331,7 @@ class Sampler(threading.Thread):
             prev, t0 = cur, t1
 
 
-COLS = ["round", "state", "browser", "sec", "cpu_total"] + [f"cpu_{k}" for k in KINDS] + \
+COLS = ["round", "state", "browser", "sec", "ginstr_s", "cpu_total"] + [f"cpu_{k}" for k in KINDS] + \
        ["procs", "rss_mb", "pss_mb", "gpu_util", "gpu_sm", "gpu_w", "pkg_w"]
 
 
@@ -383,6 +347,31 @@ def stop(p):
             return
         except (ProcessLookupError, subprocess.TimeoutExpired):
             continue
+
+
+def browser_pid(perf_pid, wait=10):
+    """The browser perf started: perf's first child."""
+    end = time.time() + wait
+    while time.time() < end:
+        try:
+            kids = Path(f"/proc/{perf_pid}/task/{perf_pid}/children").read_text().split()
+        except OSError:
+            kids = []
+        if kids:
+            return int(kids[0])
+        time.sleep(0.05)
+    return perf_pid
+
+
+def instructions(path):
+    """{interval end (s after perf started): user-space instructions in that second}, the
+    hybrid CPU's core and atom counters summed."""
+    per = {}
+    for line in path.read_text(errors="replace").splitlines() if path.exists() else []:
+        f = line.split(",")
+        if len(f) > 3 and f[1].isdigit() and "instructions" in f[3]:
+            per[float(f[0])] = per.get(float(f[0]), 0) + int(f[1])
+    return per
 
 
 def rate(events, key):
@@ -403,8 +392,12 @@ def run_one(a, ctx, browser, state, rnd):
     mark = loop.mark()
     with logpath.open("w") as log:
         env = os.environ | b["env"] | ({"WUBBLE_TRACE": "1"} if a.trace and browser == "wubble" else {})
-        p = subprocess.Popen(b["cmd"](ctx["bin"][browser], prof, f"{loop.base}/{page}.html"), env=env, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+        perflog = ctx["out"] / "logs" / f"{browser}-{state}-{rnd}.perf"
+        perf = ["perf", "stat", "-e", "instructions:u", "-x,", "-I", "1000", "-o", str(perflog), "--"] if ctx["perf"] else []
+        t0 = time.monotonic()
+        p = subprocess.Popen(perf + b["cmd"](ctx["bin"][browser], prof, f"{loop.base}/{page}.html"), env=env, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
     try:
+        root = browser_pid(p.pid) if perf else p.pid
         end = time.time() + 60
         while not any(e["page"] == page for e in loop.since(mark, "page")) and time.time() < end and p.poll() is None:
             time.sleep(0.2)
@@ -423,12 +416,18 @@ def run_one(a, ctx, browser, state, rnd):
             time.sleep(2)
         lines = len(logpath.read_text(errors="replace").splitlines())
         ev = loop.mark()
-        sampler = Sampler(p.pid, b["kinds"], ctx["gpu"], ctx["rapl"], a.seconds)
+        sampler = Sampler(root, b["kinds"], ctx["gpu"], ctx["rapl"], a.seconds)
+        w0 = time.monotonic() - t0
         sampler.start()
         DRIVERS[driver](seat, a.seconds)
         sampler.join(3)  # its last second
         sampler.stop_flag.set()
         sampler.join()
+        if perf:  # second i of the sampler is the perf interval ending nearest w0 + i + 1
+            per = instructions(perflog)
+            for i, row in enumerate(sampler.rows):
+                near = min(per, key=lambda t: abs(t - (w0 + i + 1)), default=None)
+                row["ginstr_s"] = per[near] / 1e9 if near is not None and abs(near - (w0 + i + 1)) < 0.6 else None
         with logpath.open("a") as log:  # how the tree was grouped, to check the kind rules
             log.writelines(f"bench: {k} {pid} {common.ident(pid).split(chr(0))[0]}\n"
                            for pid, k in sorted(sampler.kind_of.items()))
@@ -477,6 +476,7 @@ def p90(xs):
 
 # (column, sample key, statistic, counts in the verdict); lower is better for each
 METRICS = [
+    ("G instr/s", "ginstr_s", statistics.median, True),
     ("CPU % median", "cpu_total", statistics.median, True),
     ("CPU % p90", "cpu_total", p90, True),
     ("main", "cpu_main", statistics.median, False),
@@ -499,30 +499,31 @@ def stat(rows, key, fn):
 
 def write_report(a, ctx, results):
     shown = [m for m in METRICS if any(stat(rs, m[1], m[2]) is not None for rs, _ in results.values())]
-    out = [f"# wubble against Firefox, Linux ({ctx['started']})", "",
-           f"wubble: {ctx['version']['wubble']} ({a.wubble}); Firefox: {ctx['version']['firefox']}.",
+    one, other = a.pair
+    out = [f"# {one} against {other}, Linux ({ctx['started']})", "",
+           f"{one}: {ctx['version'][one]} ({ctx['bin'][one]}); {other}: {ctx['version'][other]} ({ctx['bin'][other]}).",
            f"Machine: {ctx['machine']}. Invisible display {SIZE[0]}x{SIZE[1]} at {HZ} Hz (scripts/headless.sh), "
-           f"windows 1280x800. {a.seconds} s per state after load + {a.warmup} s, {a.rounds} round(s), "
+           f"windows {'1200x760' if one == 'hosted' else '1280x800'}. {a.seconds} s per state after load + {a.warmup} s, {a.rounds} round(s), "
            f"a fresh launch and profile each. Load average: {ctx['load0']} at the start, {ctx['load1']} at the end.",
-           "", "Each cell is wubble / Firefox; CPU is % of one core over the whole process tree (main, GPU "
+           "", f"Each cell is {one} / {other}; G instr/s is the tree's user-space instructions (perf, inherited); CPU is % of one core over the whole process tree (main, GPU "
            "process, renderers, other); memory over the tree; GPU busy and W are the whole GPU (the desktop's "
-           "share included, the same for both); package W the whole CPU package. Verdict: wubble better when "
+           f"share included, the same for both); package W the whole CPU package. Verdict: {one} better when "
            "it is lower on every bold column that has numbers for both.", "",
            "| State | " + " | ".join(f"**{m[0]}**" if m[3] else m[0] for m in shown) + " | Verdict |",
            "|---" * (len(shown) + 2) + "|"]
     for state in a.states:
         cells, worse = [], []
         for name, key, fn, judged in shown:
-            w, f = (stat(results.get((state, b), ([], []))[0], key, fn) for b in BROWSERS)
+            w, f = (stat(results.get((state, b), ([], []))[0], key, fn) for b in a.pair)
             cells.append(f"{fmt(w)} / {fmt(f)}")
             if judged and w is not None and f is not None and w > f:
                 worse.append(name)
-        has = all(results.get((state, b), ([], []))[0] for b in BROWSERS)
-        verdict = "n/a" if not has else f"wubble worse ({', '.join(worse)})" if worse else "wubble better"
+        has = all(results.get((state, b), ([], []))[0] for b in a.pair)
+        verdict = "n/a" if not has else f"{one} worse ({', '.join(worse)})" if worse else f"{one} better"
         out.append(f"| {state} | " + " | ".join(cells) + f" | {verdict} |")
     out += ["", "| State | Browser | What it saw |", "|---|---|---|"]
     for state in a.states:
-        for b in BROWSERS:
+        for b in a.pair:
             out.append(f"| {state} | {b} | {'; '.join(results.get((state, b), ([], ['not run']))[1]) or '-'} |")
     out += ["", "Not readable on this machine: " + (", ".join(ctx["unreadable"]) or "nothing") + ".",
             "Raw: samples.csv (one row a second), logs/ (each launch's output; wubble's with its trace)."]
@@ -547,8 +548,10 @@ def machine():
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--wubble", required=True, help="the wubble binary (a release build)")
-    ap.add_argument("--firefox", default="/usr/bin/firefox")
+    ap.add_argument("--wubble", help="the wubble 0.6 (CEF) binary (a release build)")
+    ap.add_argument("--engine", help="instead: the Chromium-based wubble's binary, hosted against --wubble-stock")
+    ap.add_argument("--against", default="firefox=/usr/bin/firefox",
+                    help="the other browser, NAME=PATH with NAME one of firefox, chromium (default firefox=/usr/bin/firefox)")
     ap.add_argument("--seconds", type=int, default=20, help="measured seconds per state (default 20)")
     ap.add_argument("--warmup", type=int, default=10, help="seconds after the page loaded before a state starts")
     ap.add_argument("--rounds", type=int, default=1, help="every state this many times, the browsers' order alternating")
@@ -560,7 +563,16 @@ def main():
     a.states = a.states.split(",")
     if unknown := [s for s in a.states if s not in STATES]:
         ap.error(f"unknown states: {', '.join(unknown)}")
-    a.wubble = str(Path(a.wubble).resolve())
+    if bool(a.wubble) == bool(a.engine):
+        ap.error("give --wubble (with --against) or --engine")
+    if a.engine:
+        engine = str(Path(a.engine).resolve())
+        a.pair, a.bin = ("hosted", "stock"), {"hosted": engine, "stock": engine}
+    else:
+        other, _, other_bin = a.against.partition("=")
+        if other not in ("firefox", "chromium") or not other_bin:
+            ap.error("--against: NAME=PATH, NAME one of firefox, chromium")
+        a.pair, a.bin = ("wubble", other), {"wubble": str(Path(a.wubble).resolve()), other: other_bin}
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))  # timeout's TERM: the finally below stops the browser
 
     out = results_dir(a)
@@ -569,23 +581,25 @@ def main():
     subprocess.run([str(HERE / "video-page.sh"), str(fixture)], check=True, stdout=subprocess.DEVNULL)
     for name, body in PAGES.items():  # video.html replaces video-page.sh's: the same shape, reporting
         (fixture / f"{name}.html").write_text(HEAD % name + body)
-    ctx = {"out": out, "bin": {"wubble": a.wubble, "firefox": a.firefox}, "loop": common.Loopback(fixture),
-           "seat": Seat(), "gpu": Gpu(), "rapl": Rapl(), "machine": machine(),
+    ctx = {"out": out, "bin": a.bin, "loop": common.Loopback(fixture),
+           "perf": shutil.which("perf") is not None,
+           "seat": common.Seat("linux-compare"), "gpu": Gpu(), "rapl": Rapl(), "machine": machine(),
            "started": datetime.datetime.now().strftime("%Y-%m-%d %H:%M"),
            "load0": " ".join(open("/proc/loadavg").read().split()[:3]),
            "version": {b: subprocess.run([ctx_bin, "--version"], capture_output=True, text=True).stdout.strip() or "?"
-                       for b, ctx_bin in (("wubble", a.wubble), ("firefox", a.firefox))}}
+                       for b, ctx_bin in a.bin.items()}}
     ctx["unreadable"] = [what for what, ok in (
         ("package energy (powercap energy_uj is root-only)", ctx["rapl"].zones),
-        ("GPU busy (no nvidia-smi, no readable gpu_busy_percent)", ctx["gpu"].sources())) if not ok]
-    print(f"linux-vs-firefox: {ctx['version']['wubble']} against {ctx['version']['firefox']} -> {out}", flush=True)
+        ("GPU busy (no nvidia-smi, no readable gpu_busy_percent)", ctx["gpu"].sources()),
+        ("instructions (no perf)", ctx["perf"])) if not ok]
+    print(f"linux-compare: {' against '.join(ctx['version'][b] for b in a.pair)} -> {out}", flush=True)
     results = {}
     with (out / "samples.csv").open("w", newline="") as f:
         ctx["csvfile"], ctx["csv"] = f, csv.DictWriter(f, COLS)
         ctx["csv"].writeheader()
         try:
             for rnd in range(1, a.rounds + 1):
-                order = list(BROWSERS) if rnd % 2 else list(reversed(BROWSERS))
+                order = list(a.pair) if rnd % 2 else list(reversed(a.pair))
                 for state in a.states:
                     for browser in order:
                         rows, notes = run_one(a, ctx, browser, state, rnd)
@@ -595,7 +609,7 @@ def main():
                         cpu = stat(rows, "cpu_total", statistics.median)
                         print(f"  {state:14} {browser:8} CPU {fmt(cpu)} %  {'; '.join(notes)}", flush=True)
         except KeyboardInterrupt:
-            print("linux-vs-firefox: stopped", flush=True)
+            print("linux-compare: stopped", flush=True)
         finally:
             ctx["load1"] = " ".join(open("/proc/loadavg").read().split()[:3])
             if not ctx.get("summaries"):
@@ -607,7 +621,7 @@ def main():
             for k in ("seat", "gpu", "loop"):
                 ctx[k].close()
             shutil.rmtree(fixture, ignore_errors=True)
-    print(f"linux-vs-firefox: {out / 'results.md'}", flush=True)
+    print(f"linux-compare: {out / 'results.md'}", flush=True)
 
 
 if __name__ == "__main__":
