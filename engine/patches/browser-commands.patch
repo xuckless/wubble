@@ -1,0 +1,31 @@
+wubble's shortcuts. In the windows wubble draws, some of Chrome's commands mean something of wubble's: New Tab and
+the location bar open wubble's command bar, Close Tab, Reopen and the tab selection keys go through wubble's store
+(its rows, in the sidebar's order). The hook (g_wubble_command, //wubble/hooks.h) sits where every command runs,
+whatever asked for it (a key from the page or the shell, a menu, a call), so Chrome's accelerator table stays the one
+map of keys to commands; //wubble keeps one table of the commands it takes. A command //wubble does not take, and every
+command outside the host (incognito, popups, --wubble-stock), runs as stock.
+--- a/chrome/browser/ui/browser_command_controller.cc
++++ b/chrome/browser/ui/browser_command_controller.cc
+@@ -209,6 +209,10 @@
+ #include "chrome/browser/ui/signin/signin_view_controller.h"
+ #endif  // BUILDFLAG(ENABLE_DICE_SUPPORT)
+ 
++#include "wubble/hooks.h"  // nogncheck
++
++bool (*g_wubble_command)(BrowserWindowInterface* browser, int id) = nullptr;
++
+ static_assert(BUILDFLAG(ENABLE_EXTENSIONS));
+ 
+ using Extension = extensions::Extension;
+@@ -677,6 +681,11 @@
+     ui::mojom::WindowOpenDisposition disposition,
+     std::optional<actions::ActionInvocationContext> context,
+     base::TimeTicks time_stamp) {
++  // wubble: a hosted window runs some commands its own way, enabled in Chrome
++  // or not (Reopen with Chrome's closed tab list empty).
++  if (g_wubble_command && g_wubble_command(browser_, id)) {
++    return true;
++  }
+   if (!SupportsCommand(id) || !IsCommandEnabled(id)) {
+     return false;
+   }
