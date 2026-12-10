@@ -1,0 +1,34 @@
+Extension popups in the windows wubble draws. wubble's host shows the window's extension actions in its shell
+(//wubble/extensions.h) while Chrome's toolbar stays laid out, hidden, under the host; an action's popup would hang
+from its hidden toolbar button. g_wubble_popup_anchor (//wubble/hooks.h) gives the view the host keeps where the shell
+shows the action, following it, and the arrow that suits that place. The popup is otherwise Chrome's (the same
+ExtensionPopup, the same model and delegate, its pop-out and close logic). The hook is null outside the host, and
+Chrome is stock.
+--- a/chrome/browser/ui/views/extensions/extension_action_delegate_desktop.cc
++++ b/chrome/browser/ui/views/extensions/extension_action_delegate_desktop.cc
+@@ -17,6 +17,10 @@
+ #include "extensions/common/api/extension_action/action_info.h"
+ #include "extensions/common/command.h"
+ #include "ui/views/view.h"
++#include "wubble/hooks.h"  // nogncheck
++
++views::View* (*g_wubble_popup_anchor)(BrowserWindowInterface* browser,
++                                      views::BubbleBorder::Arrow* arrow) = nullptr;
+ 
+ using extensions::ActionInfo;
+ 
+@@ -91,9 +95,13 @@
+   views::BubbleBorder::Arrow arrow =
+       extensions_container_views_ ? extensions_container_views_->GetPopupArrow()
+                                   : views::BubbleBorder::TOP_RIGHT;
++  views::View* const wubble_anchor =
++      g_wubble_popup_anchor ? g_wubble_popup_anchor(browser_, &arrow) : nullptr;
+   ExtensionPopup::ShowPopup(
+       browser_, std::move(host),
+-      extensions_container_views_->GetReferenceButtonForPopup(model_->GetId()),
++      wubble_anchor ? views::BubbleAnchor(wubble_anchor)
++                    : extensions_container_views_->GetReferenceButtonForPopup(
++                          model_->GetId()),
+       arrow, show_action, std::move(callback));
+ 
+   extensions_container_views_->OnPopupShown(model_->GetId(), by_user);

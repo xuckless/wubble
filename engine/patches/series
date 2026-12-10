@@ -7,3 +7,4 @@ linux-borderless-frame.patch
 session-row.patch
 browser-commands.patch
 hosted-chrome-ui.patch
+extension-popup.patch
