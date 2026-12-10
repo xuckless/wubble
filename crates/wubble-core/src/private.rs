@@ -9,7 +9,7 @@
 
 use crate::Effect;
 use crate::archive::ArchiveAfter;
-use crate::state::{Saved, Space, SpaceId, State, default_space};
+use crate::state::{ItemId, Node, Saved, Space, SpaceId, State, WindowId, default_space};
 
 /// A private window's Space: its name, icon (an emoji, as the Agent space's) and the design's space whose colours it
 /// takes (0.6.6's `PRIVATE_TINT`, the second swatch: lilac, as Firefox's private purple).
@@ -42,6 +42,16 @@ pub fn own_space(state: &mut State, space: SpaceId) -> SpaceId {
         true => add_space(&mut state.saved),
         false => space,
     }
+}
+
+/// Whether `row` is in another private window's Space than `window`'s: activating it there would swap the two
+/// windows' Spaces, so a private store refuses it. An essential belongs to no Space (every window has it).
+pub fn elsewhere(state: &State, window: WindowId, row: ItemId) -> bool {
+    let saved = &state.saved;
+    let space = saved
+        .locate(Node::Row(row))
+        .and_then(|(place, _)| saved.space_of(&place));
+    state.private && space.is_some_and(|s| state.session.windows.get(&window) != Some(&s))
 }
 
 /// A private window closed: its Space goes with its rows and folders, unrecorded (no undo); with the last, everything
@@ -310,6 +320,48 @@ mod tests {
             assert_eq!(reduce(&mut s, action), [], "{name}");
             assert_eq!(s, before, "{name}");
         }
+    }
+
+    #[test]
+    fn a_row_of_another_private_window_stays_there() {
+        let mut s = private_store();
+        let first = opened(&mut s, W1);
+        let second = opened(&mut s, W2);
+        let mine = browse(&mut s, first);
+        let theirs = browse(&mut s, second);
+        let before = s.clone();
+        let refused = Action::Activate {
+            window: W1,
+            row: theirs,
+        };
+        assert_eq!(reduce(&mut s, refused), []);
+        assert_eq!(s, before, "no Space swapped");
+        // its own row still activates
+        reduce(
+            &mut s,
+            Action::Activate {
+                window: W1,
+                row: mine,
+            },
+        );
+        assert_eq!(s.saved.space(first).unwrap().active, Some(mine));
+        assert_eq!(
+            (s.session.windows[&W1], s.session.windows[&W2]),
+            (first, second)
+        );
+        // a normal store still switches the window to the row's Space
+        let mut normal = State::default();
+        opened(&mut normal, W1);
+        let other = normal.saved.spaces[1].id;
+        let row = normal.saved.add_page(Page::default());
+        normal
+            .saved
+            .space_mut(other)
+            .unwrap()
+            .tabs
+            .push(Node::Row(row));
+        reduce(&mut normal, Action::Activate { window: W1, row });
+        assert_eq!(normal.session.windows[&W1], other);
     }
 
     #[test]

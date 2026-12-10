@@ -569,6 +569,8 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
         Action::SetSpaceSleep { space, sleep } => state.saved.space_mut(space)?.sleep = sleep,
         Action::SetSleep { sleep } => state.saved.sleep = sleep,
 
+        // A row of another private window's Space stays there: the window keeps its own Space.
+        Action::Activate { window, row } if crate::private::elsewhere(state, window, row) => {}
         Action::Activate { window, row } => {
             notices::dismiss(state, Some(window), fx);
             activate(state, window, row, fx)
