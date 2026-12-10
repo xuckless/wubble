@@ -1,0 +1,77 @@
+wubble's hooks that Aura's files define on Linux and Windows, defined in macOS' own (middle-click-cursor.patch and
+select-popups.patch put them in render_widget_host_view_aura.cc and web_contents_view_aura.cc, not built on macOS), so
+//wubble links there. g_wubble_cursor works as on Aura: RenderWidgetHostViewMac::DisplayCursor gives each cursor to it,
+and a panning cursor //wubble draws itself is shown as none. g_wubble_select_list is only defined: macOS draws a page's
+<select> list itself (PopupMenuHelper, an NSMenu) and select-popups.patch asks Blink for //wubble's lists on Linux alone.
+macOS-only (the series' `mac` target). Written on Linux against the Linux tree; not applied to a macOS tree yet.
+--- a/content/browser/renderer_host/render_widget_host_view_mac.mm
++++ b/content/browser/renderer_host/render_widget_host_view_mac.mm
+@@ -52,6 +52,7 @@
+ #import "content/browser/renderer_host/text_input_client_mac.h"
+ #include "content/browser/renderer_host/unbounded_surface_window_mac.h"
+ #include "content/browser/renderer_host/visible_time_request_trigger.h"
++#include "content/browser/web_contents/web_contents_impl.h"
+ #include "content/common/features.h"
+ #include "content/public/browser/browser_context.h"
+ #include "content/public/browser/browser_plugin_guest_manager.h"
+@@ -96,6 +97,7 @@
+ #include "ui/gfx/mac/coordinate_conversion.h"
+ #include "ui/gfx/native_ui_types.h"
+ #include "ui/menus/cocoa/text_services_context_menu.h"
++#include "wubble/hooks.h"  // nogncheck
+ 
+ using blink::WebGestureEvent;
+ using blink::WebInputEvent;
+@@ -103,6 +105,9 @@
+ using blink::WebTouchEvent;
+ using input::ScopedInputDispatchPin;
+ 
++bool (*g_wubble_cursor)(content::WebContents* contents,
++                        const ui::Cursor& cursor) = nullptr;
++
+ namespace content {
+ 
+ namespace {
+@@ -729,12 +734,20 @@
+ }
+ 
+ void RenderWidgetHostViewMac::DisplayCursor(const ui::Cursor& cursor) {
+-  last_displayed_cursor_ = cursor;
+-  ns_view_->DisplayCursor(cursor);
++  // wubble: a page that asks for a panning cursor (middle-click autoscroll)
++  // has wubble draw its own pointer, and the system's is hidden.
++  WebContents* contents =
++      g_wubble_cursor ? WebContentsImpl::FromRenderWidgetHostImpl(host())
++                      : nullptr;
++  const ui::Cursor shown = contents && g_wubble_cursor(contents, cursor)
++                               ? ui::Cursor(ui::mojom::CursorType::kNone)
++                               : cursor;
++  last_displayed_cursor_ = shown;
++  ns_view_->DisplayCursor(shown);
+   // The surface window shows the cursor itself while the pointer is over it;
+   // see UnboundedSurfaceWindowMac::DisplayCursor().
+   if (unbounded_surface_window_) {
+-    unbounded_surface_window_->DisplayCursor(cursor);
++    unbounded_surface_window_->DisplayCursor(shown);
+   }
+ }
+ 
+--- a/content/browser/web_contents/web_contents_view_mac.mm
++++ b/content/browser/web_contents/web_contents_view_mac.mm
+@@ -46,6 +46,16 @@
+ #include "ui/display/display_util.h"
+ #include "ui/gfx/mac/coordinate_conversion.h"
+ #include "ui/gfx/native_ui_types.h"
++#include "wubble/picker_hooks.h"  // nogncheck
++
++// wubble: macOS draws a page's <select> list itself (PopupMenuHelper, an
++// NSMenu), so //wubble's list is never asked for here; the hook is defined
++// for //wubble to link.
++void (*g_wubble_select_list)(
++    content::RenderFrameHost* frame,
++    mojo::PendingRemote<blink::mojom::PopupMenuClient> client,
++    const gfx::Rect& bounds,
++    std::vector<blink::mojom::MenuItemPtr> items) = nullptr;
+ 
+ using blink::DragOperationsMask;
+ using remote_cocoa::mojom::DraggingInfoPtr;
