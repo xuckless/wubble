@@ -1,0 +1,69 @@
+Helium's servers as wubble asks them. Component updates are on from the first run, before Helium's onboarding consent
+(owner, 2026-12-09: "a security thing": they carry CRLSets), from Helium's component server
+(components.helium.computer, CUP-signed with Helium's key), until the user turns them off: the "Allow automatic
+component updates" switch (helium.services.browser_updates, default on as Helium has it) shows in Settings > Helium
+services before the consent too, and in the onboarding's services page; turning Helium services off as a whole stops
+them as well. Helium on Linux checks no browser updates (its update URL is a dummy outside macOS and Windows). Crash
+reports stay on the machine: no upload URL unless --custom-crash-server-url names one (Helium's server would get
+wubble's reports). Helium's other services (extension downloads, !bangs, filter lists, dictionaries, web push) keep its
+onboarding consent gate as they are.
+--- a/components/helium_services/helium_services_helpers.cc
++++ b/components/helium_services/helium_services_helpers.cc
+@@ -102,9 +102,10 @@
+          prefs.GetBoolean(prefs::kHeliumUpdateFetchingEnabled);
+ }
+ 
++// wubble: component updates (CRLSets and the rest) are on from the first run, before Helium's onboarding consent,
++// until the user turns them off (this toggle, or Helium services as a whole).
+ bool ShouldAccessComponentUpdateService(const PrefService& prefs) {
+-    return ShouldAccessServices(prefs) &&
+-            HasAcceptedSchema(prefs, 1) &&
++    return prefs.GetBoolean(prefs::kHeliumServicesEnabled) &&
+             prefs.GetBoolean(prefs::kHeliumUpdateFetchingEnabled);
+ }
+ 
+--- a/chrome/browser/resources/settings/privacy_page/services_page.html
++++ b/chrome/browser/resources/settings/privacy_page/services_page.html
+@@ -47,6 +47,14 @@
+ 
+ <settings-subpage page-title="$i18n{heliumServicesTitle}" route-path$="[[routePath]]">
+ <div class="cr-col first">
++    <!-- wubble: component updates run before the consent above, so their switch is always here (off with the
++         services as a whole) -->
++    <settings-toggle-button id="updatesToggleButton"
++        pref-key="helium.services.browser_updates"
++        label="$i18n{heliumUpdatesToggle}"
++        sub-label="$i18n{heliumUpdatesToggleDescription}"
++        disabled="[[!servicesEnabledPref_.value]]">
++    </settings-toggle-button>
+     <template is="dom-if" if="[[!userConsentedPref_.value]]">
+         <div class="cr-row" id="onboarding-notice">
+             <div id="onboarding-text">
+@@ -105,11 +113,6 @@
+                     sub-label="$i18n{heliumSpellcheckToggleDescription}">
+                 </settings-toggle-button>
+             </if>
+-            <settings-toggle-button id="updatesToggleButton"
+-                pref-key="helium.services.browser_updates"
+-                label="$i18n{heliumUpdatesToggle}"
+-                sub-label="$i18n{heliumUpdatesToggleDescription}">
+-            </settings-toggle-button>
+             <settings-toggle-button id="filterlistToggleButton"
+                 pref-key="helium.services.ublock_assets"
+                 label="$i18n{heliumUboToggle}"
+--- a/components/crash/core/app/crash_reporter_client.cc
++++ b/components/crash/core/app/crash_reporter_client.cc
+@@ -155,11 +155,9 @@
+   }
+ #endif
+ 
+-#if defined(OFFICIAL_BUILD)
+-  return "https://crash.helium.computer/crash";
+-#else
++  // wubble: no crash server (Helium's would get wubble's reports); a report is sent only where
++  // --custom-crash-server-url points.
+   return std::string();
+-#endif
+ }
+ 
+ bool CrashReporterClient::ShouldRateLimitUploads() {
