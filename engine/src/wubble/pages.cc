@@ -239,6 +239,28 @@ base::Value SettingsState(PageHandler& page) {
     }
   }
   out.Set("defaults", std::move(defaults));
+  // Settings > Spaces: every Space as the list edits it (its id, name, icon, accent and whether an agent made it)
+  base::ListValue spaces;
+  if (const base::ListValue* all = saved ? saved->FindList("spaces") : nullptr) {
+    for (const base::Value& space : *all) {
+      const base::DictValue* dict = space.GetIfDict();
+      const base::DictValue* theme = dict ? dict->FindDict("theme") : nullptr;
+      if (!dict) {
+        continue;
+      }
+      base::DictValue row;
+      for (std::string_view key : {"id", "name", "icon", "agent"}) {
+        if (const base::Value* value = dict->Find(key)) {
+          row.Set(key, value->Clone());
+        }
+      }
+      if (const std::string* accent = theme ? theme->FindString("accent") : nullptr) {
+        row.Set("accent", *accent);
+      }
+      spaces.Append(std::move(row));
+    }
+  }
+  out.Set("spaces", std::move(spaces));
   out.Set("sponsorAttribution", std::string(core::sponsor_attribution()));
   // media.quality's choices (media/select.rs QUALITY_WORDS)
   static const base::NoDestructor<base::Value> kQualities(
@@ -264,7 +286,8 @@ constexpr Op kSettingsOps[] = {
      [](PageHandler& page, const base::DictValue& args) -> Result {
        static constexpr std::string_view kSettingsActions[] = {"SetAgents",   "SetAppearance", "SetPageTools", "SetSidebarMode",
                                                                "SetSleep",    "SetArchive",    "SetBoosting",  "SetSponsor",
-                                                               "SetMedia"};
+                                                               "SetMedia",    "DeleteSpace",   "RenameSpace",  "SetSpaceIcon",
+                                                               "SetSpaceTheme"};
        ASSIGN_OR_RETURN(base::DictValue action, ActionOf(args, kSettingsActions));
        Store::Of(page.profile()).Dispatch(std::move(action));
        return base::Value();

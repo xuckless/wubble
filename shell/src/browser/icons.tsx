@@ -12,8 +12,8 @@ import type { JSX } from 'preact';
 import {
   ArrowRight, ArrowRightToLine, BookOpen, Bot, Briefcase, Check, ChevronDown, ChevronLeft, ChevronRight, Clock, Code, Columns2,
   Copy, Cpu, Download, Expand, ExternalLink, Eye, Folder, FolderOpen, Gauge, Globe, House, Import, Keyboard, Layers, LayersPlus, Link,
-  Lock, Minus, PanelLeft, PanelLeftDashed, Palette, Pause, PictureInPicture2, Pin, Play, Plus, Pointer, Puzzle, Repeat, RotateCw,
-  Search, Shield, SlidersHorizontal, Sparkle, Star, Sun, Volume2, VolumeX, X, type LucideIcon,
+  Lock, Minus, PanelLeft, PanelLeftDashed, Palette, Pause, PictureInPicture2, Pencil, Pin, Play, Plus, Pointer, Puzzle, Repeat, RotateCw,
+  Search, Shield, SlidersHorizontal, Sparkle, Star, Sun, Trash2, Volume2, VolumeX, X, type LucideIcon,
 } from 'lucide-preact';
 import { radius, size as SIZE, stroke } from '../core/tokens';
 import { pageOf, type PageId, type Tab } from './model';
@@ -26,7 +26,7 @@ const GLYPHS: Record<string, LucideIcon> = {
   play: Play, pause: Pause, loop: Repeat, pip: PictureInPicture2, speaker: Volume2, muted: VolumeX, eye: Eye, expand: Expand,
   book: BookOpen, duplicate: Copy, link: Link, move: ArrowRightToLine, stack: Layers, awake: Sun, sparkle: Sparkle,
   settings: SlidersHorizontal, touch: Pointer, clock: Clock, star: Star, gauge: Gauge, agent: Bot, cpu: Cpu, open: ExternalLink,
-  import: Import, palette: Palette, shield: Shield, keyboard: Keyboard, home: House, briefcase: Briefcase,
+  import: Import, palette: Palette, shield: Shield, keyboard: Keyboard, home: House, briefcase: Briefcase, edit: Pencil, trash: Trash2,
 };
 
 /** wubble's own glyphs, lucide's 24 grid: the bubble (wubble:// pages, About). */

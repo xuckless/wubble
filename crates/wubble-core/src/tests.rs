@@ -486,6 +486,17 @@ fn setters_change_one_field_and_persist() {
             s.spaces[0].theme.accent == "#fff"
         }),
         (
+            "theme dyes",
+            A::SetSpaceTheme {
+                space: S1,
+                theme: Theme {
+                    accent: "#B8A6FF".into(),
+                    dye: Default::default(),
+                },
+            },
+            |s| s.spaces[0].theme.dye[0] == "#6A4FD0",
+        ),
+        (
             "space sleep",
             A::SetSpaceSleep {
                 space: S1,
@@ -549,6 +560,21 @@ fn setters_change_one_field_and_persist() {
         name: "N".into(),
     };
     assert_eq!(reduce(&mut s, rename), [], "a missing space");
+    for name in ["", "  "] {
+        let blank = A::RenameSpace {
+            space: S1,
+            name: name.into(),
+        };
+        assert_eq!(reduce(&mut s, blank), [], "a blank name");
+    }
+    reduce(
+        &mut s,
+        A::RenameSpace {
+            space: S1,
+            name: " Home ".into(),
+        },
+    );
+    assert_eq!(s.saved.spaces[0].name, "Home", "trimmed");
     let same = A::SetSidebarMode {
         mode: SidebarMode::Extended,
     };

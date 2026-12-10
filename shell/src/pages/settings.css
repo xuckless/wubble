@@ -110,3 +110,6 @@
 
 .st-page a.tp-btn { text-decoration: none; }
 .st-scroll { position: fixed; inset: 0; background: var(--wb-web); }
+
+/* ── spaces: a row's glyph in its Space's colour ── */
+.st-space-glyph { flex: none; display: grid; place-items: center; width: var(--wb-control); height: var(--wb-control); color: var(--tp-accent); }

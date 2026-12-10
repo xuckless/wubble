@@ -27,7 +27,7 @@ export type Node = { Row: number } | { Folder: number };
 export type Place = { Pinned: number } | { Tabs: number } | { Folder: number } | { Essentials: string };
 interface Page { url: string; title: string }
 interface CoreSpace {
-  id: number; name: string; icon: string; theme: { accent: string; dye: string[] }; container: string;
+  id: number; name: string; icon: string; theme: { accent: string; dye: string[] }; container: string; agent?: boolean;
   pinned: Node[]; tabs: Node[]; active: number | null; split: { rows: number[]; stops: number[] } | null;
 }
 interface CoreState {
@@ -119,6 +119,8 @@ export type Item = { place: Place; index: number; depth: number; pinned: boolean
 export interface SplitGroup { ids: number[]; stops: number[] }
 export interface Space {
   id: number; name: string; icon: string; accent: string; dye: readonly string[]; container: string;
+  /** an agent session made it (it has the dustbin in the Spaces popup) */
+  agent: boolean;
   /** the pinned tree (open folders' rows under them), then the unpinned rows */
   items: Item[];
   essentials: Tab[];
@@ -169,7 +171,7 @@ export interface State {
 }
 
 /** Before the store's first state: the design's first Space, empty. */
-const EMPTY: Space = { id: 0, name: SPACES[0].name, icon: SPACES[0].id, accent: SPACES[0].accent, dye: SPACES[0].dye, container: '', items: [], essentials: [], active: null, selected: null, split: null };
+const EMPTY: Space = { id: 0, name: SPACES[0].name, icon: SPACES[0].id, accent: SPACES[0].accent, dye: SPACES[0].dye, container: '', agent: false, items: [], essentials: [], active: null, selected: null, split: null };
 
 function view(window: number, core: CoreState | null, chrome: ChromeTab[]): State {
   if (!core) return { window, little: null, spaces: [EMPTY], space: 0, sidebar: 'extended', width: 252, appearance: { ...appearance, touch: 'Auto' }, surfaces: {}, autoscroll: null, pip: null, menu: null, renaming: null, notices: null, touch: false, editor: null, site: null, reader: 'none' };
@@ -195,7 +197,7 @@ function view(window: number, core: CoreState | null, chrome: ChromeTab[]): Stat
     return [{ ...at, kind: 'folder', id: n.Folder, name: f.name, collapsed: f.collapsed }, ...inside];
   });
   const spaces = saved.spaces.map((sp): Space => ({
-    id: sp.id, name: sp.name, icon: sp.icon, accent: sp.theme.accent, dye: sp.theme.dye, container: sp.container, active: sp.active,
+    id: sp.id, name: sp.name, icon: sp.icon, accent: sp.theme.accent, dye: sp.theme.dye, container: sp.container, agent: !!sp.agent, active: sp.active,
     selected: sp.active !== null ? row(sp.active) : null,
     split: sp.split && { ids: sp.split.rows, stops: sp.split.stops },
     items: [...flat(sp.pinned, { Pinned: sp.id }, 0, true), ...flat(sp.tabs, { Tabs: sp.id }, 0, false)],
@@ -336,6 +338,13 @@ export const act = {
     const look = SPACES[s.spaces.length % SPACES.length];
     return dispatch({ type: 'CreateSpace', window: s.window, name: `Space ${s.spaces.length + 1}`, icon: look.id, theme: { accent: look.accent, dye: [...look.dye] }, container: '' });
   },
+  /** A Space's menu: rename, icon, colour (the store derives the dyes), delete with its tabs (the store keeps the last). */
+  spaceOps: (id: number) => ({
+    rename: (name: string) => dispatch({ type: 'RenameSpace', space: id, name }),
+    icon: (icon: string) => dispatch({ type: 'SetSpaceIcon', space: id, icon }),
+    tint: (accent: string) => dispatch({ type: 'SetSpaceTheme', space: id, theme: { accent } }),
+    remove: () => dispatch({ type: 'DeleteSpace', space: id }),
+  }),
   /** The selected row to the end of the pinned list, or back to the top of the unpinned rows. */
   pin(s: State) {
     const { sp } = current(s);
