@@ -1,0 +1,47 @@
+# wubble's icons over Helium's, laid by engine/brand.py with Helium's replace_resources.py: the same files Helium's
+# resources/helium_resources.txt replaces with its own (the app icon at every size, the About pages' wordmark, the status
+# tray icon, the scalable logo, the vector marks of menus and the omnibox), and Helium's onboarding's favicon and logo
+# (its welcome and last pages show the scalable icon as the browser's: engine/patches/onboarding-logo.patch). Each line:
+# a file under assets/icons (scripts/make-icons.py makes them), then where it goes in the Chromium tree.
+
+linux/hicolor/16x16/apps/wubble.png chrome/app/theme/chromium/product_logo_16.png
+linux/hicolor/24x24/apps/wubble.png chrome/app/theme/chromium/product_logo_24.png
+linux/hicolor/48x48/apps/wubble.png chrome/app/theme/chromium/product_logo_48.png
+linux/hicolor/64x64/apps/wubble.png chrome/app/theme/chromium/product_logo_64.png
+linux/hicolor/128x128/apps/wubble.png chrome/app/theme/chromium/product_logo_128.png
+linux/hicolor/256x256/apps/wubble.png chrome/app/theme/chromium/product_logo_256.png
+
+linux/hicolor/16x16/apps/wubble.png chrome/app/theme/default_100_percent/chromium/product_logo_16.png
+linux/hicolor/32x32/apps/wubble.png chrome/app/theme/default_100_percent/chromium/product_logo_32.png
+linux/hicolor/32x32/apps/wubble.png chrome/app/theme/default_200_percent/chromium/product_logo_16.png
+linux/hicolor/64x64/apps/wubble.png chrome/app/theme/default_200_percent/chromium/product_logo_32.png
+
+linux/hicolor/24x24/apps/wubble.png chrome/app/theme/chromium/linux/product_logo_24.png
+linux/hicolor/48x48/apps/wubble.png chrome/app/theme/chromium/linux/product_logo_48.png
+linux/hicolor/64x64/apps/wubble.png chrome/app/theme/chromium/linux/product_logo_64.png
+linux/hicolor/128x128/apps/wubble.png chrome/app/theme/chromium/linux/product_logo_128.png
+linux/hicolor/256x256/apps/wubble.png chrome/app/theme/chromium/linux/product_logo_256.png
+linux/hicolor/16x16/apps/wubble.png chrome/app/theme/default_100_percent/chromium/linux/product_logo_16.png
+linux/hicolor/32x32/apps/wubble.png chrome/app/theme/default_100_percent/chromium/linux/product_logo_32.png
+
+linux/chromium/product_logo.png components/resources/default_100_percent/chromium/product_logo.png
+linux/chromium/product_logo_white.png components/resources/default_100_percent/chromium/product_logo_white.png
+linux/chromium/product_logo_200.png components/resources/default_200_percent/chromium/product_logo.png
+linux/chromium/product_logo_white_200.png components/resources/default_200_percent/chromium/product_logo_white.png
+linux/chromium/product_logo_22_mono.png chrome/app/theme/chromium/product_logo_22_mono.png
+linux/hicolor/scalable/apps/wubble.svg chrome/app/theme/chromium/product_logo.svg
+
+linux/chromium/product_logo.icon chrome/app/vector_icons/browser_logo.icon
+linux/chromium/product_logo.icon chrome/app/vector_icons/browser_logo_old.icon
+linux/chromium/product_logo.icon chrome/app/vector_icons/chrome_product.icon
+linux/chromium/product_logo.icon components/omnibox/browser/vector_icons/chrome_product.icon
+linux/chromium/product_logo.icon components/omnibox/browser/vector_icons/product_chrome_refresh.icon
+linux/chromium/product_logo.icon components/omnibox/browser/vector_icons/product_chrome_refresh_old.icon
+linux/chromium/product_logo.icon components/omnibox/browser/vector_icons/product_old.icon
+linux/chromium/product_logo.icon components/vector_icons/chromium/product.icon
+linux/chromium/product_logo_color.icon components/vector_icons/chromium/product_refresh.icon
+linux/chromium/product_logo.icon ui/message_center/vector_icons/chrome_product.icon
+linux/chromium/product_logo.icon ui/message_center/vector_icons/product_old.icon
+
+linux/hicolor/128x128/apps/wubble.png components/helium_onboarding/public/favicon.png
+wubble-linux.svg components/helium_onboarding/public/wubble.svg
