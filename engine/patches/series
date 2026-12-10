@@ -9,7 +9,6 @@ session-row.patch
 browser-commands.patch
 hosted-chrome-ui.patch
 extension-popup.patch
-extension-side-panel.patch
 link-peek.patch
 external-links.patch
 little-window-frame.patch
@@ -40,3 +39,4 @@ frame-resize.patch
 middle-click-autoscroll.patch
 caption-buttons.patch
 middle-click-cursor.patch
+extension-side-panel.patch
