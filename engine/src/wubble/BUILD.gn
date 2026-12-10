@@ -59,6 +59,7 @@ rust_static_library("wubble_core") {
     "core/src/sleep.rs",
     "core/src/split.rs",
     "core/src/sponsor.rs",
+    "core/src/startbar.rs",
     "core/src/state.rs",
     "core/src/surface.rs",
     "core/src/tabdrag.rs",

@@ -1015,6 +1015,19 @@ pub enum Action {
     OpenedElsewhere {
         request: RequestId,
     },
+    // ----- the command bar's place (`startbar.rs`)
+    /// A key or a click opens `window`'s command bar in `mode` (or gives the open bar that mode):
+    /// its field goes to the start page's capsule when that page is shown, else to the overlay.
+    OpenCommandBar {
+        window: WindowId,
+        mode: crate::startbar::BarMode,
+    },
+    /// The start page in `tab` laid out its search capsule at `capsule` (window px): on load, on
+    /// resize, when it shows again.
+    StartCapsule {
+        tab: TabId,
+        capsule: crate::video::Rect,
+    },
 }
 
 /// What an `Action::Import` added from Arc's sidebar, for the import's report.

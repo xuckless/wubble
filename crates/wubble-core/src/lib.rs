@@ -43,6 +43,7 @@ pub mod sitesound;
 pub mod sleep;
 pub mod split;
 pub mod sponsor;
+pub mod startbar;
 pub mod state;
 pub mod surface;
 pub mod tabdrag;

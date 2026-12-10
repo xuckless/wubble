@@ -38,7 +38,7 @@ use crate::split::Split;
 use crate::state::{
     AGENT_SPACE, Ask, Asking, Closed, ContainerId, Folder, Holder, ItemId, MAX_ESSENTIALS,
     MAX_FOLDER_DEPTH, NEW_TAB, Node, Page, Peek, Place, RequestId, SETUP, SIDEBAR_MAX, SIDEBAR_MIN,
-    SidebarMode, Space, SpaceId, State, Tab, TabId, WindowId, default_space,
+    SidebarMode, Space, SpaceId, State, Tab, TabId, WindowId, default_space, is_start_page,
 };
 use crate::surface::{LAYERS, Phase, Surface, SurfaceEvent, transition};
 use crate::tabdrag::Side;
@@ -336,7 +336,7 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
             let row = selected.or_else(|| state.saved.visible(s?.id).first().copied());
             let free = row.filter(|r| state.session.tab_of(Holder::Row(*r)).is_none());
             match free {
-                Some(row) if page.url == NEW_TAB => {
+                Some(row) if is_start_page(&page.url) => {
                     activate(state, window, row, fx);
                     fx.push(Effect::CloseTab { tab });
                 }
@@ -411,6 +411,7 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
         Action::TabClosed { tab } => {
             forget_video(state, tab, fx);
             state.session.devtools.remove(&tab);
+            state.session.capsules.remove(&tab);
             if let Some(window) = state.session.tabs.get(&tab).map(|t| t.window) {
                 notices::unlink(state, window, |t| t == tab, fx);
             }
@@ -524,8 +525,10 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
             state.session.swipes.remove(&window);
             state.session.menus.remove(&window);
             state.session.drags.remove(&window);
+            state.session.bars.remove(&window);
             let tabs = &state.session.tabs;
             state.session.videos.retain(|t, _| tabs.contains_key(t));
+            state.session.capsules.retain(|t, _| tabs.contains_key(t));
             if state.session.peek.is_some_and(|p| p.window == window) {
                 state.session.peek = None;
             }
@@ -1296,6 +1299,9 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
         Action::SetSidebarMode { mode } => {
             notices::dismiss(state, None, fx);
             state.saved.sidebar.mode = mode
+        }
+        action @ (Action::OpenCommandBar { .. } | Action::StartCapsule { .. }) => {
+            crate::startbar::apply(state, action, fx)?
         }
         action @ (Action::Hover { .. }
         | Action::DismissHover { .. }
@@ -2251,6 +2257,10 @@ pub(crate) fn step(
         {
             step(state, window, *other, SurfaceEvent::Close, fx);
         }
+    }
+    // the bar's place goes with it (`startbar.rs`)
+    if surface == Surface::CommandBar && to == Phase::Closed {
+        state.session.bars.remove(&window);
     }
     // a menu's entries go with it (Chrome's is answered: nothing chosen)
     if surface == Surface::Menu && to == Phase::Closed {

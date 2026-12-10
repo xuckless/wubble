@@ -35,17 +35,26 @@ use crate::sitesound::Mute;
 use crate::sleep::{Busy, Liveness, SleepPolicy};
 use crate::split::Split;
 use crate::sponsor;
+use crate::startbar::Placement;
 use crate::surface::{Phase, Surface};
 use crate::tabmarks::Marks;
 use crate::tabmenu::Menu;
 use crate::tidy::Tidied;
 use crate::touch::{InputKind, SpaceSwipe};
-use crate::video::{Overlay, Slot, VideoPrefs};
+use crate::video::{Overlay, Rect, Slot, VideoPrefs};
 
 /// The saved document's format; bump it with a migration when a field changes meaning.
 pub const SCHEMA: u32 = 1;
 /// What a tab the store opens without a page of its own loads.
 pub const NEW_TAB: &str = "chrome://newtab/";
+/// wubble's start page, which Chrome's new tab page opens (//wubble/pages.h `kStartUrl`).
+pub const START_PAGE: &str = "chrome://wubble-start/";
+
+/// Whether a page is the start page: Chrome's new tab page, as a new row has it until it loads, or
+/// wubble's own.
+pub fn is_start_page(url: &str) -> bool {
+    url == NEW_TAB || url == START_PAGE
+}
 /// Helium's first-run page (`chrome::kHeliumSetupURL`): every launch opens it until the setup finishes.
 pub const SETUP: &str = "chrome://setup/";
 pub const MAX_ESSENTIALS: usize = 12;
@@ -537,6 +546,12 @@ pub struct Session {
     /// Chrome's location-bar icons of each tab that has any (`prompts.rs`): the address field's badges.
     #[serde(default)]
     pub indicators: BTreeMap<TabId, Vec<Indicator>>,
+    /// Where each window's command bar has its field while it is not closed (`startbar.rs`).
+    #[serde(default)]
+    pub bars: BTreeMap<WindowId, Placement>,
+    /// The search capsule of each start page that laid one out, window px (`startbar.rs`).
+    #[serde(default)]
+    pub capsules: BTreeMap<TabId, Rect>,
 }
 
 /// A tab's video controls, and the site its page is on (for the site's speed and hiding).
