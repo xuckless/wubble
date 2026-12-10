@@ -21,6 +21,9 @@
 // anchor}: its box in the window, which is TOP's page too); it follows its phases as the command bar does (overlay.open
 // {surface: Spaces, panels} once in, overlay.close {surface: Spaces, done: true} once out), over the whole window rather
 // than the page's rect, and translucent only while the host blurs under it.
+// The tab menu (Menu; browser/tab-menu.tsx) opens from a right-click on a BOTTOM row or folder (OpenMenu): the store
+// holds its entries and where (State.menu) and lives as the Spaces popup does; a pick is MenuPick {index}, a click
+// away or Escape closes it (overlay.close {surface: Menu}).
 // Every state comes from the host (an `overlay` event, or a reply), with what opened the bar, the page's rect (the bar
 // lies over the page, as the design's lies in its web view) and whether GPU glass is there; the bar is translucent
 // only while the host blurs under it.
@@ -36,14 +39,15 @@ import { glass, tokenCss } from './core/tokens';
 import { AgentSheet, type AgentAsk } from './browser/agent-sheet';
 import { CommandBar } from './browser/command';
 import { Glance } from './browser/glance';
-import { createStore, current, type Command } from './browser/model';
+import { act, createStore, current, type Command, type Menu } from './browser/model';
 import { SpacesMenu, type Rect } from './browser/spaces-menu';
 import { ExtensionsPopover } from './browser/extensions-popover';
 import { VideoStrip, type StripVideo } from './browser/video-strip';
+import { TabMenu } from './browser/tab-menu';
 
 type Phase = 'closed' | 'opening' | 'open' | 'closing';
 interface OverlayState {
-  state: Phase; peek: Phase; sheet: Phase; spaces: Phase; extensions: Phase; strip: Phase; ask: AgentAsk | null; command: Partial<Command>; content: Rect;
+  state: Phase; peek: Phase; sheet: Phase; spaces: Phase; extensions: Phase; menu: Phase; strip: Phase; ask: AgentAsk | null; command: Partial<Command>; content: Rect;
   /** the box of the button a popover opened from (the Spaces switcher, the extensions button) */
   anchor: Rect; glass: boolean;
   /** the video under the video controls, while they show */
@@ -53,7 +57,7 @@ interface OverlayState {
 const store = createStore();
 // `n` counts the openings: each one is a fresh bar
 const none: Rect = { x: 0, y: 0, width: 0, height: 0 };
-const overlay = signal<OverlayState & { n: number }>({ state: 'closed', peek: 'closed', sheet: 'closed', spaces: 'closed', extensions: 'closed', strip: 'closed', ask: null, command: {}, content: none, anchor: none, glass: false, video: null, n: 0 });
+const overlay = signal<OverlayState & { n: number }>({ state: 'closed', peek: 'closed', sheet: 'closed', spaces: 'closed', extensions: 'closed', menu: 'closed', strip: 'closed', ask: null, command: {}, content: none, anchor: none, glass: false, video: null, n: 0 });
 const follow = (next: OverlayState) => {
   const was = overlay.value;
   // a leaving sheet keeps the ask it showed, leaving controls the video they showed
@@ -70,6 +74,13 @@ function Overlay() {
   const sheet = useRef<HTMLDivElement>(null);
   const menu = useRef<HTMLDivElement>(null);
   const exts = useRef<HTMLDivElement>(null);
+  const tabMenu = useRef<HTMLDivElement>(null), root = useRef<HTMLElement>(document.body);
+  // a leaving menu keeps the entries it showed
+  const shownMenu = useRef<Menu | null>(null);
+  const s = store.state.value;
+  if (s.menu) shownMenu.current = s.menu;
+  else if (o.menu === 'closed') shownMenu.current = null;
+  const m = shownMenu.current;
   const strip = useRef<HTMLDivElement>(null), tab = useRef<HTMLButtonElement>(null), speeds = useRef<HTMLDivElement>(null);
   /** Reports a surface's panels on screen (the host blurs under a transient one's): the command bar's (CommandBar), a
    *  popup's, the video controls'. */
@@ -95,6 +106,7 @@ function Overlay() {
     ro.observe(menu.current);
     return () => ro.disconnect();
   }, [menuGlass]);
+  const tabMenuGlass = o.glass && o.menu === 'open';
   const extsGlass = o.glass && o.extensions === 'open';
   useEffect(() => {
     if (!extsGlass || !exts.current) return;
@@ -118,6 +130,11 @@ function Overlay() {
     {o.extensions !== 'closed' && <div class={extsGlass ? 'wb-native-glass' : ''}>
       <ExtensionsPopover anchor={o.anchor} leaving={o.extensions === 'closing'} panel={exts}
         onDone={() => o.extensions === 'closing' ? close('Extensions') : present('Extensions', exts.current)} />
+    </div>}
+    {o.menu !== 'closed' && m && <div class={tabMenuGlass ? 'wb-native-glass' : ''}>
+      <TabMenu key={JSON.stringify(m.target)} at={m.at} items={m.entries} root={root} panel={tabMenu} leaving={o.menu === 'closing'}
+        onPick={index => act.pickMenu(s, index)} onDismiss={() => request<OverlayState>('overlay.close', { surface: 'Menu' }).then(follow)}
+        onDone={() => o.menu === 'closing' ? close('Menu') : present('Menu', tabMenu.current)} />
     </div>}
     {o.spaces !== 'closed' && <div class={menuGlass ? 'wb-native-glass' : ''}>
       <SpacesMenu store={store} anchor={o.anchor} leaving={o.spaces === 'closing'} panel={menu}
