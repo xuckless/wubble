@@ -14,6 +14,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "base/auto_reset.h"
@@ -226,5 +227,16 @@ extern void (*g_wubble_passwords_changed)(content::WebContents* web_contents);
 // The location bar's content setting icons (engine/patches/location-bar-indicators.patch): Chrome refreshes
 // `web_contents`' icons. Defined in chrome/browser/content_settings/chrome_content_settings_utils.cc.
 extern void (*g_wubble_location_bar_ui)(content::WebContents* web_contents);
+// Private windows (engine/patches/private-windows.patch). The new tab page of `profile`, off the record, when //wubble
+// draws its windows (wubble's start page), or null for Chrome's. Defined in
+// chrome/browser/chrome_content_browser_client.cc.
+extern const char* (*g_wubble_private_new_tab)(Profile* profile);
+// Whether chrome://`host` is one of //wubble's pages a private window never shows (they read the profile's own data):
+// Chrome opens it in a normal window, as its own Settings and History. Defined in
+// chrome/browser/ui/incognito_allowed_url.cc.
+extern bool (*g_wubble_normal_page)(std::string_view host);
+// What //wubble adds to the title of `browser`'s window (a private window's " (Private)"), or null. Defined in
+// chrome/browser/ui/window_metadata/window_metadata_controller.cc.
+extern const char16_t* (*g_wubble_title_mark)(const BrowserWindowInterface* browser);
 
 #endif  // WUBBLE_HOOKS_H_

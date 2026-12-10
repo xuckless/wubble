@@ -1,0 +1,123 @@
+Private windows (Chrome's incognito windows) drawn by wubble, as wubble 0.6.6 drew them. Three hooks (//wubble/hooks.h),
+each unset under --wubble-stock (stock Chrome):
+- HandleNewTabPageLocationOverride: Chrome (and Helium, which refuses a chrome:// new tab page off the record) keeps
+  the incognito new tab page; g_wubble_private_new_tab gives a private window wubble draws its start page instead.
+- IsHostAllowedInIncognito: wubble's pages on the profile's own data (Settings, History, Bookmarks and the other list
+  pages) are, as Chrome's own Settings and History, opened in a normal window (g_wubble_normal_page), never served off
+  the record. Its source_set gains the deps of what //wubble/hooks.h includes.
+- GetWindowTitleFromWebContents: the window's title says it is private (g_wubble_title_mark), as 0.6.6's
+  "wubble (Private)"; Chrome on Linux marks an incognito window only by its frame, which wubble does not draw.
+Part of wubble, GPL-3.0-only.
+
+--- a/chrome/browser/chrome_content_browser_client.cc
++++ b/chrome/browser/chrome_content_browser_client.cc
+@@ -847,6 +847,7 @@
+                                const url::Origin& request_initiator,
+                                network::URLLoaderFactoryBuilder& factory_builder) =
+     nullptr;
++const char* (*g_wubble_private_new_tab)(Profile* profile) = nullptr;
+ 
+ using blink::mojom::EffectiveConnectionType;
+ using blink::web_pref::WebPreferences;
+@@ -975,6 +976,13 @@
+ 
+   // Don't change the URL when incognito mode.
+   if (profile->IsOffTheRecord()) {
++    // wubble: a private window wubble draws opens wubble's start page.
++    if (const char* start = g_wubble_private_new_tab
++                                ? g_wubble_private_new_tab(profile)
++                                : nullptr) {
++      *url = GURL(start);
++      return true;
++    }
+    if (!base::CommandLine::ForCurrentProcess()->HasSwitch("custom-ntp"))
+     return false;
+   }
+--- a/chrome/browser/ui/BUILD.gn
++++ b/chrome/browser/ui/BUILD.gn
+@@ -1038,6 +1038,11 @@
+     "//components/password_manager/content/common",
+     "//components/signin/public/base",
+     "//url",
++
++    # wubble: what //wubble/hooks.h includes (g_wubble_normal_page)
++    "//content/public/browser",
++    "//ui/gfx/geometry",
++    "//ui/views",
+   ]
+   if (is_chromeos) {
+     deps += [ "//ash/constants" ]
+--- a/chrome/browser/ui/incognito_allowed_url.cc
++++ b/chrome/browser/ui/incognito_allowed_url.cc
+@@ -13,11 +13,14 @@
+ #include "components/password_manager/content/common/web_ui_constants.h"
+ #include "components/signin/public/base/signin_metrics.h"
+ #include "url/gurl.h"
++#include "wubble/hooks.h"  // nogncheck
+ 
+ #if BUILDFLAG(IS_CHROMEOS)
+ #include "ash/constants/webui_url_constants.h"
+ #endif  // BUILDFLAG(IS_CHROMEOS)
+ 
++bool (*g_wubble_normal_page)(std::string_view host) = nullptr;
++
+ namespace {
+ 
+ bool IsHostAllowedInIncognito(const GURL& url) {
+@@ -41,6 +44,13 @@
+ #endif  // BUILDFLAG(IS_WIN)
+   }
+ 
++  // wubble: its pages on the profile's own data open in a normal window, as
++  // Chrome's Settings and History do.
++  if (scheme == content::kChromeUIScheme && g_wubble_normal_page &&
++      g_wubble_normal_page(host)) {
++    return false;
++  }
++
+   // Most URLs are allowed in incognito; the following are exceptions.
+   // chrome://extensions is on the list because it redirects to
+   // chrome://settings.
+--- a/chrome/browser/ui/window_metadata/window_metadata_controller.cc
++++ b/chrome/browser/ui/window_metadata/window_metadata_controller.cc
+@@ -28,11 +28,15 @@
+ #include "ui/gfx/font_list.h"
+ #include "ui/gfx/text_elider.h"
+ #include "ui/gfx/text_utils.h"
++#include "wubble/hooks.h"  // nogncheck
+ 
+ #if BUILDFLAG(ENABLE_CAPTIVE_PORTAL_DETECTION)
+ #include "components/captive_portal/content/captive_portal_tab_helper.h"
+ #endif
+ 
++const char16_t* (*g_wubble_title_mark)(const BrowserWindowInterface* browser) =
++    nullptr;
++
+ namespace {
+ 
+ using gfx::GetStringWidth;
+@@ -252,12 +256,18 @@
+   }
+   // Include the app name in window titles for tabbed browser windows when
+   // requested with |include_app_name|.
+-  return ((browser_->GetType() == BrowserWindowInterface::Type::TYPE_NORMAL ||
+-           browser_->GetType() == BrowserWindowInterface::Type::TYPE_POPUP) &&
+-          include_app_name)
+-             ? l10n_util::GetStringFUTF16(IDS_BROWSER_WINDOW_TITLE_FORMAT,
+-                                          title)
+-             : title;
++  std::u16string window_title =
++      ((browser_->GetType() == BrowserWindowInterface::Type::TYPE_NORMAL ||
++        browser_->GetType() == BrowserWindowInterface::Type::TYPE_POPUP) &&
++       include_app_name)
++          ? l10n_util::GetStringFUTF16(IDS_BROWSER_WINDOW_TITLE_FORMAT, title)
++          : title;
++  // wubble: a private window it draws says so (wubble 0.6.6's "(Private)").
++  if (const char16_t* mark =
++          g_wubble_title_mark ? g_wubble_title_mark(&*browser_) : nullptr) {
++    window_title += mark;
++  }
++  return window_title;
+ #endif  // BUILDFLAG(IS_MAC)
+ }
+ 

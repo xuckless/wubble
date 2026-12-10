@@ -3,7 +3,8 @@
 // The store of one profile: wubble-core (//wubble/core, across //wubble/bridge.rs) as the one owner of wubble's
 // state. Chrome's events and the shell's requests come in as actions (Dispatch); its effects run here, one row of
 // kEffects each; its state goes to every hosted window's shell pages as a `state` event when it changes. Saved to
-// <profile>/Wubble State on Effect::Persist.
+// <profile>/Wubble State on Effect::Persist. A private window's profile (off the record) has a store of its own with no
+// file, which follows its profile's store's settings (wubble-core private.rs).
 
 #ifndef WUBBLE_STORE_H_
 #define WUBBLE_STORE_H_
@@ -144,6 +145,8 @@ class Store : public base::SupportsUserData::Data,
   static const EffectRow kEffects[];
 
   void Loaded(std::optional<std::string> saved);
+  // A private store: its profile's store changed; the settings follow (Action::Private).
+  void Follow();
   void Run();
   void Schedule();
 
@@ -159,7 +162,9 @@ class Store : public base::SupportsUserData::Data,
 
   raw_ptr<Profile> profile_;
   scoped_refptr<base::SequencedTaskRunner> file_runner_;
-  base::ImportantFileWriter writer_;
+  // The file: a normal profile's store only (an off-the-record profile has its profile's path, and nothing private is
+  // ever written).
+  std::optional<base::ImportantFileWriter> writer_;
   rust::Box<core::Store> core_;
   Phase phase_ = Phase::kLoading;
   base::circular_deque<base::DictValue> queue_;
@@ -178,6 +183,10 @@ class Store : public base::SupportsUserData::Data,
   busy::Downloads downloads_{profile_, *this};
   // The updater: Wubble opened, and whether the program on disk is still this one (//wubble/updates.h).
   updates::Watch updates_{*this};
+  // A private store's: its profile's store, the document last followed and the subscription to its changes.
+  raw_ptr<Store> parent_;
+  std::string followed_;
+  base::CallbackListSubscription following_;
   base::WeakPtrFactory<Store> weak_factory_{this};
 };
 

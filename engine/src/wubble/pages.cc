@@ -182,8 +182,10 @@ constexpr Op kStartOps[] = {
     {"start.sites",
      [](PageHandler& page, const base::DictValue&) -> Result {
        scoped_refptr<history::TopSites> sites = TopSitesFactory::GetForProfile(page.profile());
+       // None off the record (TopSites is the profile's own): a private window's start page shows no sites.
        if (!sites) {
-         return base::unexpected("no most visited sites");
+         page.Emit("sites", base::Value(base::ListValue()));
+         return base::Value();
        }
        sites->GetMostVisitedURLs(base::BindOnce(
            [](base::WeakPtr<PageHandler> page, const history::MostVisitedURLList& urls) {

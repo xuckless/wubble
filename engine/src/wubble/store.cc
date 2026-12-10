@@ -34,6 +34,7 @@
 #include "chrome/browser/tab_contents/tab_util.h"
 #include "chrome/browser/ui/browser_commands.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
+#include "chrome/browser/ui/incognito_allowed_url.h"
 #include "chrome/browser/ui/navigator/browser_navigator.h"
 #include "chrome/browser/ui/navigator/browser_navigator_params.h"
 #include "chrome/browser/ui/tabs/tab_enums.h"
@@ -306,9 +307,13 @@ const Store::EffectRow Store::kEffects[] = {
          Navigate(&params);
          opened = params.navigated_or_inserted_contents;
        }
-       // Answered only by a tab in one of the store's windows (TabOpened); Chrome may also put it elsewhere.
-       if (request && !Ours(store.profile_, opened ? tabs::TabInterface::MaybeGetFromContents(opened) : nullptr)) {
-         store.Dispatch(Action("OpenFailed").Set("request", *request));
+       // Answered only by a tab in one of the store's windows (TabOpened); Chrome may also put it elsewhere: in another
+       // profile's window (a page a private window does not show, which Chrome opens in a normal one) its row goes.
+       tabs::TabInterface* tab = opened ? tabs::TabInterface::MaybeGetFromContents(opened) : nullptr;
+       if (request && !Ours(store.profile_, tab)) {
+         BrowserWindowInterface* went = tab ? tab->GetBrowserWindowInterface() : nullptr;
+         const bool elsewhere = went && went->GetProfile() != store.profile_;
+         store.Dispatch(Action(elsewhere ? "OpenedElsewhere" : "OpenFailed").Set("request", *request));
        }
      }},
     {"ActivateTab",
@@ -457,6 +462,15 @@ const Store::EffectRow Store::kEffects[] = {
        tabs::TabInterface* tab = TabOf(store.profile_, effect);
        const auto url = UrlOf(effect);
        if (!tab || !url) {
+         return;
+       }
+       // A page a private window never shows (wubble's Settings and list pages: g_wubble_normal_page; Chrome's own
+       // Settings and History) goes through Chrome's navigator, which opens it in a normal window, as a new tab's
+       // does (OpenTab); the private tab keeps its page.
+       if (store.profile_->IsOffTheRecord() && !IsURLAllowedInIncognito(url->first)) {
+         NavigateParams elsewhere(tab->GetBrowserWindowInterface(), url->first, url->second);
+         elsewhere.disposition = WindowOpenDisposition::kNewForegroundTab;
+         Navigate(&elsewhere);
          return;
        }
        content::NavigationController::LoadURLParams params(url->first);
@@ -715,7 +729,12 @@ const Store::EffectRow Store::kEffects[] = {
          RunSiteAct(tab, *act);
        }
      }},
-    {"Persist", [](Store& store, const base::DictValue&) { store.writer_.ScheduleWrite(&store); }},
+    {"Persist",
+     [](Store& store, const base::DictValue&) {
+       if (store.writer_) {
+         store.writer_->ScheduleWrite(&store);
+       }
+     }},
     // {media}: the media downloader's fetches, files and joins (//wubble/media.h).
     {"Media",
      [](Store& store, const base::DictValue& effect) {
@@ -789,12 +808,19 @@ Store::Store(Profile* profile)
     : profile_(profile),
       file_runner_(base::ThreadPool::CreateSequencedTaskRunner(
           {base::MayBlock(), base::TaskShutdownBehavior::BLOCK_SHUTDOWN})),
-      writer_(profile->GetPath().Append(kFile), file_runner_, kCommitInterval),
       core_(core::new_store()),
       indicator_(MediaCaptureDevicesDispatcher::GetInstance()->GetMediaStreamCaptureIndicator()) {
   indicator_->AddObserver(this);
   // queued until the file is read, as every action
   muted_sites_ = std::make_unique<MutedSites>(profile, this);
+  // A private window's store: no file, read or written; it starts once its profile's store has its settings.
+  if (profile->IsOffTheRecord()) {
+    parent_ = &Of(profile->GetOriginalProfile());
+    following_ = parent_->Subscribe(base::BindRepeating(&Store::Follow, base::Unretained(this)));
+    Follow();
+    return;
+  }
+  writer_.emplace(profile->GetPath().Append(kFile), file_runner_, kCommitInterval);
   // The writer's sequence: reads, the .bad move and writes run in order.
   file_runner_->PostTaskAndReplyWithResult(
       FROM_HERE,
@@ -803,7 +829,7 @@ Store::Store(Profile* profile)
             std::string saved;
             return base::ReadFileToString(path, &saved) ? std::optional(std::move(saved)) : std::nullopt;
           },
-          writer_.path()),
+          writer_->path()),
       base::BindOnce(&Store::Loaded, weak_factory_.GetWeakPtr()));
 }
 
@@ -811,8 +837,8 @@ Store::~Store() {
   indicator_->RemoveObserver(this);
   agents::SetHosting(profile_, false);
   // The last write takes what is not worth a write of its own (a tab's title); never before the file is read.
-  if (phase_ != Phase::kLoading) {
-    writer_.WriteNow(std::string(core_->saved_json()));
+  if (writer_ && phase_ != Phase::kLoading) {
+    writer_->WriteNow(std::string(core_->saved_json()));
   }
 }
 
@@ -830,13 +856,37 @@ void Store::Dispatch(base::DictValue action) {
 void Store::Loaded(std::optional<std::string> saved) {
   // A file that does not load is kept aside, and the store starts afresh (it writes the file anew on a change).
   if (saved && !core_->load(Bytes(*saved))) {
-    LOG(WARNING) << "wubble: " << writer_.path() << " does not load; kept as .bad";
-    file_runner_->PostTask(FROM_HERE, base::BindOnce(base::IgnoreResult(&base::Move), writer_.path(),
-                                                     writer_.path().AddExtensionASCII("bad")));
+    LOG(WARNING) << "wubble: " << writer_->path() << " does not load; kept as .bad";
+    file_runner_->PostTask(FROM_HERE, base::BindOnce(base::IgnoreResult(&base::Move), writer_->path(),
+                                                     writer_->path().AddExtensionASCII("bad")));
   }
   // The store hears the time before anything else: the archive stamps and schedules from it.
   queue_.push_front(Action("Tick").Set("now", NowMs()).Set("wall", WallMs()));
   Run();
+}
+
+void Store::Follow() {
+  // Its profile's store still reads its file: its defaults are not the settings.
+  if (parent_->state().is_none()) {
+    return;
+  }
+  std::string saved(parent_->core_->saved_json());
+  if (saved == followed_) {
+    return;
+  }
+  std::optional<base::Value> parent = base::JSONReader::Read(saved, base::JSON_PARSE_RFC);
+  if (!parent) {
+    return;
+  }
+  const bool first = followed_.empty();
+  followed_ = std::move(saved);
+  Dispatch(Action("Private").Set("parent", std::move(*parent)));
+  // The first is what the store waited for: it runs, in a task of its own (this may be inside the profile's store's
+  // Run).
+  if (first) {
+    base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
+        FROM_HERE, base::BindOnce(&Store::Loaded, weak_factory_.GetWeakPtr(), std::optional<std::string>()));
+  }
 }
 
 void Store::Run() {

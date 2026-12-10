@@ -88,7 +88,7 @@ constexpr Default kDefaults[] = {
     {prefs::kRestoreOnStartup, [] { return base::Value(SessionStartupPref::kPrefValueLast); }},
     // Its new tab page is wubble's start page: Chrome's own override of the new tab page (the NewTabPageLocation
     // policy's pref, which HandleNewTabPageLocationOverride reads), so chrome://newtab opens it and the store's new
-    // rows stay chrome://newtab. Chrome ignores it off the record: incognito's new tab page stays stock.
+    // rows stay chrome://newtab. Chrome ignores it off the record: a private window's is g_wubble_private_new_tab.
     {prefs::kNewTabPageLocationOverride, [] { return base::Value(kStartUrl); }},
 };
 
@@ -174,6 +174,12 @@ void Start() {
     return views::Widget::IsWindowCompositingSupported() && !tiled ? kWindowRadius : 0;
   };
   g_wubble_hosted = &WubbleHostView::Hosted;
+  // Private windows (an incognito profile's, hosted: Hosted): wubble's start page, and " (Private)" in the title as
+  // 0.6.6's. Its pages on the profile's own data are the WebUI's (RegisterWebUI: g_wubble_normal_page).
+  g_wubble_private_new_tab = [](Profile* profile) { return profile->IsIncognitoProfile() ? kStartUrl : nullptr; };
+  g_wubble_title_mark = [](const BrowserWindowInterface* browser) -> const char16_t* {
+    return WubbleHostView::Hosted(browser) && browser->GetProfile()->IsIncognitoProfile() ? u" (Private)" : nullptr;
+  };
   g_wubble_command = [](BrowserWindowInterface* browser, int id) {
     WubbleHostView* host = WubbleHostView::ForBrowser(browser);
     return host && host->Command(id);

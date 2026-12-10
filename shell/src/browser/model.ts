@@ -74,6 +74,8 @@ interface CoreState {
   /** each row's marks (//wubble/bridge.rs state_json, tabmarks.rs): an agent drives it; its sound badge and what a
    *  press on it does */
   marks: Record<string, Marks>;
+  /** a private window's store (state.rs State::private, private.rs) */
+  private?: boolean;
 }
 export interface Marks { agent: boolean; sound: 'Playing' | 'Muted' | null; label: string | null }
 /** A context menu, as the store opened it (tabmenu.rs Menu): a row's, a folder's or Chrome's (//wubble/menus.cc); where,
@@ -207,6 +209,8 @@ export interface State {
   prompt: Prompting | null;
   /** the selected page's location bar icons (the address field's badges) */
   indicators: Indicator[];
+  /** a private window (an incognito profile's store): 0.6.6's tint and Private chip, no Space switcher */
+  private?: boolean;
 }
 
 /** Before the store's first state: the design's first Space, empty. */
@@ -273,6 +277,7 @@ function view(window: number, core: CoreState | null, chrome: ChromeTab[]): Stat
     find: session.pagetools?.finds?.[window] ?? null,
     drag: session.drags?.[window] ?? null,
     prompt: session.prompting?.[window] ?? null, indicators: session.indicators?.[tabOf.get(active ?? -1) ?? ''] ?? [],
+    private: core.private,
   };
 }
 

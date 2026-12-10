@@ -27,7 +27,8 @@ const BLOCKER = 'blockjmkbacgjkknlgpkjjiijinjdanf';
 /** The page theme's choices for a site (pagetheme.rs PageTheme), as Settings words them. */
 const THEMES = [['auto', 'Auto'], ['dark', 'Dark'], ['light', 'Light']] as const;
 
-/** BOTTOM: the site button beside the address; the site menu opens below it, and closes while open. */
+/** BOTTOM: the site button beside the address; the site menu opens below it, and closes while open. A private window
+ *  has it too, without the Boosts' rows: its store refuses their toggles and editor (the table is its profile's). */
 export function SiteButton({ s }: { s: State }) {
   const open = !!s.surfaces.SiteMenu;
   return <button class={`wb-ib wb-press${open ? ' wb-ib-on' : ''}`} aria-label="This site" title="This site"
@@ -76,6 +77,8 @@ export function SiteMenu({ store, anchor, leaving, panel, onDone }: {
         </button>)}
         <div class="wb-mrule" aria-hidden="true" style={delay(i++)} />
       </>}
+      {/* a private window's store refuses the Boosts: their rows only go (SiteButton) */}
+      {!s.private && <>
       <div class="tp-mrow wb-pop-head" style={delay(i++)}>Boosts for this site</div>
       <div class="wb-pop-list">
         {site.boosts.map(b => <div key={b.id} class="tp-mrow wb-ext-row" style={delay(i++)}>
@@ -92,6 +95,7 @@ export function SiteMenu({ store, anchor, leaving, panel, onDone }: {
       <button role="menuitem" class="tp-mrow" style={delay(i++)} disabled={!site.boostable} onClick={pick(() => act.newBoost(s))}>
         <span class="st-mcheck" /><Icon name="plus" /><span class="wb-pop-name">New Boost for this site</span>
       </button>
+      </>}
     </>}
   </Popover>;
 }

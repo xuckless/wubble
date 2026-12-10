@@ -126,6 +126,10 @@ pub fn reduce(state: &mut State, action: Action) -> Vec<Effect> {
     if state.saved != saved {
         fx.push(Effect::Persist);
     }
+    // A private store runs nothing its profile's store owns (`private.rs`).
+    if state.private {
+        fx.retain(|e| !crate::private::parents(e));
+    }
     fx
 }
 
@@ -494,6 +498,7 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
                 return None;
             }
             let space = unshown(state, state.saved.last_space);
+            let space = crate::private::own_space(state, space);
             state.session.windows.insert(window, space);
             fx.extend(
                 state
@@ -507,7 +512,8 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
             // Its tabs, peek and surfaces go with it: no effects for a host view that is gone. A
             // little window shows no space: only its tabs go.
             state.session.tabs.retain(|_, t| t.window != window);
-            state.session.windows.remove(&window)?;
+            let space = state.session.windows.remove(&window)?;
+            crate::private::window_closed(state, space);
             state.session.surfaces.remove(&window);
             state.session.strips.remove(&window);
             state.session.notices.remove(&window);
@@ -528,6 +534,18 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
             state.saved.last_space = *state.session.windows.get(&window)?;
         }
 
+        // What a private store refuses (`private.rs`): its window is locked to its own Space (0.6.6's:
+        // no switching, making, deleting, moving or containers), and it has no Boost editor (the
+        // table is its profile's: decisions.md "Boosts").
+        Action::ActivateSpace { .. }
+        | Action::CreateSpace { .. }
+        | Action::DeleteSpace { .. }
+        | Action::MoveSpace { .. }
+        | Action::SetSpaceContainer { .. }
+        | Action::NewBoost { .. }
+        | Action::EditBoost { .. }
+        | Action::ToggleBoost { .. }
+            if state.private => {}
         Action::ActivateSpace { window, space } => {
             notices::dismiss(state, Some(window), fx);
             enter_space(state, window, space, fx)
@@ -615,6 +633,8 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
         }
         Action::ShowVideoSite { site } => _ = state.saved.video.hidden.remove(&site),
 
+        // A row of another private window's Space stays there: the window keeps its own Space.
+        Action::Activate { window, row } if crate::private::elsewhere(state, window, row) => {}
         Action::Activate { window, row } => {
             notices::dismiss(state, Some(window), fx);
             activate(state, window, row, fx)
@@ -1585,6 +1605,14 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
                 report
             });
             fx.push(Effect::Imported { source, report });
+        }
+        Action::Private { parent } => crate::private::private(state, &parent),
+        Action::OpenedElsewhere { request } => {
+            let Holder::Row(row) = state.session.requests.remove(&request)? else {
+                return None;
+            };
+            close_row(state, row, None, fx)?;
+            state.saved.closed.retain(|c| c.row != Some(row));
         }
     }
     Some(())

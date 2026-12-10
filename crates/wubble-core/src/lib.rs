@@ -33,6 +33,7 @@ pub mod pagetools;
 pub mod prefs;
 pub mod prompts;
 pub mod quit;
+pub mod private;
 pub mod reader;
 mod reduce;
 pub mod routing;

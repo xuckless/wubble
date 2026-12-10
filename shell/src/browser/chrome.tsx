@@ -49,6 +49,7 @@ import { PipCard } from './pip-card';
 import { SiteButton } from './boosts';
 import { Badges } from './prompt';
 import { DesktopLayer, lapBeam, useGlass } from './layer';
+import { PrivateChip } from './private';
 
 // @source address-loading
 /** The address bar: thin glass with a border beam that laps it while a page loads. */
@@ -195,7 +196,7 @@ export function SideBody({ store, compact, out }: { store: Store; compact: boole
       {sp.essentials.map(t => <Fav key={t.id} tab={t} on={t.id === sp.active} onOpen={() => act.pick(store.get(), t.id)} onMenu={at => act.menu(store.get(), { Row: t.id }, at)} />)}
     </div>}
     {!compact && <div class="wb-space-name" data-ride="">
-      <span key={sp.id} class="wb-in">{sp.name}</span>
+      <span key={sp.id} class="wb-in">{s.private ? <PrivateChip name={sp.name} accent={sp.accent} /> : sp.name}</span>
     </div>}
     <div class="wb-tabs-wrap" data-ride="" onDblClick={e => { if (e.target === e.currentTarget) openCommand('new')({ x: e.clientX, y: e.clientY }); }}>
       <TabList key={sp.id} items={sp.items} active={sp.active} rail={compact} touch={s.touch} accent={sp.accent} split={sp.split?.ids}
@@ -208,8 +209,9 @@ export function SideBody({ store, compact, out }: { store: Store; compact: boole
     </div>
     <PipCard s={s} rail={compact} />
     <div class={`wb-side-bottom${compact ? ' wb-side-bottom-rail' : ''}`} data-ride="">
-      <SpaceSwitcher space={sp} open={spacesOpen} vertical={compact}
-        onToggle={el => spacesOpen ? request('overlay.close', { surface: 'Spaces' }) : request('overlay.open', { surface: 'Spaces', anchor: box(el).rect })} />
+      {/* a private window is locked to its own Space (0.6.6's): no switcher */}
+      {!s.private && <SpaceSwitcher space={sp} open={spacesOpen} vertical={compact}
+        onToggle={el => spacesOpen ? request('overlay.close', { surface: 'Spaces' }) : request('overlay.open', { surface: 'Spaces', anchor: box(el).rect })} />}
       <Extensions open={opened('Extensions')} />
       <button class="wb-ib wb-press" aria-label="Settings" {...tipOf(5)} onClick={() => act.openSettings(store.get())}><Icon name="settings" /></button>
     </div>
