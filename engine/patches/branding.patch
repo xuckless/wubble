@@ -1,0 +1,241 @@
+wubble's name on Linux, as Helium names its build: the same places Helium's branding patches change
+(helium/core/change-chromium-branding.patch, helium/linux/change-chromium-branding.patch and
+helium/linux/rename-chrome-binary.patch, GPL-3.0, credited in THIRD_PARTY_NOTICES.md) with wubble's values, so wubble
+never shares Helium's or Chromium's identity on the machine: the product name in BRANDING (window titles, menus, About),
+the binary `wubble` and `wubble_crashpad_handler`, the desktop entry `wubble.desktop` (so the X11 WM_CLASS and the Wayland
+app_id are wubble), the icon name, the user-data directory ~/.config/wubble (its cache ~/.cache/wubble; WUBBLE_CONFIG_HOME
+overrides it), the PulseAudio client name and the Linux package's names. The UI strings follow in engine/brand.py.
+--- a/chrome/app/theme/chromium/BRANDING
++++ b/chrome/app/theme/chromium/BRANDING
+@@ -1,10 +1,10 @@
+-COMPANY_FULLNAME=The Helium Authors
+-COMPANY_SHORTNAME=The Helium Authors
+-PRODUCT_FULLNAME=Helium
+-PRODUCT_SHORTNAME=Helium
+-PRODUCT_INSTALLER_FULLNAME=Helium Installer
+-PRODUCT_INSTALLER_SHORTNAME=Helium Installer
+-COPYRIGHT=Copyright @LASTCHANGE_YEAR@ The Helium Authors. All rights reserved.
+-MAC_BUNDLE_ID=net.imput.helium
++COMPANY_FULLNAME=The Wubble Authors
++COMPANY_SHORTNAME=The Wubble Authors
++PRODUCT_FULLNAME=Wubble
++PRODUCT_SHORTNAME=Wubble
++PRODUCT_INSTALLER_FULLNAME=Wubble Installer
++PRODUCT_INSTALLER_SHORTNAME=Wubble Installer
++COPYRIGHT=Copyright @LASTCHANGE_YEAR@ The Wubble Authors. All rights reserved.
++MAC_BUNDLE_ID=dev.wubble.browser
+ MAC_CREATOR_CODE=Cr24
+-MAC_TEAM_ID=S4Q33XPHB4
++MAC_TEAM_ID=
+--- a/chrome/app/chrome_crash_reporter_client.cc
++++ b/chrome/app/chrome_crash_reporter_client.cc
+@@ -141,7 +141,7 @@
+ void ChromeCrashReporterClient::GetProductInfo(ProductInfo* product_info) {
+   CHECK(product_info);
+ 
+-  const char* product_name = "Helium";
++  const char* product_name = "Wubble";
+ 
+ #if BUILDFLAG(IS_ANDROID)
+   std::string_view version = version_info::GetVersionNumber();
+--- a/base/version_info/nix/version_extra_utils.cc
++++ b/base/version_info/nix/version_extra_utils.cc
+@@ -112,11 +112,11 @@
+   // Allow $CHROME_DESKTOP to override the built-in value, so that development
+   // versions can set themselves as the default without interfering with
+   // non-official, packaged versions using the built-in value.
+-  std::string name = env.GetVar("HELIUM_DESKTOP").value_or(std::string());
++  std::string name = env.GetVar("WUBBLE_DESKTOP").value_or(std::string());
+   if (!name.empty()) {
+     return name;
+   }
+-  return "helium.desktop";
++  return "wubble.desktop";
+ #endif
+ }
+ 
+--- a/chrome/common/chrome_paths_linux.cc
++++ b/chrome/common/chrome_paths_linux.cc
+@@ -81,7 +81,7 @@
+   std::unique_ptr<base::Environment> env(base::Environment::Create());
+   base::FilePath config_dir;
+   std::optional<std::string> chrome_config_home_str =
+-      env->GetVar("HELIUM_CONFIG_HOME");
++      env->GetVar("WUBBLE_CONFIG_HOME");
+   if (chrome_config_home_str.has_value() &&
+       base::IsStringUTF8(chrome_config_home_str.value())) {
+     config_dir = base::FilePath::FromUTF8Unsafe(chrome_config_home_str.value());
+@@ -90,7 +90,7 @@
+         GetXDGDirectory(env.get(), kXdgConfigHomeEnvVar, kDotConfigDir);
+   }
+ 
+-  std::string data_dir_basename = "net.imput.helium";
++  std::string data_dir_basename = "wubble";
+   *result = config_dir.Append(data_dir_basename + GetChannelSuffixForDataDir());
+   return true;
+ }
+--- a/chrome/installer/linux/common/chromium-browser.info
++++ b/chrome/installer/linux/common/chromium-browser.info
+@@ -6,7 +6,7 @@
+ # chromium-browser packages for various platforms.
+ 
+ # Base name of the package.
+-PACKAGE="helium"
++PACKAGE="wubble"
+ 
+ # Base name of the snap package
+ SNAPNAME="chromium"
+@@ -21,7 +21,7 @@
+ ENROLLMENTDIR=/etc/chromium/policies/enrollment
+ 
+ # Display string for desktop menu/icon.
+-MENUNAME="Helium"
++MENUNAME="Wubble"
+ 
+ # Brief package description.
+ SHORTDESC="The web browser from the Chromium projects"
+@@ -30,16 +30,16 @@
+ FULLDESC="Chromium is a browser that combines a minimal design with sophisticated technology to make the web faster, safer, and easier."
+ 
+ # Package maintainer information.
+-MAINTNAME="imput"
+-MAINTMAIL="helium@imput.net"
+-PRODUCTURL="https://helium.computer"
++MAINTNAME="The Wubble Authors"
++MAINTMAIL=""
++PRODUCTURL="https://wubble.cc"
+ 
+ PROJECT_LICENSE="GPL-3.0 and BSD-3-Clause and LGPL-2.1+ and Apache-2.0 and IJG and MIT and GPL-2.0+ and ISC and OpenSSL and (MPL-1.1 or GPL-2.0 or LGPL-2.0)"
+ 
+-DEVELOPER_NAME="The Helium Authors"
++DEVELOPER_NAME="The Wubble Authors"
+ 
+-BUGTRACKERURL="https://github.com/imputnet/helium-linux/issues"
++BUGTRACKERURL="https://github.com/xuckless/wubble/issues"
+ 
+-HELPURL="https://helium.computer/"
++HELPURL="https://wubble.cc/"
+ 
+-RDN="net.imput.helium"
++RDN="dev.wubble.browser"
+--- a/media/audio/pulse/pulse_util.cc
++++ b/media/audio/pulse/pulse_util.cc
+@@ -37,8 +37,8 @@
+ constexpr char kBrowserDisplayName[] = "google-chrome";
+ #define PRODUCT_STRING "Google Chrome"
+ #else
+-constexpr char kBrowserDisplayName[] = "helium";
+-#define PRODUCT_STRING "Helium"
++constexpr char kBrowserDisplayName[] = "wubble";
++#define PRODUCT_STRING "Wubble"
+ #endif
+ 
+ #if defined(DLOPEN_PULSEAUDIO)
+--- a/chrome/browser/shell_integration_linux.cc
++++ b/chrome/browser/shell_integration_linux.cc
+@@ -601,7 +601,7 @@
+ }
+ 
+ std::string GetIconName() {
+-  return "helium";
++  return "wubble";
+ }
+ 
+ base::FilePath GetSnapRealHome(base::Environment* env) {
+--- a/components/crash/core/app/BUILD.gn
++++ b/components/crash/core/app/BUILD.gn
+@@ -281,7 +281,7 @@
+   # define custom UserStreamDataSources.
+   executable("chrome_crashpad_handler") {
+     if (is_linux) {
+-      output_name = "helium_crashpad_handler"
++      output_name = "wubble_crashpad_handler"
+     }
+     sources = [ "chrome_crashpad_handler.cc" ]
+ 
+--- a/components/crash/core/app/crashpad_linux.cc
++++ b/components/crash/core/app/crashpad_linux.cc
+@@ -179,7 +179,7 @@
+     if (!base::PathService::Get(base::DIR_EXE, &handler_path)) {
+       return false;
+     }
+-    handler_path = handler_path.Append("helium_crashpad_handler");
++    handler_path = handler_path.Append("wubble_crashpad_handler");
+ 
+     // When --use-cros-crash-reporter is set (below), the handler passes dumps
+     // to ChromeOS's /sbin/crash_reporter which in turn passes the dump to
+--- a/chrome/browser/memory_details_linux.cc
++++ b/chrome/browser/memory_details_linux.cc
+@@ -117,7 +117,7 @@
+   ProcessData current_browser =
+       GetProcessDataMemoryInformation(GetAllChildren(process_map, getpid()));
+   current_browser.name = base::ASCIIToUTF16(version_info::GetProductName());
+-  current_browser.process_name = u"helium";
++  current_browser.process_name = u"wubble";
+ 
+   for (auto i = current_browser.processes.begin();
+        i != current_browser.processes.end(); ++i) {
+--- a/chrome/BUILD.gn
++++ b/chrome/BUILD.gn
+@@ -119,7 +119,7 @@
+   if (is_win) {
+     _chrome_output_name = "chrome"
+   } else {
+-    _chrome_output_name = "helium"
++    _chrome_output_name = "wubble"
+   }
+ 
+   executable("chrome_initial") {
+@@ -1907,20 +1907,20 @@
+     }
+ 
+     extract_symbols("chrome_symbols") {
+-      binary = "$root_out_dir/helium"
++      binary = "$root_out_dir/wubble"
+ 
+       if (current_cpu == "x86") {
+         # GYP used "ia32" so keep that naming for back-compat.
+-        symbol_file = "$root_out_dir/helium.breakpad.ia32"
++        symbol_file = "$root_out_dir/wubble.breakpad.ia32"
+       } else {
+-        symbol_file = "$root_out_dir/helium.breakpad.$current_cpu"
++        symbol_file = "$root_out_dir/wubble.breakpad.$current_cpu"
+       }
+ 
+       deps = [ ":chrome" ]
+     }
+ 
+     extract_symbols("chrome_crashpad_symbols") {
+-      binary = "$root_out_dir/helium_crashpad_handler"
++      binary = "$root_out_dir/wubble_crashpad_handler"
+ 
+       if (current_cpu == "x86") {
+         # GYP used "ia32" so keep that naming for back-compat.
+--- a/chrome/installer/linux/BUILD.gn
++++ b/chrome/installer/linux/BUILD.gn
+@@ -74,8 +74,8 @@
+ }
+ 
+ packaging_files_executables = [
+-  "$root_out_dir/helium",
+-  "$root_out_dir/helium_crashpad_handler",
++  "$root_out_dir/wubble",
++  "$root_out_dir/wubble_crashpad_handler",
+ ]
+ 
+ packaging_files_shlibs = []
+@@ -209,12 +209,12 @@
+ }
+ 
+ strip_binary("strip_chrome_binary") {
+-  binary_input = "$root_out_dir/helium"
++  binary_input = "$root_out_dir/wubble"
+   deps = [ "//chrome" ]
+ }
+ 
+ strip_binary("strip_chrome_crashpad_handler") {
+-  binary_input = "$root_out_dir/helium_crashpad_handler"
++  binary_input = "$root_out_dir/wubble_crashpad_handler"
+   deps = [ "//components/crash/core/app:chrome_crashpad_handler" ]
+ }
+ 
