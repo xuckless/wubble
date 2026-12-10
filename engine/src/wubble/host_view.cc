@@ -119,6 +119,7 @@
 #include "wubble/agents.h"
 #include "wubble/autoscroll.h"
 #include "wubble/extensions.h"
+#include "wubble/extpanel.h"
 #include "wubble/notices.h"
 #include "wubble/omnibox.h"
 #include "wubble/sites.h"
@@ -522,6 +523,7 @@ WubbleHostView::WubbleHostView(BrowserWindowInterface* browser, BrowserView* bro
   surfaces_[kBottom] = AddSurface(kAbyss, kind_ == Kind::kLittle ? kLittleUrl : kShellUrl);
   viewports_.push_back(AddChildView(std::make_unique<ViewportView>()));
   glass_ = AddChildView(std::make_unique<GlassView>());
+  extpanes_ = std::make_unique<ExtPanes>(this, glass_, profile_, window_);
   thumb_ = std::make_unique<PeekThumb>(base::BindRepeating(
       [](WubbleHostView* host) { host->Emit("overlay", host->OverlayState()); }, base::Unretained(this)));
   Hosts().push_back(this);
@@ -677,9 +679,9 @@ Result WubbleHostView::Call(std::string_view op, const base::DictValue& args) {
     Result (*run)(WubbleHostView& host, const base::DictValue& args);
   };
   static constexpr Op kOps[] = {
-      // {rect, radii, left, right, panes: [{row, rect, radii, left, right}]}: where the page goes, and in a split each
-      // pane's row and box, with their bowed edges (the seams' springs are the shell's), from BOTTOM on load and
-      // whenever they move. Replies with the shown pages' background colours, in that order.
+      // {rect, radii, left, right, panes: [{row, rect, radii, left, right}], panel: {rect, radii}}: where the page goes,
+      // and in a split each pane's row and box, with their bowed edges (the seams' springs are the shell's), and where
+      // the extension's side panel goes (none: no panel), from BOTTOM on load and whenever they move. Replies with the shown pages' background colours, in that order.
       {"layout.content",
        [](WubbleHostView& host, const base::DictValue& args) -> Result {
          host.content_ = ParsePane(args);
@@ -692,6 +694,8 @@ Result WubbleHostView::Call(std::string_view op, const base::DictValue& args) {
              }
            }
          }
+         const base::DictValue* panel = args.FindDict("panel");
+         host.panel_ = panel ? ParsePane(*panel) : Pane();
          host.Place();
          // Chrome's tab-modal dialogs sit over the page (hosted-anchors.patch): they follow it
          content::WebContents* active = host.browser_ ? host.browser_->GetTabStripModel()->GetActiveWebContents() : nullptr;
@@ -1234,7 +1238,19 @@ void WubbleHostView::Place() {
       ReorderChildView(peek_, over ? children().size() - 1 : *GetIndexOf(glass_));
     }
   }
+  // The extension's side panel the store shows, in its pane (never over a fullscreen page).
+  extpanes_->Place(fullscreen ? std::string() : PanelId(), panel_);
   surfaces_[kBottom]->SetVisible(!fullscreen);
+}
+
+std::string WubbleHostView::PanelId() const {
+  // The store's row (session.panels, extpanel.rs), by window.
+  const base::Value& state = Store::Of(profile_).state();
+  const base::DictValue* session = state.is_dict() ? state.GetDict().FindDict("session") : nullptr;
+  const base::DictValue* panels = session ? session->FindDict("panels") : nullptr;
+  const base::DictValue* panel = panels ? panels->FindDict(base::NumberToString(window_)) : nullptr;
+  const std::string* id = panel ? panel->FindString("id") : nullptr;
+  return id ? *id : std::string();
 }
 
 content::WebContents* WubbleHostView::RowContents(int64_t row) const {

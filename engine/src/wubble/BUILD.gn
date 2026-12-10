@@ -164,6 +164,8 @@ source_set("wubble") {
     "motion.h",
     "extensions.cc",
     "extensions.h",
+    "extpanel.cc",
+    "extpanel.h",
     "host_view.cc",
     "host_view.h",
     "notices.cc",
