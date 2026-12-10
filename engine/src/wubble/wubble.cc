@@ -218,6 +218,10 @@ void Start() {
     WubbleHostView* host = WubbleHostView::ForBrowser(browser);
     return host ? host->SiteAnchor(arrow) : nullptr;
   };
+  g_wubble_page_anchor = [](const BrowserWindowInterface* browser) -> views::View* {
+    WubbleHostView* host = WubbleHostView::ForBrowser(browser);
+    return host ? host->PageAnchor() : nullptr;
+  };
   g_wubble_page_view = &WubbleHostView::PageViewOf;
   g_wubble_tab_row = &RowOf;
   g_wubble_tab_restored = [](content::WebContents* contents, const std::map<std::string, std::string>& extra_data) {

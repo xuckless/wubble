@@ -534,6 +534,8 @@ WubbleHostView::WubbleHostView(BrowserWindowInterface* browser, BrowserView* bro
   anchor_->SetCanProcessEventsWithinSubtree(false);
   site_ = AddChildView(std::make_unique<views::View>());
   site_->SetCanProcessEventsWithinSubtree(false);
+  corner_ = AddChildView(std::make_unique<views::View>());
+  corner_->SetCanProcessEventsWithinSubtree(false);
   surfaces_[kBottom] = AddSurface(kAbyss, kind_ == Kind::kLittle ? kLittleUrl : kShellUrl);
   viewports_.push_back(AddChildView(std::make_unique<ViewportView>()));
   glass_ = AddChildView(std::make_unique<GlassView>());
@@ -1524,6 +1526,13 @@ views::View* WubbleHostView::Anchor(views::BubbleBorder::Arrow* arrow) const {
 views::View* WubbleHostView::SiteAnchor(views::BubbleBorder::Arrow* arrow) const {
   *arrow = kSiteArrow;
   return !site_->bounds().IsEmpty() && surfaces_[kBottom]->GetVisible() ? site_.get() : nullptr;
+}
+
+views::View* WubbleHostView::PageAnchor() const {
+  // Where the page is now (the sidebar's width, a split, a docked pane move it): the corner of its box.
+  const gfx::Rect page = PageBox();
+  corner_->SetBoundsRect(gfx::Rect(page.right() - 1, page.y(), 1, 1));
+  return corner_;
 }
 
 // static
