@@ -16,9 +16,12 @@ import { Icon } from './icons';
 import { act, type State, type Store } from './model';
 import { Popover, type Rect } from './popover';
 
-/** BOTTOM: the site button beside the address; the site menu opens below it, and closes while open. */
+/** BOTTOM: the site button beside the address; the site menu opens below it, and closes while open. A private window
+ *  has none: its store refuses the Boosts' toggles and editor (the table is its profile's), and the menu holds only
+ *  them. */
 export function SiteButton({ s }: { s: State }) {
   const open = !!s.surfaces.SiteMenu;
+  if (s.private) return null;
   return <button class={`wb-ib wb-press${open ? ' wb-ib-on' : ''}`} aria-label="Boosts for this site" title="Boosts for this site"
     aria-expanded={open}
     onClick={e => open ? request('overlay.close', { surface: 'SiteMenu' }) : request('overlay.open', { surface: 'SiteMenu', anchor: box(e.currentTarget).rect })}>
@@ -36,6 +39,8 @@ export function SiteMenu({ store, anchor, leaving, panel, onDone }: {
   let i = 0;
   return <Popover surface="SiteMenu" label="Boosts for this site" anchor={anchor} leaving={leaving} panel={panel} onDone={onDone}>
     {delay => <>
+      {/* a private window's store refuses the Boosts (SiteButton) */}
+      {!s.private && <>
       <div class="tp-mrow wb-pop-head" style={delay(i++)}>Boosts for this site</div>
       <div class="wb-pop-list">
         {site.boosts.map(b => <div key={b.id} class="tp-mrow wb-ext-row" style={delay(i++)}>
@@ -52,6 +57,7 @@ export function SiteMenu({ store, anchor, leaving, panel, onDone }: {
       <button role="menuitem" class="tp-mrow" style={delay(i++)} disabled={!site.boostable} onClick={pick(() => act.newBoost(s))}>
         <span class="st-mcheck" /><Icon name="plus" /><span class="wb-pop-name">New Boost for this site</span>
       </button>
+      </>}
     </>}
   </Popover>;
 }
