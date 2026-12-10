@@ -140,6 +140,7 @@ const SETTINGS = {
   breathe: { part: 'appearance', get: (s: Saved) => s.appearance.breathe, put: (s: Saved, v: boolean) => ({ ...s, appearance: { ...s.appearance, breathe: v } }) },
   calm: { part: 'appearance', get: (s: Saved) => s.appearance.calm, put: (s: Saved, v: boolean) => ({ ...s, appearance: { ...s.appearance, calm: v } }) },
   archive: { part: 'archive', get: (s: Saved) => s.archive.after, put: (s: Saved, v: ArchiveAfter) => ({ ...s, archive: { ...s.archive, after: v } }) },
+  touch: { part: 'appearance', get: (s: Saved) => s.appearance.touch, put: (s: Saved, v: Saved['appearance']['touch']) => ({ ...s, appearance: { ...s.appearance, touch: v } }) },
   mcp: { part: 'agents', get: (s: Saved) => s.agents.host, put: (s: Saved, v: boolean) => ({ ...s, agents: { ...s.agents, host: v } }) },
 } as const satisfies Record<string, { part: Part; get(s: Saved): unknown; put(s: Saved, v: never): Saved }>;
 type Key = keyof typeof SETTINGS;
@@ -182,6 +183,7 @@ const ROWS: RowDef[] = [
 
   { id: 'sidebar', sec: 'appearance', key: 'sidebar', title: 'Sidebar', find: 'rail icons hidden full' },
   { id: 'breathe', sec: 'appearance', key: 'breathe', kind: 'toggle', title: 'Liquid at rest', note: 'The liquid behind the window and the start page’s bubble keep drifting when nothing moves. Off, they settle and cost nothing.', find: 'background backdrop liquid wallpaper breathe animation battery' },
+  { id: 'touch', sec: 'appearance', key: 'touch', title: 'Touch-sized rows', note: 'Tab rows grow to 44 px while you use a finger, or always, or never.', find: 'touch screen finger tablet rows size' },
   { id: 'calm', sec: 'appearance', key: 'calm', kind: 'toggle', title: 'Calmer motion', note: 'Controls settle at once, without stretch or overshoot.', find: 'reduce motion animation accessibility' },
 
   { id: 'freeze', sec: 'tabs', key: 'freeze', title: 'Freeze tabs you leave after', note: 'A frozen page keeps its place and scroll but stops running.', find: 'sleep memory performance battery' },
@@ -565,6 +567,7 @@ export function SettingsPage() {
     if (r.id.startsWith('kbd-')) return { ctl: <span class="st-keys">{KBD[r.id].split(/\s{2}/).map((combo, i) => <span key={i} class="st-combo">{combo.split(' ').map(k => <kbd key={k}>{k}</kbd>)}</span>)}</span> };
     switch (r.id) {
       case 'sidebar': return { ctl: cur && seg(r.id, r.title, [{ id: 'Extended', label: 'Full' }, { id: 'Rail', label: 'Icons' }, { id: 'Hidden', label: 'Hidden' }], cur.sidebar.mode, x => set('sidebar', x as Saved['sidebar']['mode'])) };
+      case 'touch': return { ctl: cur && seg(r.id, r.title, [{ id: 'Auto', label: 'Auto' }, { id: 'Touch', label: 'Always' }, { id: 'Mouse', label: 'Never' }], cur.appearance.touch, x => set('touch', x as Saved['appearance']['touch'])) };
       case 'freeze': case 'discard': {
         const k = r.id;
         return { ctl: cur && seg(r.id, r.title, DELAYS[k], delayId(SETTINGS[k].get(cur)), x => set(k, delayOf(x))) };
