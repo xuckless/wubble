@@ -16,6 +16,7 @@
 #include "base/strings/escape.h"
 #include "base/strings/strcat.h"
 #include "base/strings/utf_string_conversions.h"
+#include "base/task/sequenced_task_runner.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
 #include "chrome/browser/ui/exclusive_access/exclusive_access_bubble_type.h"
@@ -23,6 +24,7 @@
 #include "components/tabs/public/tab_interface.h"
 #include "components/zoom/zoom_controller.h"
 #include "components/url_formatter/url_formatter.h"
+#include "content/public/browser/visibility.h"
 #include "content/public/browser/web_contents.h"
 #include "ui/events/event.h"
 #include "url/gurl.h"
@@ -193,6 +195,46 @@ void PeekThumb::Follow(int64_t row, tabs::TabInterface* tab) {
   if (had && src_.empty()) {
     changed_.Run();
   }
+}
+
+PreviewWant::PreviewWant(content::WebContents* contents) : content::WebContentsObserver(contents) {
+  Update();
+}
+
+PreviewWant::~PreviewWant() = default;
+
+void PreviewWant::Update() {
+  tabs::TabInterface* tab = tabs::TabInterface::MaybeGetFromContents(web_contents());
+  ThumbnailTabHelper* helper = tab ? ThumbnailTabHelper::From(tab) : nullptr;
+  scoped_refptr<ThumbnailImage> image = helper ? helper->thumbnail() : nullptr;
+  // ready: a page that never loaded (restored lazily, discarded) is not loaded for a picture
+  const bool wanted = image && !image->has_data() &&
+                      image->GetCaptureReadiness() != ThumbnailImage::CaptureReadiness::kNotReady &&
+                      !tab->IsActivated() && web_contents()->GetVisibility() != content::Visibility::VISIBLE;
+  if (!wanted) {
+    subscription_.reset();
+    return;
+  }
+  if (subscription_) {
+    return;
+  }
+  subscription_ = image->Subscribe();
+  subscription_->SetCompressedImageCallback(base::BindRepeating(
+      [](base::WeakPtr<PreviewWant> want, ThumbnailImage::CompressedThumbnailData data) {
+        // the first picture is enough; a subscription may not end inside its own callback (ThumbnailImage)
+        if (want && want->subscription_ && data) {
+          base::SequencedTaskRunner::GetCurrentDefault()->DeleteSoon(FROM_HERE, std::move(want->subscription_));
+        }
+      },
+      weak_.GetWeakPtr()));
+}
+
+void PreviewWant::OnVisibilityChanged(content::Visibility) {
+  Update();
+}
+
+void PreviewWant::DocumentOnLoadCompletedInPrimaryMainFrame() {
+  Update();
 }
 
 }  // namespace wubble

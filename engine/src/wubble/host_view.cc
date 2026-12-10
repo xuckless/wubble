@@ -384,7 +384,8 @@ class TabWatch : public content::WebContentsObserver {
         media_(std::move(media)),
         video_(tab->GetContents(), tab_, window, store),
         tools_(tab->GetContents(), tab_, store),
-        infobars_(tab->GetContents(), window, store) {
+        infobars_(tab->GetContents(), window, store),
+        preview_(tab->GetContents()) {
     // Chrome's own grace period: a page between two sounds stays audible.
     if (RecentlyAudibleHelper* audible = RecentlyAudibleHelper::FromWebContents(tab->GetContents())) {
       audible_ = audible->RegisterRecentlyAudibleChangedCallback(
@@ -467,6 +468,8 @@ class TabWatch : public content::WebContentsObserver {
   PageTools tools_;
   // Chrome's infobars of the page, in the window's toast (offers.cc).
   offers::InfoBarWatch infobars_;
+  // The tab peek's picture of a page loaded behind (notices.h).
+  PreviewWant preview_;
   base::CallbackListSubscription audible_;
   // The favicon's bitmap (its generation; 0: none) and its data: URL.
   uint32_t favicon_generation_ = 0;
