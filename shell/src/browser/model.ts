@@ -95,7 +95,7 @@ export interface Notices {
   card: { key: number; at: Rect4 };
   tip: { key: number; at: Rect4 };
   status: { tab: number; host: string; rest: string };
-  toast: { id: number; text: string; button: { label: string } | null; sticky: boolean };
+  toast: { id: number; text: string; button: { label: string } | null; alt?: { label: string } | null; sticky: boolean };
 }
 /** A Boost as the store keeps it (boost.rs Boost). */
 interface CoreBoost {

@@ -66,6 +66,7 @@
 #include "wubble/host_view.h"
 #include "wubble/import.h"
 #include "wubble/motion.h"
+#include "wubble/offers.h"
 #include "wubble/prompts.h"
 #include "wubble/sheets.h"
 #include "wubble/sites.h"
@@ -646,6 +647,16 @@ const Store::EffectRow Store::kEffects[] = {
      [](Store& store, const base::DictValue& effect) {
        if (WubbleHostView* host = HostOf(store.profile_, effect)) {
          host->Emit("downloads.pulse", base::Value());
+       }
+     }},
+    // {origin, id, pick}: the user's answer to a question of Chrome's in the toast (//wubble/offers.h): the crash
+    // bubble's restore, an infobar's button, else its dismissal.
+    {"AnswerOffer",
+     [](Store&, const base::DictValue& effect) {
+       const std::string* origin = effect.FindString("origin");
+       const std::string* pick = effect.FindString("pick");
+       if (origin && pick) {
+         offers::Answer(*origin, effect.FindInt("id").value_or(0), *pick);
        }
      }},
     // {text}: the tab menu's Copy Link.

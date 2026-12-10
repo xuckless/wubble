@@ -5052,6 +5052,7 @@ fn a_toast_shows_for_its_time_and_its_button_runs_its_action() {
                     window: W,
                     toast: 2,
                     acted: true,
+                    alt: false,
                 },
                 vec![],
             ),
@@ -5064,6 +5065,7 @@ fn a_toast_shows_for_its_time_and_its_button_runs_its_action() {
             window: W,
             toast: 3,
             acted: true,
+            alt: false,
         },
     );
     assert_eq!(fx, [overlay(Surface::Toast, Step::Hide), E::Persist]);
@@ -5080,6 +5082,7 @@ fn a_toast_shows_for_its_time_and_its_button_runs_its_action() {
             window: W,
             toast: 4,
             acted: false,
+            alt: false,
         },
     );
     assert_eq!(fx, [overlay(Surface::Toast, Step::Hide)]);
@@ -5215,6 +5218,7 @@ fn the_updater_asks_only_while_on_and_its_toasts_open_the_release_page_or_restar
         window: W,
         toast,
         acted: true,
+        alt: false,
     };
     // off by default: opening asks nothing, "Check now" neither, and off forgets a check on its way
     let (mut s, _) = world();

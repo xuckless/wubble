@@ -42,6 +42,7 @@
 #include "wubble/autofill.h"
 #include "wubble/autoscroll.h"
 #include "wubble/notices.h"
+#include "wubble/offers.h"
 #include "wubble/busy.h"
 #include "wubble/media.h"
 #include "wubble/browse.h"
@@ -267,6 +268,7 @@ void Start() {
   agents::Start();
   sheets::Start();
   dl::Start();
+  offers::Start();
   StartNotices();
   StartAutoscroll();
   StartMenus();

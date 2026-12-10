@@ -510,6 +510,9 @@ pub struct Session {
     /// The quit key's guard (`quit.rs`): input, not published.
     #[serde(skip)]
     pub quit: QuitGuard,
+    /// Chrome's questions waiting for an answer, oldest first (`offers.rs`): not published.
+    #[serde(skip)]
+    pub offers: Vec<crate::offers::Offer>,
     /// What the last tidy changed, to undo it (`tidy.rs`): not published.
     #[serde(skip)]
     pub tidied: Option<Tidied>,

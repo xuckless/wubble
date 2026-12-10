@@ -1,0 +1,29 @@
+The crash-restore bubble as wubble's toast. After a crash Chrome's "Restore pages?" bubble hangs from the app menu button,
+which a window wubble draws hides: ShowSessionCrashedBubbleIfNotOffTheRecordProfile asks g_wubble_crashed first, which
+says true for a window wubble draws (//wubble/offers.cc: the notice "Restore pages? Wubble did not quit properly" with
+"Restore", as 0.6.6 had it; the store's answer runs Chrome's SessionRestore::RestoreSessionAfterCrash, and the crashed
+lock the bubble held is held there until it is answered), so no bubble is made. Every other window runs as stock; the
+hook is null under --wubble-stock (//wubble/hooks.h).
+--- a/chrome/browser/ui/views/session_crashed_bubble_view.cc
++++ b/chrome/browser/ui/views/session_crashed_bubble_view.cc
+@@ -60,6 +60,9 @@
+ #include "ui/views/controls/styled_label.h"
+ #include "ui/views/layout/box_layout.h"
+ #include "ui/views/widget/widget.h"
++#include "wubble/hooks.h"  // nogncheck
++
++bool (*g_wubble_crashed)(BrowserWindowInterface* browser) = nullptr;
+ 
+ namespace {
+ 
+@@ -321,6 +324,10 @@
+   if (browser->GetProfile()->IsOffTheRecord()) {
+     return;
+   }
++  // wubble: a window wubble draws says it in its toast (the bubble would hang from its hidden app menu).
++  if (g_wubble_crashed && g_wubble_crashed(browser)) {
++    return;
++  }
+ 
+   // Observes possible browser removal before Show is called.
+   auto browser_observer = std::make_unique<BrowserRemovalObserver>(browser);

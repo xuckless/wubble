@@ -262,5 +262,9 @@ extern const char16_t* (*g_wubble_title_mark)(const BrowserWindowInterface* brow
 // starts or ends. True when //wubble says it in the sidebar's downloads button and popover instead. Defined in
 // chrome/browser/ui/views/download/bubble/download_toolbar_ui_controller.cc.
 extern bool (*g_wubble_download_bubble)(BrowserWindowInterface* browser, bool complete);
+// The crash-restore bubble (engine/patches/crash-bubble.patch): Chrome is about to show "Restore pages?" over `browser`.
+// True when //wubble says it in its toast instead (offers.cc), and no bubble is made. Defined in
+// chrome/browser/ui/views/session_crashed_bubble_view.cc.
+extern bool (*g_wubble_crashed)(BrowserWindowInterface* browser);
 
 #endif  // WUBBLE_HOOKS_H_

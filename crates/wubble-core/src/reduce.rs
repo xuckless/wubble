@@ -31,6 +31,7 @@ use crate::extpanel;
 use crate::harness::Moment;
 use crate::media::downloader;
 use crate::notices;
+use crate::offers;
 use crate::routing::Route;
 use crate::sitesound::MuteEvent;
 use crate::sleep::Liveness;
@@ -470,6 +471,7 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
         Action::Tick { now, wall } => {
             tabs::archive_tick(state, now, wall, fx);
             notices::tick(state, now, fx);
+            offers::tick(state, now, fx);
             drag::tick(state, now, fx);
             let strips = &state.session.strips;
             let over: Vec<WindowId> = strips
@@ -517,6 +519,7 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
             state.session.surfaces.remove(&window);
             state.session.strips.remove(&window);
             state.session.notices.remove(&window);
+            offers::window_closed(state, window, fx);
             state.session.autoscroll.remove(&window);
             state.session.panels.remove(&window);
             let tabs = &state.session.tabs;
@@ -1309,6 +1312,34 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
                 apply(state, then, fx)?;
             }
         }
+        Action::Offered {
+            window,
+            origin,
+            id,
+            text,
+            label,
+            alt,
+            now,
+        } => offers::ask(
+            state,
+            offers::Offer {
+                window,
+                origin,
+                id,
+                text,
+                label,
+                alt,
+            },
+            now,
+            fx,
+        ),
+        Action::OfferGone { window, origin, id } => offers::gone(state, window, origin, id, fx),
+        Action::OfferAnswered {
+            window,
+            origin,
+            id,
+            pick,
+        } => offers::answered(state, window, origin, id, pick, fx),
         Action::SetSidebarWidth { width } => {
             state.saved.sidebar.width = width.clamp(SIDEBAR_MIN, SIDEBAR_MAX)
         }

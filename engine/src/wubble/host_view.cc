@@ -129,6 +129,7 @@
 #include "wubble/menus.h"
 #include "wubble/extpanel.h"
 #include "wubble/notices.h"
+#include "wubble/offers.h"
 #include "wubble/omnibox.h"
 #include "wubble/prompts.h"
 #include "wubble/sheets.h"
@@ -367,7 +368,8 @@ class TabWatch : public content::WebContentsObserver {
         pressed_(std::move(pressed)),
         media_(std::move(media)),
         video_(tab->GetContents(), tab_, window, store),
-        tools_(tab->GetContents(), tab_, store) {
+        tools_(tab->GetContents(), tab_, store),
+        infobars_(tab->GetContents(), window, store) {
     // Chrome's own grace period: a page between two sounds stays audible.
     if (RecentlyAudibleHelper* audible = RecentlyAudibleHelper::FromWebContents(tab->GetContents())) {
       audible_ = audible->RegisterRecentlyAudibleChangedCallback(
@@ -448,6 +450,8 @@ class TabWatch : public content::WebContentsObserver {
   std::set<content::MediaPlayerId> playing_;
   PageVideo video_;
   PageTools tools_;
+  // Chrome's infobars of the page, in the window's toast (offers.cc).
+  offers::InfoBarWatch infobars_;
   base::CallbackListSubscription audible_;
   // The favicon's bitmap (its generation; 0: none) and its data: URL.
   uint32_t favicon_generation_ = 0;

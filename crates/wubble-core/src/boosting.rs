@@ -1042,6 +1042,7 @@ mod tests {
             window: W,
             toast,
             acted,
+            alt: false,
         };
         assert_eq!(reduce(&mut s, skipped(9, 1_000)), [], "no such jump");
         assert_eq!(
