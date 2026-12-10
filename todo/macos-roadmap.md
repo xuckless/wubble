@@ -71,7 +71,8 @@ The Preact shell, the store (`wubble-core`), the agent relay (`wubble-mcp`, alre
   command bar opens (`Hold`, below).
 - [ ] **[L]** Trackpad: swipe back/forward, pinch zoom and elastic scroll stay Chromium's (`RenderWidgetHostViewMac`);
   the host's layers must not swallow them.
-  Written, unbuilt (lane mac-inputlayer): the host's input layer behind one seam, `input.h` (`PassThrough`,
+  Merged 98ced9c (lane mac-inputlayer, 2026-12-10; Linux built and re-checked with real input on Wayland and X11,
+  the same as 867d150; macOS unbuilt): the host's input layer behind one seam, `input.h` (`PassThrough`,
   `Interceptor` with `Verdict` pass/drop/hold and `Replay`, `ShowPointer`); `input_aura.cc` is the old Aura code
   moved (Linux, Windows), `input_mac.mm` the AppKit one: TOP's view class gets a `hitTest:` (added at runtime, as
   Chromium's `override_ns_next_step_frame_hit_test.mm` does) that answers nil outside `TopTakes`, a local `NSEvent`
@@ -79,8 +80,11 @@ The Preact shell, the store (`wubble-core`), the agent relay (`wubble-mcp`, alre
   `-[NSApplication sendEvent:]`, and `NSCursor`'s arrow ends autoscroll. The monitor's mask leaves out swipe, magnify,
   rotate, pressure and wheel events. `//ui/aura` and `//ui/platform_window` are deps of the Linux and Windows blocks
   only. Check first: clicks, wheel and hover reach the page through TOP where it draws nothing (a video's controls
-  open, the notices) and stop at its panels; type Cmd+K then letters at once: they land in the bar in order; Option+F
-  hint letters; a press on the video controls keeps the page's focus; autoscroll's end shows the arrow at once.
+  open, the notices) and stop at its panels; type Cmd+K then letters at once: they land in the bar in order (on Linux the first letters of a batch sent
+  with no gap after Ctrl+K can still reach the page before Chrome runs the key: 867d150 too, not the seam's); Option+F
+  hint letters; a press on a no-focus surface (a `<datalist>` or autofill dropdown, the password chip and prompt:
+  `kNoFocus`) keeps the page's focus (the video controls are not one: a click on them takes the focus until they hide,
+  as on Linux); autoscroll's end shows the arrow at once.
   Then, over the page with TOP closed and with a TOP surface open elsewhere: two-finger swipe back and forward
   (Chromium's `HistorySwiper`, its arrow; wubble's `gesture.rs`, unwired, must stay off on macOS), pinch zoom and
   smart zoom (two-finger double tap), elastic overscroll at each edge inside the page's rounded clip, momentum scroll, force click (Look Up), the
