@@ -1,0 +1,30 @@
+wubble's pages in place of Chrome's (//wubble webui.cc TakeOver: chrome://history, bookmarks, downloads, the password
+manager): g_wubble_take_over (//wubble/hooks.h) rewrites the URL as a browser URL handler ahead of Chrome's WebUI
+handler, which keeps every chrome: URL it knows, so a handler added after it never saw one; the address and the tab
+show wubble's page. Unset (--wubble-stock), stock.
+--- a/chrome/browser/chrome_content_browser_client.cc
++++ b/chrome/browser/chrome_content_browser_client.cc
+@@ -847,6 +847,7 @@
+                                const url::Origin& request_initiator,
+                                network::URLLoaderFactoryBuilder& factory_builder) =
+     nullptr;
++bool (*g_wubble_take_over)(GURL* url, content::BrowserContext* context) = nullptr;
+ 
+ using blink::mojom::EffectiveConnectionType;
+ using blink::web_pref::WebPreferences;
+@@ -5333,6 +5334,15 @@
+                           &search::HandleNewTabURLReverseRewrite);
+ #endif  // BUILDFLAG(IS_ANDROID)
+ 
++  // wubble: its pages in place of Chrome's, ahead of chrome: & friends, which
++  // keeps every chrome: URL it knows. The address and the tab show wubble's
++  // page (the reverse keeps the URL loaded).
++  handler->AddHandlerPair(
++      [](GURL* url, content::BrowserContext* context) {
++        return g_wubble_take_over && g_wubble_take_over(url, context);
++      },
++      [](GURL*, content::BrowserContext*) { return true; });
++
+   // chrome: & friends.
+   handler->AddHandlerPair(&ChromeContentBrowserClient::HandleWebUI,
+                           &ChromeContentBrowserClient::HandleWebUIReverse);

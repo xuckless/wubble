@@ -157,6 +157,11 @@ extern void (*g_wubble_media_factory)(content::BrowserContext* browser_context,
                                       const url::Origin& request_initiator,
                                       network::URLLoaderFactoryBuilder& factory_builder);
 
+// A browser navigation to `url` (typed, Ctrl+H, the menus): true when //wubble's page stands in for Chrome's and `url` is
+// rewritten to it (webui.cc TakeOver). Defined in chrome/browser/chrome_content_browser_client.cc
+// (engine/patches/url-takeover.patch), ahead of Chrome's WebUI URL handler.
+extern bool (*g_wubble_take_over)(GURL* url, content::BrowserContext* context);
+
 // Middle-click autoscroll's pointer (engine/patches/middle-click-cursor.patch). The page of `contents` asks for `cursor`:
 // true when //wubble draws it itself (a panning cursor: Chromium's autoscroll), and the system pointer is hidden over the
 // page. Called for every cursor a page asks for: it allocates nothing for those it lets by. Defined in
