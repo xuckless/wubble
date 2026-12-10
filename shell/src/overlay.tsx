@@ -1,0 +1,143 @@
+// Copyright 2026 The wubble Authors. Licensed under GPL-3.0-only.
+//
+// TOP (chrome://wubble/overlay.html): the command bar and the peek over the page, each following its phase in the
+// store (wubble-core surface.rs, read by the host) exactly. The command bar:
+//   opening  the bar enters; when its entrance ends it reports its panel (overlay.open {panels}), the host blurs
+//            under it and the state is open;
+//   open     the panel is reported again whenever it changes (its rows change its height, the window resizes);
+//   closing  the bar leaves; when its exit ends it says so (overlay.close {done: true}) and the host hides TOP;
+//   closed   nothing is shown.
+// The peek (Peek; browser/glance.tsx): opening, it reports its card at once (overlay.open {surface: Peek, panels}) and
+// the host shows the peeked page in it once open; closing, the host takes the page away and the scrim fades, then it
+// says so (overlay.close {surface: Peek, done: true}). The command bar opens over it.
+// The agent sheet (AgentSheet; browser/agent-sheet.tsx) shows the store's ask for this window (`ask`) over both; once
+// in, it reports its panel (overlay.open {surface: AgentSheet}); the answer closes it (AgentAnswered), and once out it
+// says so (overlay.close {surface: AgentSheet, done: true}).
+// The extensions popover (Extensions; browser/extensions-popover.tsx) opens from BOTTOM's extensions button and lives
+// as the Spaces popup does. The video controls (VideoStrip; browser/video-strip.tsx) show over a page's video as the
+// store decides: entered, they report their panels (overlay.open {surface: VideoStrip, panels}), again as the video
+// moves; out, they say so. TOP takes the pointer over those panels alone while they are all it shows, never the focus.
+// The Spaces popup (Spaces; browser/spaces-menu.tsx) opens from BOTTOM's switcher (overlay.open {surface: Spaces,
+// anchor}: its box in the window, which is TOP's page too); it follows its phases as the command bar does (overlay.open
+// {surface: Spaces, panels} once in, overlay.close {surface: Spaces, done: true} once out), over the whole window rather
+// than the page's rect, and translucent only while the host blurs under it.
+// Every state comes from the host (an `overlay` event, or a reply), with what opened the bar, the page's rect (the bar
+// lies over the page, as the design's lies in its web view) and whether GPU glass is there; the bar is translucent
+// only while the host blurs under it.
+import './core/type.css';
+import './core/wubble.css';
+import './browser/browser.css';
+import { signal } from '@preact/signals';
+import { render } from 'preact';
+import { useEffect, useRef } from 'preact/hooks';
+import { box, request, watch } from './bridge';
+import { squeeze } from './core/squeeze';
+import { glass, tokenCss } from './core/tokens';
+import { AgentSheet, type AgentAsk } from './browser/agent-sheet';
+import { CommandBar } from './browser/command';
+import { Glance } from './browser/glance';
+import { createStore, current, type Command } from './browser/model';
+import { SpacesMenu, type Rect } from './browser/spaces-menu';
+import { ExtensionsPopover } from './browser/extensions-popover';
+import { VideoStrip, type StripVideo } from './browser/video-strip';
+
+type Phase = 'closed' | 'opening' | 'open' | 'closing';
+interface OverlayState {
+  state: Phase; peek: Phase; sheet: Phase; spaces: Phase; extensions: Phase; strip: Phase; ask: AgentAsk | null; command: Partial<Command>; content: Rect;
+  /** the box of the button a popover opened from (the Spaces switcher, the extensions button) */
+  anchor: Rect; glass: boolean;
+  /** the video under the video controls, while they show */
+  video: StripVideo | null;
+}
+
+const store = createStore();
+// `n` counts the openings: each one is a fresh bar
+const none: Rect = { x: 0, y: 0, width: 0, height: 0 };
+const overlay = signal<OverlayState & { n: number }>({ state: 'closed', peek: 'closed', sheet: 'closed', spaces: 'closed', extensions: 'closed', strip: 'closed', ask: null, command: {}, content: none, anchor: none, glass: false, video: null, n: 0 });
+const follow = (next: OverlayState) => {
+  const was = overlay.value;
+  // a leaving sheet keeps the ask it showed, leaving controls the video they showed
+  overlay.value = {
+    ...next, ask: next.ask ?? (next.sheet !== 'closed' ? was.ask : null), video: next.video ?? (next.strip !== 'closed' ? was.video : null),
+    n: was.n + (next.state === 'opening' && was.state !== 'opening' ? 1 : 0),
+  };
+};
+watch<OverlayState>('overlay.state', 'overlay', follow);
+
+function Overlay() {
+  const o = overlay.value;
+  const bar = useRef<HTMLDivElement>(null);
+  const sheet = useRef<HTMLDivElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
+  const exts = useRef<HTMLDivElement>(null);
+  const strip = useRef<HTMLDivElement>(null), tab = useRef<HTMLButtonElement>(null), speeds = useRef<HTMLDivElement>(null);
+  /** Reports a surface's panels on screen (the host blurs under a transient one's): the command bar's (CommandBar), a
+   *  popup's, the video controls'. */
+  const present = (surface: string, ...panels: (HTMLElement | null)[]) => {
+    const shown = panels.filter((p): p is HTMLElement => !!p);
+    if (shown.length) request<OverlayState>('overlay.open', { surface, panels: shown.map(p => ({ ...box(p), blur: glass.thick.blur })) }).then(follow);
+  };
+  const close = (surface: string) => request<OverlayState>('overlay.close', { surface, done: true }).then(follow);
+  const glassOn = o.glass && o.state === 'open';
+  useEffect(() => {
+    if (!glassOn || !bar.current) return;
+    const again = () => present('CommandBar', bar.current);
+    const ro = new ResizeObserver(again);
+    ro.observe(bar.current);
+    addEventListener('resize', again);
+    return () => { ro.disconnect(); removeEventListener('resize', again); };
+  }, [glassOn, o.n]);
+  const menuGlass = o.glass && o.spaces === 'open';
+  useEffect(() => {
+    if (!menuGlass || !menu.current) return;
+    // its rows change its height (a Space made in another window)
+    const ro = new ResizeObserver(() => present('Spaces', menu.current));
+    ro.observe(menu.current);
+    return () => ro.disconnect();
+  }, [menuGlass]);
+  const extsGlass = o.glass && o.extensions === 'open';
+  useEffect(() => {
+    if (!extsGlass || !exts.current) return;
+    const ro = new ResizeObserver(() => present('Extensions', exts.current));
+    ro.observe(exts.current);
+    return () => ro.disconnect();
+  }, [extsGlass]);
+  // the video controls follow their video (a scroll, the time, the menu): their panels again whenever they render open
+  const v = o.video;
+  const stripUi = v && v.ui !== 'Dismissed' ? v.ui : null;
+  useEffect(() => {
+    if (o.strip === 'open' && stripUi) present('VideoStrip', strip.current, tab.current, speeds.current);
+  }, [o.strip, JSON.stringify(v?.box), JSON.stringify(stripUi)]);
+  // leaving with nothing drawn (dismissed, the video gone): out at once
+  useEffect(() => { if (o.strip === 'closing' && !stripUi) close('VideoStrip'); }, [o.strip, !stripUi]);
+  const leaving = o.state === 'closing';
+  const { x, y, width, height } = o.content;
+  return <>
+    {o.strip !== 'closed' && v && stripUi && <VideoStrip key={v.tab} v={v} leaving={o.strip === 'closing'} strip={strip} tab={tab} speeds={speeds}
+      onDone={() => o.strip === 'closing' ? close('VideoStrip') : present('VideoStrip', strip.current, tab.current, speeds.current)} />}
+    {o.extensions !== 'closed' && <div class={extsGlass ? 'wb-native-glass' : ''}>
+      <ExtensionsPopover anchor={o.anchor} leaving={o.extensions === 'closing'} panel={exts}
+        onDone={() => o.extensions === 'closing' ? close('Extensions') : present('Extensions', exts.current)} />
+    </div>}
+    {o.spaces !== 'closed' && <div class={menuGlass ? 'wb-native-glass' : ''}>
+      <SpacesMenu store={store} anchor={o.anchor} leaving={o.spaces === 'closing'} panel={menu}
+        onDone={() => o.spaces === 'closing' ? request<OverlayState>('overlay.close', { surface: 'Spaces', done: true }).then(follow) : present('Spaces', menu.current)} />
+    </div>}
+    {(o.state !== 'closed' || o.peek !== 'closed' || o.sheet !== 'closed') && <div class={`wb-page${glassOn ? ' wb-native-glass' : ''}`} style={{ left: x, top: y, width, height }}>
+    {o.peek !== 'closed' && <Glance store={store} leaving={o.peek === 'closing'} onState={follow} />}
+    {o.state !== 'closed' && <CommandBar key={o.n} store={store} command={o.command} leaving={leaving} bar={bar}
+      onDone={() => leaving ? request('overlay.close', { done: true }) : present('CommandBar', bar.current)} />}
+    {o.sheet !== 'closed' && o.ask && <div style={{ ['--tp-accent' as string]: current(store.state.value).sp.accent }}>
+      <AgentSheet key={o.ask.ask} ask={o.ask} leaving={o.sheet === 'closing'} panel={sheet}
+        onDone={() => request<OverlayState>(o.sheet === 'closing' ? 'overlay.close' : 'overlay.open',
+          o.sheet === 'closing' ? { surface: 'AgentSheet', done: true } : { surface: 'AgentSheet', panels: sheet.current ? [box(sheet.current)] : [] }).then(follow)} />
+    </div>}
+    </div>}
+  </>;
+}
+
+const host = document.body;
+host.className = 'wb wb-host wb-top';
+host.style.cssText = tokenCss();
+render(<Overlay />, host);
+squeeze(host);
