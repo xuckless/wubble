@@ -11,7 +11,7 @@
 
 use std::collections::HashMap;
 
-use crate::state::{ContainerId, TabId};
+use crate::state::{ContainerId, ItemId};
 use crate::url::{is_web, url_key};
 
 /// Fewest unpinned top-level tabs of one site that make a folder.
@@ -21,7 +21,7 @@ pub const MIN_GROUP: usize = 2;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Group {
     pub name: String,
-    pub tabs: Vec<TabId>,
+    pub tabs: Vec<ItemId>,
 }
 
 /// For each site with at least [`MIN_GROUP`] tabs (or one, when a folder in `folders` already
@@ -30,7 +30,7 @@ pub struct Group {
 /// folder are the host's to leave out. Groups come in the order of each site's first tab.
 pub fn plan_groups<S: AsRef<str>>(
     site: impl Fn(&str) -> Option<String>,
-    tabs: &[(TabId, &str)],
+    tabs: &[(ItemId, &str)],
     folders: &[S],
 ) -> Vec<Group> {
     let mut groups: Vec<Group> = vec![];
@@ -58,7 +58,7 @@ pub fn plan_groups<S: AsRef<str>>(
 /// One tab of a Space as the duplicate rule sees it.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Tab {
-    pub id: TabId,
+    pub id: ItemId,
     pub url: String,
     pub container: ContainerId,
     pub pinned: bool,
@@ -72,7 +72,7 @@ pub struct Tab {
 /// fragment do not count), all but one. The one kept is a pinned tab, else a tab on screen,
 /// else the first. Pinned tabs, tabs on screen, tabs in their own window and internal pages
 /// are never closed.
-pub fn duplicates(tabs: &[Tab]) -> Vec<TabId> {
+pub fn duplicates(tabs: &[Tab]) -> Vec<ItemId> {
     let mut groups: Vec<Vec<&Tab>> = vec![];
     let mut at: HashMap<(&ContainerId, String), usize> = HashMap::new();
     for t in tabs.iter().filter(|t| is_web(&t.url) && !t.windowed) {
@@ -108,17 +108,17 @@ mod tests {
     use super::*;
     use crate::url::host_key;
 
-    fn ids(urls: &[&'static str]) -> Vec<(TabId, &'static str)> {
+    fn ids(urls: &[&'static str]) -> Vec<(ItemId, &'static str)> {
         urls.iter()
             .enumerate()
-            .map(|(i, u)| (TabId(i as u64), *u))
+            .map(|(i, u)| (ItemId(i as u64), *u))
             .collect()
     }
 
     fn group(name: &str, tabs: &[u64]) -> Group {
         Group {
             name: name.into(),
-            tabs: tabs.iter().map(|&t| TabId(t)).collect(),
+            tabs: tabs.iter().map(|&t| ItemId(t)).collect(),
         }
     }
 
@@ -162,7 +162,7 @@ mod tests {
 
     fn tab(id: u64, url: &str) -> Tab {
         Tab {
-            id: TabId(id),
+            id: ItemId(id),
             url: url.into(),
             ..Tab::default()
         }

@@ -1144,7 +1144,13 @@ fn background_tabs_start_hidden() {
     assert_eq!(s.session.tabs[&TabId(1)].hidden_since, Some(1_000));
     assert_eq!(s.session.tabs[&TabId(2)].hidden_since, None);
     assert_eq!(
-        reduce(&mut s, A::Tick { now: 61_000 }),
+        reduce(
+            &mut s,
+            A::Tick {
+                now: 61_000,
+                wall: 0
+            }
+        ),
         [E::Freeze { tab: TabId(1) }],
         "asleep a minute after it opened"
     );
@@ -1790,12 +1796,12 @@ fn moves() {
             None,
         ),
         (
-            "folder among tabs",
+            "folder among tabs (unpinned folders, as 0.6.6's tidy made them)",
             Node::Folder(f),
             Place::Tabs(S1),
             0,
-            false,
-            None,
+            true,
+            Some((Place::Tabs(S1), 0)),
         ),
         (
             "folder among essentials",
@@ -1884,7 +1890,11 @@ fn folders_nest_five_deep() {
     };
     let deepest = Place::Folder(folders[MAX_FOLDER_DEPTH - 1]);
     assert_eq!(reduce(&mut s, create(deepest)), [], "a sixth level");
-    assert_eq!(reduce(&mut s, create(Place::Tabs(S1))), [], "among tabs");
+    assert_eq!(
+        reduce(&mut s, create(Place::Tabs(S1))),
+        [E::Persist],
+        "among tabs"
+    );
     // A three-level folder fits under level 1 but not under level 2.
     let top = add_folder(&mut s, Place::Pinned(S1));
     let mid = add_folder(&mut s, Place::Folder(top));
@@ -2777,7 +2787,7 @@ fn ticks_freeze_then_discard_hidden_idle_tabs() {
     for (name, setup, now, want, acts) in cases {
         let (mut s, [_, b, ..]) = world();
         setup(&mut s, tab(b));
-        let fx = reduce(&mut s, A::Tick { now });
+        let fx = reduce(&mut s, A::Tick { now, wall: 0 });
         assert_eq!(s.session.tabs[&tab(b)].liveness, want, "{name}");
         let effect = match want {
             Liveness::Frozen => E::Freeze { tab: tab(b) },
@@ -2792,9 +2802,19 @@ fn ticks_freeze_then_discard_hidden_idle_tabs() {
         A::TabHidden {
             tab: tab(a),
             now: 0,
+            wall: 0,
         },
     );
-    assert_eq!(reduce(&mut s, A::Tick { now: 10_000_000 }), []);
+    assert_eq!(
+        reduce(
+            &mut s,
+            A::Tick {
+                now: 10_000_000,
+                wall: 0
+            }
+        ),
+        []
+    );
 }
 
 #[test]
@@ -2873,12 +2893,18 @@ fn the_next_deadline_is_the_next_tick_that_acts() {
         let Some(at) = want else { continue };
         let mut early = s.clone();
         assert_eq!(
-            reduce(&mut early, A::Tick { now: at - 1 }),
+            reduce(
+                &mut early,
+                A::Tick {
+                    now: at - 1,
+                    wall: 0
+                }
+            ),
             [],
             "{name}: a moment early"
         );
         assert_ne!(
-            reduce(&mut s, A::Tick { now: at }),
+            reduce(&mut s, A::Tick { now: at, wall: 0 }),
             [],
             "{name}: at the deadline"
         );
@@ -2897,6 +2923,7 @@ fn visibility_and_busy_wake_tabs() {
         A::TabHidden {
             tab: tab(b),
             now: 5,
+            wall: 0,
         },
     );
     reduce(
@@ -2904,6 +2931,7 @@ fn visibility_and_busy_wake_tabs() {
         A::TabHidden {
             tab: tab(b),
             now: 9,
+            wall: 0,
         },
     );
     assert_eq!(
@@ -2911,7 +2939,13 @@ fn visibility_and_busy_wake_tabs() {
         Some(5),
         "hidden twice keeps the first"
     );
-    reduce(&mut s, A::Tick { now: 100_000 });
+    reduce(
+        &mut s,
+        A::Tick {
+            now: 100_000,
+            wall: 0,
+        },
+    );
     let download = |on| A::TabBusy {
         tab: tab(b),
         reason: Busy::Download,
@@ -2924,7 +2958,13 @@ fn visibility_and_busy_wake_tabs() {
     assert_eq!(reduce(&mut s, download(true)), [], "awake already");
     reduce(&mut s, download(false));
     assert_eq!(
-        reduce(&mut s, A::Tick { now: 100_000 }),
+        reduce(
+            &mut s,
+            A::Tick {
+                now: 100_000,
+                wall: 0
+            }
+        ),
         [E::Freeze { tab: tab(b) }],
         "idle again"
     );
@@ -2951,7 +2991,13 @@ fn agent_tabs_stay_awake_while_an_agent_app_is_connected() {
     let t = s.session.tabs.get_mut(&tab(b)).unwrap();
     (t.hidden_since, t.agent) = (Some(0), true);
     assert_eq!(
-        reduce(&mut s, A::Tick { now: 61_000 }),
+        reduce(
+            &mut s,
+            A::Tick {
+                now: 61_000,
+                wall: 0
+            }
+        ),
         [E::Freeze { tab: tab(b) }],
         "asleep with no agent app"
     );
@@ -2962,7 +3008,13 @@ fn agent_tabs_stay_awake_while_an_agent_app_is_connected() {
     );
     assert_eq!(reduce(&mut s, connection(true)), [], "the same one again");
     assert_eq!(
-        reduce(&mut s, A::Tick { now: 10_000_000 }),
+        reduce(
+            &mut s,
+            A::Tick {
+                now: 10_000_000,
+                wall: 0
+            }
+        ),
         [],
         "awake while connected"
     );
@@ -2970,7 +3022,13 @@ fn agent_tabs_stay_awake_while_an_agent_app_is_connected() {
     reduce(&mut s, connection(false));
     assert!(s.session.connections.is_empty(), "closed");
     assert_eq!(
-        reduce(&mut s, A::Tick { now: 10_000_000 }),
+        reduce(
+            &mut s,
+            A::Tick {
+                now: 10_000_000,
+                wall: 0
+            }
+        ),
         [E::Discard { tab: tab(b) }],
         "asleep once it closes"
     );
@@ -3395,13 +3453,14 @@ fn session_only_changes_do_not_persist() {
         A::TabHidden {
             tab: tab(a),
             now: 1,
+            wall: 0,
         },
         A::TabBusy {
             tab: tab(a),
             reason: Busy::Audible,
             on: true,
         },
-        A::Tick { now: 2 },
+        A::Tick { now: 2, wall: 0 },
         surface(Surface::CommandBar, SurfaceEvent::Open),
         A::WindowOpened { window: W2 },
     ];
@@ -3493,9 +3552,24 @@ fn video_controls_follow_the_pointer_through_the_window_s_slot() {
         Some(until),
         "the store's one timer hides it"
     );
-    assert_eq!(reduce(&mut s, A::Tick { now: until - 1 }), []);
     assert_eq!(
-        reduce(&mut s, A::Tick { now: until }),
+        reduce(
+            &mut s,
+            A::Tick {
+                now: until - 1,
+                wall: 0
+            }
+        ),
+        []
+    );
+    assert_eq!(
+        reduce(
+            &mut s,
+            A::Tick {
+                now: until,
+                wall: 0
+            }
+        ),
         [strip(Step::Hide)],
         "closed before it presented"
     );
@@ -3565,3 +3639,5 @@ fn video_controls_follow_the_pointer_through_the_window_s_slot() {
     assert!(fx.contains(&strip(Step::Hide)), "{fx:?}");
     assert!(s.session.videos.is_empty() && s.session.strips.is_empty());
 }
+
+mod tabs;

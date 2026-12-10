@@ -5,7 +5,10 @@
 
 use serde::{Deserialize, Serialize};
 
+use std::collections::BTreeMap;
+
 use crate::arc::Imported;
+use crate::archive::ArchiveAfter;
 use crate::routing::Route;
 use crate::sleep::{Busy, SleepPolicy};
 use crate::state::{
@@ -13,6 +16,7 @@ use crate::state::{
     TabId, Theme, WindowId,
 };
 use crate::surface::{Step, Surface, SurfaceEvent};
+use crate::tabmenu::{Point, Target};
 use crate::video::{Over, PageCmd, VideoCmd};
 
 /// Where a new page goes (the design's command bar modes).
@@ -138,10 +142,13 @@ pub enum Action {
     TabShown {
         tab: TabId,
     },
-    /// The tab's page stopped being visible, at `now` (ms).
+    /// The tab's page stopped being visible, at `now` (ms) and `wall` (unix ms; 0: unknown): its
+    /// row's last visit for the archive.
     TabHidden {
         tab: TabId,
         now: u64,
+        #[serde(default)]
+        wall: u64,
     },
     /// A reason to stay awake started (`on`) or ended.
     TabBusy {
@@ -149,9 +156,12 @@ pub enum Action {
         reason: Busy,
         on: bool,
     },
-    /// Time passed: apply the sleep policy (ms, on the clock `TabHidden` uses).
+    /// Time passed: apply the sleep policy (ms, on the clock `TabHidden` uses) and the archive
+    /// (`wall`, unix ms; 0: unknown).
     Tick {
         now: u64,
+        #[serde(default)]
+        wall: u64,
     },
     /// A window opened: it shows the last shown space.
     WindowOpened {
@@ -344,6 +354,54 @@ pub enum Action {
         now: u64,
     },
 
+    // ----- the tab list's tools (archive.rs, tidy.rs, sitesound.rs, tabmenu.rs)
+    /// Settings: how long a row may go unvisited before the archive takes it.
+    SetArchive {
+        after: ArchiveAfter,
+    },
+    /// The archived `row` opens again in `window`, in its Space when that still exists.
+    Unarchive {
+        window: WindowId,
+        row: ItemId,
+    },
+    /// Forget an archived row, or (`None`) the whole archive.
+    ClearArchive {
+        row: Option<ItemId>,
+    },
+    /// Group the unpinned top-level rows of `window`'s Space into folders by site: `sites` maps
+    /// each row's address to its registrable domain (the host's, from Chromium).
+    TidyTabs {
+        window: WindowId,
+        sites: BTreeMap<String, String>,
+    },
+    /// Close the unpinned rows of `window`'s Space that show a page another row shows.
+    CloseDuplicates {
+        window: WindowId,
+    },
+    /// The sound badge or the menu: mute or unmute the row's tab.
+    ToggleMute {
+        row: ItemId,
+    },
+    /// Put the row's site on Chrome's muted list, or take the entry covering it off.
+    ToggleMuteSite {
+        row: ItemId,
+    },
+    /// Chrome's muted sites now (its SOUND exceptions): at load and whenever they change.
+    SitesMuted {
+        sites: Vec<String>,
+    },
+    /// A right click on a row or a folder's header, at `at` in the window: its menu opens there.
+    OpenMenu {
+        window: WindowId,
+        target: Target,
+        at: Point,
+    },
+    /// The entry `index` of `window`'s open menu was chosen.
+    MenuPick {
+        window: WindowId,
+        index: usize,
+    },
+
     // ----- shell surfaces, sidebar, routing, import
     Surface {
         window: WindowId,
@@ -494,6 +552,24 @@ pub enum Effect {
     /// Put `tab`'s video into Chrome's picture-in-picture.
     Pip {
         tab: TabId,
+    },
+    /// Mute (`muted`) or unmute the tab's page (Chrome's `WebContents::SetAudioMuted`).
+    SetMuted {
+        tab: TabId,
+        muted: bool,
+    },
+    /// The muted list gained (`muted`) or lost `site`: Chrome's SOUND exception for it and its
+    /// subdomains follows.
+    SiteSound {
+        site: String,
+        muted: bool,
+    },
+    Reload {
+        tab: TabId,
+    },
+    /// Put `text` on the clipboard.
+    Clipboard {
+        text: String,
     },
     /// The saved document changed: write `State::save` (atomically, debounced: the host's call).
     Persist,

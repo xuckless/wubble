@@ -7,8 +7,10 @@
 //! site (`sitesound`) that has no view to report its mute is muted too: its page will be when
 //! it loads.
 
+use serde::{Deserialize, Serialize};
+
 /// The sound badge's state: the page plays sound, or the tab is muted.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Sound {
     /// Audible and not muted: a press mutes the tab.
     Playing,
@@ -27,7 +29,7 @@ impl Sound {
 }
 
 /// A tab row's marks.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Marks {
     /// An agent session drives the tab: the agent badge on its favicon's bottom-right corner.
     pub agent: bool,

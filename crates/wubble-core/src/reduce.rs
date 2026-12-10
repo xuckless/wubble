@@ -16,9 +16,13 @@
 
 use std::collections::BTreeMap;
 
+mod tabs;
+
 use crate::action::{Action, Effect, Host, ImportReport, OpenMode, Shortcut, Transition};
 use crate::arc::{Bookmark, ImportedSpace};
+use crate::archive::{Archived, MAX_ARCHIVED};
 use crate::routing::Route;
+use crate::sitesound::MuteEvent;
 use crate::sleep::Liveness;
 use crate::split::{Split, even};
 use crate::state::{
@@ -215,7 +219,7 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
             // A lazy open in flight would make a second tab.
             let opening = Holder::Row(row);
             state.session.requests.retain(|_, h| *h != opening);
-            if let Some((Place::Tabs(_), _)) = state.saved.locate(Node::Row(row)) {
+            if unpinned(state, row) {
                 state.saved.rows.insert(row, page.clone());
             }
             let t = Tab::new(Holder::Row(row), window, page, container);
@@ -290,19 +294,25 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
         }
         Action::TabUpdated { tab, page } => {
             let t = state.session.tabs.get_mut(&tab)?;
+            let moved = t.page.url != page.url;
             t.page = page.clone();
-            let Holder::Row(row) = t.holder else {
+            let holder = t.holder;
+            // a new page: its site's mute applies (sitesound.rs)
+            if moved {
+                tabs::site_mute(state, tab, fx);
+            }
+            let Holder::Row(row) = holder else {
                 return None;
             };
             // An unpinned row reopens where its tab was; a pinned row keeps its home.
-            if let Some((Place::Tabs(_), _)) = state.saved.locate(Node::Row(row)) {
+            if unpinned(state, row) {
                 state.saved.rows.insert(row, page);
             }
         }
         Action::TabClosed { tab } => {
             forget_video(state, tab, fx);
             match state.session.tabs.remove(&tab)?.holder {
-                Holder::Row(row) => close_row(state, row, fx)?,
+                Holder::Row(row) => close_row(state, row, None, fx)?,
                 Holder::Peek => {
                     let peek = state.session.peek.take()?;
                     step(state, peek.window, Surface::Peek, SurfaceEvent::Close, fx);
@@ -350,9 +360,11 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
             t.hidden_since = None;
             t.liveness = Liveness::Awake;
         }
-        Action::TabHidden { tab, now } => {
+        Action::TabHidden { tab, now, wall } => {
             let t = state.session.tabs.get_mut(&tab)?;
             t.hidden_since.get_or_insert(now);
+            let holder = t.holder;
+            tabs::visited(state, holder, now, wall);
         }
         Action::TabBusy { tab, reason, on } => {
             let t = state.session.tabs.get_mut(&tab)?;
@@ -366,7 +378,8 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
                 fx.push(Effect::Unfreeze { tab });
             }
         }
-        Action::Tick { now } => {
+        Action::Tick { now, wall } => {
+            tabs::archive_tick(state, now, wall, fx);
             let strips = &state.session.strips;
             let over: Vec<WindowId> = strips
                 .iter()
@@ -519,7 +532,7 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
                 activate(state, window, row, fx);
             }
         }
-        Action::Close { row } => close_row(state, row, fx)?,
+        Action::Close { row } => close_row(state, row, None, fx)?,
         Action::Reopen { window } => {
             let shown = *state.session.windows.get(&window)?;
             let closed = state.saved.closed.pop()?;
@@ -543,7 +556,7 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
             let last = rows.len().checked_sub(1);
             let index = match shortcut {
                 Shortcut::Close => match selected {
-                    Some(row) => return close_row(state, row, fx),
+                    Some(row) => return close_row(state, row, None, fx),
                     None => {
                         fx.push(Effect::CloseActiveTab { window });
                         return Some(());
@@ -563,7 +576,7 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
             let (from, at) = saved.locate(node)?;
             let exists = matches!(to, Place::Essentials(_)) || saved.list(&to).is_some();
             let fits = match (node, &to) {
-                (Node::Folder(_), Place::Pinned(_)) => {
+                (Node::Folder(_), Place::Pinned(_) | Place::Tabs(_)) => {
                     saved.level(&to) + saved.height(&[node]) <= MAX_FOLDER_DEPTH
                 }
                 (Node::Folder(_), Place::Folder(into)) => {
@@ -585,7 +598,7 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
             saved.list_mut(&from)?.remove(at);
             let list = saved.list_mut(&to)?;
             list.insert(index.min(list.len()), node);
-            if matches!(to, Place::Tabs(_)) {
+            if state.saved.unpinned(&to) {
                 for &row in &rows {
                     if let Some(tab) = state.session.tab_of(Holder::Row(row)) {
                         let page = state.session.tabs[&tab].page.clone();
@@ -608,13 +621,15 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
             }
         }
         Action::SetPinPage { row, page } => {
-            if let (Place::Tabs(_), _) = state.saved.locate(Node::Row(row))? {
+            state.saved.locate(Node::Row(row))?;
+            if unpinned(state, row) {
                 return None;
             }
             state.saved.rows.insert(row, page);
         }
         Action::ResetPin { row } => {
-            if let (Place::Tabs(_), _) = state.saved.locate(Node::Row(row))? {
+            state.saved.locate(Node::Row(row))?;
+            if unpinned(state, row) {
                 return None;
             }
             let tab = state.session.tab_of(Holder::Row(row))?;
@@ -627,7 +642,7 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
             });
         }
         Action::CreateFolder { to, index, name } => {
-            let fits = matches!(to, Place::Pinned(_) | Place::Folder(_))
+            let fits = matches!(to, Place::Pinned(_) | Place::Tabs(_) | Place::Folder(_))
                 && state.saved.list(&to).is_some()
                 && state.saved.level(&to) < MAX_FOLDER_DEPTH;
             if !fits {
@@ -642,7 +657,10 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
             let list = state.saved.list_mut(&to)?;
             list.insert(index.min(list.len()), Node::Folder(folder));
         }
-        Action::RenameFolder { folder, name } => state.saved.folders.get_mut(&folder)?.name = name,
+        Action::RenameFolder { folder, name } => {
+            state.session.renaming.retain(|_, f| *f != folder);
+            state.saved.folders.get_mut(&folder)?.name = name
+        }
         Action::ToggleFolder { folder } => {
             let f = state.saved.folders.get_mut(&folder)?;
             f.collapsed = !f.collapsed;
@@ -835,6 +853,28 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
             video_input(state, tab, VideoInput::Command { cmd, over }, now, fx)?;
         }
 
+        Action::SetArchive { after } => state.saved.archive.after = after,
+        Action::Unarchive { window, row } => tabs::unarchive(state, window, row, fx)?,
+        Action::ClearArchive { row } => {
+            let archived = &mut state.saved.archived;
+            archived.retain(|a| row.is_some_and(|r| r != a.row));
+        }
+        Action::TidyTabs { window, sites } => tabs::tidy(state, window, &sites)?,
+        Action::CloseDuplicates { window } => tabs::close_duplicates(state, window, fx)?,
+        Action::ToggleMute { row } => {
+            let tab = state.session.tab_of(Holder::Row(row))?;
+            tabs::mute(state, tab, MuteEvent::Toggled, fx);
+        }
+        Action::ToggleMuteSite { row } => tabs::toggle_site(state, row, fx)?,
+        Action::SitesMuted { sites } => tabs::sites_muted(state, sites, fx)?,
+        Action::OpenMenu { window, target, at } => tabs::open_menu(state, window, target, at, fx)?,
+        Action::MenuPick { window, index } => {
+            let menu = state.session.menus.get(&window)?;
+            let run = menu.entries.get(index)?.run.clone();
+            step(state, window, Surface::Menu, SurfaceEvent::Close, fx);
+            tabs::run_menu(state, window, run, fx)?;
+        }
+
         Action::Surface {
             window,
             surface,
@@ -1004,6 +1044,7 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
 fn bind(state: &mut State, tab: TabId, t: Tab, fx: &mut Vec<Effect>) {
     let holder = t.holder;
     state.session.tabs.insert(tab, t);
+    tabs::site_mute(state, tab, fx);
     let Holder::Row(row) = holder else { return };
     let saved = &state.saved;
     let place = saved.locate(Node::Row(row)).map(|(place, _)| place);
@@ -1214,6 +1255,12 @@ fn put_row(
     Some(row)
 }
 
+/// Whether `row` is an unpinned row (under a space's tabs, in a folder or not).
+fn unpinned(state: &State, row: ItemId) -> bool {
+    let place = state.saved.locate(Node::Row(row));
+    place.is_some_and(|(p, _)| state.saved.unpinned(&p))
+}
+
 /// The index after `anchor` in `space`'s tabs; the top when it is not among them.
 fn after(state: &State, space: SpaceId, anchor: Option<ItemId>) -> usize {
     let tabs = state
@@ -1327,9 +1374,15 @@ fn close_tabs(state: &mut State, rows: &[ItemId], fx: &mut Vec<Effect>) {
 }
 
 /// Closes a row: a pinned row or essential unloads and stays, an unpinned row goes onto the undo
-/// list. The selection passes on first, so Chrome shows the heir before the tab goes (also when
-/// Chrome closed the tab itself: the host re-activates the store's heir).
-fn close_row(state: &mut State, row: ItemId, fx: &mut Vec<Effect>) -> Option<()> {
+/// list, or (`archived`, at that unix ms) into the archive. The selection passes on first, so
+/// Chrome shows the heir before the tab goes (also when Chrome closed the tab itself: the host
+/// re-activates the store's heir).
+fn close_row(
+    state: &mut State,
+    row: ItemId,
+    archived: Option<u64>,
+    fx: &mut Vec<Effect>,
+) -> Option<()> {
     let (place, index) = state.saved.locate(Node::Row(row))?;
     let shown = state.saved.space_of(&place).or_else(|| {
         let mut showing = state.session.windows.values();
@@ -1345,19 +1398,35 @@ fn close_row(state: &mut State, row: ItemId, fx: &mut Vec<Effect>) -> Option<()>
     let next = heir(state, space, &[row]);
     let mut closing = Vec::new();
     close_tabs(state, &[row], &mut closing);
-    if let Place::Tabs(_) = place {
+    if state.saved.unpinned(&place) {
         state.saved.list_mut(&place)?.remove(index);
         let page = state.saved.rows.remove(&row)?;
-        let closed = &mut state.saved.closed;
-        let row = Some(row);
-        closed.push(Closed {
-            row,
-            page,
-            space,
-            index,
-        });
-        if closed.len() > MAX_CLOSED {
-            closed.remove(0);
+        let shelf = &mut state.saved;
+        match archived {
+            Some(archived_at_ms) => {
+                let archived = Archived {
+                    url: page.url,
+                    title: page.title,
+                    archived_at_ms,
+                    row,
+                    space,
+                };
+                shelf.archived.insert(0, archived);
+                shelf.archived.truncate(MAX_ARCHIVED);
+            }
+            None => {
+                let closed = &mut shelf.closed;
+                let row = Some(row);
+                closed.push(Closed {
+                    row,
+                    page,
+                    space,
+                    index,
+                });
+                if closed.len() > MAX_CLOSED {
+                    closed.remove(0);
+                }
+            }
         }
     }
     reselect(state, space, next, fx);
@@ -1465,6 +1534,10 @@ fn step(
         for (other, _) in LAYERS.iter().filter(|(s, l)| *s != surface && *l == layer) {
             step(state, window, *other, SurfaceEvent::Close, fx);
         }
+    }
+    // a menu's entries go with it
+    if surface == Surface::Menu && to == Phase::Closed {
+        state.session.menus.remove(&window);
     }
     let here = state.session.peek.is_some_and(|p| p.window == window);
     if surface == Surface::Peek && to == Phase::Closed && here {

@@ -1,0 +1,436 @@
+//! The tab list's tools as the reducer runs them: auto-archive (`archive.rs`), tidy and duplicates
+//! (`tidy.rs`), the mute of a tab and of a site (`sitesound.rs`), and the row and folder menus
+//! (`tabmenu.rs`). Each is an arm of the parent's `apply`, kept here so `reduce.rs` stays one line
+//! per action; they reuse its row helpers (`close_row`, `activate`, `apply`).
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use super::{activate, add_row, after, apply, close_row, put_row, step, unpinned};
+use crate::action::{Action, Effect};
+use crate::archive;
+use crate::sitesound::{self, MuteEvent, Toggle};
+use crate::sleep::SleepPolicy;
+use crate::state::{Folder, Holder, ItemId, NEW_TAB, Node, Page, Place, State, TabId, WindowId};
+use crate::surface::{Surface, SurfaceEvent};
+use crate::tabmenu::{self, Menu, Point, Run, Target};
+use crate::tidy;
+
+/// The name of a folder the menu's "New Folder with Tab" makes (the design's `newFolder`).
+const NEW_FOLDER: &str = "New folder";
+
+/// A tab was hidden at `wall` (unix ms; 0: unknown): its unpinned row's last visit.
+pub(super) fn visited(state: &mut State, holder: Holder, now: u64, wall: u64) {
+    if wall == 0 {
+        return;
+    }
+    state.session.clock = Some((now, wall));
+    if let Holder::Row(row) = holder
+        && unpinned(state, row)
+    {
+        state.saved.archive.visited.insert(row, wall);
+    }
+}
+
+/// The archive's part of a tick: rows without a stamp get `wall` (or the time the last pair says,
+/// when the tick has none), stamps of rows gone are dropped, and the rows due close into it.
+pub(super) fn archive_tick(state: &mut State, now: u64, wall: u64, fx: &mut Vec<Effect>) {
+    let wall = match (wall, state.session.clock) {
+        (0, None) => return,
+        (0, Some((then, at))) => at + now.saturating_sub(then),
+        (wall, _) => {
+            state.session.clock = Some((now, wall));
+            wall
+        }
+    };
+    let tabs = archive::tabs(state);
+    let loose: BTreeSet<ItemId> = tabs
+        .iter()
+        .filter(|t| !t.keep.pinned)
+        .map(|t| t.id)
+        .collect();
+    let visited = &mut state.saved.archive.visited;
+    visited.retain(|row, _| loose.contains(row));
+    visited.extend(archive::unstamped(&tabs).map(|row| (row, wall)));
+    let after = state.saved.archive.after;
+    for row in archive::due(&tabs, after, i64::try_from(wall).unwrap_or(i64::MAX)) {
+        close_row(state, row, Some(wall), fx);
+    }
+}
+
+/// The archived `row` back as itself, in its Space (else `window`'s), after that Space's
+/// selection, and shown in `window`.
+pub(super) fn unarchive(
+    state: &mut State,
+    window: WindowId,
+    row: ItemId,
+    fx: &mut Vec<Effect>,
+) -> Option<()> {
+    let shown = *state.session.windows.get(&window)?;
+    let at = state.saved.archived.iter().position(|a| a.row == row)?;
+    let gone = state.saved.archived.remove(at);
+    let page = Page {
+        url: gone.url,
+        title: gone.title,
+    };
+    let space = match state.saved.space(gone.space) {
+        Some(_) => gone.space,
+        None => shown,
+    };
+    let index = after(state, space, state.saved.space(space)?.active);
+    let row = match state.saved.rows.contains_key(&gone.row) {
+        false => put_row(state, space, index, gone.row, page)?,
+        true => add_row(state, space, index, page)?,
+    };
+    activate(state, window, row, fx);
+    Some(())
+}
+
+/// Tidy as 0.6.6's `Model::tidy_tabs`: each site's unpinned top-level rows of `window`'s Space go
+/// into the top-level folder of the site's name there, else into a new one where the site's first
+/// row was.
+pub(super) fn tidy(
+    state: &mut State,
+    window: WindowId,
+    sites: &BTreeMap<String, String>,
+) -> Option<()> {
+    let space = *state.session.windows.get(&window)?;
+    let s = state.saved.space(space)?;
+    let rows: Vec<(ItemId, String)> = s
+        .tabs
+        .iter()
+        .filter_map(|n| match n {
+            Node::Row(r) => Some((*r, state.page_of(*r)?.url.clone())),
+            Node::Folder(_) => None,
+        })
+        .collect();
+    let folders: Vec<(ItemId, String)> = s
+        .tabs
+        .iter()
+        .filter_map(|n| match n {
+            Node::Folder(f) => Some((*f, state.saved.folders.get(f)?.name.clone())),
+            Node::Row(_) => None,
+        })
+        .collect();
+    let rows: Vec<(ItemId, &str)> = rows.iter().map(|(r, u)| (*r, u.as_str())).collect();
+    let names: Vec<&str> = folders.iter().map(|(_, n)| n.as_str()).collect();
+    let groups = tidy::plan_groups(|url| sites.get(url).cloned(), &rows, &names);
+    if groups.is_empty() {
+        return None;
+    }
+    for g in groups {
+        let named = folders
+            .iter()
+            .find(|(_, n)| n.eq_ignore_ascii_case(&g.name));
+        let folder = match named {
+            Some((f, _)) => *f,
+            None => {
+                let f = ItemId(state.saved.fresh_id());
+                let name = g.name.clone();
+                state.saved.folders.insert(
+                    f,
+                    Folder {
+                        name,
+                        ..Default::default()
+                    },
+                );
+                let list = &mut state.saved.space_mut(space)?.tabs;
+                let at = list.iter().position(|n| *n == Node::Row(g.tabs[0]))?;
+                list.insert(at, Node::Folder(f));
+                f
+            }
+        };
+        let list = &mut state.saved.space_mut(space)?.tabs;
+        list.retain(|n| !matches!(n, Node::Row(r) if g.tabs.contains(r)));
+        let children = &mut state.saved.folders.get_mut(&folder)?.children;
+        children.extend(g.tabs.iter().map(|r| Node::Row(*r)));
+    }
+    Some(())
+}
+
+/// Closes the duplicate rows of `window`'s Space (`tidy::duplicates`) as the user would.
+pub(super) fn close_duplicates(
+    state: &mut State,
+    window: WindowId,
+    fx: &mut Vec<Effect>,
+) -> Option<()> {
+    let space = *state.session.windows.get(&window)?;
+    let container = state.saved.space(space)?.container.clone();
+    let session = &state.session;
+    let tabs: Vec<tidy::Tab> = state
+        .saved
+        .visible(space)
+        .into_iter()
+        .map(|row| {
+            let tab = session
+                .tab_of(Holder::Row(row))
+                .and_then(|t| session.tabs.get(&t));
+            tidy::Tab {
+                id: row,
+                url: state
+                    .page_of(row)
+                    .map(|p| p.url.clone())
+                    .unwrap_or_default(),
+                container: container.clone(),
+                pinned: !unpinned(state, row),
+                shown: tab.is_some_and(|t| t.hidden_since.is_none()),
+                windowed: false,
+            }
+        })
+        .collect();
+    let dupes = tidy::duplicates(&tabs);
+    if dupes.is_empty() {
+        return None;
+    }
+    for row in dupes {
+        close_row(state, row, None, fx);
+    }
+    Some(())
+}
+
+/// Runs `event` through `tab`'s mute (`sitesound::transition`); Chrome's view follows.
+pub(super) fn mute(state: &mut State, tab: TabId, event: MuteEvent, fx: &mut Vec<Effect>) {
+    let Some(t) = state.session.tabs.get_mut(&tab) else {
+        return;
+    };
+    let (next, set) = sitesound::transition(t.mute, event);
+    t.mute = next;
+    if let Some(muted) = set {
+        fx.push(Effect::SetMuted { tab, muted });
+    }
+}
+
+/// `tab`'s page is new, or the muted list changed: whether its site is muted now.
+pub(super) fn site_mute(state: &mut State, tab: TabId, fx: &mut Vec<Effect>) {
+    let Some(t) = state.session.tabs.get(&tab) else {
+        return;
+    };
+    let on = sitesound::is_muted(&state.session.muted_sites, &t.page.url);
+    mute(state, tab, MuteEvent::Site(on), fx);
+}
+
+/// The menu's "Mute Site": Chrome adds the row's site to its muted list or takes the entry
+/// covering it off; the list comes back as `SitesMuted`.
+pub(super) fn toggle_site(state: &State, row: ItemId, fx: &mut Vec<Effect>) -> Option<()> {
+    let url = &state.page_of(row)?.url;
+    fx.push(match sitesound::toggle(&state.session.muted_sites, url)? {
+        Toggle::Add(site) => Effect::SiteSound { site, muted: true },
+        Toggle::Remove(site) => Effect::SiteSound { site, muted: false },
+    });
+    Some(())
+}
+
+/// Chrome's muted sites changed: every tab hears whether its site is muted now.
+pub(super) fn sites_muted(
+    state: &mut State,
+    sites: Vec<String>,
+    fx: &mut Vec<Effect>,
+) -> Option<()> {
+    if state.session.muted_sites == sites {
+        return None;
+    }
+    state.session.muted_sites = sites;
+    let tabs: Vec<TabId> = state.session.tabs.keys().copied().collect();
+    for tab in tabs {
+        site_mute(state, tab, fx);
+    }
+    Some(())
+}
+
+/// Opens `target`'s menu at `at` in `window`, its entries as the store has the row or folder now.
+pub(super) fn open_menu(
+    state: &mut State,
+    window: WindowId,
+    target: Target,
+    at: Point,
+    fx: &mut Vec<Effect>,
+) -> Option<()> {
+    let shown = *state.session.windows.get(&window)?;
+    let entries = match target {
+        Target::Folder(f) => {
+            let d = state.saved.folders.get(&f)?;
+            let (collapsed, empty) = (d.collapsed, d.children.is_empty());
+            tabmenu::folder_entries(tabmenu::Folder {
+                id: f,
+                collapsed,
+                empty,
+            })
+        }
+        Target::Row(row) => {
+            let saved = &state.saved;
+            let (place, _) = saved.locate(Node::Row(row))?;
+            let url = state.page_of(row)?.url.clone();
+            let space = saved.space_of(&place);
+            let home = saved.space(space.unwrap_or(shown))?;
+            let loose = saved.flatten(&home.tabs);
+            let at = loose.iter().position(|r| *r == row);
+            let session = &state.session;
+            let tab = session
+                .tab_of(Holder::Row(row))
+                .and_then(|t| session.tabs.get(&t));
+            let window_space = saved.space(shown)?;
+            let in_split = window_space
+                .split
+                .as_ref()
+                .is_some_and(|s| s.rows.contains(&row));
+            let beside = window_space.active != Some(row) && saved.visible(shown).contains(&row);
+            let nodes = [home.pinned.as_slice(), home.tabs.as_slice()].concat();
+            tabmenu::entries(&tabmenu::Tab {
+                id: row,
+                pinned: !saved.unpinned(&place),
+                muted: tab.is_some_and(|t| t.mute.muted()),
+                site_muted: sitesound::is_muted(&session.muted_sites, &url),
+                folder: match place {
+                    Place::Folder(f) => Some(f),
+                    _ => None,
+                },
+                foldable: !matches!(place, Place::Essentials(_)),
+                folders: saved
+                    .folders_under(&nodes)
+                    .into_iter()
+                    .filter_map(|f| Some((f, saved.folders.get(&f)?.name.clone())))
+                    .collect(),
+                spaces: saved
+                    .spaces
+                    .iter()
+                    .filter(|s| s.id != home.id)
+                    .map(|s| (s.id, s.name.clone()))
+                    .collect(),
+                below: at.map_or_else(Vec::new, |i| loose[i + 1..].to_vec()),
+                has_others: loose.iter().any(|r| *r != row),
+                split: (in_split || beside).then_some(in_split),
+                sleep: space.map(|s| (s, home.sleep == Some(SleepPolicy::NEVER))),
+                url,
+            })
+        }
+    };
+    state.session.menus.insert(
+        window,
+        Menu {
+            target,
+            at,
+            entries,
+        },
+    );
+    step(state, window, Surface::Menu, SurfaceEvent::Open, fx);
+    Some(())
+}
+
+/// What a menu entry does, in `window`: the store's own actions where it has them.
+pub(super) fn run_menu(
+    state: &mut State,
+    window: WindowId,
+    run: Run,
+    fx: &mut Vec<Effect>,
+) -> Option<()> {
+    let shown = *state.session.windows.get(&window)?;
+    // the Space a row is in (an essential's is the window's), and where it is
+    let home = |state: &State, row: ItemId| {
+        let (place, at) = state.saved.locate(Node::Row(row))?;
+        Some((state.saved.space_of(&place).unwrap_or(shown), place, at))
+    };
+    let mv = |node, to, index| Action::Move { node, to, index };
+    match run {
+        Run::NewTabBelow(row) | Run::Duplicate(row) => {
+            let (space, ..) = home(state, row)?;
+            let page = match run {
+                Run::Duplicate(_) => state.page_of(row)?.clone(),
+                _ => Page {
+                    url: NEW_TAB.into(),
+                    title: String::new(),
+                },
+            };
+            let index = after(state, space, Some(row));
+            let row = add_row(state, space, index, page)?;
+            activate(state, window, row, fx);
+        }
+        Run::Reload(row) => match state.session.tab_of(Holder::Row(row)) {
+            Some(tab) => fx.push(Effect::Reload { tab }),
+            None => activate(state, window, row, fx),
+        },
+        Run::Pin(row) => {
+            let (space, ..) = home(state, row)?;
+            apply(
+                state,
+                mv(Node::Row(row), Place::Pinned(space), usize::MAX),
+                fx,
+            )?;
+        }
+        Run::Unpin(row) => {
+            let (space, ..) = home(state, row)?;
+            apply(state, mv(Node::Row(row), Place::Tabs(space), 0), fx)?;
+        }
+        Run::Copy(text) => fx.push(Effect::Clipboard { text }),
+        Run::NewFolderWith(row) => {
+            let (_, place, at) = home(state, row)?;
+            let name = NEW_FOLDER.into();
+            apply(
+                state,
+                Action::CreateFolder {
+                    to: place,
+                    index: at,
+                    name,
+                },
+                fx,
+            )?;
+            // CreateFolder took the last id handed out
+            let folder = ItemId(state.saved.next_id - 1);
+            apply(state, mv(Node::Row(row), Place::Folder(folder), 0), fx)?;
+        }
+        Run::MoveToFolder { tab, folder } => apply(
+            state,
+            mv(Node::Row(tab), Place::Folder(folder), usize::MAX),
+            fx,
+        )?,
+        Run::OutOfFolder(row) => {
+            let (_, Place::Folder(f), _) = home(state, row)? else {
+                return None;
+            };
+            let (parent, at) = state.saved.locate(Node::Folder(f))?;
+            apply(state, mv(Node::Row(row), parent, at + 1), fx)?;
+        }
+        Run::MoveToSpace { tab, space } => {
+            let to = match unpinned(state, tab) {
+                true => (Place::Tabs(space), 0),
+                false => (Place::Pinned(space), usize::MAX),
+            };
+            apply(state, mv(Node::Row(tab), to.0, to.1), fx)?;
+        }
+        Run::ToggleMute(row) => apply(state, Action::ToggleMute { row }, fx)?,
+        Run::ToggleMuteSite(row) => toggle_site(state, row, fx)?,
+        Run::SplitWith(row) => apply(state, Action::SplitWith { window, row }, fx)?,
+        Run::Unsplit(row) => apply(state, Action::Unsplit { window, row }, fx)?,
+        Run::SpaceSleep { space, never } => {
+            let sleep = never.then_some(SleepPolicy::NEVER);
+            apply(state, Action::SetSpaceSleep { space, sleep }, fx)?
+        }
+        // Chromium's CloseOtherTabs: the unpinned rows of its Space but this one
+        Run::CloseOthers(row) => {
+            let (space, ..) = home(state, row)?;
+            let rows = state.saved.flatten(&state.saved.space(space)?.tabs);
+            for other in rows.into_iter().filter(|r| *r != row) {
+                close_row(state, other, None, fx);
+            }
+        }
+        Run::CloseTabs(rows) => {
+            for row in rows {
+                close_row(state, row, None, fx);
+            }
+        }
+        Run::Close(row) => close_row(state, row, None, fx)?,
+        Run::RenameFolder(folder) => {
+            state.saved.folders.get(&folder)?;
+            state.session.renaming.insert(window, folder);
+        }
+        Run::SetFolderCollapsed { folder, collapsed } => {
+            state.saved.folders.get_mut(&folder)?.collapsed = collapsed
+        }
+        Run::Ungroup(folder) => {
+            let (place, at) = state.saved.locate(Node::Folder(folder))?;
+            let children = state.saved.folders.remove(&folder)?.children;
+            state.saved.list_mut(&place)?.splice(at..=at, children);
+        }
+        Run::CloseFolder(folder) => apply(state, Action::DeleteFolder { folder }, fx)?,
+        Run::Separator => return None,
+    }
+    Some(())
+}

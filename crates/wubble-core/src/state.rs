@@ -3,8 +3,8 @@
 //!
 //! A sidebar row is an [`ItemId`] with the page it opens when it has no tab; which Chrome tab
 //! shows it is the session's ([`Tab::holder`]), so a restart keeps every row and forgets the tabs.
-//! Pinned rows and folders live in a space's `pinned` tree, unpinned rows in its `tabs` list,
-//! essentials in one list per container: each is a [`Place`].
+//! Pinned rows and folders live in a space's `pinned` tree, unpinned rows and folders (tidy's, as
+//! 0.6.6 made them) in its `tabs` tree, essentials in one list per container: each is a [`Place`].
 //!
 // Ported from the design, xuckless/the-wallpaper-project `src/wubble/browser/model.ts` (`Space`,
 // `SplitGroup`, closed-tab undo, sidebar mode and width) and `src/wubble/core/tokens.ts` (`spaces`,
@@ -18,10 +18,14 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 
 use crate::arc::Bookmark;
+use crate::archive::{Archive, Archived};
 use crate::routing::Route;
+use crate::sitesound::Mute;
 use crate::sleep::{Busy, Liveness, SleepPolicy};
 use crate::split::Split;
 use crate::surface::{Phase, Surface};
+use crate::tabmarks::Marks;
+use crate::tabmenu::Menu;
 use crate::video::{Overlay, Slot, VideoPrefs};
 
 /// The saved document's format; bump it with a migration when a field changes meaning.
@@ -119,7 +123,7 @@ pub struct Folder {
     pub children: Vec<Node>,
 }
 
-/// A list of nodes. Folders go only in `Pinned` and `Folder`; `Tabs` and `Essentials` hold rows.
+/// A list of nodes. `Essentials` hold rows only; a row under `Tabs` (in a folder or not) is unpinned.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Place {
     Pinned(SpaceId),
@@ -210,6 +214,10 @@ pub struct Saved {
     pub imported: BTreeMap<String, u64>,
     /// The video controls' per-site speeds, hidden sites and fold (`video.rs`).
     pub video: VideoPrefs,
+    /// Auto-archive: its setting and the rows' last visits (`archive.rs`).
+    pub archive: Archive,
+    /// The rows the archive took, newest first, at most `archive::MAX_ARCHIVED`.
+    pub archived: Vec<Archived>,
 }
 
 /// The design's spaces (`tokens.ts` `spaces`): name, icon id, accent, dyes.
@@ -265,6 +273,8 @@ impl Default for Saved {
             agents: Agents::default(),
             imported: BTreeMap::new(),
             video: VideoPrefs::default(),
+            archive: Archive::default(),
+            archived: Vec::new(),
         }
     }
 }
@@ -294,6 +304,9 @@ pub struct Tab {
     /// app is connected (`Session::connections`).
     #[serde(default)]
     pub agent: bool,
+    /// Why its page is muted (`sitesound.rs`); Chrome's view follows `Effect::SetMuted`.
+    #[serde(default)]
+    pub mute: Mute,
 }
 
 impl Tab {
@@ -308,6 +321,7 @@ impl Tab {
             hidden_since: None,
             liveness: Liveness::Awake,
             agent: false,
+            mute: Mute::Unmuted,
         }
     }
 }
@@ -342,6 +356,16 @@ pub struct Session {
     pub videos: BTreeMap<TabId, TabVideo>,
     /// Each window's video controls while they show (`Surface::VideoStrip`).
     pub strips: BTreeMap<WindowId, Slot>,
+    /// Each window's tab or folder menu while it shows (`Surface::Menu`).
+    pub menus: BTreeMap<WindowId, Menu>,
+    /// The folder whose name each window's sidebar edits (the folder menu's Rename).
+    pub renaming: BTreeMap<WindowId, ItemId>,
+    /// The last (ms on `Tick`'s clock, unix ms) pair the host reported: the archive's deadline
+    /// on the tick's clock.
+    pub clock: Option<(u64, u64)>,
+    /// The sites Chrome mutes (its SOUND exceptions, `Action::SitesMuted`; a host covers its
+    /// subdomains, `sitesound.rs`). Chrome owns the list; the store only reads it.
+    pub muted_sites: Vec<String>,
 }
 
 /// A tab's video controls, and the site its page is on (for the site's speed and hiding).
@@ -432,7 +456,63 @@ impl State {
             Some(hidden.saturating_add(policy.next(liveness)?))
         });
         let strips = self.session.strips.values().filter_map(|s| s.until);
-        sleep.chain(strips).min()
+        sleep.chain(strips).chain(self.archive_deadline()).min()
+    }
+
+    /// When the archive next changes a row, on `Tick`'s clock: at once while a row waits for
+    /// its first stamp, else as the first row falls due. `None` while it is off or before the
+    /// host told the time.
+    fn archive_deadline(&self) -> Option<u64> {
+        let (now, wall) = self.session.clock?;
+        let after = self.saved.archive.after;
+        let tabs = crate::archive::tabs(self);
+        if after != crate::archive::ArchiveAfter::Off
+            && crate::archive::unstamped(&tabs).next().is_some()
+        {
+            return Some(now);
+        }
+        let due = crate::archive::next_due(&tabs, after)?;
+        Some(now.saturating_add(u64::try_from(due).unwrap_or(0).saturating_sub(wall)))
+    }
+
+    /// The page `row` shows: its tab's, else the one it opens.
+    pub fn page_of(&self, row: ItemId) -> Option<&Page> {
+        let session = &self.session;
+        let tab = session
+            .tab_of(Holder::Row(row))
+            .and_then(|t| session.tabs.get(&t));
+        tab.map(|t| &t.page).or_else(|| self.saved.rows.get(&row))
+    }
+
+    /// Each row's marks that are not blank: an agent's tab, sound or a mute (`tabmarks.rs`). A row
+    /// without a tab is marked muted when its site is.
+    pub fn marks(&self) -> BTreeMap<ItemId, Marks> {
+        let (saved, session) = (&self.saved, &self.session);
+        saved
+            .rows
+            .iter()
+            .map(|(&row, page)| {
+                let marks = match session
+                    .tab_of(Holder::Row(row))
+                    .and_then(|t| session.tabs.get(&t))
+                {
+                    Some(t) => Marks::of(
+                        t.agent,
+                        t.busy.contains(&Busy::Audible),
+                        t.mute.muted(),
+                        false,
+                    ),
+                    None => Marks::of(
+                        false,
+                        false,
+                        false,
+                        crate::sitesound::is_muted(&self.session.muted_sites, &page.url),
+                    ),
+                };
+                (row, marks)
+            })
+            .filter(|(_, m)| *m != Marks::default())
+            .collect()
     }
 }
 
@@ -508,6 +588,17 @@ impl Saved {
             let at = self.list(&place)?.iter().position(|n| *n == node)?;
             Some((place, at))
         })
+    }
+
+    /// Whether rows in `place` are unpinned: under a space's `tabs`, in a folder or not.
+    pub fn unpinned(&self, place: &Place) -> bool {
+        match place {
+            Place::Tabs(_) => true,
+            Place::Folder(f) => self
+                .locate(Node::Folder(*f))
+                .is_some_and(|(p, _)| self.unpinned(&p)),
+            Place::Pinned(_) | Place::Essentials(_) => false,
+        }
     }
 
     /// The space a place belongs to; essentials belong to none.

@@ -13,11 +13,13 @@
 //! CEF's content settings; Chromium keeps the SOUND exceptions now, so the host only reports
 //! the list and the page's site.
 
+use serde::{Deserialize, Serialize};
+
 use crate::url::{host_in, host_key, is_web};
 
-/// Why a tab's page is muted, or that it is not. The host keeps one per tab with a view; the
+/// Why a tab's page is muted, or that it is not. The store keeps one per tab (`Tab::mute`); the
 /// view's mute follows from it (each [`transition`] says when to change it).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Mute {
     #[default]
     Unmuted,

@@ -1,7 +1,7 @@
 //! The tab row's context menu as one table ([`ROWS`]) and the map from each row to what it does
 //! ([`entries`]); the folder header's menu the same way ([`FOLDER_ROWS`], [`folder_entries`]).
-//! Pure: the host fills [`Tab`] from the store and Chrome, and turns a chosen [`Run`] into
-//! store actions, the mute switch and the split, window and sleep entries it already has.
+//! Pure: the store fills [`Tab`] from its state, splices its split and sleep entries in for the
+//! placeholders, keeps the open menu as a surface row ([`Menu`]) and runs the chosen [`Run`].
 //!
 //! The design has only a demo of this menu (`pages/touch.tsx` `MENU_ROWS`: Duplicate, Move to
 //! Space, Copy link, Close tab, with icons, shortcuts and a danger row); the rows here are the
@@ -14,7 +14,9 @@
 //! Space's `SleepPolicy::NEVER` replaces it, offered through the host's [`Row::SleepScopes`]
 //! entries) and the model walk (the host states the facts).
 
-use crate::state::{ItemId, SpaceId, TabId};
+use serde::{Deserialize, Serialize};
+
+use crate::state::{ItemId, SpaceId};
 use crate::url::is_web;
 
 /// One kind of row. Order in [`ROWS`] is the menu's order.
@@ -31,14 +33,12 @@ pub enum Row {
     Folders,
     /// One entry per other Space.
     MoveToSpace,
-    /// The split entries (the host's).
+    /// Beside the selected row, or out of the split.
     Split,
-    /// The host's move-to-window entries (a new window, each other Main window).
-    Windows,
     Mute,
     /// Chromium's "Mute Site": the tab's site on the muted list (`sitesound`), or off it.
     MuteSite,
-    /// The host's sleep switches for the tab's Space and site.
+    /// Whether the tab's Space sleeps.
     SleepScopes,
     CloseOthers,
     /// Chromium's "Close Tabs Below": the unpinned tabs under it in its Space.
@@ -81,10 +81,9 @@ pub const ROWS: &[MenuRow] = &[
     row(Row::Folders, "folder", false),
     row(Row::MoveToSpace, "move", false),
     row(Row::Split, "split", false),
-    row(Row::Windows, "move", false),
     SEPARATOR,
-    row(Row::Mute, "mute", false),
-    row(Row::MuteSite, "mute", false),
+    row(Row::Mute, "muted", false),
+    row(Row::MuteSite, "muted", false),
     row(Row::SleepScopes, "awake", false),
     SEPARATOR,
     row(Row::CloseOthers, "close", true),
@@ -92,42 +91,45 @@ pub const ROWS: &[MenuRow] = &[
     row(Row::Close, "close", true),
 ];
 
-/// What choosing an entry does; the host maps each to a store action or its own effect.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// What choosing an entry does; the store runs each as its actions and effects.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Run {
-    NewTabBelow(TabId),
+    NewTabBelow(ItemId),
     /// Reload the tab's page (Chrome owns it).
-    Reload(TabId),
-    Pin(TabId),
-    Unpin(TabId),
-    Duplicate(TabId),
+    Reload(ItemId),
+    Pin(ItemId),
+    Unpin(ItemId),
+    Duplicate(ItemId),
     /// Put this text on the clipboard.
     Copy(String),
-    NewFolderWith(TabId),
+    NewFolderWith(ItemId),
     MoveToFolder {
-        tab: TabId,
+        tab: ItemId,
         folder: ItemId,
     },
     /// Out of its folder, just below it.
-    OutOfFolder(TabId),
+    OutOfFolder(ItemId),
     MoveToSpace {
-        tab: TabId,
+        tab: ItemId,
         space: SpaceId,
     },
     /// Flip the tab's mute (Chrome owns it).
-    ToggleMute(TabId),
+    ToggleMute(ItemId),
     /// Put the tab's site on the muted list, or take the entry covering it off
     /// (`sitesound::toggle`).
-    ToggleMuteSite(TabId),
-    /// Stands for the host's split entries of this tab, spliced in its place.
-    SplitEntries(TabId),
-    /// Stands for the host's move-to-window entries of this tab.
-    WindowEntries(TabId),
-    /// Stands for the host's Space and site sleep switches of this tab.
-    SleepEntries(TabId),
-    CloseOthers(TabId),
-    CloseTabs(Vec<TabId>),
-    Close(TabId),
+    ToggleMuteSite(ItemId),
+    /// The row beside the window's selected row.
+    SplitWith(ItemId),
+    /// The row out of its Space's split.
+    Unsplit(ItemId),
+    /// The Space never sleeps (`never`), or follows the global policy again.
+    SpaceSleep {
+        space: SpaceId,
+        never: bool,
+    },
+    CloseOthers(ItemId),
+    CloseTabs(Vec<ItemId>),
+    Close(ItemId),
     RenameFolder(ItemId),
     SetFolderCollapsed {
         folder: ItemId,
@@ -140,10 +142,10 @@ pub enum Run {
     Separator,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Entry {
     pub label: String,
-    pub icon: &'static str,
+    pub icon: String,
     pub danger: bool,
     pub run: Run,
 }
@@ -151,7 +153,7 @@ pub struct Entry {
 /// What the menu of one tab needs, stated by the host.
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
 pub struct Tab {
-    pub id: TabId,
+    pub id: ItemId,
     pub url: String,
     pub pinned: bool,
     pub muted: bool,
@@ -166,9 +168,14 @@ pub struct Tab {
     /// The other Spaces it may move to: empty for a private window's tab, which never crosses.
     pub spaces: Vec<(SpaceId, String)>,
     /// The unpinned tabs under it in its Space.
-    pub below: Vec<TabId>,
+    pub below: Vec<ItemId>,
     /// Any other unpinned tab in its Space.
     pub has_others: bool,
+    /// `None` when it cannot go beside the window's selected row (it is that row, or not in the
+    /// window's Space); else whether it is in the split already.
+    pub split: Option<bool>,
+    /// Its Space and whether that Space never sleeps; `None` for an essential.
+    pub sleep: Option<(SpaceId, bool)>,
 }
 
 /// The entries `r` gives for `t`: none when the row does not apply, several for the
@@ -224,9 +231,21 @@ fn tab_rows(r: Row, t: &Tab) -> Vec<(String, Run)> {
                 )
             })
             .collect(),
-        Row::Split => one("", Run::SplitEntries(id)),
-        Row::Windows => one("", Run::WindowEntries(id)),
-        Row::SleepScopes => one("", Run::SleepEntries(id)),
+        Row::Split => match t.split {
+            None => vec![],
+            Some(true) => one("Remove from Split View", Run::Unsplit(id)),
+            Some(false) => one("Open in Split View", Run::SplitWith(id)),
+        },
+        Row::SleepScopes => t.sleep.map_or_else(Vec::new, |(space, never)| {
+            let label = pick(never, "Let This Space Sleep", "Never Sleep in This Space");
+            vec![(
+                label,
+                Run::SpaceSleep {
+                    space,
+                    never: !never,
+                },
+            )]
+        }),
         Row::Mute => vec![(pick(t.muted, "Unmute Tab", "Mute Tab"), Run::ToggleMute(id))],
         // a web page only: Chromium's sound exception names a site
         Row::MuteSite => when(
@@ -254,7 +273,7 @@ pub fn entries(t: &Tab) -> Vec<Entry> {
             if out.last().is_some_and(|e| e.run != Run::Separator) {
                 out.push(Entry {
                     label: String::new(),
-                    icon: r.icon,
+                    icon: r.icon.into(),
                     danger: r.danger,
                     run: Run::Separator,
                 });
@@ -263,7 +282,7 @@ pub fn entries(t: &Tab) -> Vec<Entry> {
         };
         out.extend(tab_rows(kind, t).into_iter().map(|(label, run)| Entry {
             label,
-            icon: r.icon,
+            icon: r.icon.into(),
             danger: r.danger,
             run,
         }));
@@ -286,7 +305,7 @@ pub enum FolderRow {
 /// A folder header's menu table: (row, icon, danger).
 pub const FOLDER_ROWS: &[(FolderRow, &str, bool)] = &[
     (FolderRow::Rename, "folder", false),
-    (FolderRow::Collapse, "chevron-down", false),
+    (FolderRow::Collapse, "chevron", false),
     (FolderRow::Ungroup, "stack", false),
     (FolderRow::Close, "close", true),
 ];
@@ -321,12 +340,35 @@ pub fn folder_entries(f: Folder) -> Vec<Entry> {
             };
             Entry {
                 label: label.into(),
-                icon,
+                icon: icon.into(),
                 danger,
                 run,
             }
         })
         .collect()
+}
+
+/// What a menu is of: a row of the sidebar, or a folder's header.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Target {
+    Row(ItemId),
+    Folder(ItemId),
+}
+
+/// Where in the window (CSS px) the menu grows out of: the pointer.
+#[derive(Clone, Copy, Debug, PartialEq, Default, Serialize, Deserialize)]
+pub struct Point {
+    pub x: f64,
+    pub y: f64,
+}
+
+/// A window's open menu (`Surface::Menu`): its entries as they were when it opened. The shell
+/// reports the chosen entry by its index, so it never names a `Run` itself.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Menu {
+    pub target: Target,
+    pub at: Point,
+    pub entries: Vec<Entry>,
 }
 
 #[cfg(test)]
@@ -335,11 +377,13 @@ mod tests {
 
     fn tab() -> Tab {
         Tab {
-            id: TabId(1),
+            id: ItemId(1),
             url: "https://0.test/".into(),
             foldable: true,
-            below: vec![TabId(2)],
+            below: vec![ItemId(2)],
             has_others: true,
+            split: Some(false),
+            sleep: Some((SpaceId(1), false)),
             ..Tab::default()
         }
     }
@@ -350,7 +394,7 @@ mod tests {
 
     #[test]
     fn the_base_rows_come_in_table_order() {
-        let t = TabId(1);
+        let t = ItemId(1);
         let runs: Vec<Run> = entries(&tab()).into_iter().map(|e| e.run).collect();
         assert_eq!(
             runs,
@@ -363,15 +407,17 @@ mod tests {
                 Run::Copy("https://0.test/".into()),
                 Run::Separator,
                 Run::NewFolderWith(t),
-                Run::SplitEntries(t),
-                Run::WindowEntries(t),
+                Run::SplitWith(t),
                 Run::Separator,
                 Run::ToggleMute(t),
                 Run::ToggleMuteSite(t),
-                Run::SleepEntries(t),
+                Run::SpaceSleep {
+                    space: SpaceId(1),
+                    never: true
+                },
                 Run::Separator,
                 Run::CloseOthers(t),
-                Run::CloseTabs(vec![TabId(2)]),
+                Run::CloseTabs(vec![ItemId(2)]),
                 Run::Close(t),
             ]
         );
@@ -400,6 +446,30 @@ mod tests {
                 "Close Other Tabs",
             ),
             ("last", |t| t.below.clear(), "Close Tab", "Close Tabs Below"),
+            (
+                "in the split",
+                |t| t.split = Some(true),
+                "Remove from Split View",
+                "Open in Split View",
+            ),
+            (
+                "the selected row",
+                |t| t.split = None,
+                "Close Tab",
+                "Open in Split View",
+            ),
+            (
+                "a sleepless Space",
+                |t| t.sleep = Some((SpaceId(1), true)),
+                "Let This Space Sleep",
+                "Never Sleep in This Space",
+            ),
+            (
+                "an essential",
+                |t| t.sleep = None,
+                "Close Tab",
+                "Never Sleep in This Space",
+            ),
             ("no url", |t| t.url.clear(), "Close Tab", "Copy Link"),
             (
                 "internal page",
@@ -423,7 +493,7 @@ mod tests {
         assert!(
             entries(&tab())
                 .iter()
-                .filter(|e| e.run == Run::Close(TabId(1)))
+                .filter(|e| e.run == Run::Close(ItemId(1)))
                 .all(|e| e.danger)
         );
     }
@@ -440,15 +510,15 @@ mod tests {
         t.folder = Some(ItemId(7));
         let e = entries(&t);
         assert!(!e.iter().any(|e| e.label == "Move to F"));
-        assert!(e.iter().any(|e| e.run == Run::OutOfFolder(TabId(1))));
+        assert!(e.iter().any(|e| e.run == Run::OutOfFolder(ItemId(1))));
         assert!(e.iter().any(|e| e.run
             == Run::MoveToFolder {
-                tab: TabId(1),
+                tab: ItemId(1),
                 folder: ItemId(8)
             }));
         assert!(e.iter().any(|e| e.run
             == Run::MoveToSpace {
-                tab: TabId(1),
+                tab: ItemId(1),
                 space: SpaceId(2)
             }));
         // a private window's tab has no Space to cross to
@@ -464,7 +534,9 @@ mod tests {
                 t.url.clear();
                 t.has_others = false;
                 t.below.clear();
-                t.foldable = false
+                t.foldable = false;
+                t.split = None;
+                t.sleep = None
             },
             |t| t.pinned = true,
         ] {
