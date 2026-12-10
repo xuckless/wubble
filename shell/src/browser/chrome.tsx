@@ -283,7 +283,10 @@ export function Chrome({ store }: { store: Store }) {
   // @source seam
   const seamPath = useRef<SVGPathElement>(null), pill = useRef<HTMLSpanElement>(null), grab = useRef<HTMLDivElement>(null);
   const seamTails = useRef<SVGGElement>(null), seamGroup = useRef<SVGGElement>(null), bulge = useRef<SVGSVGElement>(null);
-  const seam = useMemo(() => { const x = new Seam(); x.saved = s.width; x.mode = s.sidebar; x.w.x = x.contents.x = x.targetFor(s.sidebar); return x; }, []);
+  // the rail is wider where the system's own lights stand in it (macOS)
+  const railWidth = s.lights === 'Native' ? chrome.railNative : chrome.rail;
+  const seam = useMemo(() => { const x = new Seam(); x.rail = railWidth; x.saved = s.width; x.mode = s.sidebar; x.w.x = x.contents.x = x.targetFor(s.sidebar); return x; }, []);
+  seam.rail = railWidth;
   const [held, setHeld] = useState(false);
   // the layout follows the live width: below 140 px it's the icon rail, even mid-animation
   const [narrow, setNarrow] = useState(s.sidebar === 'rail');
@@ -343,8 +346,8 @@ export function Chrome({ store }: { store: Store }) {
     // sidebar: its box follows the contents spring (a beat behind the seam); fades out as it closes
     const sb = side.current;
     if (sb) {
-      sb.style.width = `${Math.max(seam.contents.x, w > 100 ? SEAM.min : SEAM.rail)}px`;
-      sb.style.opacity = (Math.min(1, w / SEAM.rail) ** 2).toFixed(3);
+      sb.style.width = `${Math.max(seam.contents.x, w > 100 ? SEAM.min : seam.rail)}px`;
+      sb.style.opacity = (Math.min(1, w / seam.rail) ** 2).toFixed(3);
       // every section rides the bowed string at its own height (the sidebar's top is the page's), never out of the
       // sidebar's box
       const sw = sb.clientWidth;

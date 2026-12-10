@@ -37,7 +37,7 @@
    + 8 + the nav + its end) the buttons go from 26 to 21 wide, then onto a row of their own under the lights, spread
    across it with their first and last glyphs on the columns; it wraps anyway before anything could overlap. */
 .wb-side-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--wb-s-2) var(--wb-s-4); --wb-nav-b: var(--wb-control); }
-.wb-side-top > .wb-lights { margin-left: var(--wb-s-4); }
+.wb-side-top > .wb-lights { flex: none; margin-left: var(--wb-s-4); }
 .wb-side-rail { padding: var(--wb-s-3) 0; align-items: center; }
 .wb-side-rail .wb-side-top { justify-content: center; }
 .wb-side-rail .wb-side-top > .wb-lights { margin-left: 0; }
@@ -64,10 +64,10 @@
    a rail tile (3 × 13 + 2 × 2 = 43, --wb-rail-tile) */
 .wb-side-rail .wb-lights { gap: var(--wb-s-1); }
 /* macOS (state.rs Lights Native): its own window buttons stand in BOTTOM's box (//wubble frame_mac.mm centres them in
-   it), so the box is empty and as big as theirs: Chrome's caption-button bounds on macOS 26, the larger of its two
-   (browser_frame_view_mac.mm GetCaptionButtonBounds, 60 × 14; 52 × 12 before 26). TOP's peek of a hidden sidebar keeps
-   the drawn ones: the system's hide with BOTTOM's sidebar. */
-.wb-bottom .wb-lights-native { width: 60px; height: 14px; }
+   it), so the box is empty and as wide as theirs (tokens.ts chrome.lightsNative, 60), whatever the sidebar's width: it
+   never shrinks (.wb-side-top), and the rail is wider to hold it (chrome.railNative). It is a control high: they
+   centre in it. TOP's peek of a hidden sidebar keeps the drawn ones: the system's hide with BOTTOM's sidebar. */
+.wb-bottom .wb-lights-native { width: var(--wb-lights-native); }
 .wb-bottom .wb-lights-native > .wb-light { display: none; }
 
 .wb-nav { display: flex; gap: var(--wb-s-1); --wb-nav-end: round(down, calc(var(--wb-col) - var(--wb-nav-b) / 2), 1px); padding-right: var(--wb-nav-end); }
