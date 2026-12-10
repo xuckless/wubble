@@ -1,0 +1,164 @@
+wubble 0.6.6's motion in Chrome's own UI (owner, 2026-12-09). gfx::Tween gains wubble's easing curves (WUBBLE_*:
+ease-out, ease-in-out, ease-spring, ease-in and CSS ease-in; the control points are //wubble's motion.h), so any
+Chrome animation can take them. Aura's default window show/hide animation, the one Linux menus, bubbles (popups) and
+tooltips run through their VisibilityController, takes 0.6.6's entrances: menus and popups arrive in 220 ms on
+ease-out from .95 and leave in 176 ms on ease-in-out (the dropdown), tooltips arrive in 160 ms from .95 and 4 px below
+and leave in 130 ms on CSS ease-in. Durations go through wubble::motion::Scaled, which is zero while the OS asks for
+reduced motion (gfx::Animation::PrefersReducedMotion). Windows given their own animation type keep Chrome's. The
+scale is about the window's centre (0.6.6's popover grew from its anchor).
+--- a/ui/gfx/animation/tween.h
++++ b/ui/gfx/animation/tween.h
+@@ -108,6 +108,14 @@
+                           // slowly and ends at peak velocity. Use for exit
+                           // transitions that mirror an ACCEL_5_70_DECEL_90
+                           // enter.
++
++    // wubble's curves, in the order of wubble/motion.h kCurves
++    // (native-motion.patch).
++    WUBBLE_EASE_OUT,
++    WUBBLE_EASE_IN_OUT,
++    WUBBLE_EASE_SPRING,
++    WUBBLE_EASE_IN,
++    WUBBLE_CSS_EASE_IN,
+   };
+ 
+   Tween(const Tween&) = delete;
+--- a/ui/gfx/animation/tween.cc
++++ b/ui/gfx/animation/tween.cc
+@@ -8,8 +8,11 @@
+ #include <stdint.h>
+ 
+ #include <algorithm>
++#include <iterator>
++#include <vector>
+ 
+ #include "base/check_op.h"
++#include "base/no_destructor.h"
+ #include "base/notreached.h"
+ #include "base/numerics/safe_conversions.h"
+ #include "build/build_config.h"
+@@ -20,6 +23,7 @@
+ #include "ui/gfx/geometry/three_point_cubic_bezier.h"
+ #include "ui/gfx/geometry/transform.h"
+ #include "ui/gfx/geometry/transform_operations.h"
++#include "wubble/motion.h"  // nogncheck
+ 
+ #if BUILDFLAG(IS_WIN)
+ #include <float.h>
+@@ -191,6 +195,23 @@
+       static const gfx::CubicBezier bezier(0.9, 0, 0.95, 0.3);
+       return bezier.Solve(state);
+     }
++
++    case WUBBLE_EASE_OUT:
++    case WUBBLE_EASE_IN_OUT:
++    case WUBBLE_EASE_SPRING:
++    case WUBBLE_EASE_IN:
++    case WUBBLE_CSS_EASE_IN: {
++      static_assert(std::size(wubble::motion::kCurves) ==
++                    WUBBLE_CSS_EASE_IN - WUBBLE_EASE_OUT + 1);
++      static const base::NoDestructor<std::vector<gfx::CubicBezier>> curves([] {
++        std::vector<gfx::CubicBezier> curves;
++        for (const auto& c : wubble::motion::kCurves) {
++          curves.emplace_back(c.x1, c.y1, c.x2, c.y2);
++        }
++        return curves;
++      }());
++      return (*curves)[type - WUBBLE_EASE_OUT].Solve(state);
++    }
+   }
+ 
+   NOTREACHED();
+--- a/ui/wm/core/window_animations.cc
++++ b/ui/wm/core/window_animations.cc
+@@ -10,6 +10,7 @@
+ #include <memory>
+ 
+ #include "base/check_op.h"
++#include "base/containers/fixed_flat_map.h"
+ #include "base/command_line.h"
+ #include "base/compiler_specific.h"
+ #include "base/functional/bind.h"
+@@ -41,6 +42,7 @@
+ #include "ui/wm/core/window_util.h"
+ #include "ui/wm/core/wm_core_switches.h"
+ #include "ui/wm/public/animation_host.h"
++#include "wubble/motion.h"  // nogncheck
+ 
+ DEFINE_UI_CLASS_PROPERTY_TYPE(wm::WindowVisibilityAnimationCallback*)
+ 
+@@ -230,10 +232,34 @@
+   return duration;
+ }
+ 
++// wubble: 0.6.6's entrances (wubble/motion.h) for the windows Chrome animates
++// by default: menus and popups (bubbles) arrive as its menus and popovers did,
++// tooltips as its tooltip, each scaled and dropped (TYPE_DROP) on its own curves
++// and durations (native-motion.patch). A window given its own animation type
++// keeps Chrome's.
++const wubble::motion::Entrance* GetWubbleEntrance(const aura::Window* window) {
++  static constexpr auto kEntrances =
++      base::MakeFixedFlatMap<aura::client::WindowType,
++                             const wubble::motion::Entrance*>({
++          {aura::client::WINDOW_TYPE_POPUP, &wubble::motion::kDropdown},
++          {aura::client::WINDOW_TYPE_MENU, &wubble::motion::kDropdown},
++          {aura::client::WINDOW_TYPE_TOOLTIP, &wubble::motion::kTip},
++      });
++  const auto it = kEntrances.find(window->GetType());
++  return it != kEntrances.end() &&
++                 window->GetProperty(kWindowVisibilityAnimationTypeKey) ==
++                     WINDOW_VISIBILITY_ANIMATION_TYPE_DEFAULT
++             ? it->second
++             : nullptr;
++}
++
+ // Gets/sets the WindowVisibilityAnimationType associated with a window.
+ // TODO(beng): redundant/fold into method on public api?
+ int GetWindowVisibilityAnimationType(aura::Window* window) {
+   int type = window->GetProperty(kWindowVisibilityAnimationTypeKey);
++  if (GetWubbleEntrance(window)) {
++    return WINDOW_VISIBILITY_ANIMATION_TYPE_DROP;
++  }
+   if (type == WINDOW_VISIBILITY_ANIMATION_TYPE_DEFAULT) {
+     return (window->GetType() == aura::client::WINDOW_TYPE_MENU ||
+             window->GetType() == aura::client::WINDOW_TYPE_TOOLTIP)
+@@ -308,6 +334,11 @@
+     base::TimeDelta duration = GetWindowVisibilityAnimationDuration(*window);
+     if (duration.is_positive())
+       settings.SetTransitionDuration(duration);
++    if (const auto* entrance = GetWubbleEntrance(window)) {
++      settings.SetTransitionDuration(
++          wubble::motion::Scaled(entrance->in_ms));
++      settings.SetTweenType(entrance->in);
++    }
+ 
+     window->layer()->SetTransform(end_transform);
+     window->layer()->SetOpacity(kWindowAnimation_ShowOpacity);
+@@ -335,6 +366,11 @@
+   base::TimeDelta duration = GetWindowVisibilityAnimationDuration(*window);
+   if (duration.is_positive())
+     hiding_settings.layer_animation_settings()->SetTransitionDuration(duration);
++  if (const auto* entrance = GetWubbleEntrance(window)) {
++    hiding_settings.layer_animation_settings()->SetTransitionDuration(
++        wubble::motion::Scaled(entrance->out_ms));
++    hiding_settings.layer_animation_settings()->SetTweenType(entrance->out);
++  }
+ 
+   window->layer()->SetOpacity(kWindowAnimation_HideOpacity);
+   window->layer()->SetTransform(end_transform);
+@@ -343,10 +379,14 @@
+ 
+ static gfx::Transform GetScaleForWindow(aura::Window* window) {
+   gfx::Rect bounds = window->bounds();
++  const auto* entrance = GetWubbleEntrance(window);
+   gfx::Transform scale = gfx::GetScaleTransform(
+       gfx::Point(kWindowAnimation_TranslateFactor * bounds.width(),
+                  kWindowAnimation_TranslateFactor * bounds.height()),
+-      kWindowAnimation_ScaleFactor);
++      entrance ? entrance->from_scale : kWindowAnimation_ScaleFactor);
++  if (entrance) {
++    scale.PostTranslate(gfx::Vector2dF(0, entrance->from_y));
++  }
+   return scale;
+ }
+ 
