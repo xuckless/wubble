@@ -217,7 +217,7 @@ export interface State {
 /** What the window's pane shows (ext-panel.tsx PANES). */
 export interface Pane { kind: 'extension' | 'devtools'; id: string; name: string; width: number }
 
-const NO_AUTOFILL: Autofill = { dropdown: null, prompt: null };
+const NO_AUTOFILL: Autofill = { dropdown: null, sub: null, in_sub: false, prompt: null };
 const EMPTY: Space = { id: 0, name: SPACES[0].name, icon: SPACES[0].id, accent: SPACES[0].accent, dye: SPACES[0].dye, container: '', agent: false, items: [], essentials: [], active: null, selected: null, split: null };
 
 function view(window: number, core: CoreState | null, chrome: ChromeTab[]): State {

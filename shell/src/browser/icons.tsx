@@ -18,6 +18,7 @@ import {
   TextSelect, Trash2, Undo2, User, VenetianMask, Volume2, VolumeX, WandSparkles, X, type LucideIcon,
 } from 'lucide-preact';
 // the address field's badges and the site menu's rows for them (./prompt.tsx)
+import { CreditCard, IdCard, Landmark, Mail } from 'lucide-preact';
 import { Activity, Ban, BellOff, Clipboard, CodeXml, Cookie, Database, ImageOff, KeyboardMusic, MapPin, Mic, ShieldOff, Video } from 'lucide-preact';
 import { radius, size as SIZE, stroke } from '../core/tokens';
 import { pageOf, type PageId, type Tab } from './model';
@@ -37,6 +38,8 @@ const GLYPHS: Record<string, LucideIcon> = {
   undo: Undo2, redo: Redo2, cut: Scissors, paste: ClipboardPaste, select: TextSelect, emoji: Smile, translate: Languages, qr: QrCode,
   // password autofill (//wubble/autofill.cc kTypeGlyphs, kIconGlyphs): a login, an account, a generated password
   key: KeyRound, user: User, wand: WandSparkles,
+  // address, card and entry rows (//wubble/autofill.cc kTypeGlyphs, kIconGlyphs)
+  card: CreditCard, mail: Mail, id: IdCard, bank: Landmark,
   // the address field's badges and the site menu's rows for them (./prompt.tsx)
   video: Video, mic: Mic, location: MapPin, cookie: Cookie, imageOff: ImageOff, script: CodeXml, shieldOff: ShieldOff, ban: Ban,
   midi: KeyboardMusic, sensors: Activity, clipboard: Clipboard, database: Database, bellOff: BellOff,

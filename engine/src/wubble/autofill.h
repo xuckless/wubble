@@ -12,6 +12,8 @@
 //   - Whether a page has saved logins (ManagePasswordsUIController's MANAGE_STATE: the key icon Chrome would show) is
 //     the store's (Action::PasswordLogins): it shows the key chip, whose click asks Chrome for the dropdown on the
 //     page's login form (Effect::ShowLogins).
+//   - The same view draws Chrome's other plain popups (addresses, cards, IBANs, past entries): a row's children are a
+//     sub-popup (Dropdown::CreateSubPopupView), and a payment row's texts are scrubbed again in the store (Row::pay).
 // TOP never takes the focus for these (host_view.cc kNoFocus), so the page's field keeps the keys and Chrome's popup
 // stays open, as Chrome's own popup widget is never activated.
 
