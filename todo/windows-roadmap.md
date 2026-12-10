@@ -52,7 +52,7 @@ native (PGO, working Crashpad).
 - Chromium 159 asks for VS 2026: `build/vs_toolchain.py` packages "VS 2026 18 with 10.0.28000.2270 SDK"
   (`SDK_VERSION = '10.0.28000.0'`, `TOOLCHAIN_HASH = '3bfcb536c8'`); 2022 (17.0) is still accepted by the script, but
   the docs say ">=18.0.0" `[u]` whether 2022 compiles 159. helium-windows installs VS 18 Community too.
-- The cross-build's VS zip: `package_from_installed.py 2026 -w 10.0.28000.0` (add `--noarm` without the ARM64
+- The cross-build's VS zip: `package_from_installed.py 2026 -w 10.0.28000.0` (add `--noarm` without the ARM64 (Prior art: Phi Browser for Windows, cross-build table.)
   parts), then on Linux `DEPOT_TOOLS_WIN_TOOLCHAIN_BASE_URL=<dir>` and `GYP_MSVS_HASH_3bfcb536c8=<zip hash>`;
   `vs_toolchain.py` mounts it with ciopfs (not packaged in Fedora; the DEPS hook downloads one) or we unpack it on a
   casefold ext4 loop image `[u]`. Make the zip in our own Windows VM (VS Community there), so it never leaves the
@@ -70,7 +70,7 @@ native (PGO, working Crashpad).
 - [x] **[L]** `engine/apply.py` replaces `apply.sh` (Git for Windows has bash and patch but no rsync): copy `//wubble`, core and shell by changed file with times kept, apply the series strictly (`git apply`, no fuzz), stamps, `--check`; `build-linux.sh` calls it. **2026-12-10:** GNU patch with apply.sh's flags rather than `git apply` (Helium for Windows applies its series with the tree's Git for Windows `patch.exe`; the same tool keeps Linux's stamps and verdicts); `--check` on the Linux tree prints what apply.sh printed, line for line `[m]`; series lines name their targets (`native-font-win.patch win`), `--target` defaults to the machine's; `apply.sh` runs it. (Merged 66213fd.)
 - [x] **[L]** `.gitattributes`: `*.patch -text` and LF for `engine/**`, so a Windows checkout never rewrites patch line endings (Helium's setup sets `core.autocrlf false` for the same reason). (Merged 66213fd.)
 - [x] **[L]** `engine/build-windows.py` (native): helium-windows' stages, then the shell build, `apply.py`, wubble's GN args, `gn gen`, `autoninja chrome mini_installer`, the relay; same steps as `build-linux.sh`, one stamp per step.
-- [x] **[L]** `engine/build-win-cross.sh` (host, written untested 2026-12-10: the owner's reviewer is the Windows build): the Windows tree in `.local/engine/helium-windows/build`, Linux host tools from our tree, the VS zip, `target_os="win"`, the same container, 16 GB cap and `.local/cargo.lock`. First target `base_unittests`, then `chrome`. `[u]` win-x64 tarball vs gclient. (Merged 66213fd.)
+- [x] **[L]** `engine/build-win-cross.sh` (host, written untested 2026-12-10: the owner's reviewer is the Windows build): the Windows tree in `.local/engine/helium-windows/build`, Linux host tools from our tree, the VS zip, `target_os="win"`, the same container, 16 GB cap and `.local/cargo.lock`. First target `base_unittests`, then `chrome`. `[u]` win-x64 tarball vs gclient. (Merged 66213fd.) (Prior art: Phi Browser for Windows, cross-build table.)
 - [x] **[L]** wubble's Windows GN args beside Helium's: Helium's `flags.windows.gn` plus ours from `build-linux.sh` (`proprietary_codecs`, `ffmpeg_branding="Chrome"`, `is_official_build`, `symbol_level=1`, `chrome_pgo_phase=0` for cross). **2026-12-10:** Helium's `flags.gn` already carries the codecs and symbol levels; `build-windows.py` adds `is_official_build=true` and `chrome_pgo_phase=0` natively too (no Helium PGO profile, as on Linux), the cross build `target_os="win"`. (Merged 66213fd.)
 - [ ] **[L]** `//wubble` builds on Windows: `BUILD.gn` (`assert(is_linux || is_win)`, `//dbus` and Linux-only files in an `is_linux` list), `wubble-layer.patch` (`is_linux || is_win`, `IS_LINUX || IS_WIN`). **2026-12-10:** written (win-compile), merged 9a38ea9; unbuilt.
 - [ ] **[L]** POSIX-only code split behind one interface each (`*_posix.cc` / `*_win.cc`), Windows stubs where W1 fills them: the agents socket (hosting reports "not on this platform"), Secret Service keys (none), `xdg` activation token (already `IS_LINUX`), `startup_id` (a Linux-only field of `CreateParams`: guard in `host_view.cc`). **2026-12-10:** written (win-compile; the stubs since filled by win-agents, win-services and win-frame: agents_socket.h, import_keys.h, updates.h CheckReplaced, frame.h), merged 9a38ea9, ee37197, 242bc28, 4bc20b1; unbuilt.
@@ -78,7 +78,7 @@ native (PGO, working Crashpad).
 - [ ] **[L]** Windows branding patch (`win-branding.patch`, from `helium/windows/change-branding.patch`): `kProductPathName` "Wubble" (`%LOCALAPPDATA%\Wubble\User Data`), app name and id "Wubble", ProgIDs `WubbleHTM`/`WubblePDF`, fresh GUIDs (app, Active Setup, toast activator, elevator), policy key `SOFTWARE\Policies\Wubble`, installer archive names; `chrome.exe` kept as Helium does. **2026-12-10:** written (win-compile), merged 9a38ea9; unbuilt.
 - [ ] **[L]** Windows icons: `scripts/make-icons.py` writes `chrome.ico` and the tile PNGs; `brand-resources.txt` rows for `chrome/app/theme/chromium/win/`. **2026-12-10:** written (win-compile: ico writer and brand rows; the tiles wait on make-icons.py), merged 9a38ea9; unbuilt.
 - [ ] **[L]** Helium's Windows services off by default as on Linux (`helium-endpoints.patch` grows Windows rows): the updater (WinSparkle appcast `[u]`), crash upload; nothing contacted before consent.
-- [ ] **[L]** Borderless frame, minimum: `win-borderless-frame.patch` on `browser_frame_view_win.cc` and `browser_desktop_window_tree_host_win.cc` (client area is the whole window, no Chrome titlebar or caption buttons for `g_wubble_frame` windows, `NonClientHitTest` resize band 4/16 DIP, `HTCLIENT` elsewhere); `frame-resize.patch`'s `browser_view.cc` part is already cross-platform. **2026-12-10:** written (win-frame), merged ee37197; unbuilt.
+- [ ] **[L]** Borderless frame, minimum: `win-borderless-frame.patch` on `browser_frame_view_win.cc` and `browser_desktop_window_tree_host_win.cc` (client area is the whole window, no Chrome titlebar or caption buttons for `g_wubble_frame` windows, `NonClientHitTest` resize band 4/16 DIP, `HTCLIENT` elsewhere); `frame-resize.patch`'s `browser_view.cc` part is already cross-platform. **2026-12-10:** written (win-frame), merged ee37197; unbuilt. (Prior art: Phi Browser for Windows, Mica and the backdrop.)
 - [ ] **[L]** `window.drag` on Windows: same op, Windows body (`ReleaseCapture` + `WM_NCLBUTTONDOWN`/`HTCAPTION` to the HWND: the system move loop keeps Aero Snap and the snap bar); `window.command` is already `views::Widget` calls. **2026-12-10:** written (win-frame (posted SC_MOVE|HTCAPTION, frame.h MoveWithPointer)), merged ee37197; unbuilt.
 - [ ] **[L]** VM: Windows 11 eval guest (below), VS Community in it once to make the toolchain zip; the cross-built `mini_installer.exe` or `out` folder copied in over virtiofs or SMB.
 - [ ] **[R]** First run: starts, BOTTOM/MIDDLE/TOP draw, a page loads, the sidebar and command bar work, the window moves, resizes, minimizes, closes. Logs and screenshots back as in the reviewer section.
@@ -88,9 +88,9 @@ native (PGO, working Crashpad).
 ## Phase W1: daily-drivable, parity with Linux
 
 ### Window and input
-- [ ] **[L]** Win11 corners: `DWMWCP_ROUND` (Chrome already asks for it in `hwnd_message_handler.cc`) and the DWM shadow (1 px frame extended); `g_wubble_frame` gives radius 0 on Windows so the host does not round on top of DWM's ~8 px. Square on Windows 10. Owner question below. **2026-12-10:** written (win-frame), merged ee37197; unbuilt.
+- [ ] **[L]** Win11 corners: `DWMWCP_ROUND` (Chrome already asks for it in `hwnd_message_handler.cc`) and the DWM shadow (1 px frame extended); `g_wubble_frame` gives radius 0 on Windows so the host does not round on top of DWM's ~8 px. Square on Windows 10. Owner question below. **2026-12-10:** written (win-frame), merged ee37197; unbuilt. (Prior art: Phi Browser for Windows, Mica and the backdrop: caption-colour quirk.)
 - [ ] **[L]** Maximized insets (Windows places a maximized window past the screen edge by the frame width), the auto-hide taskbar gap, fullscreen.
-- [ ] **[L]** Dark window attributes: `DWMWA_USE_IMMERSIVE_DARK_MODE` and `DWMWA_BORDER_COLOR` from `skin.h`; the system menu (Alt+Space) dark through `AllowDarkModeForWindow` (already called) `[u]`. **2026-12-10:** written (win-frame), merged ee37197; unbuilt.
+- [ ] **[L]** Dark window attributes: `DWMWA_USE_IMMERSIVE_DARK_MODE` and `DWMWA_BORDER_COLOR` from `skin.h`; the system menu (Alt+Space) dark through `AllowDarkModeForWindow` (already called) `[u]`. **2026-12-10:** written (win-frame), merged ee37197; unbuilt. (Prior art: Phi Browser for Windows, Mica and the backdrop.)
 - [ ] **[R]** Snap: Win+arrows, drag to the top edge (snap bar), Win+Z; check the window keeps `WS_THICKFRAME`/`WS_MAXIMIZEBOX` so Windows offers them.
 - [ ] **[L]** Caption buttons: the shell's (today the design's traffic lights) or Chrome's native Windows caption button container in the top right (snap layouts flyout on hover of maximize needs `HTMAXBUTTON` from `WM_NCHITTEST`). Owner question below; the code follows the answer. **2026-12-10:** written (win-frame (traffic lights; the maximize light answers HTMAXBUTTON)), merged ee37197; unbuilt.
 - [ ] **[L]** Keys: Alt alone and F10 focus Chrome's hidden app menu (`IDC_FOCUS_MENU_BAR`) → a row in the host's command table (open Settings' menu or nothing); AltGr arrives as Ctrl+Alt with `EF_ALTGR_DOWN`: the host's key table (Ctrl+Alt+R Reader) skips it; Alt+F4 stays the system's close. **2026-12-10:** written (win-frame), merged ee37197; unbuilt.
@@ -121,7 +121,7 @@ native (PGO, working Crashpad).
 ## Phase W2: ship
 
 - [ ] **[L]** Installer: Chrome's `mini_installer` (user-level install to `%LOCALAPPDATA%\Wubble\Application`, shortcuts with AppUserModelID, ProgIDs, uninstall entry, in-place updates with `new_chrome.exe`) branded by `win-branding.patch`, plus a portable zip; NSIS only if mini_installer lacks something (Helium ships both); MSIX not pursued (package identity and Chrome's installer and default-browser model fit badly).
-- [ ] **[R]** Authenticode: Azure Trusted Signing as Helium does (`signing.py`, Microsoft's eligibility rules for individuals `[u]`) or an OV certificate on a hardware token; SHA-256, RFC 3161 timestamp; `chrome.exe`, `chrome.dll`, the installer; SmartScreen reputation builds per certificate.
+- [ ] **[R]** Authenticode: Azure Trusted Signing as Helium does (`signing.py`, Microsoft's eligibility rules for individuals `[u]`) or an OV certificate on a hardware token; SHA-256, RFC 3161 timestamp; `chrome.exe`, `chrome.dll`, the installer; SmartScreen reputation builds per certificate. (Prior art: Phi Browser for Windows, EVS signing sequence.)
 - [ ] **[L]** Update channel: the update check's manifest (GitHub Releases, off by default) gets a Windows entry (installer URL, SHA-256); "Update" downloads it, checks the hash and `WinVerifyTrust`, runs it silently; Chrome's rename on restart finishes. WinSparkle not used.
 - [ ] **[R]** Default browser (Settings opens Windows' Default apps for Wubble), toast notifications, jump list, uninstall leaves the profile unless asked.
 - [ ] **[R]** Release builds native (PGO, Crashpad stacks), on the reviewer's machine or a rented Windows builder; the 4-week rebase cadence includes Windows.
@@ -130,10 +130,10 @@ native (PGO, working Crashpad).
 
 ## Deferred
 
-- [ ] **[D]** DRM: Widevine on Windows needs VMP signing (castlabs EVS, as Helium's `signing.py`); the WebView2 protected-media tab (decisions: DRM). `enable_cdm_host_verification` stays as Helium sets it.
-- [ ] **[D]** ARM64 (Helium builds it with `--clone` only).
+- [ ] **[D]** DRM: Widevine on Windows needs VMP signing (castlabs EVS, as Helium's `signing.py`); the WebView2 protected-media tab (decisions: DRM). `enable_cdm_host_verification` stays as Helium sets it. (Prior art: Phi Browser for Windows, EVS signing sequence.)
+- [ ] **[D]** ARM64 (Helium builds it with `--clone` only). (Prior art: Phi Browser for Windows, the arm64 V8 snapshot fix.)
 - [ ] **[D]** The design's 21 px window radius on Windows (needs a translucent DirectComposition window: costs the DWM shadow, snap visuals and performance).
-- [ ] **[D]** Mica or acrylic backdrop behind the shell.
+- [ ] **[D]** Mica or acrylic backdrop behind the shell. (Prior art: Phi Browser for Windows, Phi's recipe exists; deferred.)
 - [ ] **[D]** Renaming `chrome.exe` to `wubble.exe` (installer constants across Chrome's installer).
 - [ ] **[D]** System-level install, ADMX policy templates, MSIX / Microsoft Store.
 - [ ] **[D]** Windows performance gate (ETW/WPR in place of `perf` in `linux-compare.py`); measured by hand on the reviewer's machine, never in CI.
@@ -143,6 +143,92 @@ native (PGO, working Crashpad).
 
 1. Window corners: DWM's ~8 px rounding and shadow on Windows 11 (recommended), or the design's 21 px through a translucent window (deferred above)?
 2. Caption buttons: the design's traffic lights as on Linux, or Windows' native minimize/maximize/close at the top right (snap layouts flyout)?
+
+## Prior art: Phi Browser for Windows (Apache-2.0)
+
+[phibrowser/phibrowser-win](https://github.com/phibrowser/phibrowser-win) (cited as `win:path:line`; Apache-2.0, so short
+excerpts are fine with this attribution) is the open client of a closed Chromium 158 fork that ships on Windows. Its
+engine is a binary (`framework/`), so only the client, installer and docs are readable. Read 2026-12-10; nothing was
+run. Notes from `.local/research/phi-report.md` sections 1, 3, 4 and 6, each claim re-checked against the clone.
+
+### Mica and the backdrop (deferred, [D]: "Mica or acrylic backdrop behind the shell")
+
+Their recipe is `PhiShellWindow::UpdateSidebarBackdrop` (`win:client/phi_shell_window.cc:6891-6990`), run on every relayout:
+
+1. Off in content fullscreen, in high contrast (`SPI_GETHIGHCONTRAST`) and at transparency 0 (`:6896-6908`).
+2. `DWMWA_USE_IMMERSIVE_DARK_MODE` follows the settled theme (`:6913-6917`).
+3. `DWMWA_SYSTEMBACKDROP_TYPE` = `DWMSBT_MAINWINDOW` (Mica) or `DWMSBT_TRANSIENTWINDOW` (acrylic), from a "Window material"
+   setting; 22H2 or later; if DWM refuses, the legacy path (`:6922-6944`).
+4. Legacy: undocumented `SetWindowCompositionAttribute` with `ACCENT_ENABLE_ACRYLICBLURBEHIND`
+   (`win:client/phi_legacy_acrylic.cc:14-35, 90-98`), dropped while the app is in the background, because the system
+   backdrop goes solid on its own and the accent keeps blurring over whatever runs in front (`:6946-6951`).
+5. `DwmExtendFrameIntoClientArea({-1,-1,-1,-1})` only on the system-backdrop path: on the accent path the extended frame
+   paints black on Windows 11 (`:6963-6980`).
+6. `DWMWA_CAPTION_COLOR = DWMWA_COLOR_NONE` while the backdrop is up, else "Show accent color on title bars" paints a
+   hard accent band behind the top row (`:6982-6992`, their PHI-2181).
+7. Every DWM attribute is cached and sent only on change (`:6918-6921`).
+8. A dark tint is never more transparent than alpha 204 of 255 (`win:client/phi_backdrop.h:34-50`): over a light desktop
+   dark acrylic washes out the white labels.
+
+Their own later design doc says "D5: no Mica. Flat Space tint" (`win:docs/windows-native-ui-impl.md:35`) while the code
+above ships it as a setting. Also: Windows EDIT controls paint alpha 0 over an extended frame
+(`win:docs/windows-native-ui-impl.md:1285-1300`); we draw no Win32 controls, so it does not apply.
+
+Mapped onto our frame work (`engine/patches/win-borderless-frame.patch`, `engine/src/wubble/frame_win.cc`):
+
+- Already ours and matching theirs: the dark-mode attribute (step 2) is in the patch (`DWMWA_USE_IMMERSIVE_DARK_MODE`,
+  with `DWMWA_BORDER_COLOR`, `DWMWCP_ROUND`). Nothing in it extends the frame or sets a caption colour, so steps 5 and 6 are
+  not needed for the opaque window and do not touch the owner's decisions.
+- The owner's decisions stand: Windows' own ~8 px DWM corners and shadow (`frame_win.cc:27`), and the design's traffic
+  lights with Snap on the green light. A backdrop does not change either: DWM rounds the window with or without
+  `DWMWA_SYSTEMBACKDROP_TYPE`.
+- What Mica would take, if the owner un-defers it: (a) the compositor outputs alpha where BOTTOM is translucent, so the
+  shell must paint no opaque ground there (a store row for it, per the code principles); (b) steps 3, 5, 6 in the patch's
+  `BrowserDesktopWindowTreeHostWin` hook, sent only on change (step 7); (c) the guards of steps 1 and 8, and the legacy
+  path only if Windows 10 is wanted (it is square and 22H2-less: probably not). Chromium 159 already sets
+  `DWMSBT_MAINWINDOW` as a GPU-not-ready fallback in `desktop_window_tree_host_win.cc` (`ShouldAddDWMBackdrop`, `[u]`
+  not re-read here: from the report). It stays deferred.
+- Step 6 (caption colour) is the one to remember if a later frame change ever extends the frame for the shadow: the accent
+  band appears then, with the setting on.
+
+### Cross-build from Linux: what it settles in `engine/build-win-cross.sh` (written untested)
+
+Phi builds its Windows framework on a Linux host (`win:docs/static-build-plan.md`). Their notes against our UNTESTED items:
+
+| Our item | Phi's answer | Settled? |
+|---|---|---|
+| VS/SDK zip on a case-insensitive mount (ciopfs or casefold loop image `[u]`, "The build") | They use neither: the package sits on a plain case-sensitive directory with lowercase twins of the SDK libs and a `VC/Redist -> redist` symlink, because `vs_toolchain.py` spells it with a capital (`:472-482`) | Alternative to try if the casefold image fails; ours is still untried |
+| `DEPOT_TOOLS_WIN_TOOLCHAIN_BASE_URL` plus `GYP_MSVS_HASH_<hash>` | Same two variables (`:264-267`) | Confirms the approach |
+| `Debuggers/<cpu>/dbghelp.dll` | `vs_toolchain.py copy_dlls` (run by `gn gen`) hard-requires it; the SDK feed has no debugger MSIs, take it from the WinDbg package (`:472-476`) | New: check the VS zip carries it |
+| Rust std for `wubble-core` on Windows `[u]` | The Rust std builds per target from source (report 1, `:500-502`, not re-read in the clone) | Consistent with our note; still `[u]` until it links |
+| ARM64 `[D]` | `v8_snapshot_toolchain = "//build/toolchain/linux:clang_x64_v8_arm64"` in `args.gn`: on a Linux host, `v8/gni/snapshot_toolchain.gni` hands arm64 mksnapshot to the x64 host toolchain, so an x64 snapshot ships inside the arm64 `chrome.dll` and every renderer dies at V8 start-up (`:58-66`, `:484-500`) | Settled for when ARM64 is un-deferred; `build-win-cross.sh` is x64 and needs nothing now |
+| Installer from Linux | `makensis` on Linux builds their NSIS installer (`:66-67`) | Possible for our NSIS if we ever want it; ours is `mini_installer` |
+
+None of this was run. A pointer-authentication variant of the arm64 snapshot bug is in `win:docs/mac-parity.md:157`
+per the report; the line is the Widevine row, so treat that cite as `[u]`.
+
+### EVS signing sequence, next to [D] DRM
+
+Phi does Widevine the Chrome way: the component-updated CDM plus castLabs EVS VMP signing of the host files, no WebView
+swap (`win:docs/mac-parity.md:157`; CDM 4.10.3112.0 reached the license server as `PLATFORM_SOFTWARE_VERIFIED`, Spotify
+plays: the report's reading). The sequence, from `win:installer/make-installer.sh:35-40, 207-221`:
+
+1. Authenticode first: every `.exe` and `.dll` is code-signed (`:200-203`). "The VMP signature covers the code-signed
+   file", so EVS comes after, never before.
+2. `.sig` files are made at installer time, not at build time: the engine zip carries none. A `.sig` sits beside each host
+   file: `Phi.exe.sig` and `framework\chrome.dll.sig`.
+3. Flags: the main exe takes flag 1; `chrome.dll` takes flag 0, which EVS calls `--intermediate`. The comment at `:209-212`
+   says that with flag 1 on both, every local check passes and the license server still says the host is tampered.
+4. Without it the CDM plays but "runs unverified": services that demand VMP refuse a license.
+5. The updater deletes a stale `Phi.exe.sig` on update, because the new exe's would match nothing
+   (`win:installer/phi-installer.nsi:1250-1257`).
+
+For us: Helium's `signing.py` already VMP-signs `chrome.exe` and `chrome.dll` when `EVS_PASSWD` is set (see "The base").
+Check, against the sequence above, that it (a) runs after Authenticode, (b) gives chrome.dll the intermediate flag, and
+(c) that our installer removes a stale `chrome.exe.sig` on update, which Chrome's `mini_installer` does not know about
+`[u]`. Phi's account needs a castLabs EVS account, not a direct Google agreement; ours would too. Phi has no prior art for
+the WebView2 fallback in [D] DRM. Their own test releases stay unsigned, so VMP services refuse them: expect the same of
+our unsigned builds.
 
 ## The reviewer's guide
 
