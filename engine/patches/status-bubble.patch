@@ -1,0 +1,43 @@
+The status bubble in the windows wubble draws. A hosted window attaches no page to Chrome's contents view, so Chrome's
+own status bubble, anchored to that view, never finds the page that hovers a link. Two hooks (//wubble/hooks.h) give
+the page's events to //wubble instead: g_wubble_target_url hears the hovered link's URL (UpdateTargetURL, after
+Helium's chrome:// to helium:// rewrite), and g_wubble_page_mouse the page's mouse moves and exits, so wubble's bubble
+moves out of the pointer's way and goes when the pointer leaves the page, as Chrome's StatusBubbleViews does. Each
+returns true for a page of a hosted window; every other page runs as stock.
+--- a/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc
++++ b/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc
+@@ -131,6 +131,10 @@
+     BrowserWindowInterface* browser,
+     content::WebContents* source,
+     const content::OpenURLParams& params) = nullptr;
++bool (*g_wubble_target_url)(content::WebContents* source,
++                            const GURL& url) = nullptr;
++bool (*g_wubble_page_mouse)(content::WebContents* source,
++                            const ui::Event& event) = nullptr;
+ 
+ DEFINE_USER_DATA(BrowserWebContentsDelegate);
+ 
+@@ -893,6 +897,11 @@
+     patched_url = patched_url.ReplaceComponents(replacements);
+   }
+ 
++  // wubble: a hosted window shows the link in its own status bubble.
++  if (g_wubble_target_url && g_wubble_target_url(source, patched_url)) {
++    return;
++  }
++
+   std::vector<StatusBubble*> status_bubbles =
+       browser_ui_controller_->GetStatusBubbles();
+   for (StatusBubble* status_bubble : status_bubbles) {
+@@ -919,6 +928,11 @@
+     exclusive_access_manager_->OnUserInput();
+   }
+ 
++  // wubble: a hosted window's status bubble keeps out of the pointer's way.
++  if (g_wubble_page_mouse && g_wubble_page_mouse(source, event)) {
++    return;
++  }
++
+   // Mouse motion events update the status bubble, if it exists.
+   std::vector<StatusBubble*> status_bubbles =
+       browser_ui_controller_->GetStatusBubbles();
