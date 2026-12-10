@@ -17,7 +17,7 @@ use tungstenite::{Message, WebSocket};
 /// How long a command may take before the relay gives up on it.
 const COMMAND: Duration = Duration::from_secs(60);
 /// How long the owner may take to answer wubble's sheet (Allow or Deny).
-const APPROVAL: Duration = Duration::from_secs(600);
+pub const APPROVAL: Duration = Duration::from_secs(600);
 /// How often a wait reports progress.
 pub const BEAT: Duration = Duration::from_secs(5);
 /// The largest message: a full-page screenshot, base64.
@@ -177,6 +177,25 @@ impl Cdp {
         method: &str,
         params: Value,
     ) -> Result<Value, String> {
+        self.call_until(
+            session,
+            method,
+            params,
+            Instant::now() + COMMAND,
+            &mut || {},
+        )
+    }
+
+    /// [`Cdp::call`] for a command that may wait for the browser's owner: answered by `deadline`,
+    /// `beat` called every [`BEAT`] meanwhile.
+    pub fn call_until(
+        &mut self,
+        session: Option<&str>,
+        method: &str,
+        params: Value,
+        deadline: Instant,
+        beat: &mut dyn FnMut(),
+    ) -> Result<Value, String> {
         self.next += 1;
         let id = self.next;
         let mut message = json!({"id": id, "method": method, "params": params});
@@ -184,10 +203,13 @@ impl Cdp {
             message["sessionId"] = json!(s);
         }
         self.send(&message)?;
-        let deadline = Instant::now() + COMMAND;
         loop {
-            let Some(mut m) = self.read(deadline)? else {
-                return Err(format!("{method}: the browser did not answer"));
+            let Some(mut m) = self.read(deadline.min(Instant::now() + BEAT))? else {
+                if Instant::now() >= deadline {
+                    return Err(format!("{method}: the browser did not answer"));
+                }
+                beat();
+                continue;
             };
             if m.get("id").and_then(Value::as_u64) != Some(id) {
                 if m.get("method").is_some() {

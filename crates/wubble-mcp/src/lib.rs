@@ -21,8 +21,8 @@ pub mod snapshot;
 pub mod tools;
 
 pub use call::{
-    AgentCall, ButtonKind, Direction, DragTo, ElementRef, NavTarget, Offset, SessionId, TabId,
-    WaitCondition,
+    AgentCall, ButtonKind, Direction, DragTo, ElementRef, NavTarget, Offset, Secret, SessionId,
+    TabId, WaitCondition,
 };
 pub use frame::{FrameError, LineFramer, encode_line};
 pub use server::{

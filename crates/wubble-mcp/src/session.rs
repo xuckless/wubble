@@ -1,9 +1,9 @@
 //! The relay's sessions: which DevTools targets (tabs) each session owns, under the handles the
 //! agent sees. The one owner of what an agent may touch: a tab is reachable only through its
 //! session's handle, and a tab a session's page opens joins that session. Also where the browser
-//! listens, and the session's sites.
+//! listens, the session's sites, and where its filled logins could be read back.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use crate::call::{SessionId, TabId};
@@ -27,10 +27,22 @@ struct Session {
     sites: Vec<String>,
 }
 
+/// Why a script may not run where a login was filled. The browser holds the same rule for the
+/// relay's connection (//wubble/agents.cc kTainted, which refuses the commands); this copy gives
+/// the agent the reason as a tool's error first.
+pub const FILLED: &str = "not in this tab: a saved login was filled on its site during this \
+    connection, and a script there could read it back (evaluate and wait_for with in_values stay \
+    off while the tab is on that site)";
+
 /// Every session of one relay. Handles count up and are never reused: `s1`, `t1`.
 #[derive(Debug, Default)]
 pub struct Sessions {
     sessions: BTreeMap<String, Session>,
+    /// The hosts a `fill_secret` was asked on, in any session of the relay (one connection): a tab
+    /// showing one runs no script, since the value filled could be read back. Nothing lifts it but
+    /// the connection's end. Ported from wubble 0.6.6 `agent::Tainted` (hosts where 0.6.6 kept
+    /// origins, and without its tabs: a tab is free once it leaves the site, as the browser's rule).
+    filled: BTreeSet<String>,
     next_session: u32,
     next_tab: u32,
 }
@@ -70,6 +82,53 @@ impl Sessions {
             .get(&session.0)
             .ok_or_else(|| unknown(session))?;
         Ok(&s.sites)
+    }
+
+    /// `request_more`: of `more`, the sites the session has not (none when it may load any).
+    pub fn new_sites(&self, session: &SessionId, more: Vec<String>) -> Result<Vec<String>, String> {
+        let s = self
+            .sessions
+            .get(&session.0)
+            .ok_or_else(|| unknown(session))?;
+        if s.sites.is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut new: Vec<String> = Vec::new();
+        for site in more {
+            let site = site.trim().to_ascii_lowercase();
+            let had = s
+                .sites
+                .iter()
+                .chain(&new)
+                .any(|h| h.trim().eq_ignore_ascii_case(&site));
+            if !site.is_empty() && !had {
+                new.push(site);
+            }
+        }
+        Ok(new)
+    }
+
+    /// The user allowed `sites` (from [`Sessions::new_sites`]): the session may load them.
+    pub fn add_sites(&mut self, session: &SessionId, sites: Vec<String>) -> Result<(), String> {
+        let s = self
+            .sessions
+            .get_mut(&session.0)
+            .ok_or_else(|| unknown(session))?;
+        s.sites.extend(sites);
+        Ok(())
+    }
+
+    /// A login is filled on the page at `url`.
+    pub fn filled(&mut self, url: &str) {
+        self.filled.extend(host(url));
+    }
+
+    /// Whether a script may run in a tab showing `url` ([`FILLED`]).
+    pub fn scripts(&self, url: &str) -> Result<(), String> {
+        match host(url).is_some_and(|h| self.filled.contains(&h)) {
+            true => Err(FILLED.into()),
+            false => Ok(()),
+        }
     }
 
     pub fn add(&mut self, session: &SessionId, tab: Tab) -> Result<TabId, String> {
@@ -285,6 +344,88 @@ mod tests {
         assert!(allowed(&[], "http://[::1]:80/").is_ok());
         assert!(allowed(&[], "chrome://settings").is_err());
         assert!(allowed(&["127.0.0.1".into()], "http://127.0.0.1:8000/x").is_ok());
+    }
+
+    #[test]
+    fn more_sites() {
+        let mut s = Sessions::default();
+        let some = s.start(vec!["a.test".into()]);
+        let any = s.start(vec![]);
+        // (name, session, asked, added, the sites after)
+        type Case<'a> = (
+            &'a str,
+            &'a SessionId,
+            &'a [&'a str],
+            &'a [&'a str],
+            &'a [&'a str],
+        );
+        let cases: [Case; 5] = [
+            (
+                "new ones",
+                &some,
+                &["b.test", " C.test "],
+                &["b.test", "c.test"],
+                &["a.test", "b.test", "c.test"],
+            ),
+            (
+                "had already, any case",
+                &some,
+                &["A.TEST", "b.test"],
+                &[],
+                &["a.test", "b.test", "c.test"],
+            ),
+            (
+                "empty ones skipped",
+                &some,
+                &["", "  "],
+                &[],
+                &["a.test", "b.test", "c.test"],
+            ),
+            (
+                "twice in one ask",
+                &some,
+                &["d.test", "d.test"],
+                &["d.test"],
+                &["a.test", "b.test", "c.test", "d.test"],
+            ),
+            ("any site already", &any, &["b.test"], &[], &[]),
+        ];
+        for (name, session, asked, added, after) in cases {
+            let asked = asked.iter().map(|x| (*x).to_owned()).collect();
+            let new = s.new_sites(session, asked).unwrap();
+            assert_eq!(new, added, "{name}");
+            s.add_sites(session, new).unwrap();
+            assert_eq!(s.sites(session).unwrap(), after, "{name}");
+        }
+        assert!(s.new_sites(&SessionId("s9".into()), vec![]).is_err());
+        assert!(allowed(s.sites(&some).unwrap(), "https://c.test/").is_ok());
+    }
+
+    #[test]
+    fn scripts_stay_off_where_a_login_was_filled() {
+        let mut s = Sessions::default();
+        s.filled("https://login.test/form");
+        s.filled("about:blank");
+        // (where the tab is, whether a script may run there)
+        let cases = [
+            ("the page filled", "https://login.test/form", false),
+            (
+                "another page of its host, another port",
+                "https://LOGIN.test:8443/home",
+                false,
+            ),
+            ("another site", "https://other.test/", true),
+            (
+                "a subdomain is another host",
+                "https://www.login.test/",
+                true,
+            ),
+            ("not a web page", "about:blank", true),
+        ];
+        for (name, url, ok) in cases {
+            assert_eq!(s.scripts(url).is_ok(), ok, "{name}");
+        }
+        assert_eq!(s.scripts("https://login.test/"), Err(FILLED.into()));
     }
 
     #[test]

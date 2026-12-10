@@ -10,12 +10,12 @@ use wubble_mcp::keys::{self, BrowserKey, Chord};
 use wubble_mcp::session::{self, Sessions, Tab};
 use wubble_mcp::snapshot::{self, READ_CHARS, READ_ITEMS};
 use wubble_mcp::{
-    AgentCall, ButtonKind, CallId, Direction, DragTo, ElementRef, NavTarget, Offset, SessionId,
-    TabId, ToolResult, WaitCondition, progress,
+    AgentCall, ButtonKind, CallId, Direction, DragTo, ElementRef, NavTarget, Offset, Secret,
+    SessionId, TabId, ToolResult, WaitCondition, progress,
 };
 
 use crate::Out;
-use crate::cdp::{BEAT, Cdp, Refused};
+use crate::cdp::{APPROVAL, BEAT, Cdp, Refused};
 
 /// How long a call waits for the page unless it says otherwise.
 const WAIT: Duration = Duration::from_secs(30);
@@ -61,7 +61,17 @@ const field=tag==='TEXTAREA'||(tag==='INPUT'&&!/^(button|checkbox|color|file|hid
 if(!field)return 'not a text field: <'+String(tag).toLowerCase()+(t.type?' type='+t.type:'')+'> (select for a dropdown, upload_file for a file input)';\
 t.focus();try{if(tag==='INPUT'||tag==='TEXTAREA'){t.select();}else{const r=document.createRange();r.selectNodeContents(t);\
 const s=getSelection();s.removeAllRanges();s.addRange(r);}}catch(e){}return ''}";
+/// `fill_secret`: whether the node is a field the login's part may go into (a password only into
+/// an <input type=password>, where a page shows it masked), or why not.
+const FILL_FIELD: &str = "function(password){const t=this,ty=String(t.type).toLowerCase();\
+if(t.tagName!=='INPUT'||t.readOnly||t.disabled)return 'not an editable <input>: <'+String(t.tagName).toLowerCase()+'>';\
+if(password)return ty==='password'?'':'a password goes only into an <input type=password>, not type='+ty;\
+return /^(button|checkbox|color|file|hidden|image|radio|range|reset|submit|password)$/.test(ty)?'not a username field: <input type='+ty+'>':''}";
 /// What a text field holds.
+/// What the browser's refusal of a script says where a login was filled (//wubble/agents.cc
+/// kTainted): the relay's own checks then step aside and leave the rule to the browser.
+const TAINTED: &str = "a saved login was filled on this site";
+
 const FIELD_VALUE: &str = "function(){return 'value' in this?String(this.value):this.innerText}";
 /// `select`: matches an option by label or value, exact, then with Unicode spaces as plain ones,
 /// then case-insensitive.
@@ -87,13 +97,31 @@ pub struct Exec {
     socket: Option<PathBuf>,
     cdp: Option<Cdp>,
     sessions: Sessions,
-    out: Arc<Out>,
-    call: Option<CallId>,
-    step: u64,
+    beats: Beats,
     /// Targets a session tab's page opened, to adopt: (session, target).
     adopt: Vec<(SessionId, String)>,
     /// The agent app's name, for the browser's sheet (`Peer::client`).
     pub client: Option<String>,
+}
+
+/// The running call's progress notifications, numbered from its start.
+struct Beats {
+    out: Arc<Out>,
+    call: Option<CallId>,
+    step: u64,
+}
+
+impl Beats {
+    fn beat(&mut self, message: &str) {
+        self.step += 1;
+        if let Some(p) = self
+            .call
+            .as_ref()
+            .and_then(|id| progress(id, self.step, message))
+        {
+            self.out.send(&p);
+        }
+    }
 }
 
 /// How a call ends: a result, or an error the agent reads.
@@ -116,9 +144,11 @@ impl Exec {
             socket,
             cdp: None,
             sessions: Sessions::default(),
-            out,
-            call: None,
-            step: 0,
+            beats: Beats {
+                out,
+                call: None,
+                step: 0,
+            },
             adopt: Vec::new(),
             client: None,
         }
@@ -126,8 +156,8 @@ impl Exec {
 
     /// Runs one call to its result.
     pub fn run(&mut self, id: &CallId, call: AgentCall) -> ToolResult {
-        self.call = Some(id.clone());
-        self.step = 0;
+        self.beats.call = Some(id.clone());
+        self.beats.step = 0;
         // the page whose handles the call may hold
         let page = (call.session().zip(call.tab()))
             .and_then(|(s, t)| self.sessions.tab(s, t).ok())
@@ -155,14 +185,19 @@ impl Exec {
     }
 
     fn beat(&mut self, message: &str) {
-        self.step += 1;
-        if let Some(p) = self
-            .call
-            .as_ref()
-            .and_then(|id| progress(id, self.step, message))
-        {
-            self.out.send(&p);
-        }
+        self.beats.beat(message);
+    }
+
+    /// `method` on the browser target, for as long as the browser's owner may take to answer
+    /// its sheet, with progress (`message`) meanwhile.
+    fn waiting(&mut self, method: &str, params: Value, message: &str) -> Result<Value, String> {
+        let beats = &mut self.beats;
+        let cdp = self
+            .cdp
+            .as_mut()
+            .ok_or("not connected to the browser: start_session again")?;
+        let deadline = Instant::now() + APPROVAL;
+        cdp.call_until(None, method, params, deadline, &mut || beats.beat(message))
     }
 
     fn cdp(&mut self) -> Result<&mut Cdp, String> {
@@ -178,15 +213,8 @@ impl Exec {
         let path = self.socket.clone().ok_or(
             "cannot tell where Wubble's user-data directory is (no HOME): pass --profile DIR",
         )?;
-        let (out, call, mut step) = (self.out.clone(), self.call.clone(), self.step);
-        let mut beat = |m: &str| {
-            step += 1;
-            if let Some(p) = call.as_ref().and_then(|id| progress(id, step, m)) {
-                out.send(&p);
-            }
-        };
-        let connected = Cdp::connect(&path, self.client.as_deref(), &mut beat);
-        self.step = step;
+        let beats = &mut self.beats;
+        let connected = Cdp::connect(&path, self.client.as_deref(), &mut |m| beats.beat(m));
         let mut cdp = connected.map_err(|r| match r {
             Refused::NotHosting => format!(
                 "Wubble is not hosting agent sessions: in the running Wubble, turn on Settings > \
@@ -295,7 +323,9 @@ impl Exec {
                 let tab = self.open(&session, None)?;
                 let mut notes = Vec::new();
                 if !secrets.is_empty() {
-                    notes.push("secrets are not supported in this Wubble: none were granted");
+                    notes.push(
+                        "secrets need no names: fill_secret asks the user per site, at the first fill there",
+                    );
                 }
                 if headless {
                     notes.push(
@@ -326,13 +356,53 @@ impl Exec {
                     tabs.len()
                 ))
             }
-            AgentCall::RequestMore { .. } => Err(
-                "request_more is not available yet: a session's sites are fixed by start_session"
-                    .into(),
-            ),
-            AgentCall::FillSecret { .. } => Err(
-                "fill_secret is not available yet: secrets are not supported in this Wubble".into(),
-            ),
+            AgentCall::RequestMore { session, sites, .. } => {
+                let new = self.sessions.new_sites(&session, sites)?;
+                if !new.is_empty() {
+                    let params = json!({"sites": new, "client": self.client});
+                    let why = "waiting for the user to allow the sites";
+                    self.waiting("Wubble.requestMore", params, why)?;
+                    self.sessions.add_sites(&session, new.clone())?;
+                }
+                let sites = self.sessions.sites(&session)?;
+                text(json!({"added": new, "sites": sites}).to_string())
+            }
+            AgentCall::FillSecret {
+                session,
+                tab,
+                target,
+                secret,
+            } => {
+                let t = self.tab(&session, &tab)?;
+                let object = self.object(&t, &target)?;
+                let password = json!(secret == Secret::Password);
+                // the browser checks the field itself; this names a wrong one sooner (where no
+                // login was filled yet: there the browser runs no script)
+                let why = match self.call_on(&t, &object, FILL_FIELD, &[password]) {
+                    Err(e) if e.contains(TAINTED) => Value::Null,
+                    r => r?,
+                };
+                if let Some(why) = why.as_str().filter(|w| !w.is_empty()) {
+                    return Err(why.to_owned());
+                }
+                let node = self.node(&t, &target)?;
+                let (_, url) = self.info(&t)?;
+                // before the fill: whatever comes of it, no script reads it back (the browser's
+                // rule too, from the command on)
+                self.sessions.filled(&url);
+                let params = json!({"targetId": t.target, "backendNodeId": node,
+                    "secret": secret.name(), "client": self.client});
+                self.waiting(
+                    "Wubble.fillSecret",
+                    params,
+                    "waiting for the user to allow the fill",
+                )?;
+                text(format!(
+                    "Filled {} with the {} of the site's saved login.",
+                    target.0,
+                    secret.name()
+                ))
+            }
             AgentCall::Navigate {
                 session,
                 tab,
@@ -653,6 +723,9 @@ impl Exec {
                 let limit = timeout_ms.map_or(WAIT, |ms| Duration::from_millis(u64::from(ms)));
                 let start = self.tab(&session, &tab)?;
                 let (_, start_url) = self.info(&start)?;
+                if in_values {
+                    self.sessions.scripts(&start_url)?;
+                }
                 let deadline = Instant::now() + limit;
                 let mut beat = Instant::now() + BEAT;
                 loop {
@@ -678,6 +751,8 @@ impl Exec {
                 timeout_ms,
             } => {
                 let t = self.tab(&session, &tab)?;
+                let (_, url) = self.info(&t)?;
+                self.sessions.scripts(&url)?;
                 let limit = timeout_ms.map_or(WAIT, |ms| Duration::from_millis(u64::from(ms)));
                 let value = self.evaluate(&t, &script, limit)?;
                 text(snapshot::capped(&value, EVAL_CHARS))
@@ -808,8 +883,11 @@ impl Exec {
                 {
                     // a page from the back-forward cache comes back loaded: no load event
                     committed = true;
-                    if self.eval_value(tab, "document.readyState")? == "complete" {
-                        return Ok(true);
+                    // where the browser runs no script (TAINTED), the load event tells
+                    match self.eval_value(tab, "document.readyState") {
+                        Ok(state) if state == "complete" => return Ok(true),
+                        Err(e) if !e.contains(TAINTED) => return Err(e),
+                        _ => {}
                     }
                 }
                 Some("Page.navigatedWithinDocument")
@@ -1045,8 +1123,13 @@ impl Exec {
             json!({"objectId": target["object"]["objectId"],
                    "functionDeclaration": "function(h){return this.contains(h)}",
                    "arguments": [{"objectId": hit["object"]["objectId"]}], "returnByValue": true}),
-        )?;
-        Ok(r["result"]["value"] == true)
+        );
+        match r {
+            Ok(r) => Ok(r["result"]["value"] == true),
+            // where the browser runs no script (TAINTED) the point is taken unchecked
+            Err(e) if e.contains(TAINTED) => Ok(true),
+            Err(e) => Err(e),
+        }
     }
 
     fn mouse(

@@ -4,7 +4,9 @@
 
 use serde_json::{Map, Value, json};
 
-use crate::call::{AgentCall, Args, ButtonKind, Direction, DragTo, NavTarget, WaitCondition};
+use crate::call::{
+    AgentCall, Args, ButtonKind, Direction, DragTo, NavTarget, Secret, WaitCondition,
+};
 
 #[derive(Clone, Copy, Debug)]
 pub enum Ty {
@@ -95,6 +97,9 @@ const UI: Annotations = Annotations {
     ..ACT
 };
 
+/// `fill_secret`'s parts by name (`Secret::ALL`).
+const SECRETS: [&str; 2] = [Secret::ALL[0].0, Secret::ALL[1].0];
+
 /// A canvas point: from the canvas's top-left, CSS px.
 const X: Arg = arg(
     "x",
@@ -140,7 +145,7 @@ pub static TOOLS: &[Tool] = &[
                 "secrets",
                 Ty::StrList,
                 false,
-                "Not available yet: secrets are not supported in this Wubble.",
+                "Not needed: fill_secret asks the user per site, at the first fill there. Ignored.",
             ),
             arg(
                 "headless",
@@ -190,8 +195,11 @@ pub static TOOLS: &[Tool] = &[
     },
     Tool {
         name: "request_more",
-        description: "Not available yet: a session's sites are fixed by start_session (start \
-            another session for others). Always fails, saying so.",
+        description: "Add sites to the session's sites (what navigate and open_tab may load), as \
+            start_session's: the user is asked in Wubble (blocks until they answer: allow a long \
+            tool timeout), and they are added once allowed. A session with no sites may load any \
+            http(s) site already, and nothing is asked. Returns the sites added and the session's \
+            sites.",
         args: &[
             SESSION,
             arg(
@@ -204,7 +212,7 @@ pub static TOOLS: &[Tool] = &[
                 "secrets",
                 Ty::StrList,
                 false,
-                "Secret names to add (never their values).",
+                "Not needed: fill_secret asks the user per site. Ignored.",
             ),
         ],
         annotations: UI,
@@ -710,13 +718,29 @@ pub static TOOLS: &[Tool] = &[
     },
     Tool {
         name: "fill_secret",
-        description: "Not available yet: secrets are not supported in this Wubble. Always fails, \
-            saying so.",
+        description: "Fill a login field with the tab's site's saved login from Wubble's password \
+            manager: its username, or its password, into the field of a sign-in form the password \
+            manager recognised for it. The value never reaches you. The first fill on a site asks \
+            the user, who picks the login (blocks until they answer: allow a long tool timeout); \
+            allowed, later fills on that site go without asking until the connection closes. \
+            Afterwards, while a tab is on that site, only clicks, keys, navigation, screenshots and \
+            read_page work there: evaluate, read_text, type, select and wait_for with in_values \
+            are refused until the tab leaves the site.",
         args: &[
             SESSION,
             TAB,
-            REF,
-            arg("secret", Ty::Str, true, "Secret variable name."),
+            arg(
+                "ref",
+                Ty::Str,
+                true,
+                "The field, a ref from read_page (stale after a navigation).",
+            ),
+            arg(
+                "secret",
+                Ty::Enum(&SECRETS),
+                true,
+                "Which part of the saved login.",
+            ),
         ],
         annotations: ACT,
         one_of: &[],
@@ -725,7 +749,14 @@ pub static TOOLS: &[Tool] = &[
                 session: a.session()?,
                 tab: a.tab()?,
                 target: a.target()?,
-                secret: a.req("secret")?,
+                secret: {
+                    let name = a.req("secret")?;
+                    Secret::ALL
+                        .into_iter()
+                        .find(|(n, _)| *n == name)
+                        .map(|(_, s)| s)
+                        .ok_or_else(|| format!("no secret {name:?}"))?
+                },
             })
         },
     },
@@ -1070,5 +1101,47 @@ mod tests {
                 "{bad}"
             );
         }
+    }
+
+    #[test]
+    fn fill_secret_takes_a_part_of_the_login() {
+        use crate::call::{ElementRef, SessionId, TabId, parse_named};
+        let call = |secret: Value| {
+            let args = json!({"session": "s", "tab": "t", "ref": "e1.4", "secret": secret});
+            parse_named("fill_secret", args.as_object().unwrap()).unwrap()
+        };
+        let fill = |secret| {
+            Ok(AgentCall::FillSecret {
+                session: SessionId("s".into()),
+                tab: TabId("t".into()),
+                target: ElementRef("e1.4".into()),
+                secret,
+            })
+        };
+        let cases = [
+            ("username", json!("username"), fill(Secret::Username)),
+            ("password", json!("password"), fill(Secret::Password)),
+        ];
+        for (name, secret, want) in cases {
+            assert_eq!(call(secret), want, "{name}");
+        }
+        for (name, bad) in [
+            ("a 0.6.6 variable name", json!("GITHUB_TOKEN")),
+            ("another case", json!("Password")),
+            ("not a string", json!(1)),
+        ] {
+            assert!(call(bad).is_err(), "{name}");
+        }
+        for (s, name) in [
+            (Secret::Username, "username"),
+            (Secret::Password, "password"),
+        ] {
+            assert_eq!(s.name(), name);
+        }
+        let schema = find("fill_secret").unwrap().input_schema();
+        assert_eq!(
+            schema["properties"]["secret"]["enum"],
+            json!(["username", "password"])
+        );
     }
 }

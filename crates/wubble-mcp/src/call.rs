@@ -57,6 +57,28 @@ pub enum DragTo {
     Offset(Offset),
 }
 
+/// Which part of the site's saved login `fill_secret` fills.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Secret {
+    Username,
+    Password,
+}
+
+impl Secret {
+    /// Every part, by the name the tool and the browser's `Wubble.fillSecret` take.
+    pub const ALL: [(&'static str, Secret); 2] = [
+        ("username", Secret::Username),
+        ("password", Secret::Password),
+    ];
+
+    pub fn name(self) -> &'static str {
+        Secret::ALL
+            .iter()
+            .find(|(_, s)| *s == self)
+            .map_or("", |(n, _)| n)
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Direction {
     Up,
@@ -187,7 +209,7 @@ pub enum AgentCall {
         session: SessionId,
         tab: TabId,
         target: ElementRef,
-        secret: String,
+        secret: Secret,
     },
     UploadFile {
         session: SessionId,
