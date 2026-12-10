@@ -57,3 +57,4 @@ hosted-permission-prompt.patch
 location-bar-indicators.patch
 sheets.patch
 private-windows.patch
+native-font-win.patch
