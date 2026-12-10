@@ -15,11 +15,11 @@ CEF/Slint browser, kept at git tag `v0.6.6`; its features are the parity bar, in
 
 | Path | Role |
 |---|---|
-| `engine/helium-linux/`, `engine/helium-windows/` | Helium for Linux and for Windows, vendored unmodified (credit in `THIRD_PARTY_NOTICES.md`); helium-windows uses helium-linux's `helium-chromium` |
+| `engine/helium-linux/`, `engine/helium-windows/`, `engine/helium-macos/` | Helium for Linux, Windows and macOS, vendored unmodified (credit in `THIRD_PARTY_NOTICES.md`); the other two use helium-linux's `helium-chromium` |
 | `engine/src/wubble/` | `//wubble` (C++): window host, WebUI, the store's executor, the hooks Chrome calls. What the platform decides is one header with `_linux`/`_posix` and `_win` bodies picked in `BUILD.gn`: `frame.h`, `agents_socket.h`, `agent_apps_file.h`, `import_keys.h`, `updates.h`; paths from UTF-8 through `paths.h` |
 | `engine/patches/` | Our hook patches on top of Helium's, applied in `series` order; a line may name its targets after the patch (`native-font-win.patch win`), none means every target |
 | `engine/apply.py` | Puts `//wubble`, the store and the shell's build into a Chromium tree, applies `series` strictly and stamps each patch, then brands (`brand.py`); `apply.sh` runs it |
-| `engine/build-linux.sh`, `engine/build-windows.py`, `engine/build-win-cross.sh` | The Linux build in Helium's container; the native Windows build (the reviewer's); a cross build from Linux (untested) |
+| `engine/build-linux.sh`, `engine/build-windows.py`, `engine/build-win-cross.sh`, `engine/build-macos.py` | The Linux build in Helium's container; the native Windows build (the reviewer's); a cross build from Linux (untested); the native macOS build (written, unbuilt) |
 | `shell/` | The Preact + TypeScript shell (`chrome://wubble/` BOTTOM and `overlay.html` TOP, plus the start, settings and list pages), Vite; built into `shell/dist` and embedded (`dist/files.json` lists the files for GN) |
 | `crates/wubble-core` | The Rust store: `Action` + `reduce` → `Effect`s, pure, unit-tested (serde only). `apply.py` carries it to `//wubble/core`, GN's `rust_static_library` builds it (every source file is listed in `engine/src/wubble/BUILD.gn`), `engine/src/wubble/bridge.rs` (cxx, JSON in and out) and `store.{h,cc}` (one per profile, the effect table) connect it; Cargo runs its tests |
 | `crates/wubble-mcp` | Agent sessions: the MCP protocol, tool table and the relay's pure tables (the library, no I/O), and the relay `wubble-mcp` (`src/bin/wubble-mcp`: MCP on stdio, DevTools on the browser's `<user-data-dir>/mcp.sock`, which `//wubble/agents.cc` serves while Settings > Agents (MCP) is on) |
@@ -84,7 +84,7 @@ scratch folder (it writes the agent apps' config files).
 - Nothing phones home by default: any request wubble itself makes needs a flag that is off by default.
 - Keep the plans current: [todo/chromium-roadmap.md](todo/chromium-roadmap.md) and [todo/windows-roadmap.md](todo/windows-roadmap.md) hold the items, [TODO.md](TODO.md) summarizes what is next and links. Record decisions in [docs/decisions.md](docs/decisions.md), one line each.
 - No `pgrep -f` wait loops (they match themselves and never end): run the command under `timeout`, or wait on a file.
-- Don't edit `ux/pack/`, `engine/helium-linux/` or `engine/helium-windows/`; don't commit `target/` or machine-specific paths. Commit only when asked; one logical change per commit.
+- Don't edit `ux/pack/`, `engine/helium-linux/`, `engine/helium-windows/` or `engine/helium-macos/`; don't commit `target/` or machine-specific paths. Commit only when asked; one logical change per commit.
 
 ## Read when the task touches it
 
