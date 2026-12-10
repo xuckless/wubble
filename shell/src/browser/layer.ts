@@ -11,6 +11,7 @@
  */
 import { createContext } from 'preact';
 import { useContext, useEffect, useRef } from 'preact/hooks';
+import { reducedMotion } from '../core/physics';
 import type { GlassSurface, Scene } from '../core/gl/scene';
 
 // @source glass-layer
@@ -47,4 +48,28 @@ export function useGlass(ref: { current: HTMLElement | null }, init: Partial<Gla
     return () => layer.remove(surf.current);
   }, [layer]);
   return { surface: surf.current, layer };
+}
+
+/**
+ * One lap of the border beam round `surface` (the address bar's as a page loads, the key chip's): it laps on an
+ * ease-out and fades as it slows: it brightens in 120 ms, then from 35% of the way its strength eases to zero
+ * (smootherstep, squared so the last of it lingers) while its tail grows longer, like a comet thinning out. 1500 ms in
+ * all; `wake` each frame draws it. Returns its stop. (The design's address bar, chrome.tsx @source address-loading.)
+ */
+export function lapBeam(surface: GlassSurface, wake: () => void) {
+  if (reducedMotion()) return () => {};
+  const t0 = performance.now(), D = 1500;
+  surface.beam = { head: 0, length: 0.35, strength: 0, hue: Math.random() };
+  let raf = 0;
+  const tick = (now: number) => {
+    const k = Math.min(1, (now - t0) / D), e = 1 - Math.pow(1 - k, 3);
+    const f = Math.min(1, Math.max(0, (k - 0.35) / 0.65)), fade = 1 - f * f * f * (f * (f * 6 - 15) + 10);
+    surface.beam!.head = 0.08 + e * 1.35;
+    surface.beam!.length = 0.35 + 0.3 * f;
+    surface.beam!.strength = Math.min(1, k * 12.5) * fade * fade;
+    wake();
+    if (k < 1) raf = requestAnimationFrame(tick); else surface.beam = undefined;
+  };
+  raf = requestAnimationFrame(tick);
+  return () => cancelAnimationFrame(raf);
 }

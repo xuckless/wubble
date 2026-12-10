@@ -37,6 +37,9 @@
 // (overlay.close {done: true}); only the store closes them.
 // The autoscroll's pointer (Autoscroll; browser/autoscroll.tsx) is drawn where the page's middle-click autoscroll runs, in
 // place of the system pointer the host hides: it takes no pointer at all, reports no panels, and says it is in and out.
+// Password autofill (Autofill, PasswordChip, PasswordPrompt; browser/autofill.tsx): Chrome's dropdown under its field,
+// the key chip and the offer to save, never focused: the host keeps a press on them from TOP and the page and sends it
+// as a point (`overlay.press`), clicked here.
 // Every state comes from the host (an `overlay` event, or a reply), with what opened the bar, the page's rect (the bar
 // lies over the page, as the design's lies in its web view) and whether GPU glass is there; the bar is translucent
 // only while the host blurs under it.
@@ -46,7 +49,7 @@ import './browser/browser.css';
 import { signal } from '@preact/signals';
 import { render } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
-import { box, request, watch } from './bridge';
+import { box, on, request, watch } from './bridge';
 import { squeeze } from './core/squeeze';
 import { glass, tokenCss } from './core/tokens';
 import { AgentSheet, type AgentAsk } from './browser/agent-sheet';
@@ -64,6 +67,7 @@ import { BoostEditor, SiteMenu } from './browser/boosts';
 import { ReaderControls } from './browser/reader-controls';
 import { ShotOverlay } from './browser/shot-overlay';
 import { AutoscrollCursor } from './browser/autoscroll';
+import { PasswordChip, PasswordDropdown, PasswordPrompt } from './browser/autofill';
 import { useEntered } from './browser/notices';
 import type { PageToolPrefs } from './browser/model';
 
@@ -99,6 +103,8 @@ const follow = (next: OverlayState) => {
   };
 };
 watch<OverlayState>('overlay.state', 'overlay', follow);
+on<{ x: number; y: number }>('overlay.press', ({ x, y }) =>
+  document.elementFromPoint(x, y)?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, clientX: x, clientY: y })));
 
 function Overlay() {
   const o = overlay.value;
@@ -221,6 +227,9 @@ function Overlay() {
     <Tooltip s={s} phase={s.surfaces.Tooltip} />
     <Toast s={s} phase={s.surfaces.Toast} />
     <AutoscrollCursor s={s} />
+    <PasswordDropdown s={s} />
+    {s.surfaces.PasswordChip && <PasswordChip s={s} page={t.page.width ? t.page : o.content} />}
+    <PasswordPrompt s={s} page={t.page.width ? t.page : o.content} />
   </>;
 }
 
