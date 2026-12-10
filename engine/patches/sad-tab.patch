@@ -1,0 +1,48 @@
+The sad tab in 0.6.6's error panel (error-panel.slint), as error-pages.patch does for the renderer's error pages: the
+page-like ground (skin.h kWeb, tokens.web) instead of the dialog's, the title in the title role (24 at 600), the
+column 440 wide. Its colors (ink, mist, the accent button) already come from native-colors.patch.
+--- a/chrome/browser/ui/views/sad_tab_view.cc
++++ b/chrome/browser/ui/views/sad_tab_view.cc
+@@ -36,6 +36,7 @@
+ #include "ui/views/style/typography.h"
+ #include "ui/views/view_class_properties.h"
+ #include "ui/views/widget/widget.h"
++#include "wubble/skin.h"  // nogncheck
+ 
+ #if BUILDFLAG(IS_CHROMEOS)
+ #include "chromeos/components/kiosk/kiosk_utils.h"
+@@ -82,7 +83,8 @@
+                        int button_title_id,
+                        int help_link_title_id)
+     : controller_(controller), kind_(kind) {
+-  SetBackground(views::CreateSolidBackground(ui::kColorDialogBackground));
++  // wubble: 0.6.6's error panel (error-panel.slint): the page-like ground.
++  SetBackground(views::CreateSolidBackground(wubble::skin::kWeb));
+   ChromeLayoutProvider* provider = ChromeLayoutProvider::Get();
+   auto* layout = SetLayoutManager(std::make_unique<views::BoxLayout>(
+       views::BoxLayout::Orientation::kVertical,
+@@ -114,8 +116,13 @@
+   // Title.
+   title_ = container->AddChildView(
+       std::make_unique<views::Label>(l10n_util::GetStringUTF16(title_id)));
+-  title_->SetFontList(ui::ResourceBundle::GetSharedInstance().GetFontList(
+-      ui::ResourceBundle::LargeFont));
++  // wubble: the title role, 24 at 600.
++  const gfx::FontList& base_font =
++      ui::ResourceBundle::GetSharedInstance().GetFontList(
++          ui::ResourceBundle::BaseFont);
++  title_->SetFontList(base_font.Derive(24 - base_font.GetFontSize(),
++                                       gfx::Font::NORMAL,
++                                       gfx::Font::Weight::SEMIBOLD));
+   title_->SetMultiLine(true);
+   title_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
+   constexpr int kTitleBottomSpacing = 13;
+@@ -226,7 +233,7 @@
+   // Note: message_ label uses FlexSpecification with adjust_height_for_width,
+   // so FlexLayout automatically handles its responsive wrapping without manual
+   // intervention.
+-  constexpr int kMaxContentWidth = 600;
++  constexpr int kMaxContentWidth = 440;  // wubble: the error panel's column.
+   const int max_width =
+       std::min(width() - ChromeLayoutProvider::Get()->GetDistanceMetric(
+                              views::DISTANCE_UNRELATED_CONTROL_HORIZONTAL) *

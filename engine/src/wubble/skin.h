@@ -22,6 +22,7 @@ constexpr U8CPU Alpha(float a) {
 }
 
 // Palette (tokens.slint Palette, core/tokens.ts:8-13).
+inline constexpr SkColor kWeb = SkColorSetRGB(0x0E, 0x10, 0x16);  // the page-like ground (core/tokens.ts:14)
 inline constexpr SkColor kAbyss = SkColorSetRGB(0x08, 0x09, 0x0D);
 inline constexpr SkColor kDeep = SkColorSetRGB(0x11, 0x13, 0x1A);
 inline constexpr SkColor kShell = SkColorSetRGB(0x1A, 0x1D, 0x26);
