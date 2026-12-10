@@ -37,7 +37,7 @@ import { request, watch } from '../bridge';
 import { K, Stretch, appearance, clamp, reducedMotion, spring, squashOf } from '../core/physics';
 import { motion, spaces } from '../core/tokens';
 import { Icon, Mark } from '../browser/icons';
-import type { Appearance } from '../browser/model';
+import type { Appearance, PageToolPrefs } from '../browser/model';
 import { ScrollCtx } from '../browser/scroller';
 import { RM, Segmented, Swap, Toggle, pageVars, spr, stretchOf, useLoop } from './touch-kit';
 import './settings.css';
@@ -55,6 +55,7 @@ interface Saved {
   archive: { after: ArchiveAfter };
   /** Boosts apply (boosting.rs); SponsorBlock (sponsor.rs Config: only `enabled` is the page's) */
   boosting: boolean; sponsor: { enabled: boolean };
+  pagetools: PageToolPrefs;
 }
 type ArchiveAfter = 'off' | '12h' | '24h' | '7d' | '30d';
 interface SettingsState extends Partial<Saved> {
@@ -136,6 +137,7 @@ const WRITE = {
   archive: (s: Saved) => ({ type: 'SetArchive', after: s.archive.after }),
   boosting: (s: Saved) => ({ type: 'SetBoosting', on: s.boosting }),
   sponsor: (s: Saved) => ({ type: 'SetSponsor', on: s.sponsor.enabled }),
+  pagetools: (s: Saved) => ({ type: 'SetPageTools', pagetools: s.pagetools }),
 };
 type Part = keyof typeof WRITE;
 /** Each setting: the part it is in, how to read it and how to change it. */
@@ -150,6 +152,8 @@ const SETTINGS = {
   mcp: { part: 'agents', get: (s: Saved) => s.agents.host, put: (s: Saved, v: boolean) => ({ ...s, agents: { ...s.agents, host: v } }) },
   boosting: { part: 'boosting', get: (s: Saved) => s.boosting, put: (s: Saved, v: boolean) => ({ ...s, boosting: v }) },
   sponsor: { part: 'sponsor', get: (s: Saved) => s.sponsor.enabled, put: (s: Saved, v: boolean) => ({ ...s, sponsor: { ...s.sponsor, enabled: v } }) },
+  pageTheme: { part: 'pagetools', get: (s: Saved) => s.pagetools.theme, put: (s: Saved, v: PageToolPrefs['theme']) => ({ ...s, pagetools: { ...s.pagetools, theme: v } }) },
+  shotOutput: { part: 'pagetools', get: (s: Saved) => s.pagetools.shot, put: (s: Saved, v: PageToolPrefs['shot']) => ({ ...s, pagetools: { ...s.pagetools, shot: v } }) },
 } as const satisfies Record<string, { part: Part; get(s: Saved): unknown; put(s: Saved, v: never): Saved }>;
 type Key = keyof typeof SETTINGS;
 
@@ -193,6 +197,8 @@ const ROWS: RowDef[] = [
   { id: 'breathe', sec: 'appearance', key: 'breathe', kind: 'toggle', title: 'Liquid at rest', note: 'The liquid behind the window and the start page’s bubble keep drifting when nothing moves. Off, they settle and cost nothing.', find: 'background backdrop liquid wallpaper breathe animation battery' },
   { id: 'touch', sec: 'appearance', key: 'touch', title: 'Touch-sized rows', note: 'Tab rows grow to 44 px while you use a finger, or always, or never.', find: 'touch screen finger tablet rows size' },
   { id: 'boosting', sec: 'appearance', key: 'boosting', kind: 'toggle', title: 'Boosts', note: 'Your own CSS and scripts for sites. Make one from the site button beside the address. Off, no page gets any.', find: 'boost css script style userstyle userscript custom site zap' },
+  // wubble 0.6.6's page theme default (pagetheme.rs; a site's own, from the command bar, wins)
+  { id: 'pageTheme', sec: 'appearance', key: 'pageTheme', title: 'Websites', note: 'Auto follows each site’s own choice. “Dark mode for this site” in the command bar sets one site.', find: 'dark mode light theme page site night colours colors' },
   { id: 'calm', sec: 'appearance', key: 'calm', kind: 'toggle', title: 'Calmer motion', note: 'Controls settle at once, without stretch or overshoot.', find: 'reduce motion animation accessibility' },
 
   { id: 'freeze', sec: 'tabs', key: 'freeze', title: 'Freeze tabs you leave after', note: 'A frozen page keeps its place and scroll but stops running.', find: 'sleep memory performance battery' },
@@ -222,9 +228,10 @@ const ROWS: RowDef[] = [
   { id: 'mcp-access', sec: 'agents', title: 'Being findable is not access', note: 'Nothing is hosted while the switch is off. While it is on, Wubble listens only on a socket private to your user (never a network port), and every connection needs your approval on screen before an agent can touch a tab.', find: 'mcp security socket port approval' },
 
   { id: 'downloads', sec: 'downloads', title: 'Where files go', note: 'The folder, and whether to ask each time.', href: 'chrome://settings/downloads', find: 'folder location directory save ask' },
+  { id: 'shotOutput', sec: 'downloads', key: 'shotOutput', title: 'Screenshots', note: 'Where a screenshot goes: the Downloads folder, the clipboard, or both.', find: 'screenshot capture image png clipboard copy save' },
   { id: 'history', sec: 'downloads', title: 'Your downloads', href: 'chrome://downloads', find: 'files list' },
 
-  ...([['Command bar', 'Ctrl L  Ctrl K'], ['New tab', 'Ctrl T'], ['Close tab', 'Ctrl W'], ['Reopen closed tab', 'Ctrl Shift T'], ['Next and previous tab', 'Ctrl Tab  Ctrl Shift Tab'], ['Go to tab', 'Ctrl 1 … 9'], ['Peek at a link', 'Shift Click'], ['Back and forward', 'Alt ←  Alt →'], ['Reload', 'Ctrl R']] as const)
+  ...([['Command bar', 'Ctrl L  Ctrl K'], ['New tab', 'Ctrl T'], ['Close tab', 'Ctrl W'], ['Reopen closed tab', 'Ctrl Shift T'], ['Next and previous tab', 'Ctrl Tab  Ctrl Shift Tab'], ['Go to tab', 'Ctrl 1 … 9'], ['Peek at a link', 'Shift Click'], ['Back and forward', 'Alt ←  Alt →'], ['Reload', 'Ctrl R'], ['Link hints', 'Alt F'], ['Reader mode', 'Ctrl Alt R'], ['Screenshot of a region', 'Ctrl Shift S']] as const)
     .map(([t, k]): RowDef => ({ id: `kbd-${t}`, sec: 'shortcuts', title: t, find: `keyboard shortcut ${k}` })),
 
   { id: 'version', sec: 'about', title: 'Wubble', find: 'version update chromium' },
@@ -451,8 +458,8 @@ function ExtensionsCard({ installed, q }: { installed: Installed; q: string }) {
 export function SettingsPage() {
   const scroll = useContext(ScrollCtx);
   const st = page.value;
-  const cur: Saved | undefined = st.sidebar && st.sleep && st.appearance && st.agents && st.archive && st.boosting !== undefined && st.sponsor
-    ? { sidebar: st.sidebar, sleep: st.sleep, appearance: st.appearance, agents: st.agents, archive: st.archive, boosting: st.boosting, sponsor: st.sponsor } : undefined;
+  const cur: Saved | undefined = st.sidebar && st.sleep && st.appearance && st.agents && st.archive && st.boosting !== undefined && st.sponsor && st.pagetools
+    ? { sidebar: st.sidebar, sleep: st.sleep, appearance: st.appearance, agents: st.agents, archive: st.archive, boosting: st.boosting, sponsor: st.sponsor, pagetools: st.pagetools } : undefined;
   const [q, setQ] = useState('');
   const [active, setActive] = useState<SecId>('general');
   const [focused, setFocused] = useState(false);
@@ -579,6 +586,8 @@ export function SettingsPage() {
     }
     if (r.id.startsWith('kbd-')) return { ctl: <span class="st-keys">{KBD[r.id].split(/\s{2}/).map((combo, i) => <span key={i} class="st-combo">{combo.split(' ').map(k => <kbd key={k}>{k}</kbd>)}</span>)}</span> };
     switch (r.id) {
+      case 'pageTheme': return { ctl: cur && seg(r.id, r.title, [{ id: 'auto', label: 'Auto' }, { id: 'dark', label: 'Dark' }, { id: 'light', label: 'Light' }], cur.pagetools.theme, x => set('pageTheme', x as PageToolPrefs['theme'])) };
+      case 'shotOutput': return { ctl: cur && seg(r.id, r.title, [{ id: 'both', label: 'Both' }, { id: 'file', label: 'Downloads' }, { id: 'clipboard', label: 'Clipboard' }], cur.pagetools.shot, x => set('shotOutput', x as PageToolPrefs['shot'])) };
       case 'sidebar': return { ctl: cur && seg(r.id, r.title, [{ id: 'Extended', label: 'Full' }, { id: 'Rail', label: 'Icons' }, { id: 'Hidden', label: 'Hidden' }], cur.sidebar.mode, x => set('sidebar', x as Saved['sidebar']['mode'])) };
       case 'touch': return { ctl: cur && seg(r.id, r.title, [{ id: 'Auto', label: 'Auto' }, { id: 'Touch', label: 'Always' }, { id: 'Mouse', label: 'Never' }], cur.appearance.touch, x => set('touch', x as Saved['appearance']['touch'])) };
       case 'freeze': case 'discard': {
