@@ -634,7 +634,8 @@ class MediaWriter {
         why = "cannot write a period";
       }
       std::string quoted;
-      base::ReplaceChars(piece.AsUTF8Unsafe(), "'", "'\\''", &quoted);
+      // the concat list reads a backslash as an escape: slashes on every platform
+      base::ReplaceChars(piece.NormalizePathSeparatorsTo('/').AsUTF8Unsafe(), "'", "'\\''", &quoted);
       list += base::StrCat({"file '", quoted, "'\n"});
     }
     const base::FilePath listed = with(".list");

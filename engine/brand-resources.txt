@@ -46,6 +46,15 @@ linux/chromium/product_logo.icon ui/message_center/vector_icons/product_old.icon
 linux/hicolor/128x128/apps/wubble.png components/helium_onboarding/public/favicon.png
 wubble-linux.svg components/helium_onboarding/public/wubble.svg
 
+# Windows: the app icon of chrome.exe and chrome.dll, and the document icons of files wubble opens (the same icon: wubble
+# has no document glyph yet). Bitmap members under 256 px, as Chromium's own (scripts/make-icons.py write_ico).
+windows/wubble.ico chrome/app/theme/chromium/win/chromium.ico
+windows/wubble.ico chrome/app/theme/chromium/win/chromium_doc.ico
+windows/wubble.ico chrome/app/theme/chromium/win/chromium_pdf.ico
+# The Start menu tile's logos, once `scripts/make-icons.py` has written windows/tiles (it rasterises with a Chromium):
+# windows/tiles/Logo.png chrome/app/theme/chromium/win/tiles/Logo.png
+# windows/tiles/SmallLogo.png chrome/app/theme/chromium/win/tiles/SmallLogo.png
+
 # Helium's onboarding types in wubble's fonts (engine/patches/onboarding-font.patch), the shell's own files
 ../../shell/src/fonts/GeistPlus-VF.woff2 components/helium_onboarding/public/GeistPlus-VF.woff2
 ../../shell/src/fonts/GeistPlusRounded-VF.woff2 components/helium_onboarding/public/GeistPlusRounded-VF.woff2
