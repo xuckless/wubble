@@ -57,6 +57,8 @@ interface CoreState {
   /** each row's marks (//wubble/bridge.rs state_json, tabmarks.rs): an agent drives it; its sound badge and what a
    *  press on it does */
   marks: Record<string, Marks>;
+  /** a private window's store (state.rs State::private, private.rs) */
+  private?: boolean;
 }
 export interface Marks { agent: boolean; sound: 'Playing' | 'Muted' | null; label: string | null }
 /** A row's or folder's menu, as the store opened it (tabmenu.rs Menu): where, and its entries (`run` is the store's; the
@@ -166,6 +168,8 @@ export interface State {
   site: { boosts: { id: number; name: string; enabled: boolean }[]; boostable: boolean; boosting: boolean } | null;
   /** the selected page's reader mode */
   reader: ReaderMode;
+  /** a private window (an incognito profile's store): 0.6.6's tint and Private chip, no Space switcher */
+  private?: boolean;
 }
 
 /** Before the store's first state: the design's first Space, empty. */
@@ -218,6 +222,7 @@ function view(window: number, core: CoreState | null, chrome: ChromeTab[]): Stat
     sidebar: saved.sidebar.mode.toLowerCase() as SidebarMode, width: saved.sidebar.width, appearance: saved.appearance,
     surfaces: session.surfaces[window] ?? {}, autoscroll: session.autoscroll?.[window] ?? null, pip, menu: session.menus?.[window] ?? null, renaming: session.renaming?.[window] ?? null,
     notices: session.notices?.[window] ?? null, touch: !!session.touch, ...boosts(window, core), reader,
+    private: core.private,
   };
 }
 

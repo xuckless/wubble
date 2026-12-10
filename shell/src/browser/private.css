@@ -1,0 +1,5 @@
+/* A private window's mark (private.tsx), wubble 0.6.6's private-mark.slint. Part of wubble, GPL-3.0-only. */
+/* the Space name's box and type (browser.css .wb-space-name), as a pill in the Space's colour on itself at .2 (.wb-spaces-ind) */
+.wb-private-chip { display: inline-block; height: var(--wb-icon); padding: 0 var(--wb-s-4); margin-left: calc(-1 * var(--wb-s-4)); border-radius: var(--wb-r-pill); background: color-mix(in srgb, var(--wb-accent) 20%, transparent); color: var(--wb-accent); }
+/* derived.slint private-tint: abyss at .35 */
+.wb-private-tint { position: absolute; inset: 0; background: color-mix(in srgb, var(--wb-abyss) 35%, transparent); pointer-events: none; }

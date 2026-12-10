@@ -17,6 +17,7 @@ import { resting } from '../core/idle';
 import { current, type Store } from './model';
 import { Chrome } from './chrome';
 import { DesktopLayer, GlassLayer } from './layer';
+import { PrivateTint } from './private';
 
 export function Desktop({ store }: { store: Store }) {
   const s = store.state.value;
@@ -63,6 +64,7 @@ export function Desktop({ store }: { store: Store }) {
   return <DesktopLayer.Provider value={layer}>
     <div class="wb-desk" ref={root}>
       <canvas class="wb-desk-gl" ref={canvas} aria-hidden="true" />
+      {s.private && <PrivateTint />}
       {layer && <Chrome store={store} />}
     </div>
   </DesktopLayer.Provider>;
