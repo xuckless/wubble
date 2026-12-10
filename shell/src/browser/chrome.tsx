@@ -68,10 +68,18 @@ function Address({ s, onOpen }: { s: State; onOpen: (from: { x: number; y: numbe
     if (first.current) { first.current = false; return; }
     return lapBeam(surface, () => layer?.wake());
   }, [was.sig]);
+  // the text ends where the chips (badges, star, reader) begin: their width is the pill's end padding
+  const wrap = useRef<HTMLDivElement>(null), end = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    if (!wrap.current || !end.current) return;
+    const ro = new ResizeObserver(() => wrap.current?.style.setProperty('--wb-end-w', `${end.current?.offsetWidth ?? 0}px`));
+    ro.observe(end.current);
+    return () => ro.disconnect();
+  }, []);
   const a = addressOf(s);
   const secure = tab?.url.startsWith('https:');
   // wubble: reader mode's book at the pill's end while the page reads as an article or the reader is on (0.6.6's)
-  return <div class="wb-address-wrap">
+  return <div class="wb-address-wrap" ref={wrap}>
     <button ref={ref} class="wb-address" data-squeeze="" aria-label={`Address: ${a.host}${a.path}. Search or type an address`}
       onPointerEnter={() => { surface.film = 1; layer?.wake(); }} onPointerLeave={() => { surface.film = 0; layer?.wake(); }}
       onClick={e => {
@@ -83,7 +91,7 @@ function Address({ s, onOpen }: { s: State; onOpen: (from: { x: number; y: numbe
       <span class="wb-address-text">{a.host}<span>{a.path}</span></span>
     </button>
     {/* wubble: the permission and content badges (./prompt.tsx), the star, then the reader's book */}
-    <span class="wb-address-end">
+    <span class="wb-address-end" ref={end}>
       <Badges s={s} />
       {tab && /^https?:/.test(tab.url) && <button class={`wb-ib wb-press wb-address-star${tab.bookmarked ? ' on' : ''}`}
         aria-label={tab.bookmarked ? 'Edit bookmark' : 'Bookmark this page'} title={tab.bookmarked ? 'Edit bookmark' : 'Bookmark this page'}
@@ -96,7 +104,7 @@ function Address({ s, onOpen }: { s: State; onOpen: (from: { x: number; y: numbe
 }
 
 /** An essential: the design's favourite, a row of the Space's container shown as its icon. */
-function Fav({ tab, on, onOpen, onMenu }: { tab: Tab; on: boolean; onOpen(): void; onMenu(at: { x: number; y: number }): void }) {
+function Fav({ tab, on, rail, onOpen, onMenu }: { tab: Tab; on: boolean; rail: boolean; onOpen(): void; onMenu(at: { x: number; y: number }): void }) {
   const ref = useRef<HTMLButtonElement>(null);
   const { surface, layer } = useGlass(ref, { tier: 0, r: radius.md, shadow: 0.3 });
   const [hit, setHit] = useState<'a' | 'b' | ''>('');
@@ -105,7 +113,7 @@ function Fav({ tab, on, onOpen, onMenu }: { tab: Tab; on: boolean; onOpen(): voi
     onPointerDown={e => { const c = layer?.canvas.getBoundingClientRect(); if (c && layer) { layer.scene.wave(surface, e.clientX - c.left, e.clientY - c.top, 90, 0.7); layer.wake(); } }}
     onContextMenu={e => { e.preventDefault(); onMenu({ x: e.clientX, y: e.clientY }); }}
     onClick={() => { setHit(h => h === 'a' ? 'b' : 'a'); onOpen(); }}>
-    <span class="wb-icon"><Favicon tab={tab} /></span>
+    <span class="wb-icon"><Favicon tab={tab} size={rail ? chrome.railIcon : undefined} /></span>
   </button>;
 }
 
@@ -209,7 +217,7 @@ export function SideBody({ store, compact, out }: { store: Store; compact: boole
       ? <button class="wb-ib wb-rail-addr wb-press" data-ride="" aria-label="Search or type an address" {...tipOf(4)} onClick={e => { const r = e.currentTarget.getBoundingClientRect(); openCommand('here')({ x: r.right, y: r.top + r.height / 2 }); }}><Icon name="search" /></button>
       : <div class="wb-address-row" data-ride=""><Address s={s} onOpen={openCommand('here')} /><SiteButton s={s} /></div>}
     {sp.essentials.length > 0 && <div class={`wb-favs${compact ? ' wb-favs-rail' : ''}`} data-ride="" style={{ ['--wb-accent' as string]: sp.accent }}>
-      {sp.essentials.map(t => <Fav key={t.id} tab={t} on={t.id === sp.active} onOpen={() => act.pick(store.get(), t.id)} onMenu={at => act.menu(store.get(), { Row: t.id }, at)} />)}
+      {sp.essentials.map(t => <Fav key={t.id} tab={t} on={t.id === sp.active} rail={compact} onOpen={() => act.pick(store.get(), t.id)} onMenu={at => act.menu(store.get(), { Row: t.id }, at)} />)}
     </div>}
     {!compact && <div class="wb-space-name" data-ride="">
       <span key={sp.id} class="wb-in">{s.private ? <PrivateChip name={sp.name} accent={sp.accent} /> : sp.name}</span>

@@ -136,7 +136,7 @@ pub struct Space {
 
 /// The Agent space as the store makes it: name, icon (an emoji, as Arc's are; the design has no
 /// agent space) and the design's space whose colours it takes.
-pub const AGENT_SPACE: (&str, &str, usize) = ("Agent", "\u{1F916}", 1);
+pub const AGENT_SPACE: (&str, &str, usize) = ("Agent", "agent", 1);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Node {

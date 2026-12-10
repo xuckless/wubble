@@ -258,7 +258,7 @@ export function TabList({ items, active, rail, touch, onPick, onClose, onDrop, o
         }}>
         {rail && item.kind === 'folder' && item.collapsed
           ? <span class="wb-folder-tile">{item.tabs.slice(0, TABS.tile).map(t => <Favicon key={t.id} tab={t} size="sm" />)}</span>
-          : <span class="wb-tab-icon">{item.kind === 'row' ? <Favicon tab={item.tab} /> : <Icon name={item.collapsed ? 'folder' : 'folderOpen'} />}
+          : <span class="wb-tab-icon">{item.kind === 'row' ? <Favicon tab={item.tab} size={rail ? chrome.railIcon : undefined} /> : <Icon name={item.collapsed ? 'folder' : 'folderOpen'} />}
           {rail && sound && <button class="wb-tab-badge wb-tab-badge-sound" tabIndex={-1} aria-label={marks!.label ?? undefined} title={marks!.label ?? undefined}
             onClick={e => { e.stopPropagation(); onMute(row!); }}><Icon name={sound} size="xs" /></button>}
           {marks?.agent && <span class="wb-tab-badge wb-tab-badge-agent" title="An agent is using this tab"><Icon name="sparkle" size="xs" /></span>}
@@ -313,6 +313,8 @@ export function SpaceSwitcher({ space, open, vertical, onToggle }: { space: Spac
 
 /** A Space's icon: the design's by id; anything else (an emoji from Arc) as itself. */
 export function SpaceGlyph({ icon }: { icon: string }) {
-  if (!SPACE_ICONS[icon]) return <span class="wb-icon" aria-hidden="true">{icon}</span>;
-  return <Icon name={SPACE_ICONS[icon]} class="wb-icon" />;
+  // the Agent space's icon is lucide's bot (an earlier build saved it as the robot emoji)
+  const glyph = SPACE_ICONS[icon] ?? (icon === 'agent' || icon === '\u{1F916}' ? 'agent' : undefined);
+  if (!glyph) return <span class="wb-icon" aria-hidden="true">{icon}</span>;
+  return <Icon name={glyph} class="wb-icon" />;
 }

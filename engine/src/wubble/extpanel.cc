@@ -2,6 +2,7 @@
 
 #include "wubble/extpanel.h"
 
+#include <algorithm>
 #include <utility>
 
 #include "base/functional/bind.h"
@@ -20,6 +21,7 @@
 #include "ui/compositor/layer.h"
 #include "ui/compositor/layer_type.h"
 #include "ui/views/controls/webview/webview.h"
+#include "ui/views/focus/focus_manager.h"
 #include "ui/views/view.h"
 #include "wubble/store.h"
 
@@ -113,6 +115,16 @@ void ExtPanes::Show(Kept& kept, const Pane& pane) {
     kept.view->layer()->SetIsFastRoundedCorner(true);
     SetEdges(*kept.view, kept.mask, pane);
   }
+}
+
+bool ExtPanes::HasFocus() const {
+  const views::FocusManager* focus = parent_->GetFocusManager();
+  const views::View* focused = focus ? focus->GetFocusedView() : nullptr;
+  if (!focused) {
+    return false;
+  }
+  return (devtools_.view && devtools_.view->Contains(focused)) ||
+         std::ranges::any_of(kept_, [focused](const auto& kept) { return kept.second.view->Contains(focused); });
 }
 
 void ExtPanes::Docked(content::WebContents* inspected) {

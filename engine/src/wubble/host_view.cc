@@ -1469,10 +1469,17 @@ void WubbleHostView::Place() {
       ReorderChildView(peek_, over ? children().size() - 1 : *GetIndexOf(glass_));
     }
   }
+  // A pane that closes with the focus in it gives the focus to the page, as Chrome's DevTools close does.
+  const bool pane_focused = extpanes_->HasFocus();
   // The extension's side panel the store shows, in its pane (never over a fullscreen page).
   extpanes_->Place(fullscreen ? std::string() : PanelId(), panel_);
   // The docked DevTools of the page shown (Chrome's: devtools-pane.patch), in the pane when the shell lays it out.
   extpanes_->Dock(fullscreen || !active ? nullptr : DevToolsWindow::GetInTabWebContents(active, nullptr), dock_);
+  if (pane_focused && !extpanes_->HasFocus() && !AnyOpen(kTransient)) {
+    if (views::View* page = ViewOf(active)) {
+      page->RequestFocus();
+    }
+  }
   surfaces_[kBottom]->SetVisible(!fullscreen);
 }
 
@@ -1491,6 +1498,14 @@ void WubbleHostView::DownloadsBubble(bool complete) {
              .Set("name", name ? *name : "")
              .Set("done", status && *status == "complete")
              .Set("now", NowMs()));
+}
+
+void WubbleHostView::OnMouseExited(const ui::MouseEvent& event) {
+  // The pointer leaves the window from the sidebar's peek (no pointer-leave reaches the peek's page then): the store
+  // closes the peek as for any leave. A move onto a child surface is no exit.
+  if (!GetLocalBounds().Contains(event.location()) && (Phase("SidebarPeek") == "open" || Phase("SidebarPeek") == "opening")) {
+    SurfaceEvent("SidebarPeek", "Close");
+  }
 }
 
 void WubbleHostView::DevToolsDocked(content::WebContents* inspected) {

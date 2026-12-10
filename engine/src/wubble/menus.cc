@@ -104,14 +104,24 @@ constexpr Glyph kGlyphs[] = {
     {IDC_CONTENT_CONTEXT_VIEWFRAMESOURCE, "code"},
 };
 
+// The words wubble uses where Chrome's differ ("private window", not "incognito"): a command is a row here.
+struct Label {
+  int command;
+  std::string_view text;
+};
+constexpr Label kLabels[] = {
+    {IDC_CONTENT_CONTEXT_OPENLINKOFFTHERECORD, "Open link in private window"},
+    {IDC_NEW_INCOGNITO_WINDOW, "New private window"},
+};
+
 // What wubble's own UI offers in an editable field (0.6.6's field menu, crates/wubble/src/menu.rs FIELD_ROWS): these of
 // Chrome's rows, in Chrome's order, with their keys. Never Inspect, nor anything outside a field (0.6.6's own UI, Slint,
 // had no page menu at all).
 constexpr int kFieldCommands[] = {IDC_CONTENT_CONTEXT_CUT, IDC_CONTENT_CONTEXT_COPY, IDC_CONTENT_CONTEXT_PASTE,
                                   IDC_CONTENT_CONTEXT_SELECTALL};
 
-// wubble's own menus of its UI, as 0.6.6 had them (crates/wubble/src/menu.rs sidebar_entries and reload_entries; no
-// icons): each row a command of Chrome's, run as its key runs it (Chrome's hook hands New Tab to the command bar,
+// wubble's own menus of its UI, as 0.6.6 had them (crates/wubble/src/menu.rs sidebar_entries and reload_entries, with the
+// glyphs of the page menu's rows): each row a command of Chrome's, run as its key runs it (Chrome's hook hands New Tab to the command bar,
 // WubbleHostView::Command), or one of the store's shortcuts (wubble-core action.rs Shortcut, as serde writes it); the
 // key shown is Chrome's for the command. A menu is its rows here, in order.
 struct OwnRow {
@@ -119,19 +129,21 @@ struct OwnRow {
   std::string_view label;
   int command = 0;
   std::string_view shortcut = {};
+  // The glyph the row shows (shell/src/browser/icons.tsx), as the page menu's rows have theirs (kGlyphs).
+  std::string_view icon = {};
   // Only while DevTools inspects the window's page (Chrome's own reload menu shows only then; 0.6.6 always, this row
   // only then).
   bool devtools = false;
 };
 constexpr OwnRow kOwnRows[] = {
     // a right-click on the sidebar's empty glass: what the sidebar offers, in the window's Space
-    {"sidebar", "New Tab", IDC_NEW_TAB},
-    {"sidebar", "New Space", 0, "NewSpace"},
-    {"sidebar", "New Folder", 0, "NewFolder"},
+    {"sidebar", "New Tab", IDC_NEW_TAB, {}, "plus"},
+    {"sidebar", "New Space", 0, "NewSpace", "space"},
+    {"sidebar", "New Folder", 0, "NewFolder", "folder"},
     // a right-click on the reload button
-    {"reload", "Normal Reload", IDC_RELOAD},
-    {"reload", "Hard Reload", IDC_RELOAD_BYPASSING_CACHE},
-    {"reload", "Empty Cache and Hard Reload", IDC_RELOAD_CLEARING_CACHE, {}, true},
+    {"reload", "Normal Reload", IDC_RELOAD, {}, "reload"},
+    {"reload", "Hard Reload", IDC_RELOAD_BYPASSING_CACHE, {}, "reload"},
+    {"reload", "Empty Cache and Hard Reload", IDC_RELOAD_CLEARING_CACHE, {}, "reload", true},
 };
 
 // One of wubble's own menus while it shows: its rows of kOwnRows, by their place there plus one (a menu's command 0 is
@@ -144,6 +156,7 @@ class OwnMenu : public ui::SimpleMenuModel::Delegate {
     for (int id = 1; const OwnRow& row : kOwnRows) {
       if (row.menu == name && (!row.devtools || devtools)) {
         model_.AddItem(id, base::UTF8ToUTF16(row.label));
+        glyphs_[id] = row.icon;
       }
       ++id;
     }
@@ -153,6 +166,8 @@ class OwnMenu : public ui::SimpleMenuModel::Delegate {
   ~OwnMenu() override = default;
 
   ui::SimpleMenuModel& model() { return model_; }
+  // The glyph of each row, by its command in the model.
+  const std::map<int, std::string_view>& glyphs() const { return glyphs_; }
 
   // ui::SimpleMenuModel::Delegate:
   bool GetAcceleratorForCommandId(int command_id, ui::Accelerator* accelerator) const override {
@@ -176,14 +191,18 @@ class OwnMenu : public ui::SimpleMenuModel::Delegate {
   // The menu goes with its window (ShowMenu), before the host.
   raw_ptr<WubbleHostView> host_;
   ui::SimpleMenuModel model_{this};
+  std::map<int, std::string_view> glyphs_;
 };
 
 // Item `index` of `model`'s icon for the store: a check on a checked one, the command's glyph, the picture Chrome has
 // for it (an extension's, as a data: URL), or none.
-std::string IconOf(ui::MenuModel& model, size_t index) {
+std::string IconOf(ui::MenuModel& model, size_t index, const std::map<int, std::string_view>& own) {
   const ui::MenuModel::ItemType type = model.GetTypeAt(index);
   if ((type == ui::MenuModel::TYPE_CHECK || type == ui::MenuModel::TYPE_RADIO) && model.IsItemCheckedAt(index)) {
     return "check";
+  }
+  if (const auto row = own.find(model.GetCommandIdAt(index)); row != own.end()) {
+    return std::string(row->second);
   }
   const auto* glyph = std::ranges::find(kGlyphs, model.GetCommandIdAt(index), &Glyph::command);
   if (glyph != std::end(kGlyphs)) {
@@ -303,8 +322,10 @@ class ChromeMenu : public content::WebContentsObserver, public views::ViewObserv
       ui::Accelerator accelerator;
       const bool keyed = source_.keys && model.GetAcceleratorAt(i, &accelerator);
       const size_t row = entries.size();
-      entries.Append(entry(base::UTF16ToUTF8(gfx::RemoveAccelerator(model.GetLabelAt(i))), IconOf(model, i),
-                           std::move(run))
+      const auto* label = std::ranges::find(kLabels, model.GetCommandIdAt(i), &Label::command);
+      entries.Append(entry(label != std::end(kLabels) ? std::string(label->text)
+                                                       : base::UTF16ToUTF8(gfx::RemoveAccelerator(model.GetLabelAt(i))),
+                           IconOf(model, i, source_.glyphs), std::move(run))
                          .Set("disabled", !model.IsEnabledAt(i) || type == ui::MenuModel::TYPE_TITLE)
                          .Set("key", keyed ? base::UTF16ToUTF8(accelerator.GetShortcutText()) : std::string()));
       if (ui::MenuModel* submenu = sub ? model.GetSubmenuModelAt(i) : nullptr) {
@@ -418,7 +439,7 @@ bool ShowOwnMenu(WubbleHostView& host, std::string_view name, gfx::Point at) {
   auto menu = std::make_unique<OwnMenu>(host, name);
   ui::SimpleMenuModel& model = menu->model();
   ShowMenu(host, at,
-           {.model = model.AsWeakPtr(), .keys = true, .closed = base::BindOnce([](std::unique_ptr<OwnMenu>) {}, std::move(menu))});
+           {.model = model.AsWeakPtr(), .keys = true, .glyphs = menu->glyphs(), .closed = base::BindOnce([](std::unique_ptr<OwnMenu>) {}, std::move(menu))});
   return true;
 }
 

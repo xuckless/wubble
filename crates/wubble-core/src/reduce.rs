@@ -272,7 +272,12 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
                         Some(_) => None,
                         None => opener_row.or(saved.space(space)?.active),
                     };
-                    let index = after(state, space, anchor);
+                    // A background tab with no opener (the rest of a command line's URLs, Helium's setup page) goes
+                    // to the end, so a batch keeps its order; each after the selected row would reverse it.
+                    let index = match (opener_row, active) {
+                        (None, false) => saved.space(space)?.tabs.len(),
+                        _ => after(state, space, anchor),
+                    };
                     Holder::Row(add_row(state, space, index, page.clone())?)
                 }
             };

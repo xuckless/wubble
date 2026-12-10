@@ -13,7 +13,11 @@
 .wb-desk-gl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 
 /* @source chrome-layout */
-.wb-chrome { position: absolute; inset: 0; }
+.wb-chrome { position: absolute; inset: 0; user-select: none; -webkit-user-select: none; }
+/* Nothing in the sidebar (rows, essentials, folders, the rail) selects or drags natively, a row drag moves it by the store's
+   own drag; a text field (rename) stays editable. */
+.wb-chrome :is(img, svg) { user-select: none; -webkit-user-select: none; -webkit-user-drag: none; }
+.wb-chrome :is(input, textarea) { user-select: text; -webkit-user-select: text; }
 .wb-frame-drag { position: absolute; inset: 0; }
 
 /* sidebar: inset 8, rows 34, gap 8 between groups.
@@ -50,7 +54,7 @@
 .wb-rail-addr { width: var(--wb-rail-tile); height: var(--wb-rail-tile); }
 
 /* address: a row high, radius 8 */
-.wb-address { position: relative; display: flex; align-items: center; gap: var(--wb-s-4); width: 100%; height: var(--wb-row); padding: 0 var(--wb-s-4); border: 0; border-radius: var(--wb-r-md);
+.wb-address { position: relative; display: flex; align-items: center; gap: var(--wb-s-4); width: 100%; height: var(--wb-row); padding: 0 calc(var(--wb-s-4) + var(--wb-end-w, 0px)) 0 var(--wb-s-4); border: 0; border-radius: var(--wb-r-md);
   background: transparent; text-align: left; cursor: text; }
 .wb-address-icon { flex: none; color: var(--wb-mint); }
 /* wubble: the site button beside the address (browser/boosts.tsx) */

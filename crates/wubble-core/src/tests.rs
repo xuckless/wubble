@@ -1729,6 +1729,41 @@ fn background_tabs_start_hidden() {
 }
 
 #[test]
+fn background_tabs_without_an_opener_keep_their_order() {
+    let (mut s, _) = world();
+    let before = tabs_of(&s, S1);
+    for id in [1, 2, 3] {
+        reduce(
+            &mut s,
+            A::TabOpened {
+                request: None,
+                tab: TabId(id),
+                window: W,
+                page: page(&format!("https://u{id}.test/")),
+                container: ContainerId::default(),
+                opener: None,
+                active: false,
+                now: 0,
+                agent: false,
+                little: false,
+            },
+        );
+    }
+    let after = tabs_of(&s, S1);
+    let urls: Vec<_> = after[before.len()..]
+        .iter()
+        .map(|n| match n {
+            Node::Row(r) => s.saved.rows[r].url.clone(),
+            _ => String::new(),
+        })
+        .collect();
+    assert_eq!(
+        urls,
+        ["https://u1.test/", "https://u2.test/", "https://u3.test/"]
+    );
+}
+
+#[test]
 fn tabs_the_store_asked_for() {
     let (mut s, [a, b, c, _]) = world();
     reduce(
