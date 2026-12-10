@@ -1,0 +1,260 @@
+// Ported from the design: xuckless/the-wallpaper-project, branch pixl-playroom, commit d0dada2,
+// src/wubble/browser/model.ts. Part of wubble, GPL-3.0-only.
+//
+// Changed: the store is wubble-core's, in the host (Rust; //wubble/store.h). Its state comes as the host's `state`
+// event and every change is one of its actions (store.dispatch), keyed by row ids; the result comes back as the next
+// `state`. Here is the design's shape as a view of it: Spaces with their pinned tree (folders), their unpinned rows and
+// their container's essentials, each row joined with what only Chrome knows of its tab (favicon, loading, history:
+// the host's `tabs` event). TS keeps nothing of its own: hover, drags and carets live in the components.
+// Here too: the window's surface phases (the store's, surface.rs: BOTTOM's switcher shows whether the Spaces popup is
+// open). Not here: what opened the command bar (the host carries it) and the window mode
+// (the window manager owns it: window.command). A split group is the store's (rows, not tabs; its stops as fractions).
+// Left out until their pieces land: Undo, the Source panel and the film strength. wubble's own pages (the start page,
+// Settings) are the design's wubble:// pages: PAGES.
+/**
+ * The browser's state: Spaces, their rows and the sidebar, derived from the store.
+ * `store.state` (a computed signal), `store.get()`.
+ */
+import { computed, signal } from '@preact/signals';
+import { request, watch } from '../bridge';
+import { appearance } from '../core/physics';
+import { spaces as SPACES } from '../core/tokens';
+
+/* wubble-core's state as serde writes it (crates/wubble-core/src/state.rs), the parts the shell reads. */
+export type Node = { Row: number } | { Folder: number };
+export type Place = { Pinned: number } | { Tabs: number } | { Folder: number } | { Essentials: string };
+interface Page { url: string; title: string }
+interface CoreSpace {
+  id: number; name: string; icon: string; theme: { accent: string; dye: string[] }; container: string;
+  pinned: Node[]; tabs: Node[]; active: number | null; split: { rows: number[]; stops: number[] } | null;
+}
+interface CoreState {
+  saved: {
+    spaces: CoreSpace[]; rows: Record<string, Page>;
+    folders: Record<string, { name: string; collapsed: boolean; children: Node[] }>;
+    essentials: Record<string, Node[]>; sidebar: { mode: 'Extended' | 'Rail' | 'Hidden'; width: number };
+    appearance: Appearance;
+  };
+  session: {
+    windows: Record<string, number>; tabs: Record<string, { holder: 'Peek' | 'LittleWindow' | { Row: number }; window: number; page: Page }>;
+    surfaces: Record<string, Surfaces>;
+  };
+}
+
+/** A window's surfaces that are not closed, by name (surface.rs Surface, Phase). */
+export type Surfaces = Partial<Record<string, 'Opening' | 'Open' | 'Closing'>>;
+
+/** How the shell moves (state.rs Appearance; wubble's settings page, Appearance). */
+export interface Appearance { breathe: boolean; calm: boolean }
+
+/** What only Chrome knows of a tab, by its id (the host's `tabs` event). `favicon` is a PNG data: URL, or empty. */
+interface ChromeTab {
+  id: number; loading: boolean; audible: boolean; favicon: string; back: boolean; forward: boolean;
+  /** its video is in Chrome's picture in picture; its media plays (Chrome's media session) */
+  pip: boolean; playing: boolean;
+}
+/** The tab of this window whose video is in picture in picture (the sidebar's card), and its row, if any. */
+export interface PipTab { tab: number; row: number | null; title: string; favicon: string; playing: boolean }
+
+/** A sidebar row: its page (its tab's, else the one it opens) and, while it has a tab (`live`), the tab's state. */
+export interface Tab {
+  id: number; title: string; url: string; live: boolean; favicon: string; loading: boolean; audible: boolean;
+  /** whether the tab can go back, forward */
+  back: boolean; forward: boolean;
+}
+/** A line of a Space's list: a row or a folder, where the store has it (for Move) and how deep it is. */
+export type Item = { place: Place; index: number; depth: number; pinned: boolean }
+  & ({ kind: 'row'; tab: Tab } | { kind: 'folder'; id: number; name: string; collapsed: boolean });
+/** The design's SplitGroup: the rows side by side, left to right, and where the seams rest (fractions of the width). */
+export interface SplitGroup { ids: number[]; stops: number[] }
+export interface Space {
+  id: number; name: string; icon: string; accent: string; dye: readonly string[]; container: string;
+  /** the pinned tree (open folders' rows under them), then the unpinned rows */
+  items: Item[];
+  essentials: Tab[];
+  /** the selected row */
+  active: number | null;
+  split: SplitGroup | null;
+}
+export type SidebarMode = 'extended' | 'rail' | 'hidden';
+
+/** What opened the command bar: 'new' opens the pick in a new tab, 'here' in this one, 'split' beside it (the bar's
+ *  "Open beside…"); `from` is where it grows out of; `q` seeds the field (typing on the start page opens the bar with
+ *  what you typed). */
+export interface Command { mode: 'new' | 'here' | 'split'; from?: { x: number; y: number }; q?: string }
+/** The bar's modes as the store's (action.rs OpenMode). */
+export const OPEN = { here: 'Here', new: 'NewTab', split: 'Beside' } as const satisfies Record<Command['mode'], string>;
+
+export interface State {
+  /** the store's id of this window */
+  window: number;
+  /** a little window's page (its tab, in this window), else null */
+  little: Tab | null;
+  spaces: Space[];
+  /** the Space this window shows */
+  space: number;
+  sidebar: SidebarMode;
+  /** extended width, px */
+  width: number;
+  appearance: Appearance;
+  surfaces: Surfaces;
+  /** this window's video in picture in picture, else null */
+  pip: PipTab | null;
+}
+
+/** Before the store's first state: the design's first Space, empty. */
+const EMPTY: Space = { id: 0, name: SPACES[0].name, icon: SPACES[0].id, accent: SPACES[0].accent, dye: SPACES[0].dye, container: '', items: [], essentials: [], active: null, split: null };
+
+function view(window: number, core: CoreState | null, chrome: ChromeTab[]): State {
+  if (!core) return { window, little: null, spaces: [EMPTY], space: 0, sidebar: 'extended', width: 252, appearance: { ...appearance }, surfaces: {}, pip: null };
+  const { saved, session } = core;
+  const tabOf = new Map<number, string>();
+  for (const [id, t] of Object.entries(session.tabs)) if (typeof t.holder === 'object') tabOf.set(t.holder.Row, id);
+  const info = new Map(chrome.map(t => [String(t.id), t]));
+  /** `page` as row (or tab) `id` shows it, with what Chrome knows of its tab, if it has one. */
+  const tabView = (id: number, tab: string | undefined, page: Page): Tab => {
+    const c = tab ? info.get(tab) : undefined;
+    return { id, title: page.title, url: page.url, live: !!tab, favicon: c?.favicon ?? '', loading: !!c?.loading, audible: !!c?.audible, back: !!c?.back, forward: !!c?.forward };
+  };
+  const row = (id: number): Tab => {
+    const tab = tabOf.get(id);
+    return tabView(id, tab, tab ? session.tabs[tab].page : saved.rows[id] ?? { url: '', title: '' });
+  };
+  const flat = (nodes: Node[], place: Place, depth: number, pinned: boolean): Item[] => nodes.flatMap((n, index): Item[] => {
+    const at = { place, index, depth, pinned };
+    if ('Row' in n) return [{ ...at, kind: 'row', tab: row(n.Row) }];
+    const f = saved.folders[n.Folder];
+    if (!f) return [];
+    const inside = f.collapsed ? [] : flat(f.children, { Folder: n.Folder }, depth + 1, pinned);
+    return [{ ...at, kind: 'folder', id: n.Folder, name: f.name, collapsed: f.collapsed }, ...inside];
+  });
+  const spaces = saved.spaces.map((sp): Space => ({
+    id: sp.id, name: sp.name, icon: sp.icon, accent: sp.theme.accent, dye: sp.theme.dye, container: sp.container, active: sp.active,
+    split: sp.split && { ids: sp.split.rows, stops: sp.split.stops },
+    items: [...flat(sp.pinned, { Pinned: sp.id }, 0, true), ...flat(sp.tabs, { Tabs: sp.id }, 0, false)],
+    essentials: (saved.essentials[sp.container] ?? []).flatMap(n => 'Row' in n ? [row(n.Row)] : []),
+  }));
+  const shown = session.windows[window];
+  const inPip = chrome.find(t => t.pip && session.tabs[t.id]?.window === window);
+  const pipTab = inPip && session.tabs[inPip.id];
+  const pip = pipTab ? {
+    tab: inPip.id, row: typeof pipTab.holder === 'object' ? pipTab.holder.Row : null, title: pipTab.page.title, favicon: inPip.favicon, playing: inPip.playing,
+  } : null;
+  const [little] = Object.entries(session.tabs).filter(([, t]) => t.holder === 'LittleWindow' && t.window === window);
+  return {
+    window, spaces, little: little ? tabView(Number(little[0]), little[0], little[1].page) : null, space: Math.max(0, spaces.findIndex(s => s.id === shown)),
+    sidebar: saved.sidebar.mode.toLowerCase() as SidebarMode, width: saved.sidebar.width, appearance: saved.appearance,
+    surfaces: session.surfaces[window] ?? {}, pip,
+  };
+}
+
+/** The store's state, joined with Chrome's tabs: now, and again on every `state` and `tabs` event. */
+export function createStore() {
+  const core = signal<{ window: number; state: CoreState | null }>({ window: 0, state: null });
+  const chrome = signal<ChromeTab[]>([]);
+  const state = computed(() => view(core.value.window, core.value.state, chrome.value));
+  watch<typeof core.value>('store.state', 'state', next => {
+    core.value = next;
+    if (next.state) Object.assign(appearance, next.state.saved.appearance);
+  });
+  watch<ChromeTab[]>('tabs.list', 'tabs', next => { chrome.value = next; });
+  return { state, get: () => state.value };
+}
+export type Store = ReturnType<typeof createStore>;
+
+/** Is the selected row part of the Space's split? Then the web view shows the whole group (the design's splitShown). */
+export const splitShown = (sp: Space) => !!sp.split && sp.active !== null && sp.split.ids.includes(sp.active);
+
+export const current = (s: State) => {
+  const sp = s.spaces[s.space];
+  const rows = [...sp.items.flatMap(i => i.kind === 'row' ? [i.tab] : []), ...sp.essentials];
+  return { sp, tab: rows.find(t => t.id === sp.active) };
+};
+
+/** wubble's own pages, the design's wubble:// pages (its PAGE_TITLES and their tab icons): the start page, which is
+ *  Chrome's new tab page (chrome://newtab, as a new row has it until it loads, opens chrome://wubble-start), and
+ *  Settings (chrome://wubble-settings). //wubble/pages.h serves them. */
+export type PageId = 'start' | 'settings';
+export const PAGE_TITLES: Record<PageId, string> = { start: 'Start page', settings: 'Settings' };
+/** Where each opens. */
+export const PAGE_URLS: Record<PageId, string> = { start: 'chrome://newtab/', settings: 'chrome://wubble-settings/' };
+const PAGE_ORIGINS: Record<string, PageId> = { 'chrome://newtab': 'start', 'chrome://wubble-start': 'start', 'chrome://wubble-settings': 'settings' };
+/** The page of ours `url` is, if it is one. */
+export function pageOf(url: string): PageId | undefined {
+  const u = URL.parse(url);
+  return u ? PAGE_ORIGINS[`${u.protocol}//${u.host}`] : undefined;
+}
+
+/** The address as the design shows it (chrome.tsx addressOf): the host without www and the path; our pages as `wubble` +
+ *  `://start`; other schemes as `file` + `:///…`, Chrome's pages by the scheme they show as (wubble-scheme.patch):
+ *  `wubble` + `://history`. */
+export const addressOf = (s: State) => address(current(s).tab?.url ?? '');
+
+export function address(href: string) {
+  const url = URL.parse(href), page = pageOf(href);
+  if (!url) return { host: '', path: '' };
+  if (page) return { host: 'wubble', path: `://${page}` };
+  if (url.protocol === 'http:' || url.protocol === 'https:') {
+    return { host: url.hostname.replace(/^www\./, ''), path: url.pathname !== '/' ? url.pathname : '' };
+  }
+  const scheme = url.protocol === 'chrome:' ? 'wubble' : url.protocol.slice(0, -1);
+  return { host: scheme, path: url.href.slice(url.protocol.length - 1).replace(/\/$/, '') };
+}
+
+const dispatch = (action: object) => request('store.dispatch', { action });
+const nodeOf = (item: Item): Node => item.kind === 'row' ? { Row: item.tab.id } : { Folder: item.id };
+const move = (node: Node, to: Place, index: number) => dispatch({ type: 'Move', node, to, index });
+/** Past the end of any list: the store puts it last. */
+const END = 1e6;
+
+/* Actions: each is the store's (crates/wubble-core/src/action.rs), which behaves like the design (closing selects the
+   row below, closing the last opens a start page) and asks Chrome for what it needs. */
+export const act = {
+  pick: (s: State, row: number) => dispatch({ type: 'Activate', window: s.window, row }),
+  close: (row: number) => dispatch({ type: 'Close', row }),
+  toggle: (folder: number) => dispatch({ type: 'ToggleFolder', folder }),
+  /** A dragged line dropped on `target`'s slot: after it when it came from above (into it, when it's an open folder). */
+  drop(item: Item, target: Item, down: boolean) {
+    const itself = item.kind === 'folder' && target.kind === 'folder' && item.id === target.id;
+    if (down && target.kind === 'folder' && !target.collapsed && !itself) return move(nodeOf(item), { Folder: target.id }, 0);
+    const same = JSON.stringify(item.place) === JSON.stringify(target.place);
+    return move(nodeOf(item), target.place, same ? target.index : target.index + (down ? 1 : 0));
+  },
+  space: (s: State, i: number) => dispatch({ type: 'ActivateSpace', window: s.window, space: s.spaces[i].id }),
+  /** A new Space, tinted as the design's Spaces in turn. */
+  newSpace(s: State) {
+    const look = SPACES[s.spaces.length % SPACES.length];
+    return dispatch({ type: 'CreateSpace', window: s.window, name: `Space ${s.spaces.length + 1}`, icon: look.id, theme: { accent: look.accent, dye: [...look.dye] }, container: '' });
+  },
+  /** The selected row to the end of the pinned list, or back to the top of the unpinned rows. */
+  pin(s: State) {
+    const { sp } = current(s);
+    const item = sp.items.find(i => i.kind === 'row' && i.tab.id === sp.active);
+    if (item) return item.pinned ? move(nodeOf(item), { Tabs: sp.id }, 0) : move(nodeOf(item), { Pinned: sp.id }, END);
+  },
+  essential(s: State) {
+    const { sp } = current(s);
+    if (sp.active !== null) return move({ Row: sp.active }, { Essentials: sp.container }, END);
+  },
+  newFolder: (s: State) => dispatch({ type: 'CreateFolder', to: { Pinned: current(s).sp.id }, index: END, name: 'New folder' }),
+  /* the design's split actions, the store's */
+  splitWith: (s: State, row: number) => dispatch({ type: 'SplitWith', window: s.window, row }),
+  splitNext: (s: State) => dispatch({ type: 'SplitNext', window: s.window }),
+  unsplit: (s: State, row: number) => dispatch({ type: 'Unsplit', window: s.window, row }),
+  stops: (s: State, stops: number[]) => dispatch({ type: 'SetSplitStops', window: s.window, stops }),
+  /* the peek over this window: into a row, or a row beside the page it was opened over */
+  expandPeek: (s: State, beside: boolean) => dispatch({ type: 'ExpandPeek', window: s.window, beside }),
+  /** A little window's page into the window last active (the design's "open in wubble"). */
+  adopt: () => request('little.adopt'),
+  sidebar: (mode: SidebarMode) => dispatch({ type: 'SetSidebarMode', mode: mode[0].toUpperCase() + mode.slice(1) }),
+  /** Typed text: an address, or a search with the default engine (the host decides), in the bar's mode. */
+  open: (url: string, mode: Command['mode']) => request('tab.navigate', { url, mode: OPEN[mode] }),
+  /** Settings is one tab, like a real browser: go to it if it's open, otherwise open it. */
+  openSettings(s: State) {
+    const row = current(s).sp.items.find(i => i.kind === 'row' && pageOf(i.tab.url) === 'settings');
+    return row?.kind === 'row' ? act.pick(s, row.tab.id) : act.open(PAGE_URLS.settings, 'new');
+  },
+  back: () => request('tab.back'),
+  forward: () => request('tab.forward'),
+  reload: () => request('tab.reload'),
+};
