@@ -36,7 +36,8 @@ export function followDownloads() {
 /** The downloads button: opens the popover (or closes it while open). */
 export function Downloads({ open }: { open: boolean }) {
   if (!downloads.value.length) return null;
-  return <button ref={el => { anchor = el; }} key={pulses.value} class={`wb-ib wb-press${open ? ' wb-ib-on' : ''}${pulses.value ? ' wb-pulse' : ''}`}
+  // the layout loop runs only while the sidebar moves: a button that just appeared reports its box itself
+  return <button ref={el => { anchor = el; if (el) requestAnimationFrame(followDownloads); }} key={pulses.value} class={`wb-ib wb-press${open ? ' wb-ib-on' : ''}${pulses.value ? ' wb-pulse' : ''}`}
     aria-label="Downloads" {...tipOf(7)} aria-expanded={open}
     onClick={() => open ? request('overlay.close', { surface: 'Downloads' }) : request('overlay.open', { surface: 'Downloads' })}>
     <Icon name="download" /></button>;
