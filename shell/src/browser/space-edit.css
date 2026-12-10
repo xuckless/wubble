@@ -1,0 +1,22 @@
+/* The Space editor (space-edit.tsx): a column in a Settings card or in the Spaces popup. */
+.wb-sp-edit { display: flex; flex-direction: column; gap: var(--wb-s-4); padding: var(--wb-s-4); min-width: 0; }
+.wb-sp-line { display: flex; align-items: center; gap: var(--wb-s-4); }
+.wb-sp-icon { flex: none; display: grid; place-items: center; width: var(--wb-control); height: var(--wb-control); padding: 0; border: 0; border-radius: var(--wb-r-md); background: rgb(255 255 255 / .07); color: var(--tp-accent, var(--wb-ink)); cursor: pointer; }
+.wb-sp-name { flex: 1; min-width: 0; height: var(--wb-control); padding: 0 var(--wb-s-4); border: 0; border-radius: var(--wb-r-md); background: rgb(255 255 255 / .07); color: var(--wb-ink); font: inherit; font-size: var(--wb-t-body); outline: none; }
+.wb-sp-name:focus-visible { box-shadow: 0 0 0 2px var(--tp-accent, var(--wb-sky)); }
+.wb-sp-swatches { display: flex; flex-wrap: wrap; gap: var(--wb-s-4); }
+.wb-sp-sw { width: var(--wb-controlSm); height: var(--wb-controlSm); padding: 0; border-radius: 999px; border: 2px solid transparent; cursor: pointer; }
+.wb-sp-sw[aria-checked=true] { border-color: var(--wb-ink); }
+.wb-sp-sw:focus-visible { outline: 2px solid var(--wb-ink); outline-offset: 2px; }
+.wb-sp-del { display: flex; align-items: center; gap: var(--wb-s-4); min-height: var(--wb-row); padding: 0 var(--wb-s-4); border: 0; border-radius: var(--wb-r-md); background: transparent; color: var(--wb-mist); font: inherit; font-size: var(--wb-t-body); text-align: left; cursor: pointer; }
+.wb-sp-del svg { flex: none; }
+.wb-sp-del:hover:not(:disabled), .wb-sp-del.asked { color: var(--wb-coral); background: rgb(255 255 255 / .05); }
+.wb-sp-del:disabled { opacity: .4; cursor: default; }
+
+/* the Spaces popup's rows: the pencil (and an agent Space's dustbin) at the end of a line, while it is pointed at */
+.wb-sp-item { position: relative; flex: none; }
+.wb-sp-tools { position: absolute; z-index: 2; top: 0; right: var(--wb-s-3); bottom: 0; display: flex; align-items: center; gap: var(--wb-s-2); opacity: 0; transition: opacity .12s; }
+.wb-sp-item:hover .wb-sp-tools, .wb-sp-item:focus-within .wb-sp-tools { opacity: 1; }
+.wb-sp-tool { display: grid; place-items: center; width: var(--wb-controlSm); height: var(--wb-controlSm); padding: 0; border: 0; border-radius: var(--wb-r-sm); background: transparent; color: var(--wb-mist); cursor: pointer; }
+.wb-sp-tool:hover, .wb-sp-tool.asked { color: var(--wb-ink); background: rgb(255 255 255 / .1); }
+.wb-sp-tool.asked { color: var(--wb-coral); }
