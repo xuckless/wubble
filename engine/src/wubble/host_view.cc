@@ -1435,10 +1435,17 @@ void WubbleHostView::Place() {
       ReorderChildView(peek_, over ? children().size() - 1 : *GetIndexOf(glass_));
     }
   }
+  // A pane that closes with the focus in it gives the focus to the page, as Chrome's DevTools close does.
+  const bool pane_focused = extpanes_->HasFocus();
   // The extension's side panel the store shows, in its pane (never over a fullscreen page).
   extpanes_->Place(fullscreen ? std::string() : PanelId(), panel_);
   // The docked DevTools of the page shown (Chrome's: devtools-pane.patch), in the pane when the shell lays it out.
   extpanes_->Dock(fullscreen || !active ? nullptr : DevToolsWindow::GetInTabWebContents(active, nullptr), dock_);
+  if (pane_focused && !extpanes_->HasFocus() && !AnyOpen(kTransient)) {
+    if (views::View* page = ViewOf(active)) {
+      page->RequestFocus();
+    }
+  }
   surfaces_[kBottom]->SetVisible(!fullscreen);
 }
 
