@@ -80,8 +80,11 @@ double ZoomOf(content::WebContents* contents) {
 constexpr std::string_view kReaderable = "reader/Readability-readerable.js";
 constexpr std::string_view kReadability = "reader/Readability.js";
 constexpr std::string_view kReader = "reader.js";
-constexpr std::string_view kProbeSources[] = {kReaderable, kReader};
-constexpr std::string_view kOpenSources[] = {kReaderable, kReadability, kReader};
+// the per-site rules: the matcher, and the rule files (a directory: every embedded source under it)
+constexpr std::string_view kRules = "reader-rules.js";
+constexpr std::string_view kRuleFiles = "reader/rules/";
+constexpr std::string_view kProbeSources[] = {kReaderable, kRules, kRuleFiles, kReader};
+constexpr std::string_view kOpenSources[] = {kReaderable, kReadability, kRules, kRuleFiles, kReader};
 constexpr std::string_view kReaderSources[] = {kReader};
 constexpr std::string_view kHintSources[] = {"hints.js"};
 constexpr std::string_view kClickSources[] = {"click.js"};

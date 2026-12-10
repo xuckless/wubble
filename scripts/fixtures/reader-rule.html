@@ -1,0 +1,24 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Reader rule fixture</title>
+<!--
+  One bundled rule matches this page: paulgraham.com (reader/rules/paulgraham.com.json, content td[width="435"],
+  strip td[width="435"] > img[alt]). The page is a classless 1997 table layout, so reader mode must show only the
+  essay cell: "NAVIGATION STRIP" and "BANNER" must be absent, the essay's three paragraphs present.
+  Serve it under the rule's host without touching the network:
+    cd scripts/fixtures && python3 -m http.server 8765 --bind 127.0.0.1 &
+    wubble "--host-resolver-rules=MAP * ~NOTFOUND, MAP www.paulgraham.com 127.0.0.1" http://www.paulgraham.com:8765/reader-rule.html
+  (`MAP` for the one host, everything else unresolvable.) Then Alt+Mod+R: the pill is offered by the rule alone.
+-->
+<body>
+<table><tr>
+  <td width="120"><a href="#">NAVIGATION STRIP</a></td>
+  <td width="435">
+    <img alt="Essay title" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=">
+    <p>An essay in a table cell with no classes. The rule names the cell, so the reader shows this and not the rest.</p>
+    <p>A second paragraph, long enough that the extraction is a real share of the page rather than a sliver of it, which
+    is how the rule's result is judged against the page's own text.</p>
+    <p>A third paragraph to be sure: the reader keeps the order of the document and drops the strip's title image.</p>
+  </td>
+  <td width="60">BANNER</td>
+</tr></table>
