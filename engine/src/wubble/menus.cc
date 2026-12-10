@@ -13,11 +13,12 @@
 #include <utility>
 #include <vector>
 
-#include "base/containers/contains.h"
 #include "base/containers/span.h"
+#include "base/functional/bind.h"
 #include "base/memory/ref_counted_memory.h"
 #include "base/memory/weak_ptr.h"
 #include "base/no_destructor.h"
+#include "base/scoped_observation.h"
 #include "base/strings/utf_string_conversions.h"
 #include "chrome/app/chrome_command_ids.h"
 #include "chrome/browser/profiles/profile.h"
@@ -36,6 +37,7 @@
 #include "ui/gfx/text_utils.h"
 #include "ui/menus/simple_menu_model.h"
 #include "ui/views/view.h"
+#include "ui/views/view_observer.h"
 #include "url/gurl.h"
 #include "wubble/hooks.h"
 #include "wubble/host_view.h"
@@ -118,48 +120,53 @@ std::string IconOf(ui::MenuModel& model, size_t index) {
   return png && png->size() ? webui::GetPngDataUrl(base::span(*png)) : std::string();
 }
 
-// One window's Chrome menu while the store shows it: Chrome's menu, and each item the store has as Run::Chrome(n), by
-// n: its model (the menu's or a submenu's) and its index there. It goes with its page.
-class ChromeMenu : public content::WebContentsObserver {
+// One window's menu while the store shows it (Target::Chrome): its source, and each item the store has as
+// Run::Chrome(n), by n: its model (the menu's or a submenu's) and its index there. It goes with its page, if it is a
+// page's, and with its window.
+class ChromeMenu : public content::WebContentsObserver, public views::ViewObserver {
  public:
-  ChromeMenu(content::WebContents* contents, std::unique_ptr<RenderViewContextMenuBase> menu, int window)
-      : content::WebContentsObserver(contents), menu_(std::move(menu)), window_(window) {}
+  ChromeMenu(WubbleHostView& host, content::WebContents* page, MenuSource source)
+      : content::WebContentsObserver(page), source_(std::move(source)), window_(host.window()) {
+    host_.Observe(&host);
+  }
   ChromeMenu(const ChromeMenu&) = delete;
   ChromeMenu& operator=(const ChromeMenu&) = delete;
   ~ChromeMenu() override = default;
 
-  // The store's entries for the menu (wubble-core tabmenu.rs Entry; `own`: wubble's UI, kFieldCommands only, with
-  // their keys), its items kept by number. Chrome hears that the menu shows.
-  base::ListValue Entries(bool own) {
+  // The store's entries for the menu (wubble-core tabmenu.rs Entry), its items kept by number. Chrome hears that the
+  // menu shows.
+  base::ListValue Entries() {
     base::ListValue entries;
-    Root().MenuWillShow();
-    Walk(Root(), std::nullopt, own, entries);
+    if (ui::MenuModel* root = source_.model.get()) {
+      root->MenuWillShow();
+      Walk(*root, std::nullopt, entries);
+    }
     return entries;
   }
 
-  // Runs item `item` as Chrome's menu runs a pick (none: nothing), then tells Chrome the menu closed.
+  // Runs item `item` as Chrome's menu runs a pick (none: nothing), then tells the owner the menu closed.
   void Close(std::optional<size_t> item) {
     ui::MenuModel* model = item && *item < items_.size() ? items_[*item].model.get() : nullptr;
     const size_t index = model ? items_[*item].index : 0;
-    // only what Chrome's menu would run: an item still there, shown and enabled; in its page focused again, as under
-    // Chrome's menu (TOP took the focus): an edit (Cut, Paste) goes to the field the menu was opened on
+    // only what Chrome's menu would run: an item still there, shown and enabled; with the focus back where the menu
+    // was opened, as under Chrome's menu (TOP took it): an edit (Cut, Paste) goes to the field the menu was opened on
     if (model && index < model->GetItemCount() && model->IsVisibleAt(index) && model->IsEnabledAt(index)) {
-      web_contents()->Focus();
+      if (source_.focus) {
+        std::move(source_.focus).Run();
+      }
       model->ActivatedAt(index);
     }
-    // directly: the model's own MenuWillClose answers in a task, which this menu going would cancel
-    menu_->MenuClosed(&Root());
-  }
-
-  // content::WebContentsObserver: the page goes, and its menu with it (unanswered: there is no page to tell).
-  void WebContentsDestroyed() override {
-    const auto shown = Menus().find(window_);
-    if (shown != Menus().end() && shown->second.menu.get() == this) {
-      Menus().erase(shown);
+    if (source_.closed) {
+      std::move(source_.closed).Run();
     }
   }
 
-  // Each window's Chrome menu, by the store's window id, with its number (the store's Target::Chrome).
+  // content::WebContentsObserver, views::ViewObserver (the host): the page or the window goes, and the menu with it
+  // (unanswered: there is nothing to tell).
+  void WebContentsDestroyed() override { Forget(); }
+  void OnViewIsDeleting(views::View* observed_view) override { Forget(); }
+
+  // Each window's menu, by the store's window id, with its number (the store's Target::Chrome).
   struct Shown {
     int id;
     std::unique_ptr<ChromeMenu> menu;
@@ -175,12 +182,16 @@ class ChromeMenu : public content::WebContentsObserver {
     size_t index;
   };
 
-  // The menu's own model: Chrome's delegate calls need it mutable, as Chrome's menu runner has it.
-  ui::SimpleMenuModel& Root() { return const_cast<ui::SimpleMenuModel&>(menu_->menu_model()); }
+  void Forget() {
+    const auto shown = Menus().find(window_);
+    if (shown != Menus().end() && shown->second.menu.get() == this) {
+      Menus().erase(shown);
+    }
+  }
 
   // Appends `model`'s shown items to `entries` as the store's entries, each submenu's after its row (`parent`: the
   // row's entry). A divider goes only between two shown items: Chrome's model may hide what stood between two.
-  void Walk(ui::MenuModel& model, std::optional<size_t> parent, bool own, base::ListValue& entries) {
+  void Walk(ui::MenuModel& model, std::optional<size_t> parent, base::ListValue& entries) {
     const base::Value under = parent ? base::Value(static_cast<int>(*parent)) : base::Value();
     const auto entry = [&under](std::string label, std::string icon, base::Value run) {
       return base::DictValue()
@@ -200,7 +211,7 @@ class ChromeMenu : public content::WebContentsObserver {
         divide = shown;
         continue;
       }
-      if (own && !base::Contains(kFieldCommands, model.GetCommandIdAt(i))) {
+      if (!source_.only.empty() && !std::ranges::contains(source_.only, model.GetCommandIdAt(i))) {
         continue;
       }
       if (std::exchange(divide, false)) {
@@ -214,7 +225,7 @@ class ChromeMenu : public content::WebContentsObserver {
         items_.push_back({model.AsWeakPtr(), i});
       }
       ui::Accelerator accelerator;
-      const bool keyed = own && model.GetAcceleratorAt(i, &accelerator);
+      const bool keyed = source_.keys && model.GetAcceleratorAt(i, &accelerator);
       const size_t row = entries.size();
       entries.Append(entry(base::UTF16ToUTF8(gfx::RemoveAccelerator(model.GetLabelAt(i))), IconOf(model, i),
                            std::move(run))
@@ -222,32 +233,26 @@ class ChromeMenu : public content::WebContentsObserver {
                          .Set("key", keyed ? base::UTF16ToUTF8(accelerator.GetShortcutText()) : std::string()));
       if (ui::MenuModel* submenu = sub ? model.GetSubmenuModelAt(i) : nullptr) {
         submenu->MenuWillShow();
-        Walk(*submenu, row, own, entries);
+        Walk(*submenu, row, entries);
       }
     }
   }
 
-  std::unique_ptr<RenderViewContextMenuBase> menu_;
+  MenuSource source_;
   const int window_;
   std::vector<Item> items_;
+  base::ScopedObservation<views::View, views::ViewObserver> host_{this};
 };
 
-// Shows `menu`, a right-click's in `contents` (`own`: wubble's UI), as `host`'s menu: the store opens it
-// (Action::ChromeMenu) at the click, in the window (TOP's page). The window's menu before it is closed unanswered.
-void Show(WubbleHostView& host,
-          content::WebContents* contents,
-          std::unique_ptr<RenderViewContextMenuBase> menu,
-          bool own) {
-  const content::ContextMenuParams& params = menu->params();
+}  // namespace
+
+void ShowMenu(WubbleHostView& host, gfx::Point at, MenuSource source, content::WebContents* page) {
   BrowserWindowInterface* browser = host.browser();
-  // wubble's own UI: a field's menu, and nothing elsewhere
-  if (!browser || (own && !params.is_editable)) {
+  if (!browser || !source.model) {
     return;
   }
-  gfx::Point at = gfx::Point(params.x, params.y) + contents->GetContainerBounds().OffsetFromOrigin();
-  views::View::ConvertPointFromScreen(&host, &at);
-  auto shown = std::make_unique<ChromeMenu>(contents, std::move(menu), host.window());
-  base::ListValue entries = shown->Entries(own);
+  auto shown = std::make_unique<ChromeMenu>(host, page, std::move(source));
+  base::ListValue entries = shown->Entries();
   auto& menus = ChromeMenu::Menus();
   if (auto before = menus.find(host.window()); before != menus.end()) {
     menus.extract(before).mapped().menu->Close(std::nullopt);
@@ -263,11 +268,10 @@ void Show(WubbleHostView& host,
                     .Set("entries", std::move(entries)));
 }
 
-}  // namespace
-
 void StartMenus() {
   // A right-click's menu in BOTTOM or TOP (wubble's UI), or in a tab of a window wubble draws (a page, or one of
-  // wubble's pages): wubble shows it. Anywhere else (a window it does not draw, an extension's popup) it is Chrome's.
+  // wubble's pages): wubble shows it, at the click. Anywhere else (a window it does not draw, an extension's popup) it
+  // is Chrome's.
   g_wubble_context_menu = [](content::WebContents* contents, std::unique_ptr<RenderViewContextMenuBase> menu)
       -> std::unique_ptr<RenderViewContextMenuBase> {
     WubbleHostView* shell = WubbleHostView::ForContents(contents);
@@ -276,7 +280,33 @@ void StartMenus() {
       return menu;
     }
     const bool own = shell || IsWubblePage(contents->GetPrimaryMainFrame()->GetLastCommittedURL());
-    Show(*host, contents, std::move(menu), own);
+    const content::ContextMenuParams& params = menu->params();
+    // wubble's own UI: a field's menu, and nothing elsewhere
+    if (own && !params.is_editable) {
+      return nullptr;
+    }
+    gfx::Point at = gfx::Point(params.x, params.y) + contents->GetContainerBounds().OffsetFromOrigin();
+    views::View::ConvertPointFromScreen(host, &at);
+    // the menu's own model: Chrome's delegate calls need it mutable, as Chrome's menu runner has it
+    ui::SimpleMenuModel& root = const_cast<ui::SimpleMenuModel&>(menu->menu_model());
+    ShowMenu(*host, at,
+             {.model = root.AsWeakPtr(),
+              .only = own ? base::span<const int>(kFieldCommands) : base::span<const int>(),
+              .keys = own,
+              .focus = base::BindOnce(
+                  [](base::WeakPtr<content::WebContents> page) {
+                    if (page) {
+                      page->Focus();
+                    }
+                  },
+                  contents->GetWeakPtr()),
+              // directly: the model's own MenuWillClose answers in a task, which the menu going would cancel
+              .closed = base::BindOnce(
+                  [](std::unique_ptr<RenderViewContextMenuBase> menu, ui::SimpleMenuModel* root) {
+                    menu->MenuClosed(root);
+                  },
+                  std::move(menu), &root)},
+             contents);
     return nullptr;
   };
 }

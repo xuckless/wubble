@@ -10,16 +10,50 @@
 // wubble's own UI (BOTTOM, TOP, a little window's bar, wubble's pages in tabs) never shows Chrome's page menu: an
 // editable field there has the menu with Cut, Copy, Paste and Select All (0.6.6's field menu), with their keys, and
 // anywhere else a right-click shows nothing (the tab rows and folders have their own menus, which the shell opens).
+//
+// The same path shows any other of Chrome's menu models there (ShowMenu).
 
 #ifndef WUBBLE_MENUS_H_
 #define WUBBLE_MENUS_H_
 
+#include "base/containers/span.h"
+#include "base/functional/callback.h"
+#include "base/memory/weak_ptr.h"
 #include "base/values.h"
+#include "ui/gfx/geometry/point.h"
+
+namespace content {
+class WebContents;
+}  // namespace content
+
+namespace ui {
+class MenuModel;
+}  // namespace ui
 
 namespace wubble {
 
+class WubbleHostView;
+
 // Installs the context-menu hook; from wubble::Start.
 void StartMenus();
+
+// A menu for the store to show: Chrome's model of it, and what its owner does around a pick.
+struct MenuSource {
+  base::WeakPtr<ui::MenuModel> model;
+  // Only these of the model's commands (wubble's UI: a field's), or all.
+  base::span<const int> only;
+  // Each row with its key (a field's menu, wubble's own); a page's has none, as 0.6.6's had none.
+  bool keys = false;
+  // Before a pick runs, or null: the focus back where the menu was opened (TOP took it).
+  base::OnceClosure focus;
+  // Once, as the menu goes, picked or not, or null: Chrome's "menu closed". It may own the model, which lives till then.
+  base::OnceClosure closed;
+};
+
+// Shows `source` as `host`'s menu out of `at` (the host's DIPs): the store opens it (Action::ChromeMenu) and its pick
+// comes back as Effect::ChromeMenuDone. The window's menu before it closes unanswered. `page`: the page it is of, which
+// it goes with (it goes with the window in any case).
+void ShowMenu(WubbleHostView& host, gfx::Point at, MenuSource source, content::WebContents* page = nullptr);
 
 // Effect::ChromeMenuDone {window, menu, item}: runs `item` of the window's Chrome menu `menu` (none: nothing), and
 // closes it. A menu another one replaced is gone already, and its answer does nothing.
