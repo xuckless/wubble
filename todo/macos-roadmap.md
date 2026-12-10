@@ -78,6 +78,10 @@ The Preact shell, the store (`wubble-core`), the agent relay (`wubble-mcp`, alre
   use `--use-mock-keychain`, which also keeps the owner's Keychain untouched. The shell logs WebGL
   `GL_INVALID_FRAMEBUFFER_OPERATION` (zero-size attachment) ~26 times at start `[m]`. Disk: build tree 33 GB, cache
   3.9 GB; pixlbot's abandoned tree 14 GB `[m]`.
+  **Rebase to Helium 0.23.1.1 in place** (same Chromium): `build-macos.py --rebase-in-place` (side tree from the cached
+  tarball, steps 1–3 there, `rsync -r -c` of the changed files into src, side tree removed) took ~9 min; the incremental
+  build after it 8,522 steps in 52 min, the bindings generators untouched; it launches and draws as before `[m]`.
+  Seen on launch: the start page's hint says "Ctrl L" on macOS (the shell's key text is Linux's: M1, Keys).
 
 ## M1: usable every day (~4–6 h `[g]`: one coding wave, 1–2 builds, two check runs)
 
