@@ -56,6 +56,8 @@ interface Saved {
   /** Boosts apply (boosting.rs); SponsorBlock (sponsor.rs Config: only `enabled` is the page's) */
   boosting: boolean; sponsor: { enabled: boolean };
   pagetools: PageToolPrefs;
+  /** media/downloader.rs MediaPrefs */
+  media: { enabled: boolean; youtube: boolean; quality: string; save_dir: string; ask_each_time: boolean; concurrency: number; min_bytes: number };
 }
 type ArchiveAfter = 'off' | '12h' | '24h' | '7d' | '30d';
 interface SettingsState extends Partial<Saved> {
@@ -63,6 +65,8 @@ interface SettingsState extends Partial<Saved> {
   extensions?: Installed; autoPip?: boolean;
   /** what SponsorBlock's data licence asks to be shown beside its setting (sponsor.rs ATTRIBUTION) */
   sponsorAttribution?: string;
+  /** media.quality's choices (media/select.rs QUALITY_WORDS) */
+  qualities?: string[];
 }
 /** The installed extensions (//wubble/extensions.cc InstalledExtensions::Status): `permissions` are Chrome's warnings,
  *  `locked` a policy keeps it as it is; `notice` how the last install from here went. */
@@ -138,6 +142,7 @@ const WRITE = {
   boosting: (s: Saved) => ({ type: 'SetBoosting', on: s.boosting }),
   sponsor: (s: Saved) => ({ type: 'SetSponsor', on: s.sponsor.enabled }),
   pagetools: (s: Saved) => ({ type: 'SetPageTools', pagetools: s.pagetools }),
+  media: (s: Saved) => ({ type: 'SetMedia', media: s.media }),
 };
 type Part = keyof typeof WRITE;
 /** Each setting: the part it is in, how to read it and how to change it. */
@@ -154,8 +159,16 @@ const SETTINGS = {
   sponsor: { part: 'sponsor', get: (s: Saved) => s.sponsor.enabled, put: (s: Saved, v: boolean) => ({ ...s, sponsor: { ...s.sponsor, enabled: v } }) },
   pageTheme: { part: 'pagetools', get: (s: Saved) => s.pagetools.theme, put: (s: Saved, v: PageToolPrefs['theme']) => ({ ...s, pagetools: { ...s.pagetools, theme: v } }) },
   shotOutput: { part: 'pagetools', get: (s: Saved) => s.pagetools.shot, put: (s: Saved, v: PageToolPrefs['shot']) => ({ ...s, pagetools: { ...s.pagetools, shot: v } }) },
+  mediaOn: { part: 'media', get: (s: Saved) => s.media.enabled, put: (s: Saved, v: boolean) => ({ ...s, media: { ...s.media, enabled: v } }) },
+  youtube: { part: 'media', get: (s: Saved) => s.media.youtube, put: (s: Saved, v: boolean) => ({ ...s, media: { ...s.media, youtube: v } }) },
+  quality: { part: 'media', get: (s: Saved) => s.media.quality, put: (s: Saved, v: string) => ({ ...s, media: { ...s.media, quality: v } }) },
+  askQuality: { part: 'media', get: (s: Saved) => s.media.ask_each_time, put: (s: Saved, v: boolean) => ({ ...s, media: { ...s.media, ask_each_time: v } }) },
+  saveDir: { part: 'media', get: (s: Saved) => s.media.save_dir, put: (s: Saved, v: string) => ({ ...s, media: { ...s.media, save_dir: v } }) },
+  minBytes: { part: 'media', get: (s: Saved) => s.media.min_bytes, put: (s: Saved, v: number) => ({ ...s, media: { ...s.media, min_bytes: v } }) },
 } as const satisfies Record<string, { part: Part; get(s: Saved): unknown; put(s: Saved, v: never): Saved }>;
 type Key = keyof typeof SETTINGS;
+/** The sizes offered for media.min_bytes (0.6.6: 64 KB by default). */
+const MIN_BYTES = [{ id: '0', label: 'Off' }, { id: '65536', label: '64 KB' }, { id: '1048576', label: '1 MB' }, { id: '10485760', label: '10 MB' }];
 
 type SecId = 'general' | 'import' | 'appearance' | 'tabs' | 'extensions' | 'privacy' | 'agents' | 'downloads' | 'shortcuts' | 'about';
 const SECTIONS: { id: SecId; title: string; icon: string }[] = [
@@ -230,6 +243,14 @@ const ROWS: RowDef[] = [
   { id: 'downloads', sec: 'downloads', title: 'Where files go', note: 'The folder, and whether to ask each time.', href: 'chrome://settings/downloads', find: 'folder location directory save ask' },
   { id: 'shotOutput', sec: 'downloads', key: 'shotOutput', title: 'Screenshots', note: 'Where a screenshot goes: the Downloads folder, the clipboard, or both.', find: 'screenshot capture image png clipboard copy save' },
   { id: 'history', sec: 'downloads', title: 'Your downloads', href: 'chrome://downloads', find: 'files list' },
+  // Ported from wubble 0.6.6's media settings (crates/wubble-core/src/settings.rs MEDIA_*, their labels): the video
+  // controls' save button and its menu (media/downloader.rs).
+  { id: 'mediaOn', sec: 'downloads', group: 'Saving videos', key: 'mediaOn', kind: 'toggle', title: 'Offer to save videos and audio', note: 'The video controls get a save button for the streams a page plays.', find: 'media video audio save download stream hls dash' },
+  { id: 'askQuality', sec: 'downloads', group: 'Saving videos', key: 'askQuality', kind: 'toggle', title: 'Ask which quality each time', note: 'Off, the save button saves the quality below at once.', find: 'media video quality menu' },
+  { id: 'quality', sec: 'downloads', group: 'Saving videos', key: 'quality', title: 'Video quality', find: 'media video resolution 1080p 720p 480p best smallest' },
+  { id: 'saveDir', sec: 'downloads', group: 'Saving videos', key: 'saveDir', title: 'Save videos to', note: 'Empty: the downloads folder.', find: 'media video folder location directory' },
+  { id: 'minBytes', sec: 'downloads', group: 'Saving videos', key: 'minBytes', title: 'Skip files smaller than', note: 'Sounds and pings a page plays are not offered.', find: 'media audio small size minimum' },
+  { id: 'youtube', sec: 'downloads', group: 'Saving videos', key: 'youtube', kind: 'toggle', title: 'Look up YouTube video formats (asks YouTube)', note: 'A request Wubble makes itself, to YouTube’s player, for a YouTube page’s formats.', find: 'media youtube video formats lookup' },
 
   ...([['Command bar', 'Ctrl L  Ctrl K'], ['New tab', 'Ctrl T'], ['Close tab', 'Ctrl W'], ['Reopen closed tab', 'Ctrl Shift T'], ['Next and previous tab', 'Ctrl Tab  Ctrl Shift Tab'], ['Go to tab', 'Ctrl 1 … 9'], ['Peek at a link', 'Shift Click'], ['Back and forward', 'Alt ←  Alt →'], ['Reload', 'Ctrl R'], ['Link hints', 'Alt F'], ['Reader mode', 'Ctrl Alt R'], ['Screenshot of a region', 'Ctrl Shift S']] as const)
     .map(([t, k]): RowDef => ({ id: `kbd-${t}`, sec: 'shortcuts', title: t, find: `keyboard shortcut ${k}` })),
@@ -458,8 +479,8 @@ function ExtensionsCard({ installed, q }: { installed: Installed; q: string }) {
 export function SettingsPage() {
   const scroll = useContext(ScrollCtx);
   const st = page.value;
-  const cur: Saved | undefined = st.sidebar && st.sleep && st.appearance && st.agents && st.archive && st.boosting !== undefined && st.sponsor && st.pagetools
-    ? { sidebar: st.sidebar, sleep: st.sleep, appearance: st.appearance, agents: st.agents, archive: st.archive, boosting: st.boosting, sponsor: st.sponsor, pagetools: st.pagetools } : undefined;
+  const cur: Saved | undefined = st.sidebar && st.sleep && st.appearance && st.agents && st.archive && st.boosting !== undefined && st.sponsor && st.pagetools && st.media
+    ? { sidebar: st.sidebar, sleep: st.sleep, appearance: st.appearance, agents: st.agents, archive: st.archive, boosting: st.boosting, sponsor: st.sponsor, pagetools: st.pagetools, media: st.media } : undefined;
   const [q, setQ] = useState('');
   const [active, setActive] = useState<SecId>('general');
   const [focused, setFocused] = useState(false);
@@ -579,7 +600,7 @@ export function SettingsPage() {
     }
     if (r.href) return { ctl: <a class="tp-btn wb-press" href={r.href}><span class="tp-btn-body wb-thin wb-film">Open</span></a> };
     if (r.kind === 'toggle') {
-      const k = r.key as 'breathe' | 'calm' | 'boosting' | 'sponsor', on = !!value(k);
+      const k = r.key as 'breathe' | 'calm' | 'boosting' | 'sponsor' | 'mediaOn' | 'askQuality' | 'youtube', on = !!value(k);
       // SponsorBlock's data asks for its attribution beside the setting
       const note = k === 'sponsor' && st.sponsorAttribution ? `${r.note} ${st.sponsorAttribution}.` : undefined;
       return { ctl: <Toggle size="sm" on={on} onChange={v => set(k, v)} label={r.title} />, flip: () => set(k, !on), note };
@@ -588,6 +609,12 @@ export function SettingsPage() {
     switch (r.id) {
       case 'pageTheme': return { ctl: cur && seg(r.id, r.title, [{ id: 'auto', label: 'Auto' }, { id: 'dark', label: 'Dark' }, { id: 'light', label: 'Light' }], cur.pagetools.theme, x => set('pageTheme', x as PageToolPrefs['theme'])) };
       case 'shotOutput': return { ctl: cur && seg(r.id, r.title, [{ id: 'both', label: 'Both' }, { id: 'file', label: 'Downloads' }, { id: 'clipboard', label: 'Clipboard' }], cur.pagetools.shot, x => set('shotOutput', x as PageToolPrefs['shot'])) };
+      case 'quality': return { ctl: cur && seg(r.id, r.title, (st.qualities ?? []).map(id => ({ id, label: id[0].toUpperCase() + id.slice(1) })), cur.media.quality, x => set('quality', x)) };
+      case 'minBytes': return { ctl: cur && seg(r.id, r.title, MIN_BYTES, String(cur.media.min_bytes), x => set('minBytes', Number(x))) };
+      case 'saveDir': return { ctl: cur && <label class="st-search wb-thin wb-film">
+        <input type="text" value={cur.media.save_dir} placeholder="Downloads" aria-label={r.title} spellcheck={false}
+          onChange={e => set('saveDir', e.currentTarget.value)} />
+      </label> };
       case 'sidebar': return { ctl: cur && seg(r.id, r.title, [{ id: 'Extended', label: 'Full' }, { id: 'Rail', label: 'Icons' }, { id: 'Hidden', label: 'Hidden' }], cur.sidebar.mode, x => set('sidebar', x as Saved['sidebar']['mode'])) };
       case 'touch': return { ctl: cur && seg(r.id, r.title, [{ id: 'Auto', label: 'Auto' }, { id: 'Touch', label: 'Always' }, { id: 'Mouse', label: 'Never' }], cur.appearance.touch, x => set('touch', x as Saved['appearance']['touch'])) };
       case 'freeze': case 'discard': {
