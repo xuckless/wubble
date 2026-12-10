@@ -28,6 +28,7 @@
 #include "chrome/browser/sessions/session_service.h"
 #include "chrome/browser/sessions/session_service_factory.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
+#include "chrome/browser/ui/incognito_allowed_url.h"
 #include "chrome/browser/ui/navigator/browser_navigator.h"
 #include "chrome/browser/ui/navigator/browser_navigator_params.h"
 #include "chrome/browser/ui/tabs/tab_enums.h"
@@ -367,6 +368,15 @@ const Store::EffectRow Store::kEffects[] = {
        tabs::TabInterface* tab = TabOf(store.profile_, effect);
        const auto url = UrlOf(effect);
        if (!tab || !url) {
+         return;
+       }
+       // A page a private window never shows (wubble's Settings and list pages: g_wubble_normal_page; Chrome's own
+       // Settings and History) goes through Chrome's navigator, which opens it in a normal window, as a new tab's
+       // does (OpenTab); the private tab keeps its page.
+       if (store.profile_->IsOffTheRecord() && !IsURLAllowedInIncognito(url->first)) {
+         NavigateParams elsewhere(tab->GetBrowserWindowInterface(), url->first, url->second);
+         elsewhere.disposition = WindowOpenDisposition::kNewForegroundTab;
+         Navigate(&elsewhere);
          return;
        }
        content::NavigationController::LoadURLParams params(url->first);

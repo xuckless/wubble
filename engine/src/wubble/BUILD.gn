@@ -221,6 +221,7 @@ source_set("wubble") {
     "//chrome/browser/profiles:profile",
     "//chrome/browser/resource_coordinator:mojo_bindings",
     "//chrome/browser/task_manager",
+    "//chrome/browser/ui:incognito_allowed_url",
     "//chrome/browser/ui:recently_audible_helper",
     "//chrome/browser/ui/browser_window",
     "//chrome/browser/ui/select_file_policy",

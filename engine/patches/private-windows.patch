@@ -4,7 +4,7 @@ each unset under --wubble-stock (stock Chrome):
   the incognito new tab page; g_wubble_private_new_tab gives a private window wubble draws its start page instead.
 - IsHostAllowedInIncognito: wubble's pages on the profile's own data (Settings, History, Bookmarks and the other list
   pages) are, as Chrome's own Settings and History, opened in a normal window (g_wubble_normal_page), never served off
-  the record.
+  the record. Its source_set gains the deps of what //wubble/hooks.h includes.
 - GetWindowTitleFromWebContents: the window's title says it is private (g_wubble_title_mark), as 0.6.6's
   "wubble (Private)"; Chrome on Linux marks an incognito window only by its frame, which wubble does not draw.
 Part of wubble, GPL-3.0-only.
@@ -33,6 +33,20 @@ Part of wubble, GPL-3.0-only.
     if (!base::CommandLine::ForCurrentProcess()->HasSwitch("custom-ntp"))
      return false;
    }
+--- a/chrome/browser/ui/BUILD.gn
++++ b/chrome/browser/ui/BUILD.gn
+@@ -1038,6 +1038,11 @@
+     "//components/password_manager/content/common",
+     "//components/signin/public/base",
+     "//url",
++
++    # wubble: what //wubble/hooks.h includes (g_wubble_normal_page)
++    "//content/public/browser",
++    "//ui/gfx/geometry",
++    "//ui/views",
+   ]
+   if (is_chromeos) {
+     deps += [ "//ash/constants" ]
 --- a/chrome/browser/ui/incognito_allowed_url.cc
 +++ b/chrome/browser/ui/incognito_allowed_url.cc
 @@ -13,11 +13,14 @@
