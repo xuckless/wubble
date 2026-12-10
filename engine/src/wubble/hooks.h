@@ -11,6 +11,7 @@
 #define WUBBLE_HOOKS_H_
 
 #include <map>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
@@ -23,6 +24,7 @@
 
 class BrowserView;
 class BrowserWindowInterface;
+class RenderViewContextMenuBase;
 class GURL;
 class Profile;
 struct StartupTab;
@@ -162,5 +164,13 @@ extern void (*g_wubble_media_factory)(content::BrowserContext* browser_context,
 // page. Called for every cursor a page asks for: it allocates nothing for those it lets by. Defined in
 // content/browser/renderer_host/render_widget_host_view_aura.cc.
 extern bool (*g_wubble_cursor)(content::WebContents* contents, const ui::Cursor& cursor);
+
+// Context menus (engine/patches/context-menu.patch). Chrome built `menu` (its whole model: extensions' items, spellcheck,
+// Inspect) for a right-click in `contents`, its page or wubble's own UI: //wubble takes it to show as its own menu (null
+// back), or hands it back for Chrome's Views menu. Defined in
+// chrome/browser/ui/views/tab_contents/chrome_web_contents_view_delegate_views.cc.
+extern std::unique_ptr<RenderViewContextMenuBase> (*g_wubble_context_menu)(
+    content::WebContents* contents,
+    std::unique_ptr<RenderViewContextMenuBase> menu);
 
 #endif  // WUBBLE_HOOKS_H_

@@ -1,0 +1,32 @@
+Chrome's context menus drawn by wubble, as 0.6.6 drew the page's: in a window wubble draws, a right-click's menu
+(RenderViewContextMenuViews, built as usual: extensions' items, spellcheck, Inspect) goes to g_wubble_context_menu
+(//wubble/hooks.h) instead of Chrome's Views menu. //wubble keeps it, shows its model as the shell's menu, runs the pick
+through the model and closes it; it hands back a menu it does not take (a window it does not draw), which Chrome shows.
+The one place every WebContents' menu passes, the shell's own (BOTTOM, TOP) and wubble's pages included, after Chrome
+has read the clipboard for Paste. Unset (--wubble-stock) is stock.
+--- a/chrome/browser/ui/views/tab_contents/chrome_web_contents_view_delegate_views.cc
++++ b/chrome/browser/ui/views/tab_contents/chrome_web_contents_view_delegate_views.cc
+@@ -29,6 +29,11 @@
+ #include "ui/base/clipboard/clipboard_constants.h"
+ #include "ui/base/data_transfer_policy/data_transfer_endpoint.h"
+ #include "ui/views/widget/widget.h"
++#include "wubble/hooks.h"  // nogncheck
++
++std::unique_ptr<RenderViewContextMenuBase> (*g_wubble_context_menu)(
++    content::WebContents* contents,
++    std::unique_ptr<RenderViewContextMenuBase> menu) = nullptr;
+ 
+ ChromeWebContentsViewDelegateViews::ChromeWebContentsViewDelegateViews(
+     content::WebContents* web_contents)
+@@ -95,6 +100,11 @@
+ 
+ void ChromeWebContentsViewDelegateViews::ShowMenu(
+     std::unique_ptr<RenderViewContextMenuBase> menu) {
++  // wubble: a window wubble draws shows the menu as its own, and keeps it
++  // until the menu is answered; Chrome's is left with none to show.
++  if (g_wubble_context_menu && menu) {
++    menu = g_wubble_context_menu(web_contents_, std::move(menu));
++  }
+   context_menu_ = std::move(menu);
+   if (!context_menu_) {
+     return;
