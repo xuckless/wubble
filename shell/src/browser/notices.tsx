@@ -92,16 +92,19 @@ export function useGone(el: RefObject<Element>, closing: boolean, gone: () => vo
 }
 
 /** Says the surface shows, with its panels (none: it takes no pointer), once it renders open: panels once their
- *  entrance has played (it starts them smaller and lower than they stay). */
+ *  entrance has played (it starts them smaller and lower than they stay), and again whenever one's size changes after
+ *  (a window resize rewraps a toast's message). */
 export function usePresent(surface: string, on: boolean, panels: () => Element[], deps: unknown[] = []) {
   useEffect(() => {
     if (!on) return;
     let live = true;
     const send = () => { if (live) request('overlay.open', { surface, panels: panels().map(p => box(p)) }); };
+    const resized = new ResizeObserver(send);
+    const watch = () => { send(); panels().forEach(p => resized.observe(p)); };
     const entrance = panels().flatMap(p => p.getAnimations({ subtree: true }).map(a => a.finished));
-    if (entrance.length) Promise.allSettled(entrance).then(send);
-    else send();
-    return () => { live = false; };
+    if (entrance.length) Promise.allSettled(entrance).then(() => { if (live) watch(); });
+    else watch();
+    return () => { live = false; resized.disconnect(); };
   }, [on, ...deps]);
 }
 export const closed = (surface: string) => () => request('overlay.close', { surface, done: true });
