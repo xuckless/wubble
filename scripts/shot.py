@@ -8,7 +8,8 @@ drive the shell's pages.
 
 Steps, `;`-separated in --do, or one a line in --steps FILE (# comments):
   wait SECONDS | shot NAME (DIR/NAME.png) | key CHORD... (ctrl+k, escape, a; the seat's keyboard;
-  several, space-separated, go in one batch with no gap: `key ctrl+k h e l l o`)
+  several, space-separated, go in one batch with no gap: `key ctrl+k h e l l o`) | pointer X Y (the seat's pointer
+  to the display's pixel X, Y: real input through the compositor, which DevTools' synthetic mouse skips)
   DevTools steps (CMD must have --user-data-dir=P and --remote-debugging-port=0; EXPR may use `req(op, args)`, a
   bridge request answering with the host's reply, in chrome:// pages):
   js EXPR (in BOTTOM, chrome://wubble/; prints the result) | top EXPR (in TOP, overlay.html) | at PREFIX EXPR (in the
@@ -154,6 +155,7 @@ STEPS = {
     "wait": lambda run, arg: time.sleep(float(arg)),
     "shot": lambda run, arg: run.seat.shot(run.out / f"{arg}.png"),
     "key": lambda run, arg: run.seat.key(arg),
+    "pointer": lambda run, arg: run.seat.send(("move", -10000, -10000), ("move", *arg.split())),
     "js": lambda run, arg: run.show("js", run.js(BOTTOM, arg)),
     "top": lambda run, arg: run.show("top", run.js(TOP, arg)),
     "at": at,
