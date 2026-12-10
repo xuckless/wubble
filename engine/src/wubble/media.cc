@@ -27,6 +27,7 @@
 #include "base/task/bind_post_task.h"
 #include "base/task/sequenced_task_runner.h"
 #include "base/task/thread_pool.h"
+#include "brave/components/containers/content/browser/storage_partition_utils.h"
 #include "chrome/browser/download/download_prefs.h"
 #include "chrome/browser/platform_util.h"
 #include "chrome/browser/profiles/profile.h"
@@ -160,8 +161,8 @@ struct Source {
 };
 
 // The tab a response is for (-1: none): the frame's, or for a service worker the tab detect::worker_tab picks among
-// the store's tabs. Containers are off (every tab is in the default partition, store.cc OpenTab), so every tab and the
-// worker are in the default container.
+// the store's tabs, each in its container. The hook does not say a worker's partition: it is taken for the default
+// one, so a container's service worker finds no tab.
 int TabFor(Profile* profile, const Source& source) {
   if (!source.worker) {
     content::RenderFrameHost* frame = content::RenderFrameHost::FromID(source.frame);
@@ -182,7 +183,7 @@ int TabFor(Profile* profile, const Source& source) {
     const base::TimeDelta active = contents->GetLastActiveTime() - base::Time::UnixEpoch();
     live.Append(base::DictValue()
                     .Set("tab", handle)
-                    .Set("container", "")
+                    .Set("container", containers::GetContainerIdForWebContents(contents))
                     .Set("origin", contents->GetPrimaryMainFrame()->GetLastCommittedOrigin().Serialize())
                     .Set("last_active_ms", static_cast<double>(active.InMilliseconds())));
   }

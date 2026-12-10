@@ -212,12 +212,9 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
                     let agent = agent.then(|| agent_space(state));
                     let saved = &state.saved;
                     // Only a tab without an opener is routed (Arc's Air Traffic Control).
-                    let routed = saved
-                        .routes
-                        .iter()
-                        .filter(|_| opener.is_none() && agent.is_none())
-                        .find(|r| r.matches(&page.url) && saved.space(r.space).is_some())
-                        .map(|r| r.space);
+                    let routed = (opener.is_none() && agent.is_none())
+                        .then(|| saved.route(&page.url))
+                        .flatten();
                     let opener_row = match opener {
                         Some(Holder::Row(r)) => Some(r),
                         _ => None,
@@ -898,6 +895,17 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
         }
         Action::OpenLittleWindow { window, url } => {
             let space = *state.session.windows.get(&window)?;
+            // A link from another app that a route claims opens in its space, at the top, shown
+            // in the window (Arc's Air Traffic Control: links from other apps skip Little Arc).
+            if let Some(routed) = state.saved.route(&url) {
+                let page = Page {
+                    url,
+                    title: String::new(),
+                };
+                let row = add_row(state, routed, 0, page)?;
+                activate(state, window, row, fx);
+                return Some(());
+            }
             let container = state.saved.space(space)?.container.clone();
             let (holder, auto) = (Holder::LittleWindow, Transition::Auto);
             open(state, window, holder, url, container, true, auto, fx);
@@ -1229,7 +1237,12 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
         | Action::SponsorFound { .. }
         | Action::SponsorSkipped { .. }
         | Action::SponsorUndo { .. } => boosting::apply(state, action, fx)?,
-        Action::SetRoutes { routes } => state.saved.routes = routes,
+        Action::SetRoutes { mut routes } => {
+            // What could never match stays out: a blank pattern, a space that is gone.
+            let saved = &state.saved;
+            routes.retain(|r| !r.pattern.trim().is_empty() && saved.space(r.space).is_some());
+            state.saved.routes = routes;
+        }
         Action::Import { source, at, arc } => {
             let saved = &mut state.saved;
             saved.imported.insert(source.clone(), at);

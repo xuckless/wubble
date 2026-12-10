@@ -119,3 +119,6 @@
 .st-chip svg { opacity: .6; }
 .st-chip:hover svg { opacity: 1; }
 .st-site-field { width: 12em; }
+/* the new route: its site, how it matches and its Space take the row's whole width under its title, wrapping when narrow */
+.st-row-ctl:has(.st-route) { flex: 1 1 100%; flex-wrap: wrap; }
+.st-route { flex: 1 1 160px; }

@@ -77,9 +77,17 @@ interface SettingsState extends Partial<Saved> {
   sponsorAttribution?: string;
   /** media.quality's choices (media/select.rs QUALITY_WORDS) */
   qualities?: string[];
-  /** every Space, for Settings > Spaces (//wubble/pages.cc SettingsState) */
-  spaces?: Editable[];
+  /** every Space (//wubble/pages.cc SettingsState): Settings > Spaces edits it, a route opens in it, it keeps its tabs in
+   *  its container */
+  spaces?: (Editable & { container: string })[];
+  /** the store's routes (routing.rs Route), and the containers a Space may keep its tabs in (none while Helium's
+   *  containers flag is off) */
+  routes?: Route[]; containers?: { id: string; name: string }[];
 }
+/** A site's links open in a Space: the address contains `pattern`, or is it (scheme, www. and a last / aside). */
+interface Route { pattern: string; matching: Matching; space: number }
+type Matching = 'Contains' | 'EqualTo';
+const MATCHING: { id: Matching; label: string }[] = [{ id: 'Contains', label: 'Contains' }, { id: 'EqualTo', label: 'Is' }];
 /** The installed extensions (//wubble/extensions.cc InstalledExtensions::Status): `permissions` are Chrome's warnings,
  *  `locked` a policy keeps it as it is; `notice` how the last install from here went. */
 interface Installed {
@@ -236,6 +244,11 @@ const ROWS: RowDef[] = [
   { id: 'default', sec: 'general', title: 'Default browser', href: 'chrome://settings/defaultBrowser', find: 'make default' },
   { id: 'autoscroll', sec: 'general', title: 'Scroll by middle-click and drag', note: 'Middle-click a page and move the pointer: it scrolls on its own until you click or press a key. Links and text fields keep their middle-click. Chromium’s flag page turns it off, and asks for a restart.', href: 'chrome://flags/#middle-click-autoscroll', find: 'middle click autoscroll scroll wheel button pan' },
   { id: 'chrome', sec: 'general', title: 'Everything else', note: 'Chromium’s own settings.', href: 'chrome://settings', find: 'chrome chromium advanced' },
+  // wubble 0.6.6's "Open sites in a Space or container" (settings.rs ROUTING_RULES) on the store's routes (Arc's Air
+  // Traffic Control, routing.rs): a row per rule, then a new one; the container is the Space's (Brave's containers,
+  // Helium's flag).
+  { id: 'routes', sec: 'general', group: 'Sites and Spaces', title: 'Open sites in a Space', note: 'A link from another app, or a tab a page or an extension opens on its own, opens in the Space of the first rule its address matches. Links you open from a page stay beside it.', find: 'routing route rules air traffic control site space link open' },
+  { id: 'containers', sec: 'general', group: 'Sites and Spaces', title: 'Containers', find: 'container partition cookies site data separate identity accounts' },
 
   { id: 'import-found', sec: 'import', title: 'From this computer', note: 'Browsers wubble found here. It looks when this section first comes into view, reading only which profiles each has; nothing is imported until you choose, and nothing leaves this computer.', find: 'import migrate arc chrome chromium brave vivaldi edge opera helium firefox zen bookmarks history passwords spaces' },
   { id: 'import-pick', sec: 'import', title: 'From a file or folder', note: 'Arc’s StorableSidebar.json or its whole folder copied from a Mac or PC, a browser’s profile folder, or a bookmarks .html file.', find: 'import migrate arc storablesidebar json folder profile mac windows html bookmarks file' },
@@ -334,8 +347,8 @@ watch<SettingsState>('page.state', 'state', next => {
   RM.on = appearance.calm || reducedMotion();
 });
 /** Writes the parts that `keys` are in, as `s` has them. */
-const save = (s: Saved, keys: Key[]) =>
-  [...new Set(keys.map(k => SETTINGS[k].part))].forEach(part => request('settings.dispatch', { action: WRITE[part](s) }));
+const dispatch = (action: object) => request('settings.dispatch', { action }).catch(() => {});
+const save = (s: Saved, keys: Key[]) => [...new Set(keys.map(k => SETTINGS[k].part))].forEach(part => dispatch(WRITE[part](s)));
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 /** A section's rows, in runs that share a group (the first run usually has none). */
@@ -701,12 +714,38 @@ export function SettingsPage() {
   // each agent app found here: a row under Agent apps (0.6.6's, for an app wubble does not write)
   const apps = (mcp?.apps ?? []).filter(a => a.found);
   const appRows: RowDef[] = apps.map(a => ({ id: `mcp-app-${a.id}`, sec: 'agents', title: a.name, note: `${a.file}: copy the entry into it.`, find: 'mcp agent app' }));
+  // the routes, a row each, then the new rule; with containers on, a row per Space for its container
+  const routes = st.routes ?? [], spaceList = st.spaces ?? [];
+  const [draft, setDraft] = useState<Route>({ pattern: '', matching: 'Contains', space: 0 });
+  const draftSpace = spaceList.some(x => x.id === draft.space) ? draft.space : spaceList[0]?.id;
+  const spaceName = (id: number) => spaceList.find(x => x.id === id)?.name ?? '';
+  const sites = { sec: 'general', group: 'Sites and Spaces' } as const;
+  const routeRows: RowDef[] = [
+    ...routes.map((x, i): RowDef => ({ ...sites, id: `route-${i}`, title: x.pattern, find: `route rule ${spaceName(x.space)}` })),
+    { ...sites, id: 'route-new', title: 'New rule', find: 'route rule add' },
+  ];
+  const containerRows: RowDef[] = st.containers ? spaceList.map(x => ({ ...sites, id: `container-${x.id}`, title: x.name, find: 'container space' })) : [];
+  const more: Record<string, RowDef[]> = { 'mcp-apps': appRows, routes: routeRows, containers: containerRows };
   const control = (r: RowDef): { lead?: ComponentChildren; ctl?: ComponentChildren; flip?: () => void; note?: string } => {
     if (r.id === 'mcp') {
       const on = !!value('mcp');
       return { ctl: <Toggle size="sm" on={on} onChange={v => set('mcp', v)} label={r.title} />, flip: () => set('mcp', !on), note: mcp?.status };
     }
     if (r.id.startsWith('mcp-app-')) return { ctl: copyButton(command.length ? entryOf(command) : '', true) };
+    if (r.id.startsWith('route-') && r.id !== 'route-new') {
+      const i = Number(r.id.slice('route-'.length)), x = routes[i];
+      return {
+        note: `${MATCHING.find(m => m.id === x.matching)?.label} · opens in ${spaceName(x.space)}`,
+        ctl: <button class="tp-btn wb-press" aria-label={`Remove the rule for ${x.pattern}`} onClick={() => dispatch({ type: 'SetRoutes', routes: routes.filter((_, j) => j !== i) })}>
+          <span class="tp-btn-body ghost">Remove</span>
+        </button>,
+      };
+    }
+    if (r.id.startsWith('container-')) {
+      const x = spaceList.find(y => `container-${y.id}` === r.id)!;
+      const items = [{ id: '', label: 'None' }, ...(st.containers ?? []).map(c => ({ id: c.id, label: c.name }))];
+      return { ctl: seg(r.id, `${x.name}’s container`, items, x.container, container => dispatch({ type: 'SetSpaceContainer', space: x.id, container })) };
+    }
     if (r.id === 'autopip') {
       // Chrome's setting, not the store's: the page reads it again once changed
       const on = !!st.autoPip, flip = () => request('pip.auto', { on: !on }).then(() => request<SettingsState>('page.state')).then(next => { page.value = next; }).catch(() => {});
@@ -742,6 +781,27 @@ export function SettingsPage() {
         return { ctl: cur && seg(r.id, r.title, DELAYS[k], delayId(SETTINGS[k].get(cur)), x => set(k, delayOf(x))) };
       }
       case 'archive': return { ctl: cur && seg(r.id, r.title, ARCHIVE, cur.archive.after, x => set('archive', x as ArchiveAfter)) };
+      case 'route-new': {
+        const pattern = draft.pattern.trim();
+        const add = () => {
+          if (!pattern || draftSpace === undefined) return;
+          dispatch({ type: 'SetRoutes', routes: [...routes, { ...draft, pattern, space: draftSpace }] });
+          setDraft({ ...draft, pattern: '' });
+        };
+        return { ctl: <>
+          <label class="st-search st-route wb-thin wb-film">
+            <input type="text" value={draft.pattern} placeholder="github.com" aria-label="Site" spellcheck={false}
+              onInput={e => setDraft({ ...draft, pattern: e.currentTarget.value })} onKeyDown={e => { if (e.key === 'Enter') add(); }} />
+          </label>
+          {seg('route-matching', 'How the address matches', MATCHING, draft.matching, x => setDraft({ ...draft, matching: x as Matching }))}
+          {draftSpace !== undefined && seg('route-space', 'Space', spaceList.map(x => ({ id: String(x.id), label: x.name })), String(draftSpace), x => setDraft({ ...draft, space: Number(x) }))}
+          <button class="tp-btn wb-press" disabled={!pattern || draftSpace === undefined} onClick={add}><span class="tp-btn-body pri">Add</span></button>
+        </> };
+      }
+      case 'containers': return st.containers
+        ? { note: 'Each Space keeps its tabs’ cookies and site data in its container, apart from the others. A tab that moves in loads its page again.' }
+        : { note: 'Keep a Space’s cookies and site data apart from the others’. Chromium’s flag page turns containers on, and asks for a restart.',
+            ctl: <a class="tp-btn wb-press" href="chrome://flags/#helium-containers"><span class="tp-btn-body wb-thin wb-film">Open</span></a> };
       case 'version': return { lead: <span class="st-mark"><Mark size={size.row} /></span>, ctl: st.version && <span class="st-quiet wb-num">Chromium {st.version}</span> };
       case 'import-found': {
         const detecting = st.import?.detection === 'detecting', none = st.import?.detection === 'ready' && !st.import.sources.some(s => !s.picked);
@@ -806,7 +866,7 @@ export function SettingsPage() {
                 {groupsOf(sec.id).map(g => <Fold key={g.name} open={g.rows.some(r => matches(r, q))}>
                   {g.name && <h3 class="st-group"><Hl text={g.name} q={q} /></h3>}
                   <div class="st-card">
-                    {g.rows.flatMap(r => r.id === 'mcp-apps' ? [r, ...appRows] : [r]).map(r => {
+                    {g.rows.flatMap(r => [r, ...(more[r.id] ?? [])]).map(r => {
                       const c = control(r);
                       return <Row key={r.id} def={r} q={q} onFlip={c.flip} lead={c.lead} note={c.note ?? r.note}>{c.ctl}</Row>;
                     })}

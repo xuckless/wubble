@@ -529,6 +529,19 @@ fn setters_change_one_field_and_persist() {
         }),
         ("routes", A::SetRoutes { routes }, |s| s.routes.len() == 1),
         (
+            "routes that never match stay out",
+            A::SetRoutes {
+                routes: [(" ", S1), ("a", SpaceId(9)), ("b", S1)]
+                    .map(|(pattern, space)| Route {
+                        pattern: pattern.into(),
+                        matching: Match::Contains,
+                        space,
+                    })
+                    .to_vec(),
+            },
+            |s| s.routes.len() == 1 && s.routes[0].pattern == "b",
+        ),
+        (
             "breathe",
             A::SetAppearance {
                 appearance: Appearance {
@@ -2793,6 +2806,52 @@ fn a_split_shows_all_its_panes() {
     let x = add(&mut s, Place::Tabs(S1), "https://x.test/", true);
     let fx = reduce(&mut s, A::Activate { window: W, row: x });
     assert_eq!(fx, [E::ActivateTab { tab: tab(x) }, E::Persist]);
+}
+
+#[test]
+fn links_from_other_apps_follow_routes() {
+    // Arc's Air Traffic Control: a link another app hands over that a route claims opens at the
+    // top of the route's space, in its container, shown in the window; else a little window.
+    // (name, the route's space, url, the space it opens in: None for a little window)
+    let cases = [
+        ("a route claims it", S2, "https://mail.test/inbox", Some(S2)),
+        ("its own space", S1, "https://mail.test/", Some(S1)),
+        ("no route matches", S2, "https://x.test/", None),
+        ("its space is gone", SpaceId(9), "https://mail.test/", None),
+    ];
+    for (name, space, url, want) in cases {
+        let (mut s, [a, ..]) = world();
+        s.saved.space_mut(S2).unwrap().container = work();
+        s.saved.routes = vec![Route {
+            pattern: "mail.test".into(),
+            matching: Match::Contains,
+            space,
+        }];
+        let rows = s.saved.rows.len();
+        let action = A::OpenLittleWindow {
+            window: W,
+            url: url.into(),
+        };
+        let fx = reduce(&mut s, action);
+        let open = match want {
+            Some(space) => {
+                let container = s.saved.space(space).unwrap().container.clone();
+                let row = newest_row(&s);
+                assert_eq!(shown(&s), (space, Some(row)), "{name}: shown");
+                assert_eq!(tabs_of(&s, space)[0], Node::Row(row), "{name}: on top");
+                open_tab(0, url, container, Host::Window, true)
+            }
+            None => {
+                assert_eq!(
+                    (shown(&s), s.saved.rows.len()),
+                    ((S1, Some(a)), rows),
+                    "{name}"
+                );
+                open_tab(0, url, ContainerId::default(), Host::LittleWindow, true)
+            }
+        };
+        assert!(fx.contains(&open), "{name}: {fx:?}");
+    }
 }
 
 #[test]

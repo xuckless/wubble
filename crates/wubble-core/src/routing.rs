@@ -8,7 +8,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::state::SpaceId;
+use crate::state::{Saved, SpaceId};
 
 /// How a rule's pattern is compared with a URL, both lowercased.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -46,6 +46,16 @@ impl Route {
             Match::Contains => url.contains(&pattern),
             Match::EqualTo => bare(&url) == bare(&pattern),
         }
+    }
+}
+
+impl Saved {
+    /// The space of the first route `url` matches whose space is still there.
+    pub fn route(&self, url: &str) -> Option<SpaceId> {
+        let mut routes = self.routes.iter();
+        routes
+            .find(|r| r.matches(url) && self.space(r.space).is_some())
+            .map(|r| r.space)
     }
 }
 

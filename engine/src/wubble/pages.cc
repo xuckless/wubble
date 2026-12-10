@@ -20,6 +20,9 @@
 #include "base/types/expected.h"
 #include "base/types/expected_macros.h"
 #include "base/values.h"
+#include "brave/browser/containers/containers_service_factory.h"
+#include "brave/components/containers/core/browser/containers_service.h"
+#include "brave/components/containers/core/mojom/containers.mojom.h"
 #include "chrome/browser/content_settings/host_content_settings_map_factory.h"
 #include "chrome/browser/history/top_sites_factory.h"
 #include "chrome/browser/profiles/profile.h"
@@ -217,9 +220,10 @@ constexpr Op kStartOps[] = {
 
 // ----- the settings page
 
-// The settings the store owns, as Settings shows them: a row here and in settings.tsx WRITE.
+// The settings the store owns, as Settings shows them: a row here and in settings.tsx WRITE (the routes: its list, which
+// Settings changes rule by rule with SetRoutes).
 constexpr std::string_view kSettings[] = {"sidebar", "sleep", "appearance", "agents", "archive", "boosting", "sponsor", "pagetools", "media",
-                                          "browse", "video"};
+                                          "browse", "video", "routes"};
 
 // The start page's slice (the Space, for the accent; appearance) with {sidebar, sleep}, the same from a new store
 // (`defaults`, what Reset goes back to), Chrome's version (About) and the profile import's status (Import,
@@ -240,26 +244,25 @@ base::Value SettingsState(PageHandler& page) {
     }
   }
   out.Set("defaults", std::move(defaults));
-  // Settings > Spaces: every Space as the list edits it (its id, name, icon, accent and whether an agent made it)
+  // Every Space as Settings shows it: Settings > Spaces edits its name, icon and accent (and keeps an agent's), a route
+  // opens in it, and it keeps its tabs in its container. Only these fields, so a tab's coming and going does not change
+  // the page's slice.
   base::ListValue spaces;
-  if (const base::ListValue* all = saved ? saved->FindList("spaces") : nullptr) {
-    for (const base::Value& space : *all) {
-      const base::DictValue* dict = space.GetIfDict();
-      const base::DictValue* theme = dict ? dict->FindDict("theme") : nullptr;
-      if (!dict) {
-        continue;
-      }
-      base::DictValue row;
-      for (std::string_view key : {"id", "name", "icon", "agent"}) {
-        if (const base::Value* value = dict->Find(key)) {
-          row.Set(key, value->Clone());
-        }
-      }
-      if (const std::string* accent = theme ? theme->FindString("accent") : nullptr) {
-        row.Set("accent", *accent);
-      }
-      spaces.Append(std::move(row));
+  for (const base::Value& space : StoreList(page, "saved.spaces")) {
+    const base::DictValue* dict = space.GetIfDict();
+    if (!dict) {
+      continue;
     }
+    base::DictValue row;
+    for (std::string_view key : {"id", "name", "icon", "agent", "container"}) {
+      if (const base::Value* value = dict->Find(key)) {
+        row.Set(key, value->Clone());
+      }
+    }
+    if (const std::string* accent = dict->FindStringByDottedPath("theme.accent")) {
+      row.Set("accent", *accent);
+    }
+    spaces.Append(std::move(row));
   }
   out.Set("spaces", std::move(spaces));
   out.Set("sponsorAttribution", std::string(core::sponsor_attribution()));
@@ -277,6 +280,15 @@ base::Value SettingsState(PageHandler& page) {
   // Agents (MCP): the status of the store's switch, the relay's command and the agent apps here (agents::Info).
   const std::optional<bool> host = saved ? saved->FindBoolByDottedPath("agents.host") : std::nullopt;
   out.Set("mcp", agents::Info(host.value_or(false)));
+  // The containers a Space may keep its tabs in (Brave's, as Helium ships them): none while Helium's flag
+  // "helium-containers" is off (the service is made only with it), so Settings offers the flag instead.
+  if (containers::ContainersService* service = ContainersServiceFactory::GetForProfile(page.profile())) {
+    base::ListValue list;
+    for (const containers::mojom::ContainerPtr& container : service->GetContainers()) {
+      list.Append(base::DictValue().Set("id", container->id).Set("name", container->name));
+    }
+    out.Set("containers", std::move(list));
+  }
   return base::Value(std::move(out));
 }
 
@@ -288,7 +300,8 @@ constexpr Op kSettingsOps[] = {
        static constexpr std::string_view kSettingsActions[] = {"SetAgents",   "SetAppearance", "SetPageTools", "SetSidebarMode",
                                                                "SetSleep",    "SetArchive",    "SetBoosting",  "SetSponsor",
                                                                 "SetMedia",    "DeleteSpace",   "RenameSpace",  "SetSpaceIcon",
-                                                                "SetSpaceTheme", "SetBrowse",   "ShowVideoSite"};
+                                                                "SetSpaceTheme", "SetBrowse",   "ShowVideoSite", "SetRoutes",
+                                                                "SetSpaceContainer"};
        ASSIGN_OR_RETURN(base::DictValue action, ActionOf(args, kSettingsActions));
        Store::Of(page.profile()).Dispatch(std::move(action));
        return base::Value();
