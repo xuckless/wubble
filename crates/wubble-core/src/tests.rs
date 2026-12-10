@@ -506,8 +506,8 @@ fn setters_change_one_field_and_persist() {
             },
             |s| s.sidebar.mode == SidebarMode::Rail,
         ),
-        ("width", A::SetSidebarWidth { width: 300 }, |s| {
-            s.sidebar.width == 300
+        ("width", A::SetSidebarWidth { width: 250 }, |s| {
+            s.sidebar.width == 250
         }),
         ("width below", A::SetSidebarWidth { width: 10 }, |s| {
             s.sidebar.width == SIDEBAR_MIN
