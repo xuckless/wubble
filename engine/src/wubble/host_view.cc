@@ -223,9 +223,21 @@ constexpr std::string_view kNoFocus[] = {"Autofill", "PasswordChip", "PasswordPr
 // region's screenshot; Alt+F, link hints, is Chrome's app menu key: Command takes it), each with its tool
 // (pagetools.rs Tool, as serde writes it), or the docked DevTools pane's (0.6.6's Mod+Alt+Shift+Left/Right, DockWider
 // and DockNarrower: devtools.rs Event, as serde writes it). A window registers them as it is made.
+//
+// A key's modifiers on each keyboard (0.6.6's keys.rs DEFAULTS: its Mod rows, Ctrl on Linux and Windows and Command on
+// macOS, and its LW and MAC rows): Linux's and Windows' (`ctrl`), and macOS's (`command`), where Option types
+// characters and Command+Z is the Edit menu's Undo. kNone: no such key on that keyboard. One table for every platform:
+// a key that differs on one is a column here, never a second table.
+constexpr int kNone = -1;
+struct Modifiers {
+  int ctrl;
+  int command;
+  // This build's keyboard: Chromium's shortcut modifier (ui::EF_PLATFORM_ACCELERATOR) is Command on macOS only.
+  constexpr int Here() const { return ui::EF_PLATFORM_ACCELERATOR == ui::EF_COMMAND_DOWN ? command : ctrl; }
+};
 struct ToolKey {
   ui::KeyboardCode key;
-  int modifiers;
+  Modifiers modifiers;
   std::string_view tool;
   // or the store's Action::Shortcut (`shortcut`, as serde writes it)
   std::string_view shortcut = {};
@@ -236,36 +248,45 @@ struct ToolKey {
   // or the docked DevTools pane's event (devtools.rs Event, as serde writes it)
   std::string_view dock = {};
 };
-// Also 0.6.6's keys (crates/wubble-core/src/keys.rs DEFAULTS, Linux) that Chrome has no command for: Alt+1-9, Alt+0
-// the Spaces (over Chrome's own Alt+1-8 tabs), Ctrl+Alt+arrows around them, Ctrl+\ and Ctrl+| the split, Ctrl+Alt+Z and
-// Ctrl+Alt+S the sidebar, Ctrl+, Settings, Ctrl+Z undo close, Ctrl+` and Ctrl+~ the windows.
+// Also 0.6.6's keys (crates/wubble-core/src/keys.rs DEFAULTS) that Chrome has no command for: Alt+1-9, Alt+0 the Spaces
+// (over Chrome's own Alt+1-8 tabs; Control+1-9, 0 on macOS), Ctrl+Alt+arrows around them, Ctrl+\ and Ctrl+| the split,
+// Ctrl+Alt+Z (Control+Z on macOS) and Ctrl+Alt+S the sidebar, Ctrl+, Settings, Ctrl+Z undo close, Ctrl+` and Ctrl+~ the
+// windows; and on macOS what Chrome binds only elsewhere: Option+F link hints and Shift+Esc the Tasks page (on Linux and
+// Windows Chrome's app menu and task manager keys, which WubbleHostView::Command takes).
 constexpr int kCtrl = ui::EF_CONTROL_DOWN;
 constexpr int kAlt = ui::EF_ALT_DOWN;
+constexpr int kShift = ui::EF_SHIFT_DOWN;
+constexpr int kCmd = ui::EF_COMMAND_DOWN;
 constexpr ToolKey kToolKeys[] = {
-    {ui::VKEY_R, kCtrl | kAlt, R"("Reader")"},
-    {ui::VKEY_S, kCtrl | ui::EF_SHIFT_DOWN, R"({"Shot":"Region"})"},
-    {ui::VKEY_1, kAlt, {}, R"({"Space":0})"},
-    {ui::VKEY_2, kAlt, {}, R"({"Space":1})"},
-    {ui::VKEY_3, kAlt, {}, R"({"Space":2})"},
-    {ui::VKEY_4, kAlt, {}, R"({"Space":3})"},
-    {ui::VKEY_5, kAlt, {}, R"({"Space":4})"},
-    {ui::VKEY_6, kAlt, {}, R"({"Space":5})"},
-    {ui::VKEY_7, kAlt, {}, R"({"Space":6})"},
-    {ui::VKEY_8, kAlt, {}, R"({"Space":7})"},
-    {ui::VKEY_9, kAlt, {}, R"({"Space":8})"},
-    {ui::VKEY_0, kAlt, {}, R"({"Space":9})"},
-    {ui::VKEY_RIGHT, kCtrl | kAlt, {}, R"("NextSpace")"},
-    {ui::VKEY_LEFT, kCtrl | kAlt, {}, R"("PreviousSpace")"},
-    {ui::VKEY_OEM_5, kCtrl, {}, R"("Split")"},
-    {ui::VKEY_OEM_5, kCtrl | ui::EF_SHIFT_DOWN, {}, R"("Unsplit")"},
-    {ui::VKEY_Z, kCtrl | kAlt, {}, R"("Sidebar")"},
-    {ui::VKEY_S, kCtrl | kAlt, {}, R"("Sidebar")"},
-    {ui::VKEY_Z, kCtrl, {}, R"("Reopen")"},
-    {ui::VKEY_OEM_COMMA, kCtrl, {}, {}, kSettingsUrl},
-    {ui::VKEY_OEM_3, kCtrl, {}, {}, {}, 1},
-    {ui::VKEY_OEM_3, kCtrl | ui::EF_SHIFT_DOWN, {}, {}, {}, -1},
-    {ui::VKEY_LEFT, kCtrl | kAlt | ui::EF_SHIFT_DOWN, {}, {}, {}, 0, "Wider"},
-    {ui::VKEY_RIGHT, kCtrl | kAlt | ui::EF_SHIFT_DOWN, {}, {}, {}, 0, "Narrower"},
+    {ui::VKEY_R, {kCtrl | kAlt, kCmd | kAlt}, R"("Reader")"},
+    {ui::VKEY_S, {kCtrl | kShift, kCmd | kShift}, R"({"Shot":"Region"})"},
+    {ui::VKEY_1, {kAlt, kCtrl}, {}, R"({"Space":0})"},
+    {ui::VKEY_2, {kAlt, kCtrl}, {}, R"({"Space":1})"},
+    {ui::VKEY_3, {kAlt, kCtrl}, {}, R"({"Space":2})"},
+    {ui::VKEY_4, {kAlt, kCtrl}, {}, R"({"Space":3})"},
+    {ui::VKEY_5, {kAlt, kCtrl}, {}, R"({"Space":4})"},
+    {ui::VKEY_6, {kAlt, kCtrl}, {}, R"({"Space":5})"},
+    {ui::VKEY_7, {kAlt, kCtrl}, {}, R"({"Space":6})"},
+    {ui::VKEY_8, {kAlt, kCtrl}, {}, R"({"Space":7})"},
+    {ui::VKEY_9, {kAlt, kCtrl}, {}, R"({"Space":8})"},
+    {ui::VKEY_0, {kAlt, kCtrl}, {}, R"({"Space":9})"},
+    // macOS: Chrome's own Command+Option+arrows (next and previous tab) give way to these (mac-keys.patch)
+    {ui::VKEY_RIGHT, {kCtrl | kAlt, kCmd | kAlt}, {}, R"("NextSpace")"},
+    {ui::VKEY_LEFT, {kCtrl | kAlt, kCmd | kAlt}, {}, R"("PreviousSpace")"},
+    {ui::VKEY_OEM_5, {kCtrl, kCmd}, {}, R"("Split")"},
+    {ui::VKEY_OEM_5, {kCtrl | kShift, kCmd | kShift}, {}, R"("Unsplit")"},
+    {ui::VKEY_Z, {kCtrl | kAlt, kCtrl}, {}, R"("Sidebar")"},
+    {ui::VKEY_S, {kCtrl | kAlt, kCmd | kAlt}, {}, R"("Sidebar")"},
+    // not on macOS: Blink leaves Command+Z to the Edit menu's Undo even in a field, so a key here would take every undo
+    // (Command+Shift+T reopens there, Chrome's IDC_RESTORE_TAB)
+    {ui::VKEY_Z, {kCtrl, kNone}, {}, R"("Reopen")"},
+    {ui::VKEY_OEM_COMMA, {kCtrl, kCmd}, {}, {}, kSettingsUrl},
+    {ui::VKEY_OEM_3, {kCtrl, kCmd}, {}, {}, {}, 1},
+    {ui::VKEY_OEM_3, {kCtrl | kShift, kCmd | kShift}, {}, {}, {}, -1},
+    {ui::VKEY_LEFT, {kCtrl | kAlt | kShift, kCmd | kAlt | kShift}, {}, {}, {}, 0, "Wider"},
+    {ui::VKEY_RIGHT, {kCtrl | kAlt | kShift, kCmd | kAlt | kShift}, {}, {}, {}, 0, "Narrower"},
+    {ui::VKEY_F, {kNone, kAlt}, R"("Hints")"},
+    {ui::VKEY_ESCAPE, {kNone, kShift}, {}, {}, kTasksUrl},
 };
 // Those of the transient layer (surface.rs LAYERS), in the order Escape closes them: they take TOP's focus and lie over
 // the peek.
@@ -563,7 +584,9 @@ WubbleHostView::WubbleHostView(BrowserWindowInterface* browser, BrowserView* bro
       base::BindRepeating(&WubbleHostView::Place, base::Unretained(this)));
   if (kind_ == Kind::kWindow) {
     for (const ToolKey& key : kToolKeys) {
-      AddAccelerator(ui::Accelerator(key.key, key.modifiers));
+      if (key.modifiers.Here() != kNone) {
+        AddAccelerator(ui::Accelerator(key.key, key.modifiers.Here()));
+      }
     }
   }
 }
@@ -2336,7 +2359,7 @@ ui::EventDispatchDetails WubbleHostView::RewriteEvent(const ui::Event& event, co
 
 bool WubbleHostView::AcceleratorPressed(const ui::Accelerator& accelerator) {
   const auto* key = std::ranges::find_if(kToolKeys, [&accelerator](const ToolKey& entry) {
-    return entry.key == accelerator.key_code() && entry.modifiers == accelerator.modifiers();
+    return entry.key == accelerator.key_code() && entry.modifiers.Here() == accelerator.modifiers();
   });
   if (key != std::end(kToolKeys) && !key->dock.empty()) {
     Report(Action("DockPane").Set("window", window_).Set("event", key->dock));
@@ -2441,19 +2464,29 @@ bool WubbleHostView::Command(int id) {
       {IDC_SELECT_TAB_6, true, {}, R"({"Index":6})"},
       {IDC_SELECT_TAB_7, true, {}, R"({"Index":7})"},
       {IDC_SELECT_LAST_TAB, true, {}, R"("Last")"},
-      // the design's Ctrl+S cycles the sidebar (hidden, or back extended): Chrome's Save page gives way
-      {IDC_SAVE_PAGE, false, {}, R"("Sidebar")"},
+      // the design's Ctrl+S cycles the sidebar (hidden, or back extended): the key's own command (Ctrl+S, Command+S),
+      // which Chrome turns into Save page, so the menus' Save page as (IDC_SAVE_PAGE: the command bar's, macOS's File
+      // menu) still saves
+      {IDC_CTRL_S_SHORTCUT, false, {}, R"("Sidebar")"},
       // Alt+F (and Alt+E): link hints, 0.6.6's key; a hosted window shows no app menu
       {IDC_SHOW_APP_MENU, false, {}, {}, R"("Hints")"},
       // 0.6.6's keys on Chrome's commands: Ctrl+Shift+A searches tabs (the command bar), Ctrl+Shift+PgUp/PgDn move the
       // row in the sidebar's order, Ctrl+Shift+D pins it and Ctrl+Shift+C copies its address (Chrome: bookmark all tabs,
-      // inspect), Shift+Esc is wubble's Tasks page, F6 and Shift+F6 cycle the regions (address, sidebar, page)
+      // copy the address or inspect), Shift+Esc is wubble's Tasks page, F6 and Shift+F6 cycle the regions (address,
+      // sidebar, page)
       {IDC_TAB_SEARCH, false, "tabs"},
       {IDC_MOVE_TAB_PREVIOUS, true, {}, R"("MoveUp")"},
       {IDC_MOVE_TAB_NEXT, true, {}, R"("MoveDown")"},
       {IDC_BOOKMARK_ALL_TABS, true, {}, R"("Pin")"},
-      {IDC_DEV_TOOLS_INSPECT, true, {}, R"("CopyUrl")"},
+      // Ctrl+Shift+C (Command+Shift+C): the key's own command, which Chrome turns into inspect, so Inspect itself
+      // (IDC_DEV_TOOLS_INSPECT: Ctrl+Shift+E, Command+Option+C, macOS's Developer menu) still inspects
+      {IDC_COPY_OR_INSPECT_SHORTCUT, true, {}, R"("CopyUrl")"},
       {IDC_TASK_MANAGER_SHORTCUT, true, {}, {}, {}, kTasksUrl},
+      // macOS's menu bar runs Chrome's commands through here as keys do (BrowserNativeWidgetMac::ExecuteCommand): its
+      // Window > Task Manager is wubble's Tasks page as Shift+Esc is, and its app menu's Settings (sent as IDC_OPTIONS
+      // by mac-main-menu.patch) wubble's Settings as Ctrl+, (Command+,) is
+      {IDC_TASK_MANAGER_MAIN_MENU, true, {}, {}, {}, kTasksUrl},
+      {IDC_OPTIONS, true, {}, {}, {}, kSettingsUrl},
       {IDC_FOCUS_NEXT_PANE, false, {}, {}, {}, {}, 1},
       {IDC_FOCUS_PREVIOUS_PANE, false, {}, {}, {}, {}, -1},
       // Ctrl+Q: the store warns first when Settings > Warn before quitting is on, then quits (Effect::Quit)
