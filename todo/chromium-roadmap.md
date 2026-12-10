@@ -119,6 +119,8 @@ In flight:
   mac-input's fixes, unchecked until the Linux build: Save page as (command bar, menus) no longer toggles the sidebar,
   Ctrl+Shift+E inspects instead of copying the address; `import_keys_posix` split and `scheme.cc` compile on Linux first.
   Lane themes merged f2974a4 (Space themes from Phi; `page-scheme.patch` applies on the Linux tree).
+  Lane tabghost merged cdd3b6a: a dragged tab leaves no trail (the indicator rides the active row's spring) and a held
+  tab is opaque; shell only, checked headless in the lane, re-checked mid-drag in phase B.
 
 Open bugs from the round-3 checks (the tester's, most serious first; each needs a build with logging unless it says otherwise):
 - [ ] **Full-page screenshot does nothing**, from the command and the picker: `FullPage::Take` (`engine/src/wubble/page_tools.cc`) gets no reply to its DevTools call, or fails quietly. Medium.
