@@ -18,6 +18,7 @@
 #ifndef WUBBLE_MENUS_H_
 #define WUBBLE_MENUS_H_
 
+#include <map>
 #include <string_view>
 
 #include "base/containers/span.h"
@@ -48,6 +49,8 @@ struct MenuSource {
   base::span<const int> only;
   // Each row with its key (a field's menu, wubble's own); a page's has none, as 0.6.6's had none.
   bool keys = false;
+  // A glyph by command, where the model has no Chrome command (wubble's own rows).
+  std::map<int, std::string_view> glyphs;
   // Before a pick runs, or null: the focus back where the menu was opened (TOP took it).
   base::OnceClosure focus;
   // Once, as the menu goes, picked or not, or null: Chrome's "menu closed". It may own the model, which lives till then.
