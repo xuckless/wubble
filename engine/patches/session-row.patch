@@ -1,0 +1,67 @@
+wubble's rows across a restart. wubble keeps each tab's sidebar row in the tab's session data (kWubbleRowKey, written
+by //wubble with SessionService::AddTabExtraData when the store binds a row to a tab), so "continue where you left
+off" brings every tab back with its history and its row. Two hooks (//wubble/hooks.h): chrome::AddRestoredTab hands
+a restored tab's extra data to //wubble before the tab joins a strip (g_wubble_tab_restored), and a rebuild of the
+session file writes the row again (g_wubble_tab_row), since a rebuild keeps no extra data of its own. Both are null
+outside the host, and Chrome is stock. Modelled on Helium's pinned tabs (helium_pins::HeliumPinsTabController:
+StashRestoredState, GetSessionExtraData), GPL-3.0.
+--- a/chrome/browser/ui/browser_tabrestore.cc
++++ b/chrome/browser/ui/browser_tabrestore.cc
+@@ -48,6 +48,11 @@
+ #include "ui/gfx/geometry/size.h"
+ #include "ui/gfx/range/range.h"
+ #include "url/gurl.h"
++#include "wubble/hooks.h"  // nogncheck
++
++void (*g_wubble_tab_restored)(
++    content::WebContents* contents,
++    const std::map<std::string, std::string>& extra_data) = nullptr;
+ 
+ using content::NavigationEntry;
+ using content::RestoreType;
+@@ -112,6 +117,10 @@
+       web_contents.get(), extra_data);
+   helium_pins::HeliumPinsTabController::StashRestoredState(web_contents.get(),
+                                                            extra_data);
++  // wubble: the tab's sidebar row comes back with it.
++  if (g_wubble_tab_restored) {
++    g_wubble_tab_restored(web_contents.get(), extra_data);
++  }
+ 
+   std::vector<std::unique_ptr<NavigationEntry>> entries =
+       ContentSerializedNavigationBuilder::ToNavigationEntries(
+--- a/chrome/browser/sessions/session_service_base.cc
++++ b/chrome/browser/sessions/session_service_base.cc
+@@ -61,6 +61,7 @@
+ #include "content/public/browser/navigation_entry.h"
+ #include "content/public/browser/session_storage_namespace_handle.h"
+ #include "ui/base/mojom/window_show_state.mojom.h"
++#include "wubble/hooks.h"  // nogncheck
+ 
+ #if BUILDFLAG(IS_MAC)
+ #include "chrome/browser/app_controller_mac.h"
+@@ -77,6 +78,9 @@
+ #include "ui/ozone/public/platform_session_manager.h"
+ #endif
+ 
++std::optional<std::string> (*g_wubble_tab_row)(content::WebContents* contents) =
++    nullptr;
++
+ using base::Time;
+ using content::NavigationEntry;
+ using content::WebContents;
+@@ -684,6 +688,14 @@
+     }
+   }
+ 
++  // wubble: the tab's sidebar row, which a rebuild would drop like the above.
++  if (const std::optional<std::string> row =
++          g_wubble_tab_row ? g_wubble_tab_row(tab) : std::nullopt) {
++    command_storage_manager()->AppendRebuildCommand(
++        sessions::CreateAddTabExtraDataCommand(session_id, kWubbleRowKey,
++                                               *row));
++  }
++
+   // Record the association between the sessionStorage namespace and the tab.
+   content::SessionStorageNamespaceHandle* session_storage_namespace =
+       tab->GetController().GetDefaultSessionStorageNamespace();
