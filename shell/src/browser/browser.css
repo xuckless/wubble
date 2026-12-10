@@ -296,6 +296,14 @@
 .wb-vtab { justify-content: center; height: 38px; padding: 0; border-radius: 11px 0 0 11px; border: 0; color: var(--wb-mist); cursor: pointer; }
 .wb-vtab:hover { color: var(--wb-ink); }
 .wb-top .tp-menu.wb-vspeeds { position: fixed; left: auto; width: 120px; overflow-y: auto; background: rgb(26 29 38 / .94); backdrop-filter: none; -webkit-backdrop-filter: none; }
+/* the media downloader's save button (its progress along its foot, 0.6.6 BDockSave) and its menu, in the speeds' slot */
+.wb-vsave { position: relative; }
+.wb-vsave-bar { position: absolute; left: 6px; bottom: 2px; max-width: calc(100% - 12px); height: 2px; border-radius: 1px; background: var(--wb-ink); }
+.wb-top .tp-menu.wb-vsave-menu { width: 280px; }
+.wb-vsave-info { color: var(--wb-mist); cursor: default; }
+.wb-vsave-job { gap: 4px; }
+.wb-vsave-file { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wb-vsave-file small { color: var(--wb-mist); }
 
 /* wubble: the picture-in-picture card (pip-card.tsx), at the sidebar's foot over its bottom bar, as Arc's mini player:
    the tab's icon and title, play or pause, back to the tab, close */

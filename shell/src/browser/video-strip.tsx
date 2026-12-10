@@ -5,8 +5,10 @@
 // corner, never across the bottom, where pages keep their own controls: play or pause, the scrubber, the speed (its
 // menu of the store's speeds under the strip's right end), loop, picture in picture, mute, collapse (the strip tucks
 // into a tab at the page's right edge; only a click on the tab opens it again) and close (until the next page; a
-// secondary click hides the controls on the site). Left out with what they need: the frame screenshot, the media
-// downloader's save and quality, and SponsorBlock's marks (their own roadmap items).
+// secondary click hides the controls on the site), and the media downloader's save (its progress on the button; a press
+// saves or opens its menu, as media/downloader.rs decides) and quality (its menu of every quality and subtitle, and the
+// page's downloads, in the slot under the strip the speeds use: one menu at a time). Left out with what they need: the
+// frame screenshot and SponsorBlock's marks (their own roadmap items).
 // Whether and how long they show is the store's (video.rs, Surface::VideoStrip, driven by ../overlay.tsx): this file
 // reports where the pointer is (VideoPointer: on the controls, or gone) and the controls used (VideoCommand); the host
 // gives TOP the pointer over the panels it reports alone, and the page under keeps the rest.
@@ -18,18 +20,34 @@ import { Icon } from './icons';
 import type { Rect } from './spaces-menu';
 
 /** video.rs VideoCmd as serde writes it. */
-type Cmd = 'PlayPause' | 'Speeds' | 'Loop' | 'Mute' | 'Pip' | 'Collapse' | 'Expand' | 'Dismiss' | 'HideSite' | { Rate: number } | { Seek: number };
+type Cmd = 'PlayPause' | 'Speeds' | 'SaveMenu' | 'Loop' | 'Mute' | 'Pip' | 'Collapse' | 'Expand' | 'Dismiss' | 'HideSite' | { Rate: number } | { Seek: number };
 /** The host's view of the controls (WubbleHostView::StripVideo): the video's box and its page's in the window, the
  *  video (video.rs VideoState; `duration` null for a live stream), the Ui and the speeds offered. */
 export interface StripVideo {
   tab: number;
   box: Rect & { page: Rect };
   video: { time: number; duration: number | null; paused: boolean; rate: number; looped: boolean; muted: boolean };
-  ui: { Strip: { speeds: boolean } } | 'Tab' | 'Dismissed';
+  ui: { Strip: { menu: 'Speeds' | 'Save' | null } } | 'Tab' | 'Dismissed';
   rates: number[];
   /** SponsorBlock's segments on the seek bar (boosting.rs MarkRow), while its setting is on */
   marks: { from: number; to: number; colour: string }[];
+  /** media/downloader.rs TabView; null while the downloader is off */
+  save: SaveView | null;
 }
+/** media/downloader.rs TabView, Row and JobRow as serde writes them. */
+type SaveRow = { kind: 'Info' | 'Settings'; label: string } | { kind: 'Separator' }
+  | { kind: 'Save'; label: string; item: number; choice: number } | { kind: 'Subtitle'; label: string; item: number; index: number };
+type JobCmd = 'Pause' | 'Resume' | 'Cancel' | 'Retry' | 'Reveal';
+interface SaveView {
+  save: 'Absent' | 'Offered' | 'Saved' | 'Failed' | { Saving: number | null };
+  label: string;
+  rows: SaveRow[];
+  jobs: { job: number; file: string; status: string; cmds: JobCmd[] }[];
+}
+const JOB_CMDS: Record<JobCmd, { label: string; icon: string }> = {
+  Pause: { label: 'Pause', icon: 'pause' }, Resume: { label: 'Resume', icon: 'play' }, Cancel: { label: 'Cancel', icon: 'close' },
+  Retry: { label: 'Try again', icon: 'reload' }, Reveal: { label: 'Show in folder', icon: 'folderOpen' },
+};
 
 /** The collapsed strip's tab, and the strip's height (.wb-ib, 30, in 4 of padding). */
 const TAB = 22, STRIP = 38;
@@ -67,7 +85,11 @@ export function VideoStrip({ v, leaving, strip, tab, speeds, onDone }: {
       <Icon name="back" size={14} />
     </button>;
   }
-  const menu = typeof v.ui === 'object' && v.ui.Strip.speeds;
+  const open = typeof v.ui === 'object' ? v.ui.Strip.menu : null;
+  const menu = open === 'Speeds';
+  const save = v.save;
+  const saving = save && typeof save.save === 'object' ? save.save.Saving : null;
+  const media = (a: object) => dispatch({ ...a, tab: v.tab });
   const btn = (label: string, icon: string, c: Cmd, on = false) =>
     <button class={`wb-ib wb-press${on ? ' wb-ib-on' : ''}`} aria-label={label} title={label} aria-pressed={on || undefined} onClick={() => cmd(c)}><Icon name={icon} size={16} /></button>;
   return <>
@@ -87,6 +109,12 @@ export function VideoStrip({ v, leaving, strip, tab, speeds, onDone }: {
       {btn('Loop', 'loop', 'Loop', video.looped)}
       {btn('Picture in picture', 'pip', 'Pip')}
       {btn(video.muted ? 'Unmute' : 'Mute', video.muted ? 'muted' : 'speaker', 'Mute', video.muted)}
+      {save && <button class={`wb-ib wb-press wb-vsave${open === 'Save' ? ' wb-ib-on' : ''}`} aria-label={save.label} title={save.label}
+        onClick={() => media({ type: 'MediaPress' })}>
+        <Icon name={save.save === 'Saved' ? 'check' : 'download'} size={16} />
+        {saving !== null && <span class="wb-vsave-bar" style={{ width: `${(saving ?? 0) * 100}%` }} />}
+      </button>}
+      {save && save.rows.some(r => r.kind === 'Save') && btn('Quality and subtitles', 'settings', 'SaveMenu', open === 'Save')}
       {btn('Collapse', 'chevronRight', 'Collapse')}
       <button class="wb-ib wb-press" aria-label="Close" title="Close (secondary click: hide on this site)" onClick={() => cmd('Dismiss')}
         onContextMenu={e => { e.preventDefault(); cmd('HideSite'); }}><Icon name="close" size={16} /></button>
@@ -96,6 +124,25 @@ export function VideoStrip({ v, leaving, strip, tab, speeds, onDone }: {
       {rates.map(r => <button key={r} role="menuitemradio" aria-checked={r === nearest} class="tp-mrow" onClick={() => cmd({ Rate: r })}>
         <span class="st-mcheck">{r === nearest && <Icon name="check" size={15} />}</span><span class="wb-num">{r}×</span>
       </button>)}
+    </div>}
+    {open === 'Save' && save && <div ref={speeds} role="menu" aria-label="Save" class="tp-menu wb-thick wb-vspeeds wb-vsave-menu shown" {...pointer}
+      style={{ right, top: top + STRIP + gaps[1], maxHeight: Math.max(0, box.page.y + box.page.height - top - STRIP - gaps[1] - gaps[2]) }}>
+      {save.rows.map((r, i) => {
+        switch (r.kind) {
+          case 'Separator': return <div key={i} class="wb-mrule" aria-hidden="true" />;
+          case 'Info': return <div key={i} class="tp-mrow wb-vsave-info">{r.label}</div>;
+          case 'Settings': return <button key={i} role="menuitem" class="tp-mrow"
+            onClick={() => request('tab.navigate', { url: 'chrome://wubble-settings/#downloads', mode: 'NewTab' })}>{r.label}</button>;
+          case 'Save': return <button key={i} role="menuitem" class="tp-mrow" onClick={() => media({ type: 'MediaSave', item: r.item, choice: r.choice })}>{r.label}</button>;
+          case 'Subtitle': return <button key={i} role="menuitem" class="tp-mrow" onClick={() => media({ type: 'MediaSaveSubtitle', item: r.item, index: r.index })}>{r.label}</button>;
+        }
+      })}
+      {save.jobs.length > 0 && <div class="wb-mrule" aria-hidden="true" />}
+      {save.jobs.map(j => <div key={j.job} class="tp-mrow wb-vsave-job">
+        <span class="wb-vsave-file" title={j.file}>{j.file}<small>{j.status}</small></span>
+        {j.cmds.map(c => <button key={c} class="wb-ib wb-press" aria-label={JOB_CMDS[c].label} title={JOB_CMDS[c].label}
+          onClick={() => dispatch({ type: 'MediaCommand', job: j.job, cmd: c })}><Icon name={JOB_CMDS[c].icon} size={14} /></button>)}
+      </div>)}
     </div>}
   </>;
 }

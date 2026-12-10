@@ -148,7 +148,8 @@ function Overlay() {
   const stripUi = v && v.ui !== 'Dismissed' ? v.ui : null;
   useEffect(() => {
     if (o.strip === 'open' && stripUi) present('VideoStrip', strip.current, tab.current, speeds.current);
-  }, [o.strip, JSON.stringify(v?.box), JSON.stringify(stripUi)]);
+  // (the save button and its menu's length change the panels too)
+  }, [o.strip, JSON.stringify(v?.box), JSON.stringify(stripUi), !!v?.save, v?.save?.rows.length, v?.save?.jobs.length]);
   // leaving with nothing drawn (dismissed, the video gone): out at once
   useEffect(() => { if (o.strip === 'closing' && !stripUi) close('VideoStrip'); }, [o.strip, !stripUi]);
   // the hidden sidebar's peek leaves at once, as the design's unmounts
