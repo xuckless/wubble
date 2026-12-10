@@ -677,7 +677,7 @@ std::string_view ViewOf(crdtp::span<uint8_t> bytes) {
 bool NotScript(const crdtp::Dispatchable& command) {
   std::string json;
   crdtp::json::ConvertCBORToJSON(command.Params(), &json);
-  const std::optional<base::DictValue> params = base::JSONReader::ReadDict(json);
+  const std::optional<base::DictValue> params = base::JSONReader::ReadDict(json, base::JSON_PARSE_RFC);
   const std::string* url = params ? params->FindString("url") : nullptr;
   return url && !GURL(*url).SchemeIs(url::kJavaScriptScheme);
 }
@@ -692,7 +692,7 @@ bool Allowed(content::DevToolsAgentHostClientChannel* channel, const crdtp::Disp
     return true;
   }
   content::WebContents* contents = channel->GetAgentHost()->GetWebContents();
-  if (contents && !hosts->second.contains(contents->GetPrimaryMainFrame()->GetLastCommittedURL().host_piece())) {
+  if (contents && !hosts->second.contains(contents->GetPrimaryMainFrame()->GetLastCommittedURL().host())) {
     return true;
   }
   return std::ranges::any_of(kBlind, [&](const Blind& blind) {
@@ -729,7 +729,7 @@ bool Command(content::DevToolsAgentHostClientChannel* channel, base::span<const 
   }
   std::string json;
   crdtp::json::ConvertCBORToJSON(command.Params(), &json);
-  const std::optional<base::DictValue> params = base::JSONReader::ReadDict(json);
+  const std::optional<base::DictValue> params = base::JSONReader::ReadDict(json, base::JSON_PARSE_RFC);
   const std::string* client = params ? params->FindString("client") : nullptr;
   auto made = std::make_unique<Request>();
   Request& request = *made;
