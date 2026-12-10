@@ -58,11 +58,19 @@ interface Saved {
   pagetools: PageToolPrefs;
   /** media/downloader.rs MediaPrefs */
   media: { enabled: boolean; youtube: boolean; quality: string; save_dir: string; ask_each_time: boolean; concurrency: number; min_bytes: number };
+  browse: BrowsePrefs;
+}
+/** prefs.rs BrowsePrefs: peek, full URLs, tabs kept awake, history kept, video controls, pages' motion and contrast. */
+interface BrowsePrefs {
+  peek: boolean; full_urls: boolean; keep_pinned_loaded: boolean; never_sleep: string[]; history_days: number | null;
+  video_controls: boolean; motion: 'auto' | 'reduce' | 'allow'; contrast: 'auto' | 'more' | 'forced';
 }
 type ArchiveAfter = 'off' | '12h' | '24h' | '7d' | '30d';
 interface SettingsState extends Partial<Saved> {
   defaults?: Saved; version?: string; space?: { name: string; theme: { accent: string } }; import?: ImportStatus; mcp?: McpInfo;
   extensions?: Installed; autoPip?: boolean;
+  /** the sites whose video controls were hidden from their strip (video.rs VideoPrefs.hidden) */
+  video?: { hidden: string[] };
   /** what SponsorBlock's data licence asks to be shown beside its setting (sponsor.rs ATTRIBUTION) */
   sponsorAttribution?: string;
   /** media.quality's choices (media/select.rs QUALITY_WORDS) */
@@ -143,6 +151,7 @@ const WRITE = {
   sponsor: (s: Saved) => ({ type: 'SetSponsor', on: s.sponsor.enabled }),
   pagetools: (s: Saved) => ({ type: 'SetPageTools', pagetools: s.pagetools }),
   media: (s: Saved) => ({ type: 'SetMedia', media: s.media }),
+  browse: (s: Saved) => ({ type: 'SetBrowse', browse: s.browse }),
 };
 type Part = keyof typeof WRITE;
 /** Each setting: the part it is in, how to read it and how to change it. */
@@ -165,8 +174,25 @@ const SETTINGS = {
   askQuality: { part: 'media', get: (s: Saved) => s.media.ask_each_time, put: (s: Saved, v: boolean) => ({ ...s, media: { ...s.media, ask_each_time: v } }) },
   saveDir: { part: 'media', get: (s: Saved) => s.media.save_dir, put: (s: Saved, v: string) => ({ ...s, media: { ...s.media, save_dir: v } }) },
   minBytes: { part: 'media', get: (s: Saved) => s.media.min_bytes, put: (s: Saved, v: number) => ({ ...s, media: { ...s.media, min_bytes: v } }) },
+  // prefs.rs BrowsePrefs, one setting each
+  peek: { part: 'browse', get: (s: Saved) => s.browse.peek, put: (s: Saved, v: boolean) => ({ ...s, browse: { ...s.browse, peek: v } }) },
+  fullUrls: { part: 'browse', get: (s: Saved) => s.browse.full_urls, put: (s: Saved, v: boolean) => ({ ...s, browse: { ...s.browse, full_urls: v } }) },
+  keepPinned: { part: 'browse', get: (s: Saved) => s.browse.keep_pinned_loaded, put: (s: Saved, v: boolean) => ({ ...s, browse: { ...s.browse, keep_pinned_loaded: v } }) },
+  neverSleep: { part: 'browse', get: (s: Saved) => s.browse.never_sleep, put: (s: Saved, v: string[]) => ({ ...s, browse: { ...s.browse, never_sleep: v } }) },
+  historyDays: { part: 'browse', get: (s: Saved) => s.browse.history_days, put: (s: Saved, v: number | null) => ({ ...s, browse: { ...s.browse, history_days: v } }) },
+  videoControls: { part: 'browse', get: (s: Saved) => s.browse.video_controls, put: (s: Saved, v: boolean) => ({ ...s, browse: { ...s.browse, video_controls: v } }) },
+  motion: { part: 'browse', get: (s: Saved) => s.browse.motion, put: (s: Saved, v: BrowsePrefs['motion']) => ({ ...s, browse: { ...s.browse, motion: v } }) },
+  contrast: { part: 'browse', get: (s: Saved) => s.browse.contrast, put: (s: Saved, v: BrowsePrefs['contrast']) => ({ ...s, browse: { ...s.browse, contrast: v } }) },
+  // pagetools: the link hints' letters and the reader's offer on articles
+  hints: { part: 'pagetools', get: (s: Saved) => s.pagetools.hints, put: (s: Saved, v: string) => ({ ...s, pagetools: { ...s.pagetools, hints: v } }) },
+  readerDetect: { part: 'pagetools', get: (s: Saved) => s.pagetools.reader.detect, put: (s: Saved, v: boolean) => ({ ...s, pagetools: { ...s.pagetools, reader: { ...s.pagetools.reader, detect: v } } }) },
 } as const satisfies Record<string, { part: Part; get(s: Saved): unknown; put(s: Saved, v: never): Saved }>;
 type Key = keyof typeof SETTINGS;
+/** Settings' choices for what is a word in the store (prefs.rs, hints.rs ALPHABET_WORDS), and history kept for days. */
+const HINTS = [{ id: 'home-row', label: 'Home row' }, { id: 'vimium', label: 'Vimium’s' }];
+const MOTION = [{ id: 'auto', label: 'Auto' }, { id: 'reduce', label: 'Reduce' }, { id: 'allow', label: 'Allow' }];
+const CONTRAST = [{ id: 'auto', label: 'Auto' }, { id: 'more', label: 'More' }, { id: 'forced', label: 'Forced colours' }];
+const HISTORY = [{ id: 'never', label: 'Always' }, { id: '90', label: '90 days' }, { id: '30', label: '30 days' }, { id: '7', label: 'A week' }];
 /** The sizes offered for media.min_bytes (0.6.6: 64 KB by default). */
 const MIN_BYTES = [{ id: '0', label: 'Off' }, { id: '65536', label: '64 KB' }, { id: '1048576', label: '1 MB' }, { id: '10485760', label: '10 MB' }];
 
@@ -213,13 +239,27 @@ const ROWS: RowDef[] = [
   { id: 'boosting', sec: 'appearance', key: 'boosting', kind: 'toggle', title: 'Boosts', note: 'Your own CSS and scripts for sites. Make one from the site button beside the address. Off, no page gets any.', find: 'boost css script style userstyle userscript custom site zap' },
   // wubble 0.6.6's page theme default (pagetheme.rs; a site's own, from the command bar, wins)
   { id: 'pageTheme', sec: 'appearance', key: 'pageTheme', title: 'Websites', note: 'Auto follows each site’s own choice. “Dark mode for this site” in the command bar sets one site.', find: 'dark mode light theme page site night colours colors' },
-  { id: 'calm', sec: 'appearance', key: 'calm', kind: 'toggle', title: 'Calmer motion', note: 'Controls settle at once, without stretch or overshoot.', find: 'reduce motion animation accessibility' },
+  { id: 'calm', sec: 'appearance', key: 'calm', kind: 'toggle', title: 'Calmer motion', note: 'Controls settle at once, without stretch or overshoot, and Chromium’s menus and bubbles open without animation. It follows your system’s reduce-motion setting; on, it applies whatever that says.', find: 'reduce motion animation accessibility system os' },
+  { id: 'fullUrls', sec: 'appearance', key: 'fullUrls', kind: 'toggle', title: 'Always show full URLs', note: 'The address field shows the scheme, the whole host and the path, not only the site.', find: 'address bar url https www path' },
 
+  // 0.6.6's page rows: what Wubble does on the pages themselves
+  { id: 'motion', sec: 'appearance', group: 'On pages', key: 'motion', title: 'Reduce motion on pages', note: 'What pages are told about animation: Auto follows your system, Reduce asks for less, Allow asks for none to be cut.', find: 'prefers-reduced-motion animation accessibility' },
+  { id: 'contrast', sec: 'appearance', group: 'On pages', key: 'contrast', title: 'Contrast on pages', note: 'More asks pages for stronger contrast; Forced colours also has Chromium draw them in the system’s colours.', find: 'prefers-contrast forced colors high contrast accessibility' },
+  { id: 'minfont', sec: 'appearance', group: 'On pages', title: 'Minimum font size', note: 'Chromium’s fonts page, and the size no text goes below.', href: 'chrome://settings/fonts', find: 'font text size smallest zoom' },
+  { id: 'readerDetect', sec: 'appearance', group: 'On pages', key: 'readerDetect', kind: 'toggle', title: 'Offer reader mode on articles', note: 'A book appears beside the address when a page reads as an article. Off, the reader opens only from the command bar or its key.', find: 'reader mode article book detect' },
+  { id: 'hints', sec: 'appearance', group: 'On pages', key: 'hints', title: 'Link hint letters', note: 'The letters the link hints are made of (Alt F).', find: 'link hints keyboard vimium letters home row' },
+  { id: 'videoControls', sec: 'appearance', group: 'On pages', key: 'videoControls', kind: 'toggle', title: 'Video controls on pages', note: 'The strip over a page’s video: speed, picture in picture, saving. Off, none shows on any page.', find: 'video strip controls speed pip overlay' },
+  { id: 'videoHidden', sec: 'appearance', group: 'On pages', title: 'Sites where video controls are hidden', note: 'Hidden from the strip’s own menu; choose a site to show them there again.', find: 'video controls hidden sites show unhide' },
+
+  { id: 'peek', sec: 'tabs', key: 'peek', kind: 'toggle', title: 'Open links in a peek', note: 'Shift+click on a link shows its page in a card over this one. Off, Chromium opens its own window.', find: 'glance preview shift click link card' },
   { id: 'freeze', sec: 'tabs', key: 'freeze', title: 'Freeze tabs you leave after', note: 'A frozen page keeps its place and scroll but stops running.', find: 'sleep memory performance battery' },
   { id: 'autopip', sec: 'tabs', kind: 'toggle', title: 'Picture in picture on tab switch', note: 'A playing video follows you into a small window when you switch away from its tab, and comes back when you return. A site’s own choice in Chromium’s settings still wins.', find: 'pip picture in picture video mini player auto' },
   // the design's settings row (`archive`, its segments 12h, 1d, 1w, never) with 0.6.6's choices (archive.after)
   { id: 'archive', sec: 'tabs', key: 'archive', title: 'Archive tabs left unopened for', note: 'An unpinned tab you have not opened for this long closes into the archive, where you can open it again. Pinned tabs, the tabs on screen and tabs playing sound stay.', find: 'archive auto close idle old unused tabs clean' },
   { id: 'discard', sec: 'tabs', key: 'discard', title: 'Unload tabs you leave after', note: 'An unloaded page loads again when you come back to it. Pages playing sound or sharing your screen stay awake.', find: 'sleep memory performance discard' },
+
+  { id: 'keepPinned', sec: 'tabs', key: 'keepPinned', kind: 'toggle', title: 'Keep pinned tabs loaded', note: 'Pinned tabs and essentials are never frozen or unloaded, however long you leave them.', find: 'sleep pinned essentials freeze unload memory' },
+  { id: 'neverSleep', sec: 'tabs', key: 'neverSleep', title: 'Never put these sites to sleep', note: 'A site here, and every page below it, stays awake.', find: 'sleep sites freeze unload memory exceptions allowlist' },
 
   { id: 'ext-install', sec: 'extensions', title: 'Install an extension', note: 'A .crx file asks first; an unpacked folder loads as it is and turns on developer mode.', find: 'install add crx unpacked folder developer load ublock adblock add-ons plugins' },
   { id: 'ext-store', sec: 'extensions', title: 'Chrome Web Store', href: 'https://chromewebstore.google.com', find: 'web store add-ons find get' },
@@ -228,6 +268,9 @@ const ROWS: RowDef[] = [
   { id: 'privacy', sec: 'privacy', title: 'Privacy and security', href: 'chrome://settings/privacy', find: 'cookies tracking https secure safe browsing' },
   { id: 'permissions', sec: 'privacy', title: 'Site permissions', note: 'Camera, microphone, location and notifications, site by site.', href: 'chrome://settings/content', find: 'permissions site camera webcam video microphone audio voice location gps notifications alerts' },
   { id: 'sponsor', sec: 'privacy', key: 'sponsor', kind: 'toggle', title: 'Skip sponsor segments on YouTube', note: 'Off, nothing is asked. On, Wubble asks SponsorBlock about each YouTube video you watch (by a short hash of its id) and skips its sponsor segments.', find: 'sponsorblock sponsor youtube skip ads segments intro outro' },
+  { id: 'blocker', sec: 'privacy', title: 'Block ads and trackers', note: 'uBlock Origin’s own dashboard: filter lists, sites where it is off, cookie banners and tracking parameters.', href: 'chrome-extension://blockjmkbacgjkknlgpkjjiijinjdanf/dashboard.html', find: 'ublock origin ads trackers filter lists adblock cookie banners' },
+  { id: 'zoom', sec: 'privacy', title: 'Page zoom', note: 'The zoom each site is kept at, and the default for the rest.', href: 'chrome://settings/content/zoomLevels', find: 'zoom levels site magnify scale default page zoom' },
+  { id: 'historyDays', sec: 'privacy', key: 'historyDays', title: 'Keep history for', note: 'Older visits are deleted when a window opens and when you change this. Always keeps Chromium’s own expiry.', find: 'history days delete old expire keep' },
   { id: 'clear', sec: 'privacy', title: 'Clear browsing data', note: 'History, cookies and cached files.', href: 'chrome://settings/clearBrowserData', find: 'delete history cookies cache' },
   { id: 'passwords', sec: 'privacy', title: 'Passwords and passkeys', href: PAGE_URLS.passwords, find: 'password passkey autofill' },
 
@@ -257,6 +300,8 @@ const ROWS: RowDef[] = [
     .map(([t, k]): RowDef => ({ id: `kbd-${t}`, sec: 'shortcuts', title: t, find: `keyboard shortcut ${k}` })),
 
   { id: 'version', sec: 'about', title: 'Wubble', find: 'version update chromium' },
+  { id: 'licence', sec: 'about', title: 'Licence', note: 'Wubble is free software under the GNU General Public License, version 3 only. You may use, study, share and change it.', find: 'license gpl free software open source copyright' },
+  { id: 'credits', sec: 'about', title: 'Credits', note: 'Built on Chromium and Helium (Chromium without Google’s services). Chromium’s list of the software it carries is here.', href: 'chrome://credits', find: 'helium chromium third party notices open source thanks' },
 ];
 const KBD: Record<string, string> = Object.fromEntries(ROWS.filter(r => r.sec === 'shortcuts').map(r => [r.id, r.find!.replace('keyboard shortcut ', '')]));
 
@@ -348,6 +393,24 @@ function Row({ def, q, on, onFlip, lead, note = def.note, children }: { def: Row
       {children && <div class="st-row-ctl">{children}</div>}
     </div>
   </Fold>;
+}
+
+/** A list of sites as chips (each a button that takes the site off), and with `onAdd` a field that adds one (Enter or Add). */
+function SiteList({ sites, label, onAdd, onRemove }: { sites: string[]; label: string; onAdd?(site: string): void; onRemove(site: string): void }) {
+  const [draft, setDraft] = useState('');
+  const add = () => { const site = draft.trim(); if (site && onAdd) { onAdd(site); setDraft(''); } };
+  return <div class="st-sites">
+    {sites.map(site => <button key={site} class="st-chip wb-press wb-thin wb-film" aria-label={`Remove ${site}`} title="Remove" onClick={() => onRemove(site)}>
+      <span>{site}</span><Icon name="close" />
+    </button>)}
+    {onAdd && <>
+      <label class="st-search wb-thin wb-film st-site-field">
+        <input type="text" value={draft} placeholder="example.com" aria-label={`${label}: add a site`} spellcheck={false}
+          onInput={e => setDraft(e.currentTarget.value)} onKeyDown={e => { if (e.key === 'Enter') add(); }} />
+      </label>
+      <button class="tp-btn wb-press" disabled={!draft.trim()} onClick={add}><span class="tp-btn-body ghost">Add</span></button>
+    </>}
+  </div>;
 }
 
 /* ───────────────────────────── nav ───────────────────────────── */
@@ -493,8 +556,8 @@ function ExtensionsCard({ installed, q }: { installed: Installed; q: string }) {
 export function SettingsPage() {
   const scroll = useContext(ScrollCtx);
   const st = page.value;
-  const cur: Saved | undefined = st.sidebar && st.sleep && st.appearance && st.agents && st.archive && st.boosting !== undefined && st.sponsor && st.pagetools && st.media
-    ? { sidebar: st.sidebar, sleep: st.sleep, appearance: st.appearance, agents: st.agents, archive: st.archive, boosting: st.boosting, sponsor: st.sponsor, pagetools: st.pagetools, media: st.media } : undefined;
+  const cur: Saved | undefined = st.sidebar && st.sleep && st.appearance && st.agents && st.archive && st.boosting !== undefined && st.sponsor && st.pagetools && st.media && st.browse
+    ? { sidebar: st.sidebar, sleep: st.sleep, appearance: st.appearance, agents: st.agents, archive: st.archive, boosting: st.boosting, sponsor: st.sponsor, pagetools: st.pagetools, media: st.media, browse: st.browse } : undefined;
   const [q, setQ] = useState('');
   const [active, setActive] = useState<SecId>('general');
   const [focused, setFocused] = useState(false);
@@ -614,7 +677,7 @@ export function SettingsPage() {
     }
     if (r.href) return { ctl: <a class="tp-btn wb-press" href={r.href}><span class="tp-btn-body wb-thin wb-film">Open</span></a> };
     if (r.kind === 'toggle') {
-      const k = r.key as 'breathe' | 'calm' | 'boosting' | 'sponsor' | 'mediaOn' | 'askQuality' | 'youtube', on = !!value(k);
+      const k = r.key as 'breathe' | 'calm' | 'boosting' | 'sponsor' | 'mediaOn' | 'askQuality' | 'youtube' | 'peek' | 'fullUrls' | 'keepPinned' | 'videoControls' | 'readerDetect', on = !!value(k);
       // SponsorBlock's data asks for its attribution beside the setting
       const note = k === 'sponsor' && st.sponsorAttribution ? `${r.note} ${st.sponsorAttribution}.` : undefined;
       return { ctl: <Toggle size="sm" on={on} onChange={v => set(k, v)} label={r.title} />, flip: () => set(k, !on), note };
@@ -629,6 +692,12 @@ export function SettingsPage() {
         <input type="text" value={cur.media.save_dir} placeholder="Downloads" aria-label={r.title} spellcheck={false}
           onChange={e => set('saveDir', e.currentTarget.value)} />
       </label> };
+      case 'motion': return { ctl: cur && seg(r.id, r.title, MOTION, cur.browse.motion, x => set('motion', x as BrowsePrefs['motion'])) };
+      case 'contrast': return { ctl: cur && seg(r.id, r.title, CONTRAST, cur.browse.contrast, x => set('contrast', x as BrowsePrefs['contrast'])) };
+      case 'hints': return { ctl: cur && seg(r.id, r.title, HINTS, cur.pagetools.hints, x => set('hints', x)) };
+      case 'historyDays': return { ctl: cur && seg(r.id, r.title, HISTORY, cur.browse.history_days === null ? 'never' : String(cur.browse.history_days), x => set('historyDays', x === 'never' ? null : Number(x))) };
+      case 'neverSleep': return { ctl: cur && <SiteList sites={cur.browse.never_sleep} label={r.title} onAdd={site => set('neverSleep', [...cur.browse.never_sleep, site])} onRemove={site => set('neverSleep', cur.browse.never_sleep.filter(x => x !== site))} /> };
+      case 'videoHidden': return { ctl: <SiteList sites={st.video?.hidden ?? []} label={r.title} onRemove={site => request('settings.dispatch', { action: { type: 'ShowVideoSite', site } }).catch(() => {})} />, note: st.video?.hidden.length === 0 ? 'None: the controls show on every site.' : undefined };
       case 'sidebar': return { ctl: cur && seg(r.id, r.title, [{ id: 'Extended', label: 'Full' }, { id: 'Rail', label: 'Icons' }, { id: 'Hidden', label: 'Hidden' }], cur.sidebar.mode, x => set('sidebar', x as Saved['sidebar']['mode'])) };
       case 'touch': return { ctl: cur && seg(r.id, r.title, [{ id: 'Auto', label: 'Auto' }, { id: 'Touch', label: 'Always' }, { id: 'Mouse', label: 'Never' }], cur.appearance.touch, x => set('touch', x as Saved['appearance']['touch'])) };
       case 'freeze': case 'discard': {
