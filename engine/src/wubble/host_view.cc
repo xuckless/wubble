@@ -107,6 +107,7 @@
 #include "wubble/agents.h"
 #include "wubble/extensions.h"
 #include "wubble/omnibox.h"
+#include "wubble/sites.h"
 #include "wubble/store.h"
 #include "wubble/video.h"
 #include "wubble/webui.h"
@@ -152,12 +153,13 @@ constexpr float kLittleShare = 2.f / 3;
 
 // The surfaces of TOP the shell may name (overlay.open, overlay.close): surface.rs Surface, as serde writes it. The
 // video controls are last: the others take all of TOP's pointer (kTakeAll).
-constexpr std::string_view kSurfaceNames[] = {"CommandBar", "Peek", "AgentSheet", "Spaces", "Extensions", "VideoStrip"};
+constexpr std::string_view kSurfaceNames[] = {"CommandBar", "Peek",       "AgentSheet", "Spaces",
+                                              "Extensions", "Menu",       "VideoStrip"};
 static_assert(kSurfaceNames[std::size(kSurfaceNames) - 1] == "VideoStrip");
 constexpr auto kTakeAll = base::span(kSurfaceNames).first<std::size(kSurfaceNames) - 1>();
 // Those of the transient layer (surface.rs LAYERS), in the order Escape closes them: they take TOP's focus and lie over
 // the peek.
-constexpr std::string_view kTransient[] = {"CommandBar", "Spaces", "Extensions"};
+constexpr std::string_view kTransient[] = {"CommandBar", "Spaces", "Extensions", "Menu"};
 // How long keys wait for a command bar's field (WubbleHostView::Hold) before they go where the focus is: longer than
 // TOP's first load, which a bar's field reports within (overlay.focused).
 constexpr base::TimeDelta kHoldLimit = base::Seconds(2);
@@ -255,7 +257,7 @@ class TabWatch : public content::WebContentsObserver {
   void OnVisibilityChanged(content::Visibility visibility) override {
     store_->Dispatch(visibility == content::Visibility::VISIBLE
                          ? Action("TabShown").Set("tab", tab_)
-                         : Action("TabHidden").Set("tab", tab_).Set("now", NowMs()));
+                         : Action("TabHidden").Set("tab", tab_).Set("now", NowMs()).Set("wall", WallMs()));
   }
   void DidStartLoading() override { Busy("Loading", true); }
   void DidStopLoading() override { Busy("Loading", false); }
@@ -617,6 +619,8 @@ Result WubbleHostView::Call(std::string_view op, const base::DictValue& args) {
              "Activate",       "ActivateSpace", "AgentAnswered", "Close",     "CreateFolder", "CreateSpace",
              "ExpandPeek",     "Move",          "SetSidebarMode", "SetSplitStops", "SplitNext",   "SplitWith",
              "ToggleFolder",   "Unsplit",       "VideoCommand",   "VideoPointer",
+             // the tab list's tools (//wubble/sites.h has tidy's own op, tabs.tidy)
+             "CloseDuplicates", "MenuPick",     "OpenMenu",       "RenameFolder",  "ToggleMute",   "ToggleMuteSite",
          };
          ASSIGN_OR_RETURN(base::DictValue action, ActionOf(args, kShellActions));
          // the time is the store's clock, whatever the page says (the video controls' hold)
@@ -638,6 +642,15 @@ Result WubbleHostView::Call(std::string_view op, const base::DictValue& args) {
       // {window, state}: what the `state` event carries, for a page that just loaded.
       {"store.state", [](WubbleHostView& host, const base::DictValue&) -> Result { return host.StateEvent(); }},
       {"tabs.list", [](WubbleHostView& host, const base::DictValue&) -> Result { return host.Tabs(); }},
+      // Tidy the window's Space by site: the store groups its rows by the registrable domains the host reads for their
+      // addresses (Action::TidyTabs, //wubble/sites.h).
+      {"tabs.tidy",
+       [](WubbleHostView& host, const base::DictValue&) -> Result {
+         host.Report(Action("TidyTabs")
+                         .Set("window", host.window_)
+                         .Set("sites", SitesOf(Store::Of(host.profile_).state())));
+         return base::Value();
+       }},
       // {url, mode: Here | NewTab | Beside}: typed text, read as Chrome reads it when Enter is pressed in the omnibox
       // (AutocompleteClassifier: an address, or a search with the default engine), opened by the store (Open).
       {"tab.navigate",
@@ -1252,6 +1265,8 @@ void WubbleHostView::Overlay(std::string_view surface, std::string_view step) {
       {"Spaces", "ClearGlass", kClearGlass},
       {"Extensions", "Glass", kGlass},
       {"Extensions", "ClearGlass", kClearGlass},
+      {"Menu", "Glass", kGlass},
+      {"Menu", "ClearGlass", kClearGlass},
       // The video controls have no blur: TOP draws their backdrop; what they no longer cover goes back to the page.
       {"VideoStrip", "ClearGlass", [](WubbleHostView& host) { host.strip_panels_.clear(); }},
       // The peek's page in its card (Place reads the phase), focused.
@@ -1299,6 +1314,7 @@ base::Value WubbleHostView::OverlayState() const {
                          .Set("sheet", Phase("AgentSheet"))
                          .Set("spaces", Phase("Spaces"))
                          .Set("extensions", Phase("Extensions"))
+                         .Set("menu", Phase("Menu"))
                          .Set("strip", Phase("VideoStrip"))
                          .Set("video", StripVideo())
                          .Set("anchor", popup_anchor_.Clone())

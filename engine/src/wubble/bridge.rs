@@ -13,7 +13,7 @@ chromium::import! {
 }
 
 use serde_json::{Number, Value};
-use wubble_core::{Action, State, arc};
+use wubble_core::{Action, State, arc, tabmarks};
 
 #[cxx::bridge(namespace = "wubble::core")]
 mod ffi {
@@ -30,8 +30,11 @@ mod ffi {
         fn load(self: &mut Store, saved: &[u8]) -> bool;
         /// Runs one action; the effects as a JSON list, or `null` when the action does not parse.
         fn reduce(self: &mut Store, action: &[u8]) -> String;
-        /// The whole state (saved and session), for the shell.
+        /// The state (saved and session) and each row's marks (`marks`), for the shell: the archive's
+        /// rows and visits stay out (`saved.archived` is their count; `archived_json` has them).
         fn state_json(self: &Store) -> String;
+        /// The archived rows (`Saved::archived`, newest first), for the Archive page.
+        fn archived_json(self: &Store) -> String;
         /// The saved document, for the file.
         fn saved_json(self: &Store) -> String;
         /// `State::next_deadline` (ms), or -1 while no tab will sleep.
@@ -101,7 +104,24 @@ impl Store {
     }
 
     fn state_json(&self) -> String {
-        serde_json::to_string(&self.0).expect("the state is plain data")
+        let mut state = serde_json::to_value(&self.0).expect("the state is plain data");
+        // Each row's marks (`State::marks`), with what a press on its sound badge does.
+        let marks = self.0.marks().into_iter().map(|(row, m)| {
+            let label = m.sound.map(tabmarks::Sound::press_label);
+            (row.0.to_string(), serde_json::json!({ "agent": m.agent, "sound": m.sound, "label": label }))
+        });
+        state["marks"] = Value::Object(marks.collect());
+        // Uncapped by time and one stamp per row: not worth every publish. The count still changes
+        // the state, so a page showing the list hears it changed.
+        state["saved"]["archived"] = self.0.saved.archived.len().into();
+        if let Some(archive) = state["saved"]["archive"].as_object_mut() {
+            archive.remove("visited");
+        }
+        state.to_string()
+    }
+
+    fn archived_json(&self) -> String {
+        serde_json::to_string(&self.0.saved.archived).expect("the archive is plain data")
     }
 
     fn saved_json(&self) -> String {

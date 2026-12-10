@@ -8,6 +8,7 @@
 #ifndef WUBBLE_STORE_H_
 #define WUBBLE_STORE_H_
 
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -44,6 +45,8 @@ class TabInterface;
 }
 
 namespace wubble {
+
+class MutedSites;
 
 // An action for Dispatch: {type: ...}, the rest set by the caller.
 inline base::DictValue Action(std::string_view type) {
@@ -84,6 +87,9 @@ bool Opens(const GURL& url, ui::PageTransition transition);
 // Milliseconds on the clock the store's sleep policy reads (TabHidden, Tick): monotonic, so a changed wall clock
 // never wakes or sleeps a tab.
 double NowMs();
+// The wall clock (ms since the Unix epoch) the store's archive reads (TabHidden, Tick: `wall`): when a row was last
+// visited survives a restart.
+double WallMs();
 
 class Store : public base::SupportsUserData::Data,
               public base::ImportantFileWriter::DataSerializer,
@@ -102,8 +108,12 @@ class Store : public base::SupportsUserData::Data,
   // (they report back into here), so every action sees the effects of the ones before it.
   void Dispatch(base::DictValue action);
 
-  // The state as the shell reads it (null until the file is read).
+  // The state as the shell reads it (null until the file is read). `saved.archived` is only the count of archived rows:
+  // ArchivedJson has them.
   const base::Value& state() const { return state_; }
+  // The archived rows, newest first, as JSON (archive.rs Archived: {url, title, archived_at_ms, row, space}), for the
+  // Archive page's handler; read it again when the state changes.
+  std::string ArchivedJson() const { return std::string(core_->archived_json()); }
   // Runs `changed` after each change of the state while the subscription lives (the wubble pages' handlers; the
   // hosted windows hear it through WubbleHostView::StateChanged).
   base::CallbackListSubscription Subscribe(base::RepeatingClosure changed) {
@@ -153,6 +163,8 @@ class Store : public base::SupportsUserData::Data,
   base::OneShotTimer tick_;
   int64_t deadline_ = -1;
   scoped_refptr<MediaStreamCaptureIndicator> indicator_;
+  // Chrome's muted sites, reported as they change (//wubble/sites.h).
+  std::unique_ptr<MutedSites> muted_sites_;
   base::WeakPtrFactory<Store> weak_factory_{this};
 };
 

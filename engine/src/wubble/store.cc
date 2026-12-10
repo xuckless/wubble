@@ -16,6 +16,7 @@
 #include "base/json/json_writer.h"
 #include "base/strings/strcat.h"
 #include "base/strings/string_number_conversions.h"
+#include "base/strings/utf_string_conversions.h"
 #include "base/logging.h"
 #include "base/task/sequenced_task_runner.h"
 #include "base/task/thread_pool.h"
@@ -34,9 +35,12 @@
 #include "components/sessions/content/session_tab_helper.h"
 #include "components/tabs/public/tab_interface.h"
 #include "content/public/browser/navigation_controller.h"
+#include "content/public/browser/reload_type.h"
 #include "content/public/browser/visibility.h"
 #include "content/public/browser/web_contents.h"
 #include "ui/base/base_window.h"
+#include "ui/base/clipboard/clipboard_buffer.h"
+#include "ui/base/clipboard/scoped_clipboard_writer.h"
 #include "ui/base/page_transition_types.h"
 #include "ui/base/window_open_disposition.h"
 #include "url/gurl.h"
@@ -44,6 +48,7 @@
 #include "wubble/hooks.h"
 #include "wubble/host_view.h"
 #include "wubble/import.h"
+#include "wubble/sites.h"
 #include "wubble/video.h"
 
 namespace wubble {
@@ -194,6 +199,10 @@ std::optional<std::pair<GURL, ui::PageTransition>> UrlOf(const base::DictValue& 
 
 double NowMs() {
   return (base::TimeTicks::Now() - base::TimeTicks()).InMilliseconds();
+}
+
+double WallMs() {
+  return base::Time::Now().InMillisecondsFSinceUnixEpoch();
 }
 
 const Store::EffectRow Store::kEffects[] = {
@@ -394,6 +403,35 @@ const Store::EffectRow Store::kEffects[] = {
        agents::Answer(static_cast<int64_t>(effect.FindDouble("ask").value_or(0)),
                       effect.FindBool("allow").value_or(false));
      }},
+    // {tab, muted}: the page's sound (sitesound.rs: the store keeps why).
+    {"SetMuted",
+     [](Store& store, const base::DictValue& effect) {
+       if (tabs::TabInterface* tab = TabOf(store.profile_, effect)) {
+         tab->GetContents()->SetAudioMuted(effect.FindBool("muted").value_or(false));
+       }
+     }},
+    // {site, muted}: Chrome's SOUND exception for the site follows the store's muted list (//wubble/sites.h).
+    {"SiteSound",
+     [](Store& store, const base::DictValue& effect) {
+       const std::string* site = effect.FindString("site");
+       if (site) {
+         MuteSite(store.profile_, *site, effect.FindBool("muted").value_or(false));
+       }
+     }},
+    {"Reload",
+     [](Store& store, const base::DictValue& effect) {
+       if (tabs::TabInterface* tab = TabOf(store.profile_, effect)) {
+         tab->GetContents()->GetController().Reload(content::ReloadType::NORMAL, /*check_for_repost=*/true);
+       }
+     }},
+    // {text}: the tab menu's Copy Link.
+    {"Clipboard",
+     [](Store&, const base::DictValue& effect) {
+       const std::string* text = effect.FindString("text");
+       if (text) {
+         ui::ScopedClipboardWriter(ui::ClipboardBuffer::kCopyPaste).WriteText(base::UTF8ToUTF16(*text));
+       }
+     }},
     {"Persist", [](Store& store, const base::DictValue&) { store.writer_.ScheduleWrite(&store); }},
     // {source, report}: the import waiting for its Action::Import hears what the store added.
     {"Imported", [](Store& store, const base::DictValue& effect) { ProfileImport::Of(store.profile_).Imported(effect); }},
@@ -418,6 +456,8 @@ Store::Store(Profile* profile)
       core_(core::new_store()),
       indicator_(MediaCaptureDevicesDispatcher::GetInstance()->GetMediaStreamCaptureIndicator()) {
   indicator_->AddObserver(this);
+  // queued until the file is read, as every action
+  muted_sites_ = std::make_unique<MutedSites>(profile, this);
   // The writer's sequence: reads, the .bad move and writes run in order.
   file_runner_->PostTaskAndReplyWithResult(
       FROM_HERE,
@@ -457,6 +497,8 @@ void Store::Loaded(std::optional<std::string> saved) {
     file_runner_->PostTask(FROM_HERE, base::BindOnce(base::IgnoreResult(&base::Move), writer_.path(),
                                                      writer_.path().AddExtensionASCII("bad")));
   }
+  // The store hears the time before anything else: the archive stamps and schedules from it.
+  queue_.push_front(Action("Tick").Set("now", NowMs()).Set("wall", WallMs()));
   Run();
 }
 
@@ -518,7 +560,7 @@ void Store::Schedule() {
   const auto tick = [](Store* store) {
     // Fired: whatever the tick changes, the next one is scheduled afresh.
     store->deadline_ = -1;
-    store->Dispatch(Action("Tick").Set("now", NowMs()));
+    store->Dispatch(Action("Tick").Set("now", NowMs()).Set("wall", WallMs()));
   };
   tick_.Start(FROM_HERE, base::Milliseconds(std::max(0.0, deadline - NowMs())),
               base::BindOnce(tick, base::Unretained(this)));
