@@ -849,8 +849,8 @@ Result WubbleHostView::Call(std::string_view op, const base::DictValue& args) {
              "ToggleFolder",   "Unsplit",       "VideoCommand",   "VideoPointer",
              // the tab list's tools (//wubble/sites.h has tidy's own op, tabs.tidy)
              "CloseDuplicates", "MenuPick",     "OpenMenu",       "RenameFolder",  "ToggleMute",   "ToggleMuteSite",
-             // a context menu's submenus (tabmenu.rs Menu::open)
-             "MenuSub",
+             // a context menu's submenus (tabmenu.rs Menu::open); a new Space or folder (action.rs Shortcut)
+             "MenuSub",        "Shortcut",
              // the notices and touch input (notices.rs): where the pointer is, a toast's answer
              "DismissHover",   "Hover",         "Pointer",        "SidebarScroll", "ToastAnswered",
              // Boosts (boosting.rs)

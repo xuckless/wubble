@@ -333,11 +333,8 @@ export const act = {
     return move(nodeOf(item), target.place, same ? target.index : target.index + (down ? 1 : 0));
   },
   space: (s: State, i: number) => dispatch({ type: 'ActivateSpace', window: s.window, space: s.spaces[i].id }),
-  /** A new Space, tinted as the design's Spaces in turn. */
-  newSpace(s: State) {
-    const look = SPACES[s.spaces.length % SPACES.length];
-    return dispatch({ type: 'CreateSpace', window: s.window, name: `Space ${s.spaces.length + 1}`, icon: look.id, theme: { accent: look.accent, dye: [...look.dye] }, container: '' });
-  },
+  /** A new Space, tinted as the design's Spaces in turn (the store's, as the sidebar's menu makes one). */
+  newSpace: (s: State) => dispatch({ type: 'Shortcut', window: s.window, shortcut: 'NewSpace' }),
   /** The selected row to the end of the pinned list, or back to the top of the unpinned rows. */
   pin(s: State) {
     const { sp } = current(s);
@@ -348,7 +345,7 @@ export const act = {
     const { sp } = current(s);
     if (sp.active !== null) return move({ Row: sp.active }, { Essentials: sp.container }, END);
   },
-  newFolder: (s: State) => dispatch({ type: 'CreateFolder', to: { Pinned: current(s).sp.id }, index: END, name: 'New folder' }),
+  newFolder: (s: State) => dispatch({ type: 'Shortcut', window: s.window, shortcut: 'NewFolder' }),
   /* the design's split actions, the store's */
   splitWith: (s: State, row: number) => dispatch({ type: 'SplitWith', window: s.window, row }),
   splitNext: (s: State) => dispatch({ type: 'SplitNext', window: s.window }),
