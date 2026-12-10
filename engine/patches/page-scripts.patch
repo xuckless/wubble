@@ -1,0 +1,28 @@
+Boosts (wubble 0.6.6's, //wubble/boost.h): every document of the profile starts with wubble's page scripts, Chrome's
+extension user scripts of wubble's own injection host (a WebUI HostID, //wubble/script_host.h). Chrome sends a WebUI
+host's user scripts only to guest view renderers (a WebUI's <webview>s); this sends wubble's to every renderer of the
+profile too (privileged renderers still get none: the check above). The renderer side injects a WebUI host's scripts
+in any frame already (WebUIInjectionHost::CanExecuteOnFrame).
+--- a/extensions/browser/user_script_loader.cc
++++ b/extensions/browser/user_script_loader.cc
+@@ -29,6 +29,7 @@
+ #include "extensions/browser/script_injection_tracker.h"
+ #include "extensions/common/mojom/run_location.mojom-shared.h"
+ #include "extensions/common/permissions/permissions_data.h"
++#include "wubble/script_host.h"  // nogncheck
+ 
+ #if DCHECK_IS_ON()
+ #include "third_party/abseil-cpp/absl/container/flat_hash_set.h"
+@@ -550,7 +551,11 @@
+       // Embedder content scripts are only ever injected into the embedder's
+       // own guest views and never into ordinary web frames, so they only need
+       // to be sent to guest renderers.
+-      if (!process->IsForGuestsOnly()) {
++      // wubble: but for wubble's page scripts (its Boosts and page kit,
++      // //wubble/boost.h), which run in every document of the profile.
++      if (!process->IsForGuestsOnly() &&
++          !(host_id().type == mojom::HostID::HostType::kWebUi &&
++            host_id().id == kWubbleScriptHost)) {
+         return SendUpdateResult::kNoActionTaken;
+       }
+       break;

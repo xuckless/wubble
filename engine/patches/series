@@ -19,3 +19,4 @@ agent-hosting.patch
 agent-sheet.patch
 auto-pip.patch
 status-bubble.patch
+page-scripts.patch
