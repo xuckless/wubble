@@ -12,8 +12,8 @@
 .wb-prompt .tp-mrow:hover:not(:disabled) { background: rgb(255 255 255 / .07); }
 .wb-prompt .wb-sheet-btns { margin-top: 0; }
 
-/* the address field's right end: the badges, then the reader's book */
-.wb-address-end { position: absolute; right: var(--wb-s-2); top: 50%; translate: 0 -50%; display: flex; align-items: center; gap: var(--wb-s-1); }
+/* the address field's right end: the badges, then Reader, Boost and the star (browser.css .wb-chip) */
+.wb-address-end { position: absolute; right: var(--wb-chip-inset); top: 50%; translate: 0 -50%; display: flex; align-items: center; gap: var(--wb-s-1); }
 .wb-badges { display: flex; align-items: center; gap: var(--wb-s-1); }
 /* 0.6.6's address chips: a small glyph and a count, amber while Chrome blocked something */
 .wb-badge { display: inline-flex; align-items: center; gap: var(--wb-s-1); height: var(--wb-controlSm); min-width: var(--wb-controlSm); padding: 0 var(--wb-s-2);

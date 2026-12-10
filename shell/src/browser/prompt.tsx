@@ -19,11 +19,11 @@ import '../pages/list.css';
 import './prompt.css';
 import type { JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { box, request } from '../bridge';
 import { popover, size, space } from '../core/tokens';
 import { Icon } from './icons';
 import { dispatch, type State } from './model';
 import { closed, tipOf, type Phase, useArmed, useGone, usePresent } from './notices';
+import { toggleSiteMenu } from './site';
 import type { Rect } from './popover';
 
 /** A window's prompt (prompts.rs Prompting). */
@@ -51,9 +51,7 @@ export function Badges({ s }: { s: State }) {
   const quiet = s.prompt?.voice === 'Quiet' ? s.prompt : null;
   if (!quiet && !s.indicators.length) return null;
   const said = quiet ? `${quiet.text.title} ${quiet.text.lines.join(', ')}` : '';
-  const menu = (e: JSX.TargetedMouseEvent<HTMLButtonElement>) => s.surfaces.SiteMenu
-    ? request('overlay.close', { surface: 'SiteMenu' })
-    : request('overlay.open', { surface: 'SiteMenu', anchor: box(e.currentTarget).rect });
+  const menu = (e: JSX.TargetedMouseEvent<HTMLButtonElement>) => toggleSiteMenu(s, e.currentTarget);
   return <span class="wb-badges">
     {quiet && <button class="wb-badge wb-press wb-badge-blocked" aria-label={said} {...tipOf(said)}
       onClick={() => dispatch({ type: 'ShowQuietPermission', window: s.window, prompt: quiet.prompt })}><Icon name="bellOff" size="sm" /></button>}

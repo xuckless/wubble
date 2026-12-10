@@ -45,15 +45,20 @@ import { edgeAt } from './bow';
 import { ExtPanel, PANEL, PANES, panelSplit, panelStops } from './ext-panel';
 import { Downloads, followDownloads } from './downloads';
 import { Extensions, follow } from './extensions';
-import { SITE, followSite, pageInfo } from './site';
+import { followSite, securityOf, toggleSiteMenu } from './site';
 import { PipCard } from './pip-card';
-import { SiteButton } from './boosts';
 import { Badges } from './prompt';
 import { DesktopLayer, lapBeam, useGlass } from './layer';
 import { PrivateChip } from './private';
 
+/** A chip at the address field's right end: its glyph, its hint (and keys), its state, whether pressing it turns
+ *  something on (aria-pressed) or opens something. */
+type Chip = { key: string; icon: string; tip: readonly [string, string?]; state: 'on' | 'ready' | 'rest'; toggle: boolean; run(e: MouseEvent): unknown };
+
 // @source address-loading
-/** The address bar: thin glass with a border beam that laps it while a page loads. */
+/** The address bar: thin glass with a border beam that laps it while a page loads. wubble: the site button at its left
+ *  end (./site.ts) and its chips at the right (the permission badges, Reader, Boost, the star), each over the glass; the
+ *  text ends where they begin. */
 function Address({ s, onOpen }: { s: State; onOpen: (from: { x: number; y: number }) => void }) {
   const ref = useRef<HTMLButtonElement>(null);
   const { surface, layer } = useGlass(ref, { tier: 0, r: radius.md, shadow: 0 });
@@ -68,7 +73,7 @@ function Address({ s, onOpen }: { s: State; onOpen: (from: { x: number; y: numbe
     if (first.current) { first.current = false; return; }
     return lapBeam(surface, () => layer?.wake());
   }, [was.sig]);
-  // the text ends where the chips (badges, star, reader) begin: their width is the pill's end padding
+  // the text ends where the chips begin: their width is the pill's end padding
   const wrap = useRef<HTMLDivElement>(null), end = useRef<HTMLSpanElement>(null);
   useLayoutEffect(() => {
     if (!wrap.current || !end.current) return;
@@ -77,28 +82,40 @@ function Address({ s, onOpen }: { s: State; onOpen: (from: { x: number; y: numbe
     return () => ro.disconnect();
   }, []);
   const a = addressOf(s);
-  const secure = tab?.url.startsWith('https:');
-  // wubble: reader mode's book at the pill's end while the page reads as an article or the reader is on (0.6.6's)
-  return <div class="wb-address-wrap" ref={wrap}>
+  const security = securityOf(tab?.url);
+  const site = !s.private && s.site?.boostable ? s.site : null;
+  const boosted = !!site?.boosting && site.boosts.some(b => b.enabled);
+  const film = (on: number) => () => { surface.film = on; layer?.wake(); };
+  // the chips after the badges, in their order; one that comes enters (browser.css .wb-chip). `ready`: there to be
+  // pressed (Reader on an article, Safari's); `toggle`: pressed is on (aria-pressed), else it opens something
+  const chips: (Chip | false | null | undefined)[] = [
+    s.reader !== 'none' && { key: 'reader', icon: 'book', tip: s.reader === 'on' ? ['Leave reader', TIPS.reader[1]] : TIPS.reader,
+      state: s.reader === 'on' ? 'on' : 'ready', toggle: true, run: () => act.tool(s, 'Reader') },
+    // no Boost yet: a new one, as Arc's; else the site menu, which lists them
+    site && { key: 'boost', icon: 'boost', tip: [site.boosts.length ? boosted ? 'Boosts on this site' : 'Boosts for this site' : 'Boost this site'],
+      state: boosted ? 'on' : 'rest', toggle: false,
+      run: (e: MouseEvent) => site.boosts.length ? toggleSiteMenu(s, e.currentTarget as Element) : act.newBoost(s) },
+    tab && /^https?:/.test(tab.url) && { key: 'star', icon: 'star', tip: tab.bookmarked ? ['Edit bookmark', TIPS.bookmark[1]] : TIPS.bookmark,
+      state: tab.bookmarked ? 'on' : 'rest', toggle: true, run: act.bookmark },
+  ];
+  const indicated = s.indicators.length > 0 || s.prompt?.voice === 'Quiet';
+  return <div class="wb-address-wrap" ref={wrap} data-calm={s.appearance.calm ? '' : undefined} onPointerEnter={film(1)} onPointerLeave={film(0)}>
     <button ref={ref} class="wb-address" data-squeeze="" aria-label={`Address: ${a.host}${a.path}. Search or type an address`}
-      onPointerEnter={() => { surface.film = 1; layer?.wake(); }} onPointerLeave={() => { surface.film = 0; layer?.wake(); }}
-      onClick={e => {
-        // the site icon is Chrome's location icon (./site.ts): its page info
-        if ((e.target as Element).closest(SITE)) { pageInfo(); return; }
-        const r = e.currentTarget.getBoundingClientRect(); onOpen({ x: r.left + 40, y: r.top + r.height / 2 });
-      }}>
-      <Icon name={secure ? 'lock' : 'bubble'} size="sm" class="wb-address-icon" />
+      onClick={e => { const r = e.currentTarget.getBoundingClientRect(); onOpen({ x: r.left + 40, y: r.top + r.height / 2 }); }}>
       <span class="wb-address-text">{a.host}<span>{a.path}</span></span>
     </button>
-    {/* wubble: the permission and content badges (./prompt.tsx), the star, then the reader's book */}
+    {/* the site's controls (Safari's and Arc's): the site menu, its first row Chrome's page info; a dot while the page
+        has a permission or a blocked thing to show */}
+    <button class={`wb-chip wb-press wb-address-site${s.surfaces.SiteMenu ? ' wb-chip-open' : ''}`} data-security={security.kind}
+      data-dot={indicated ? s.indicators.some(i => i.blocked) || s.prompt?.voice === 'Quiet' ? 'blocked' : '' : undefined}
+      aria-label={`Site controls: ${security.says}`} {...tipOf(`Site controls · ${security.says}`)} aria-haspopup="menu"
+      aria-expanded={!!s.surfaces.SiteMenu} onClick={e => toggleSiteMenu(s, e.currentTarget)}>
+      <Icon name={security.icon} size="sm" />
+    </button>
     <span class="wb-address-end" ref={end}>
       <Badges s={s} />
-      {tab && /^https?:/.test(tab.url) && <button class={`wb-ib wb-press wb-address-star${tab.bookmarked ? ' on' : ''}`}
-        aria-label={tab.bookmarked ? 'Edit bookmark' : 'Bookmark this page'} {...tipOf(tab.bookmarked ? 'Edit bookmark' : 'Bookmark this page')}
-        aria-pressed={tab.bookmarked} onClick={act.bookmark}><Icon name="star" /></button>}
-      {s.reader !== 'none' && <button class={`wb-ib wb-press wb-address-reader${s.reader === 'on' ? ' on' : ''}`}
-        aria-label={s.reader === 'on' ? 'Leave reader' : 'Reader'} {...tipOf(s.reader === 'on' ? 'Leave reader' : 'Reader')}
-        aria-pressed={s.reader === 'on'} onClick={() => act.tool(s, 'Reader')}><Icon name="book" /></button>}
+      {chips.map(c => c && <button key={c.key} class="wb-chip wb-press" data-chip={c.key} data-state={c.state} aria-label={c.tip[0]}
+        {...tipOf(...c.tip)} aria-pressed={c.toggle ? c.state === 'on' : undefined} onClick={c.run}><Icon name={c.icon} size="sm" /></button>)}
     </span>
   </div>;
 }
@@ -219,7 +236,7 @@ export function SideBody({ store, compact, out }: { store: Store; compact: boole
     </div>
     {compact
       ? <button class="wb-ib wb-rail-addr wb-press" data-ride="" aria-label="Search or type an address" {...tipOf(...TIPS.address)} onClick={e => { const r = e.currentTarget.getBoundingClientRect(); openCommand('here')({ x: r.right, y: r.top + r.height / 2 }); }}><Icon name="search" /></button>
-      : <div class="wb-address-row" data-ride=""><Address s={s} onOpen={openCommand('here')} /><SiteButton s={s} /></div>}
+      : <div class="wb-address-row" data-ride=""><Address s={s} onOpen={openCommand('here')} /></div>}
     {sp.essentials.length > 0 && <div class={`wb-favs${compact ? ' wb-favs-rail' : ''}`} data-ride="" style={{ ['--wb-accent' as string]: sp.accent }}>
       {sp.essentials.map(t => <Fav key={t.id} tab={t} on={t.id === sp.active} rail={compact} onOpen={() => act.pick(store.get(), t.id)} onMenu={at => act.menu(store.get(), { Row: t.id }, at)} />)}
     </div>}

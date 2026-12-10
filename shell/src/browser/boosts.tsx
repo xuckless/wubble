@@ -1,44 +1,38 @@
 // Copyright 2026 The wubble Authors. Licensed under GPL-3.0-only.
 //
-// Boosts in the shell, all of it the store's (wubble-core boosting.rs; model.ts State editor, site): the site button beside the address (BOTTOM) opens the site menu (Surface::SiteMenu) in TOP; its rows are
+// Boosts in the shell, all of it the store's (wubble-core boosting.rs; model.ts State editor, site): the address field's
+// site button and its Boost button (BOTTOM, ./chrome.tsx Address) open the site menu (Surface::SiteMenu) in TOP; its rows are
 // 0.6.6's (tag v0.6.6, crates/wubble/src/host/boost.rs boost_entries: "Boosts for this site", each Boost's toggle and
 // its "Edit", "New Boost for this site"). The editor (Surface::Boost; ./boost-panel.tsx) docks at the page's right
 // edge; every change is a BoostEdit the store echoes back. SponsorBlock's skip shows in the window's toast
 // (notices.rs) with Undo. The design has neither: the menu is the one popover (./popover.tsx), below its button.
 // Their lives follow the store's phases (driven by ../overlay.tsx): in, they report their panels (`onDone`); out, they
 // say so.
-// The site menu has 0.6.6's other site rows too (crates/wubble/src/menu.rs): above the Boosts, the page's location-bar
+// The site menu has 0.6.6's other site rows too (crates/wubble/src/menu.rs): first Chrome's page info, the row saying how
+// the page is reached (./site.ts securityOf), then above the Boosts, the page's location-bar
 // icons (Chrome's, ./prompt.tsx KINDS: what each says, its acts, Chrome's site settings), the content blocker (uBlock
 // Origin's action: its count, and its popup, where blocking on the site is turned off) and the page theme for the site
 // (pagetools.rs Tool::Theme, the row checked as the store has it; page_theme_entries).
 import type { RefObject } from 'preact';
-import { box, request } from '../bridge';
+import { request } from '../bridge';
 import { tipOf, useEntered } from './notices';
 import { chrome, size } from '../core/tokens';
 import { BoostPanel, type BoostDraft } from './boost-panel';
 import { Icon } from './icons';
-import { act, dispatch, type State, type Store } from './model';
+import { act, current, dispatch, type Store } from './model';
 import { Popover, type Rect } from './popover';
 import { actions } from './extensions';
 import { glyphOf, KINDS } from './prompt';
+import { pageInfo, securityOf } from './site';
 
 /** uBlock Origin, the blocker wubble ships (Helium's components/helium_services/extension_ids.h). */
 const BLOCKER = 'blockjmkbacgjkknlgpkjjiijinjdanf';
 /** The page theme's choices for a site (pagetheme.rs PageTheme), as Settings words them. */
 const THEMES = [['auto', 'Auto'], ['dark', 'Dark'], ['light', 'Light']] as const;
 
-/** BOTTOM: the site button beside the address; the site menu opens below it, and closes while open. A private window
- *  has it too, without the Boosts' rows: its store refuses their toggles and editor (the table is its profile's). */
-export function SiteButton({ s }: { s: State }) {
-  const open = !!s.surfaces.SiteMenu;
-  return <button class={`wb-ib wb-press${open ? ' wb-ib-on' : ''}`} aria-label="This site" {...tipOf('This site')}
-    aria-expanded={open}
-    onClick={e => open ? request('overlay.close', { surface: 'SiteMenu' }) : request('overlay.open', { surface: 'SiteMenu', anchor: box(e.currentTarget).rect })}>
-    <Icon name="code" />
-  </button>;
-}
-
-/** TOP: the site menu, opened from the site button (`anchor`). A pick closes it. */
+/** TOP: the site menu, opened from the address field's site button, a badge or Boost (`anchor`). A pick closes it. A
+ *  private window has it too, without the Boosts' rows: its store refuses their toggles and editor (the table is its
+ *  profile's). */
 export function SiteMenu({ store, anchor, leaving, panel, onDone }: {
   store: Store; anchor: Rect; leaving: boolean; panel: RefObject<HTMLDivElement>; onDone(): void;
 }) {
@@ -47,9 +41,14 @@ export function SiteMenu({ store, anchor, leaving, panel, onDone }: {
   const site = s.site ?? { boosts: [], boostable: false, boosting: true, theme: null };
   const blocker = actions.value.find(a => a.id === BLOCKER);
   const siteAct = (act: string) => pick(() => dispatch({ type: 'SiteAct', window: s.window, act }));
+  const security = securityOf(current(s).tab?.url);
   let i = 0;
   return <Popover surface="SiteMenu" label="This site" anchor={anchor} leaving={leaving} panel={panel} onDone={onDone}>
     {delay => <>
+      <button role="menuitem" class="tp-mrow" data-security={security.kind} style={delay(i++)} onClick={pick(pageInfo)}>
+        <Icon name={security.icon} /><span class="wb-pop-name">{security.says}</span>
+      </button>
+      <div class="wb-mrule" aria-hidden="true" style={delay(i++)} />
       {s.indicators.length > 0 && <>
         {s.indicators.flatMap(ind => [
           <div key={ind.kind} class="tp-mrow" style={delay(i++)}><Icon name={glyphOf(ind.kind)} /><span class="wb-pop-name" {...tipOf(ind.tip)}>{ind.tip}</span></div>,
@@ -77,7 +76,7 @@ export function SiteMenu({ store, anchor, leaving, panel, onDone }: {
         </button>)}
         <div class="wb-mrule" aria-hidden="true" style={delay(i++)} />
       </>}
-      {/* a private window's store refuses the Boosts: their rows only go (SiteButton) */}
+      {/* a private window's store refuses the Boosts: their rows only go */}
       {!s.private && <>
       <div class="tp-mrow wb-pop-head" style={delay(i++)}>Boosts for this site</div>
       <div class="wb-pop-list">
