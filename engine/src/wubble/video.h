@@ -18,7 +18,6 @@
 #include <optional>
 #include <set>
 
-#include "base/memory/raw_ptr.h"
 #include "base/memory/raw_ref.h"
 #include "base/memory/weak_ptr.h"
 #include "base/timer/timer.h"
@@ -27,6 +26,7 @@
 #include "content/public/browser/render_widget_host.h"
 #include "content/public/browser/web_contents_observer.h"
 #include "ui/gfx/geometry/point_f.h"
+#include "wubble/main_frame_input.h"
 
 namespace wubble {
 
@@ -53,15 +53,12 @@ class PageVideo : public content::WebContentsObserver, public content::RenderWid
   void Snapped(base::Value result);
   // Whether the store shows the controls over this tab's video (Session::strips).
   bool Shown() const;
-  void Observe(content::RenderWidgetHost* widget);
 
   // content::WebContentsObserver:
   void MediaStartedPlaying(const MediaPlayerInfo& info, const content::MediaPlayerId& id) override;
   void MediaMetadataChanged(const MediaPlayerInfo& info, const content::MediaPlayerId& id) override;
   void MediaDestroyed(const content::MediaPlayerId& id) override;
   void PrimaryPageChanged(content::Page& page) override;
-  void RenderFrameHostChanged(content::RenderFrameHost* old_host, content::RenderFrameHost* new_host) override;
-  void RenderFrameDeleted(content::RenderFrameHost* host) override;
   // content::RenderWidgetHost::InputEventObserver (the page's main frame):
   void OnInputEvent(const content::RenderWidgetHost& widget,
                     const blink::WebInputEvent& event,
@@ -72,7 +69,7 @@ class PageVideo : public content::WebContentsObserver, public content::RenderWid
   raw_ref<Store> store_;
   // The page's players with a video, as Chrome reports them: none, and the host never asks the page.
   std::set<content::MediaPlayerId> players_;
-  raw_ptr<content::RenderWidgetHost> widget_ = nullptr;
+  MainFrameInput input_;
   // The pointer's last place in the page (DIPs) not yet compared with a snapshot.
   std::optional<gfx::PointF> pointer_;
   // Where the last move had the pointer.

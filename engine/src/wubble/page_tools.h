@@ -19,11 +19,11 @@
 #include <string_view>
 
 
-#include "base/memory/raw_ptr.h"
 #include "base/memory/raw_ref.h"
 #include "base/values.h"
 #include "content/public/browser/render_widget_host.h"
 #include "content/public/browser/web_contents_observer.h"
+#include "wubble/main_frame_input.h"
 
 class Profile;
 
@@ -63,15 +63,12 @@ class PageTools : public content::WebContentsObserver, public content::RenderWid
   static void Hook();
 
  private:
-  void Observe(content::RenderWidgetHost* widget);
   // Whether the store's link hints show over this tab (Session::pagetools.hints).
   bool Hinting() const;
 
   // content::WebContentsObserver:
   void PrimaryPageChanged(content::Page& page) override;
   void DocumentOnLoadCompletedInPrimaryMainFrame() override;
-  void RenderFrameHostChanged(content::RenderFrameHost* old_host, content::RenderFrameHost* new_host) override;
-  void RenderFrameDeleted(content::RenderFrameHost* host) override;
   // content::RenderWidgetHost::InputEventObserver (the page's main frame):
   void OnInputEvent(const content::RenderWidgetHost& widget,
                     const blink::WebInputEvent& event,
@@ -79,7 +76,7 @@ class PageTools : public content::WebContentsObserver, public content::RenderWid
 
   const int tab_;
   raw_ref<Store> store_;
-  raw_ptr<content::RenderWidgetHost> widget_ = nullptr;
+  MainFrameInput input_;
 };
 
 }  // namespace wubble
