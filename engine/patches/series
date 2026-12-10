@@ -36,3 +36,4 @@ native-motion.patch
 webui-skin.patch
 hosted-anchors.patch
 frame-resize.patch
+middle-click-autoscroll.patch
