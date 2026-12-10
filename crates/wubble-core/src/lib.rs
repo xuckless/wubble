@@ -22,6 +22,7 @@ pub mod sleep;
 pub mod split;
 pub mod state;
 pub mod surface;
+pub mod tabmarks;
 pub mod tidy;
 pub mod url;
 pub mod video;
