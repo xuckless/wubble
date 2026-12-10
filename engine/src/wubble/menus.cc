@@ -175,7 +175,7 @@ class OwnMenu : public ui::SimpleMenuModel::Delegate {
       chrome::ExecuteCommand(host_->browser(), row.command);
     } else {
       Store::Of(host_->browser()->GetProfile())
-          .Dispatch(Action("Shortcut").Set("window", host_->window()).Set("shortcut", row.shortcut));
+          .Dispatch(Action("Shortcut").Set("window", host_->window()).Set("shortcut", row.shortcut).Set("now", NowMs()));
     }
   }
 

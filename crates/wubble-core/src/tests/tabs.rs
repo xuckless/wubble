@@ -687,6 +687,7 @@ fn chromes_menu_shows_as_the_menu_and_answers_its_pick_once() {
         A::MenuPick {
             window: W,
             index: 4,
+            now: 0,
         },
     );
     assert_eq!(
@@ -711,7 +712,14 @@ fn what_a_pick_may_not_choose() {
     ] {
         let (mut s, _) = world();
         reduce(&mut s, chrome(9, chrome_entries()));
-        let fx = reduce(&mut s, A::MenuPick { window: W, index });
+        let fx = reduce(
+            &mut s,
+            A::MenuPick {
+                window: W,
+                index,
+                now: 0,
+            },
+        );
         assert_eq!(fx, [], "{name}");
         assert!(s.session.menus.contains_key(&W), "{name}: still open");
     }

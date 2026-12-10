@@ -306,6 +306,9 @@ pub enum Action {
     Shortcut {
         window: WindowId,
         shortcut: Shortcut,
+        /// The store's clock (ms), for the toast a key may show (Copy URL).
+        #[serde(default)]
+        now: u64,
     },
     /// Drag: reorder, pin or unpin, into or out of a folder or the essentials, to another space.
     Move {

@@ -2117,7 +2117,10 @@ bool WubbleHostView::AcceleratorPressed(const ui::Accelerator& accelerator) {
     if (!key->tool.empty()) {
       UseTool(key->tool);
     } else if (!key->shortcut.empty()) {
-      Report(Action("Shortcut").Set("window", window_).Set("shortcut", base::JSONReader::Read(key->shortcut, base::JSON_PARSE_RFC).value()));
+      Report(Action("Shortcut")
+               .Set("window", window_)
+               .Set("shortcut", base::JSONReader::Read(key->shortcut, base::JSON_PARSE_RFC).value())
+               .Set("now", NowMs()));
     } else if (!key->url.empty()) {
       OpenPage(key->url);
     } else {
@@ -2236,7 +2239,10 @@ bool WubbleHostView::Command(int id) {
     return true;
   }
   if (!row->shortcut.empty()) {
-    Report(Action("Shortcut").Set("window", window_).Set("shortcut", base::JSONReader::Read(row->shortcut, base::JSON_PARSE_RFC).value()));
+    Report(Action("Shortcut")
+               .Set("window", window_)
+               .Set("shortcut", base::JSONReader::Read(row->shortcut, base::JSON_PARSE_RFC).value())
+               .Set("now", NowMs()));
     return true;
   }
   if (!row->url.empty()) {

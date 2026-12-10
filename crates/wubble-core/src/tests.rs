@@ -1881,6 +1881,7 @@ fn shortcuts_step_through_the_sidebar() {
             A::Shortcut {
                 window: W,
                 shortcut,
+                now: 0,
             },
         );
         match to {
@@ -1898,6 +1899,7 @@ fn shortcuts_close_reopen_and_open_lazily() {
     let key = |shortcut| A::Shortcut {
         window: W,
         shortcut,
+        now: 0,
     };
     // Ctrl+W closes the selected row as its close button does; Ctrl+Shift+T reopens as Reopen.
     let (mut s, [a, b, ..]) = world();
@@ -1924,6 +1926,7 @@ fn shortcuts_close_reopen_and_open_lazily() {
     let in_w2 = |shortcut| A::Shortcut {
         window: W2,
         shortcut,
+        now: 0,
     };
     assert_eq!(reduce(&mut s, in_w2(Shortcut::Next)), []);
     assert_eq!(reduce(&mut s, in_w2(Shortcut::Close)), []);
@@ -1945,7 +1948,11 @@ fn shortcuts_close_reopen_and_open_lazily() {
 
 #[test]
 fn shortcuts_make_a_space_and_a_folder() {
-    let key = |window, shortcut| A::Shortcut { window, shortcut };
+    let key = |window, shortcut| A::Shortcut {
+        window,
+        shortcut,
+        now: 0,
+    };
     // New Space, twice: after the last, in the design's look next in turn, named for its place,
     // and the window shows it.
     let (mut s, _) = world();
@@ -1982,6 +1989,7 @@ fn shortcuts_spaces_split_move_pin_and_copy() {
     let key = |shortcut| A::Shortcut {
         window: W,
         shortcut,
+        now: 0,
     };
     let (mut s, [a, b, c, _]) = world();
     let ids: Vec<SpaceId> = s.saved.spaces.iter().map(|sp| sp.id).collect();
@@ -2005,12 +2013,15 @@ fn shortcuts_spaces_split_move_pin_and_copy() {
     assert_eq!(s.saved.space(S1).unwrap().pinned, [Node::Row(a)]);
     reduce(&mut s, key(Shortcut::Pin));
     assert!(s.saved.space(S1).unwrap().pinned.is_empty());
-    // copy the address
+    // copy the address, and say so in the toast as the tab menu's Copy Link does
     assert_eq!(
         reduce(&mut s, key(Shortcut::CopyUrl)),
-        [E::Clipboard {
-            text: "https://a.test/".into()
-        }]
+        [
+            E::Clipboard {
+                text: "https://a.test/".into()
+            },
+            overlay(Surface::Toast, Step::Show),
+        ]
     );
     // split with the next row, and out again
     reduce(&mut s, key(Shortcut::Split));
@@ -2044,6 +2055,7 @@ fn history_menu_lists_offsets_and_goes() {
         A::MenuPick {
             window: W,
             index: 1,
+            now: 0,
         },
     );
     assert!(fx.contains(&E::GoToOffset {
@@ -3092,6 +3104,7 @@ fn the_hidden_sidebar_has_a_button_and_a_peek() {
     let sidebar = A::Shortcut {
         window: W,
         shortcut: Shortcut::Sidebar,
+        now: 0,
     };
     let cases: Vec<(&str, A, Vec<E>)> = vec![
         (

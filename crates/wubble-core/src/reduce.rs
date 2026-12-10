@@ -659,7 +659,11 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
             .saved
             .closed
             .retain(|c| row.is_some_and(|row| c.row != Some(row))),
-        Action::Shortcut { window, shortcut } => {
+        Action::Shortcut {
+            window,
+            shortcut,
+            now,
+        } => {
             let space = *state.session.windows.get(&window)?;
             let selected = state.saved.space(space)?.active;
             let rows = state.saved.visible(space);
@@ -758,7 +762,7 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
                             }
                         }
                     };
-                    return tabs::run_menu(state, window, run, fx);
+                    return tabs::run_menu(state, window, run, now, fx);
                 }
             };
             let row = *rows.get(index?)?;
