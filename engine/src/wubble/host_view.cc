@@ -123,6 +123,7 @@
 #include "wubble/omnibox.h"
 #include "wubble/sites.h"
 #include "wubble/page_tools.h"
+#include "wubble/pages.h"
 #include "wubble/store.h"
 #include "wubble/video.h"
 #include "wubble/webui.h"
@@ -202,10 +203,41 @@ struct ToolKey {
   ui::KeyboardCode key;
   int modifiers;
   std::string_view tool;
+  // or the store's Action::Shortcut (`shortcut`, as serde writes it)
+  std::string_view shortcut = {};
+  // or a page of wubble's, opened in a new row
+  std::string_view url = {};
+  // or the next (+1) or previous (-1) window
+  int window = 0;
 };
+// Also 0.6.6's keys (crates/wubble-core/src/keys.rs DEFAULTS, Linux) that Chrome has no command for: Alt+1-9, Alt+0
+// the Spaces (over Chrome's own Alt+1-8 tabs), Ctrl+Alt+arrows around them, Ctrl+\ and Ctrl+| the split, Ctrl+Alt+Z and
+// Ctrl+Alt+S the sidebar, Ctrl+, Settings, Ctrl+Z undo close, Ctrl+` and Ctrl+~ the windows.
+constexpr int kCtrl = ui::EF_CONTROL_DOWN;
+constexpr int kAlt = ui::EF_ALT_DOWN;
 constexpr ToolKey kToolKeys[] = {
-    {ui::VKEY_R, ui::EF_CONTROL_DOWN | ui::EF_ALT_DOWN, R"("Reader")"},
-    {ui::VKEY_S, ui::EF_CONTROL_DOWN | ui::EF_SHIFT_DOWN, R"({"Shot":"Region"})"},
+    {ui::VKEY_R, kCtrl | kAlt, R"("Reader")"},
+    {ui::VKEY_S, kCtrl | ui::EF_SHIFT_DOWN, R"({"Shot":"Region"})"},
+    {ui::VKEY_1, kAlt, {}, R"({"Space":0})"},
+    {ui::VKEY_2, kAlt, {}, R"({"Space":1})"},
+    {ui::VKEY_3, kAlt, {}, R"({"Space":2})"},
+    {ui::VKEY_4, kAlt, {}, R"({"Space":3})"},
+    {ui::VKEY_5, kAlt, {}, R"({"Space":4})"},
+    {ui::VKEY_6, kAlt, {}, R"({"Space":5})"},
+    {ui::VKEY_7, kAlt, {}, R"({"Space":6})"},
+    {ui::VKEY_8, kAlt, {}, R"({"Space":7})"},
+    {ui::VKEY_9, kAlt, {}, R"({"Space":8})"},
+    {ui::VKEY_0, kAlt, {}, R"({"Space":9})"},
+    {ui::VKEY_RIGHT, kCtrl | kAlt, {}, R"("NextSpace")"},
+    {ui::VKEY_LEFT, kCtrl | kAlt, {}, R"("PreviousSpace")"},
+    {ui::VKEY_OEM_5, kCtrl, {}, R"("Split")"},
+    {ui::VKEY_OEM_5, kCtrl | ui::EF_SHIFT_DOWN, {}, R"("Unsplit")"},
+    {ui::VKEY_Z, kCtrl | kAlt, {}, R"("Sidebar")"},
+    {ui::VKEY_S, kCtrl | kAlt, {}, R"("Sidebar")"},
+    {ui::VKEY_Z, kCtrl, {}, R"("Reopen")"},
+    {ui::VKEY_OEM_COMMA, kCtrl, {}, {}, kSettingsUrl},
+    {ui::VKEY_OEM_3, kCtrl, {}, {}, {}, 1},
+    {ui::VKEY_OEM_3, kCtrl | ui::EF_SHIFT_DOWN, {}, {}, {}, -1},
 };
 // Those of the transient layer (surface.rs LAYERS), in the order Escape closes them: they take TOP's focus and lie over
 // the peek.
@@ -1925,11 +1957,53 @@ bool WubbleHostView::AcceleratorPressed(const ui::Accelerator& accelerator) {
     return entry.key == accelerator.key_code() && entry.modifiers == accelerator.modifiers();
   });
   if (key != std::end(kToolKeys)) {
-    UseTool(key->tool);
+    if (!key->tool.empty()) {
+      UseTool(key->tool);
+    } else if (!key->shortcut.empty()) {
+      Report(Action("Shortcut").Set("window", window_).Set("shortcut", base::JSONReader::Read(key->shortcut, base::JSON_PARSE_RFC).value()));
+    } else if (!key->url.empty()) {
+      OpenPage(key->url);
+    } else {
+      CycleWindow(key->window);
+    }
     return true;
   }
   Escape();
   return true;
+}
+
+void WubbleHostView::OpenPage(std::string_view url) {
+  Report(Action("Open").Set("window", window_).Set("url", url).Set("mode", "NewTab"));
+}
+
+void WubbleHostView::CycleWindow(int step) {
+  std::vector<WubbleHostView*> windows;
+  for (WubbleHostView* host : Hosts()) {
+    if (host->kind_ == Kind::kWindow && host->GetWidget()) {
+      windows.push_back(host);
+    }
+  }
+  const auto here = std::ranges::find(windows, this);
+  if (windows.size() > 1 && here != windows.end()) {
+    const size_t at = (here - windows.begin() + step + windows.size()) % windows.size();
+    windows[at]->GetWidget()->Activate();
+  }
+}
+
+// F6 and Shift+F6 (Chrome cycles its hidden toolbar): the focus goes round the address (the command bar), the sidebar
+// and the page. From the address either way closes the bar, which hands the focus back to the page (Overlay's kHide).
+void WubbleHostView::CycleRegion(int step) {
+  if (surfaces_[kTop] && surfaces_[kTop]->HasFocus()) {
+    SurfaceEvent("CommandBar", "Close");
+  } else if (surfaces_[kBottom]->HasFocus()) {
+    if (step > 0) {
+      Command(IDC_FOCUS_LOCATION);
+    } else if (views::View* page = ViewOf(browser_->GetTabStripModel()->GetActiveWebContents())) {
+      page->RequestFocus();
+    }
+  } else {
+    step > 0 ? surfaces_[kBottom]->RequestFocus() : Command(IDC_FOCUS_LOCATION);
+  }
 }
 
 bool WubbleHostView::Command(int id) {
@@ -1946,6 +2020,10 @@ bool WubbleHostView::Command(int id) {
     std::string_view shortcut;
     // a page tool (pagetools.rs Tool, as serde writes it)
     std::string_view tool;
+    // a page of wubble's, opened in a new row
+    std::string_view url;
+    // the next (+1) or previous (-1) region
+    int region;
   };
   static constexpr Taken kTaken[] = {
       {IDC_NEW_TAB, false, "new"},
@@ -1970,6 +2048,17 @@ bool WubbleHostView::Command(int id) {
       {IDC_SAVE_PAGE, false, {}, R"("Sidebar")"},
       // Alt+F (and Alt+E): link hints, 0.6.6's key; a hosted window shows no app menu
       {IDC_SHOW_APP_MENU, false, {}, {}, R"("Hints")"},
+      // 0.6.6's keys on Chrome's commands: Ctrl+Shift+A searches tabs (the command bar), Ctrl+Shift+PgUp/PgDn move the
+      // row in the sidebar's order, Ctrl+Shift+D pins it and Ctrl+Shift+C copies its address (Chrome: bookmark all tabs,
+      // inspect), Shift+Esc is wubble's Tasks page, F6 and Shift+F6 cycle the regions (address, sidebar, page)
+      {IDC_TAB_SEARCH, false, "here"},
+      {IDC_MOVE_TAB_PREVIOUS, true, {}, R"("MoveUp")"},
+      {IDC_MOVE_TAB_NEXT, true, {}, R"("MoveDown")"},
+      {IDC_BOOKMARK_ALL_TABS, true, {}, R"("Pin")"},
+      {IDC_DEV_TOOLS_INSPECT, true, {}, R"("CopyUrl")"},
+      {IDC_TASK_MANAGER_SHORTCUT, true, {}, {}, {}, kTasksUrl},
+      {IDC_FOCUS_NEXT_PANE, false, {}, {}, {}, {}, 1},
+      {IDC_FOCUS_PREVIOUS_PANE, false, {}, {}, {}, {}, -1},
   };
   const auto* row = std::ranges::find(kTaken, id, &Taken::command);
   const bool fullscreen = GetWidget() && GetWidget()->IsFullscreen();
@@ -1983,6 +2072,14 @@ bool WubbleHostView::Command(int id) {
   }
   if (!row->shortcut.empty()) {
     Report(Action("Shortcut").Set("window", window_).Set("shortcut", base::JSONReader::Read(row->shortcut, base::JSON_PARSE_RFC).value()));
+    return true;
+  }
+  if (!row->url.empty()) {
+    OpenPage(row->url);
+    return true;
+  }
+  if (row->region) {
+    CycleRegion(row->region);
     return true;
   }
   const std::string phase = Phase();
