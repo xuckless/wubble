@@ -9,7 +9,7 @@ before UI work, look there first, and write a widget from scratch only when it h
 
 Its web version (`browser/`, `core/`, `pages/`) is the truth for look, motion, effects and widget behaviour;
 its `slint/` port is a head start only where it is line-for-line with the web. wubble's repo is the truth for
-features and wording. `ux/pack/` is an older, superseded snapshot. Plan: [docs/fidelity/kit-plan.md](../fidelity/kit-plan.md);
+features and wording. `ux/pack/` is an older, superseded snapshot. Plan: [fidelity/kit-plan.md](fidelity/kit-plan.md);
 tools: [tools/fidelity/README.md](../../tools/fidelity/README.md).
 
 - **Compose only kit components.** UI is drawn only by `crates/wubble-ui/ui/kit/**`. A shell `.slint` file
@@ -17,8 +17,8 @@ tools: [tools/fidelity/README.md](../../tools/fidelity/README.md).
   settings, raw `Text`, token groups (`Palette.`, `Glass.`, `Motion.`, ...) or literals.
 - **Derive, never invent.** Every kit file starts with `// design: <file>:<lines> @<commit>` (the web source
   it translates, shaders included) or `// derived: <kit parts it composes>` (rules:
-  [docs/fidelity/wubble-only.md](../fidelity/wubble-only.md)). Derived pieces go on the owner's sheet,
-  [docs/fidelity/derived-review.md](../fidelity/derived-review.md); one needing a new primitive waits for the owner.
+  [fidelity/wubble-only.md](fidelity/wubble-only.md)). Derived pieces go on the owner's sheet,
+  [fidelity/derived-review.md](fidelity/derived-review.md); one needing a new primitive waits for the owner.
 - **Values are generated.** Colours, lengths, durations, easings, springs, keyframes and icon paths come from
   `ui/kit/gen/*.slint` and `wubble_core::kit_gen`, written by `node tools/fidelity/extract.mjs`; never edit them
   by hand. When the clone moves: pull, rerun (`--check` says what is stale), commit the result.
@@ -26,4 +26,4 @@ tools: [tools/fidelity/README.md](../../tools/fidelity/README.md).
   which only shrinks: lower it with `KIT_LOCK_WRITE=1 cargo test -p wubble-ui --test kit_lock`; never raise it.
 - **Look.** No scoring tool: shoot every surface you touched and the plain window (`--shot`, `--shot-dir`),
   compare each by eye with the web design, attach them to your report. What Slint cannot do:
-  [docs/fidelity/deviations.md](../fidelity/deviations.md). The owner's eye is the final judge.
+  [fidelity/deviations.md](fidelity/deviations.md). The owner's eye is the final judge.
