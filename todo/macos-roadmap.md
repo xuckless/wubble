@@ -82,6 +82,23 @@ The Preact shell, the store (`wubble-core`), the agent relay (`wubble-mcp`, alre
   tarball, steps 1–3 there, `rsync -r -c` of the changed files into src, side tree removed) took ~9 min; the incremental
   build after it 8,522 steps in 52 min, the bindings generators untouched; it launches and draws as before `[m]`.
   Seen on launch: the start page's hint says "Ctrl L" on macOS (the shell's key text is Linux's: M1, Keys).
+  **The owner's first checks (2026-12-10)**, measured with window-only captures (`screencapture -x -o -l`) and lldb on
+  the debug instance:
+  - Video strip: it opens and draws over the video both with CA overlays on and with `--disable-mac-overlays`
+    (DevTools pointer moves; TOP's notice draws too), so stacking is fine `[m]`. `[contentView hitTest:]` over the page
+    answers the page's `RenderWidgetHostViewCocoa`, over the sidebar BOTTOM's `[m]`. Real pointer moves were not
+    testable (no Accessibility grant; NSEvents posted in-process reach no tracking area). The likely cause is the one
+    the strip lane found on Linux (a removed same-process subframe dropped the main frame's input observer:
+    `MainFrameInput`); check after the 0.7.0 build on a real YouTube page.
+  - Sidebar overlap: the shell's `.wb-lights-native` box shrinks with the sidebar while macOS's three buttons need
+    60x14 pt (14x14 at a 23 pt pitch), centred on the box. At 144 (SIDEBAR_MIN) the box is 19 wide, the buttons sit at
+    x 0.5/23.5/46.5 and zoom covers Hide sidebar (40,13,26x26) by 20.5x14 pt; at 180 by 2.5x14 pt; none at 233 or 296
+    or in the rail (zoom ends at 68, ~2 pt from the page) `[m]`. Handed to the sidebar lane.
+  - [ ] Open: Cmd+T frame drop while hovering the command bar's glass. Not reproduced synthetically: TOP's rAF stays at
+    120 Hz (p95 ~9 ms) with DevTools hover, overlays on and off; viz's `Display::DrawAndSwap` p95 0.8 ms and
+    `SwapBuffers` p95 1.1 ms (max 1.8 and 3.1 ms); one run with `--disable-mac-overlays` showed 30 fps (33 ms) for ~4 s
+    after opening and did not repeat `[m]`. Left: real pointer moves (browser-side `hitTest:`/`TopTakes` per move) and
+    WindowServer's composition, which Chrome's trace does not see; needs the Accessibility grant.
 
 ## M1: usable every day (~4–6 h `[g]`: one coding wave, 1–2 builds, two check runs)
 
