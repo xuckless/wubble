@@ -1,0 +1,43 @@
+The media downloader's response hook (//wubble/media.cc, wubble 0.6.6's media detection): a page's subresource
+URLLoaderFactory, and a service worker's, gets a pass-through proxy appended while wubble's store hosts the profile,
+the way Chrome's own interceptors join (contextual_tasks::MaybeInterceptURLLoaderFactory a few lines below). The proxy
+forwards every request untouched and reads each response's head (URL, MIME type, status, sizes) to list the video and
+audio streams a page plays. Browser-side throttles (CreateURLLoaderThrottles) see only navigations and browser
+requests, and WebContentsObserver::ResourceLoadComplete has no headers, hence this seat. Unset (--wubble-stock) is
+stock.
+--- a/chrome/browser/chrome_content_browser_client.cc
++++ b/chrome/browser/chrome_content_browser_client.cc
+@@ -839,6 +839,15 @@
+ 
+ #include "base/win/windows_h_disallowed.h"
+ 
++#include "wubble/hooks.h"  // nogncheck
++
++void (*g_wubble_media_factory)(content::BrowserContext* browser_context,
++                               content::RenderFrameHost* frame,
++                               bool worker,
++                               const url::Origin& request_initiator,
++                               network::URLLoaderFactoryBuilder& factory_builder) =
++    nullptr;
++
+ using blink::mojom::EffectiveConnectionType;
+ using blink::web_pref::WebPreferences;
+ using content::BrowserThread;
+@@ -7050,6 +7059,17 @@
+       request_initiator, type, browser_context, factory_builder);
+ #endif
+ 
++  // wubble: the media downloader watches the responses of pages and their
++  // service workers for streams it can save.
++  if (g_wubble_media_factory &&
++      (type == URLLoaderFactoryType::kDocumentSubResource ||
++       type == URLLoaderFactoryType::kServiceWorkerSubResource)) {
++    g_wubble_media_factory(
++        browser_context, frame,
++        type == URLLoaderFactoryType::kServiceWorkerSubResource,
++        request_initiator, factory_builder);
++  }
++
+ #if BUILDFLAG(ENABLE_GUEST_VIEW)
+ #if BUILDFLAG(ENABLE_EXTENSIONS_CORE)
+   if (contextual_tasks::IsContextualTasksUIEnabled()) {
