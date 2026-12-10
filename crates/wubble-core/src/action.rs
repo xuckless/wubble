@@ -1,717 +1,505 @@
-//! Everything the user can trigger, defined once.
+//! What comes in (an [`Action`]: Chrome's events and the shell's requests) and what goes out (an
+//! [`Effect`]: what Chrome must do). Both are serde-tagged by `type` for the bridge.
 //!
-//! Keybindings (`keys`) and the command bar (`omnibox`) both speak this enum.
-//! Executing an action belongs to the shell wiring, not here.
+//! A shell request names the window it came from: each window shows its own space.
 
-/// One user-triggerable action. `SelectTab` carries 1..=8 (9 is
-/// `SelectLastTab`), `SelectSpace` carries 1..=10 (10 is the `0` key).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum Action {
+use serde::{Deserialize, Serialize};
+
+use crate::arc::Imported;
+use crate::routing::Route;
+use crate::sleep::{Busy, SleepPolicy};
+use crate::state::{
+    Agents, Appearance, ContainerId, ItemId, Node, Page, Place, RequestId, SidebarMode, SpaceId,
+    TabId, Theme, WindowId,
+};
+use crate::surface::{Step, Surface, SurfaceEvent};
+use crate::video::{Over, PageCmd, VideoCmd};
+
+/// Where a new page goes (the design's command bar modes).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum OpenMode {
+    /// In the selected row's tab.
+    Here,
+    /// A new row after the selected one.
     NewTab,
-    CloseTab,
-    DuplicateTab,
-    ReopenClosedTab,
-    /// Mod+Z: the focused field's undo, else the last tab closed this run back
-    /// (`closed`, Safari's Undo Close Tab).
-    UndoCloseTab,
-    NewWindow,
-    /// Mod+Shift+N: a private window (Chrome's incognito window, `IDC_NEW_INCOGNITO_WINDOW`).
-    NewPrivateWindow,
-    /// Close the focused window (the last Main window quits).
-    CloseWindow,
-    /// Minimize the focused window (Cmd+M on macOS, Chromium `IDC_MINIMIZE_WINDOW`).
-    MinimizeWindow,
-    /// Focus the next or previous of wubble's windows (Cmd+` and Cmd+Shift+` on macOS).
-    NextWindow,
-    PrevWindow,
-    /// Move the focused page into a new window.
-    MoveTabToNewWindow,
-    /// Mod+Shift+A: the command bar on every open and recently closed tab (Chrome's Tab Search).
-    SearchTabs,
-    FocusAddress,
-    /// Ctrl+E: the command bar on the visible tab, every query a search (Chromium
-    /// `IDC_FOCUS_SEARCH`, the omnibox's `?` prefix).
-    FocusSearch,
-    /// F6: keyboard focus to the next region of the window (`region`).
-    NextRegion,
-    /// Shift+F6: keyboard focus to the region before.
-    PrevRegion,
-    Reload,
-    HardReload,
-    /// DevTools' "Empty cache and hard reload": the cache cleared, then a hard reload.
-    EmptyCacheHardReload,
-    Stop,
-    Back,
-    Forward,
-    NextTab,
-    PrevTab,
-    /// Move the visible tab one place up or down, inside its pinned row, its folder or the
-    /// unpinned list (Chromium `IDC_MOVE_TAB_PREVIOUS` / `IDC_MOVE_TAB_NEXT`).
-    MoveTabUp,
-    MoveTabDown,
-    SelectTab(u8),
-    SelectLastTab,
-    SelectSpace(u8),
-    NewSpace,
-    NextSpace,
-    PrevSpace,
-    ToggleSidebar,
-    Find,
-    FindNext,
-    FindPrev,
-    ZoomIn,
-    ZoomOut,
-    ZoomReset,
-    DevTools,
-    /// DevTools on its Console panel (Chromium `IDC_DEV_TOOLS_CONSOLE`).
-    DevToolsConsole,
-    ViewSource,
-    Fullscreen,
-    TogglePinTab,
-    CopyUrl,
-    /// Load the clipboard's text in the visible tab, as typed in the address (Chromium
-    /// `IDC_PASTE_AND_GO`, the omnibox menu's "Paste and go"); Chrome binds no key to it.
-    PasteAndGo,
-    /// Save the visible page as a PDF in the downloads folder.
-    Print,
-    /// Save Page As: download the visible page, asking where (Chromium `IDC_SAVE_PAGE`).
-    SavePage,
-    /// Open File: local files chosen in the OS dialog, each in a new tab (`IDC_OPEN_FILE`).
-    OpenFile,
-    /// F7: caret browsing on or off (Chromium `IDC_CARET_BROWSING_TOGGLE`).
-    ToggleCaretBrowsing,
-    /// Mute or unmute the visible tab (also the sidebar's speaker glyph).
-    ToggleMute,
-    /// Put the next tab down beside the focused page, or open a page beside it.
-    SplitNext,
-    /// Take the focused page out of its split.
-    Unsplit,
-    /// Show the settings page (`pages::InternalPage::Settings`).
-    OpenSettings,
-    /// Show the history page (`pages::InternalPage::History`).
-    OpenHistory,
-    /// Show the bookmarks page.
-    OpenBookmarks,
-    /// Show the downloads page.
-    OpenDownloads,
-    /// Show the passwords page.
-    OpenPasswords,
-    /// Show the archive page (tabs not visited for a while).
-    OpenArchive,
-    /// Show the Task manager (`pages::InternalPage::Tasks`).
-    OpenTasks,
-    /// Show the agent activity log (`pages::InternalPage::AgentLog`).
-    OpenAgentLog,
-    /// End every agent session (`agent::Event::Stop`): the kill switch, which works while a
-    /// session runs headless.
-    StopAgents,
-    /// Bookmark the visible page: opens the name and folder sheet.
-    BookmarkPage,
-    /// Group the Space's tabs into folders by site.
-    TidyTabs,
-    /// Put the tabs back as they were before the last tidy.
-    UndoTidyTabs,
-    /// Close the Space's tabs that repeat another tab's address.
-    CloseDuplicateTabs,
-    /// The visible site's page theme: as the site shows it, dark, light (`pagetheme`).
-    CyclePageTheme,
-    /// Labels on the page's links; typing one clicks it (`hints`).
-    LinkHints,
-    /// Show the page's article alone, or leave it (`reader`).
-    ToggleReader,
-    /// Drag a region of the page to capture (`shot`).
-    ScreenshotRegion,
-    ScreenshotVisible,
-    ScreenshotFullPage,
-    /// The Boost editor on a new Boost for the visible site (`boost`).
-    NewBoost,
-    /// Edit commands on the focused page (its frame's undo, cut, copy ...): Chromium's Edit menu.
-    /// On macOS Blink leaves their chords to the browser, so these run them there.
-    Undo,
-    Redo,
-    Cut,
-    Copy,
-    Paste,
-    /// Paste as plain text (Chromium `IDC_PASTE_AND_MATCH_STYLE`, CEF `PasteAndMatchStyle`).
-    PasteAndMatchStyle,
-    SelectAll,
-    /// Widen or narrow the docked DevTools panel a step (its seam's keyboard nudge).
-    DockWider,
-    DockNarrower,
-    /// Choose whose cookies and cache to delete (this container's, every
-    /// container's) or which site to forget; the menu is the confirmation.
-    ClearBrowsingData,
-    /// Load the home page in the visible tab (`settings::HOME_URL`; the start page when empty),
-    /// as Chrome's Home button and Alt+Home.
-    GoHome,
-    /// Open the last session's pages the start left out (`startup::Offer`).
-    OpenLastSession,
-    Quit,
+    /// A new row, split beside the selected one.
+    Beside,
 }
 
-/// Name and value of every parameterless action: the one list `id`,
-/// `from_id` and `all` share.
-const FIXED: [(&str, Action); 85] = [
-    ("new-tab", Action::NewTab),
-    ("close-tab", Action::CloseTab),
-    ("duplicate-tab", Action::DuplicateTab),
-    ("reopen-closed-tab", Action::ReopenClosedTab),
-    ("undo-close-tab", Action::UndoCloseTab),
-    ("new-window", Action::NewWindow),
-    ("new-private-window", Action::NewPrivateWindow),
-    ("close-window", Action::CloseWindow),
-    ("minimize-window", Action::MinimizeWindow),
-    ("next-window", Action::NextWindow),
-    ("prev-window", Action::PrevWindow),
-    ("move-tab-to-new-window", Action::MoveTabToNewWindow),
-    ("search-tabs", Action::SearchTabs),
-    ("focus-address", Action::FocusAddress),
-    ("focus-search", Action::FocusSearch),
-    ("next-region", Action::NextRegion),
-    ("prev-region", Action::PrevRegion),
-    ("reload", Action::Reload),
-    ("hard-reload", Action::HardReload),
-    ("empty-cache-hard-reload", Action::EmptyCacheHardReload),
-    ("stop", Action::Stop),
-    ("back", Action::Back),
-    ("forward", Action::Forward),
-    ("next-tab", Action::NextTab),
-    ("prev-tab", Action::PrevTab),
-    ("move-tab-up", Action::MoveTabUp),
-    ("move-tab-down", Action::MoveTabDown),
-    ("select-last-tab", Action::SelectLastTab),
-    ("new-space", Action::NewSpace),
-    ("next-space", Action::NextSpace),
-    ("prev-space", Action::PrevSpace),
-    ("toggle-sidebar", Action::ToggleSidebar),
-    ("find", Action::Find),
-    ("find-next", Action::FindNext),
-    ("find-prev", Action::FindPrev),
-    ("zoom-in", Action::ZoomIn),
-    ("zoom-out", Action::ZoomOut),
-    ("zoom-reset", Action::ZoomReset),
-    ("dev-tools", Action::DevTools),
-    ("dev-tools-console", Action::DevToolsConsole),
-    ("view-source", Action::ViewSource),
-    ("fullscreen", Action::Fullscreen),
-    ("toggle-pin-tab", Action::TogglePinTab),
-    ("copy-url", Action::CopyUrl),
-    ("paste-and-go", Action::PasteAndGo),
-    ("print", Action::Print),
-    ("save-page", Action::SavePage),
-    ("open-file", Action::OpenFile),
-    ("toggle-caret-browsing", Action::ToggleCaretBrowsing),
-    ("toggle-mute", Action::ToggleMute),
-    ("split-next", Action::SplitNext),
-    ("unsplit", Action::Unsplit),
-    ("open-settings", Action::OpenSettings),
-    ("open-history", Action::OpenHistory),
-    ("open-bookmarks", Action::OpenBookmarks),
-    ("open-downloads", Action::OpenDownloads),
-    ("open-passwords", Action::OpenPasswords),
-    ("open-archive", Action::OpenArchive),
-    ("open-tasks", Action::OpenTasks),
-    ("open-agent-log", Action::OpenAgentLog),
-    ("stop-agents", Action::StopAgents),
-    ("bookmark-page", Action::BookmarkPage),
-    ("tidy-tabs", Action::TidyTabs),
-    ("undo-tidy-tabs", Action::UndoTidyTabs),
-    ("close-duplicate-tabs", Action::CloseDuplicateTabs),
-    ("cycle-page-theme", Action::CyclePageTheme),
-    ("link-hints", Action::LinkHints),
-    ("toggle-reader", Action::ToggleReader),
-    ("screenshot", Action::ScreenshotRegion),
-    ("screenshot-visible", Action::ScreenshotVisible),
-    ("screenshot-full-page", Action::ScreenshotFullPage),
-    ("new-boost", Action::NewBoost),
-    ("undo", Action::Undo),
-    ("redo", Action::Redo),
-    ("cut", Action::Cut),
-    ("copy", Action::Copy),
-    ("paste", Action::Paste),
-    ("paste-and-match-style", Action::PasteAndMatchStyle),
-    ("select-all", Action::SelectAll),
-    ("dock-wider", Action::DockWider),
-    ("dock-narrower", Action::DockNarrower),
-    ("clear-browsing-data", Action::ClearBrowsingData),
-    ("go-home", Action::GoHome),
-    ("open-last-session", Action::OpenLastSession),
-    ("quit", Action::Quit),
-];
-
-impl Action {
-    /// Stable kebab-case name, persisted in keybinding overrides.
-    pub fn id(self) -> String {
-        match self {
-            Action::SelectTab(n) => format!("select-tab-{n}"),
-            Action::SelectSpace(n) => format!("select-space-{n}"),
-            _ => FIXED
-                .iter()
-                .find(|(_, a)| *a == self)
-                .map(|(name, _)| (*name).to_owned())
-                .expect("parameterless action missing from FIXED"),
-        }
-    }
-
-    /// Inverse of [`Action::id`]; unknown names and out-of-range numbers are `None`.
-    pub fn from_id(id: &str) -> Option<Action> {
-        let numbered = |prefix: &str, max: u8| {
-            let n: u8 = id.strip_prefix(prefix)?.parse().ok()?;
-            (1..=max).contains(&n).then_some(n)
-        };
-        if let Some(n) = numbered("select-tab-", 8) {
-            return Some(Action::SelectTab(n));
-        }
-        if let Some(n) = numbered("select-space-", 10) {
-            return Some(Action::SelectSpace(n));
-        }
-        // Saved user overrides written before compact mode merged into ToggleSidebar.
-        if id == "toggle-compact-mode" {
-            return Some(Action::ToggleSidebar);
-        }
-        FIXED.iter().find(|(name, _)| *name == id).map(|&(_, a)| a)
-    }
-
-    /// What the keybinding editor calls the action: its command-bar title, else its id in
-    /// sentence case, as the design writes its labels (`select-tab-3` reads "Select tab 3",
-    /// `copy-url` "Copy URL").
-    pub fn label(self) -> String {
-        if let Some(info) = PALETTE.iter().find(|i| i.action == self) {
-            return info.title.to_owned();
-        }
-        let words: Vec<String> = self
-            .id()
-            .split('-')
-            .enumerate()
-            .map(|(i, word)| match word {
-                // an initialism keeps its capitals
-                "url" => "URL".to_owned(),
-                _ if i == 0 => {
-                    let mut chars = word.chars();
-                    chars
-                        .next()
-                        .map(|c| c.to_uppercase().chain(chars).collect())
-                        .unwrap_or_default()
-                }
-                _ => word.to_owned(),
-            })
-            .collect();
-        words.join(" ")
-    }
-
-    /// Whether the action is an edit command (undo, cut, copy ...): a shell text field
-    /// may have the focus without the shell knowing, so these never run from shell focus.
-    /// Undo close tab is one: its key is a field's undo first.
-    pub fn is_edit(self) -> bool {
-        matches!(
-            self,
-            Action::Undo
-                | Action::UndoCloseTab
-                | Action::Redo
-                | Action::Cut
-                | Action::Copy
-                | Action::Paste
-                | Action::PasteAndMatchStyle
-                | Action::SelectAll
-        )
-    }
-
-    /// Every action, parameterised ones expanded over their range.
-    pub fn all() -> Vec<Action> {
-        let mut v: Vec<Action> = FIXED.iter().map(|&(_, a)| a).collect();
-        v.extend((1..=8).map(Action::SelectTab));
-        v.extend((1..=10).map(Action::SelectSpace));
-        v
-    }
+/// How Chrome's history counts a page the store opens (`ui::PageTransition`): an address typed
+/// or picked in the command bar (`Typed`), a search made there (`Generated`), or a page Chrome
+/// opens by itself, such as a row's own page when it opens lazily (`Auto`). Chrome's omnibox
+/// learns from the first two (typed counts, shortcuts).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum Transition {
+    #[default]
+    Typed,
+    Generated,
+    Auto,
 }
 
-/// A command-bar entry: the action plus the text it is matched on.
-pub struct ActionInfo {
-    pub action: Action,
-    pub title: &'static str,
-    pub keywords: &'static str,
+/// A keyboard shortcut of Chrome's on the window's rows: the host takes Chrome's tab commands
+/// (Ctrl+W, Ctrl+Shift+T, Ctrl+Tab, Ctrl+1–9) and the store runs them in the sidebar's order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Shortcut {
+    /// Close the selected row (`Close`).
+    Close,
+    /// Bring back the last closed tab (`Reopen`).
+    Reopen,
+    /// The row after the selected one, wrapping (Ctrl+Tab).
+    Next,
+    /// The row before it, wrapping (Ctrl+Shift+Tab).
+    Previous,
+    /// The space's `n`th row from the top, essentials first (Ctrl+1–8); none past the end.
+    Index(usize),
+    /// The space's last row (Ctrl+9).
+    Last,
 }
 
-/// Actions the command bar lists (parameterless only). The shortcut column
-/// comes from `Keymap::shortcut_for`, so no chord text is stored here.
-pub const PALETTE: [ActionInfo; 47] = [
-    ActionInfo {
-        action: Action::NewSpace,
-        title: "New Space",
-        keywords: "create workspace",
-    },
-    ActionInfo {
-        action: Action::CloseTab,
-        title: "Close tab",
-        keywords: "remove",
-    },
-    ActionInfo {
-        action: Action::NewPrivateWindow,
-        title: "New private window",
-        keywords: "incognito private browsing window",
-    },
-    ActionInfo {
-        action: Action::DuplicateTab,
-        title: "Duplicate tab",
-        keywords: "clone copy tab",
-    },
-    ActionInfo {
-        action: Action::ReopenClosedTab,
-        title: "Reopen closed tab",
-        keywords: "undo restore",
-    },
-    ActionInfo {
-        action: Action::SearchTabs,
-        title: "Search tabs",
-        keywords: "find switch open closed recent tabs list",
-    },
-    ActionInfo {
-        action: Action::UndoCloseTab,
-        title: "Undo close tab",
-        keywords: "reopen restore closed tab",
-    },
-    ActionInfo {
-        action: Action::Reload,
-        title: "Reload",
-        keywords: "refresh",
-    },
-    ActionInfo {
-        action: Action::ToggleSidebar,
-        title: "Toggle sidebar",
-        keywords: "hide show tabs compact",
-    },
-    ActionInfo {
-        action: Action::ToggleMute,
-        title: "Mute tab",
-        keywords: "sound audio unmute",
-    },
-    // the design's command-bar rows (browser/command.tsx)
-    ActionInfo {
-        action: Action::SplitNext,
-        title: "Split view with the next tab",
-        keywords: "side by side beside pane open",
-    },
-    ActionInfo {
-        action: Action::Unsplit,
-        title: "Take this page out of the split",
-        keywords: "unsplit side by side pane",
-    },
-    ActionInfo {
-        action: Action::OpenSettings,
-        title: "Settings",
-        keywords: "preferences options customise keyboard shortcuts",
-    },
-    ActionInfo {
-        action: Action::OpenHistory,
-        title: "History",
-        keywords: "visited pages browsing",
-    },
-    ActionInfo {
-        action: Action::OpenBookmarks,
-        title: "Bookmarks",
-        keywords: "favourites saved",
-    },
-    ActionInfo {
-        action: Action::OpenDownloads,
-        title: "Downloads",
-        keywords: "files saved",
-    },
-    ActionInfo {
-        action: Action::OpenPasswords,
-        title: "Passwords",
-        keywords: "logins credentials keys",
-    },
-    ActionInfo {
-        action: Action::OpenArchive,
-        title: "Archive",
-        keywords: "old tabs stale restore",
-    },
-    ActionInfo {
-        action: Action::TidyTabs,
-        title: "Tidy tabs by site",
-        keywords: "group folders organise sort domain",
-    },
-    ActionInfo {
-        action: Action::UndoTidyTabs,
-        title: "Undo tidy tabs",
-        keywords: "ungroup folders restore order",
-    },
-    ActionInfo {
-        action: Action::CloseDuplicateTabs,
-        title: "Close duplicate tabs",
-        keywords: "repeated clean duplicates",
-    },
-    ActionInfo {
-        action: Action::OpenTasks,
-        title: "Task manager",
-        keywords: "memory cpu processes sleep discard",
-    },
-    ActionInfo {
-        action: Action::OpenAgentLog,
-        title: "Agent activity",
-        keywords: "mcp sessions calls log agents",
-    },
-    ActionInfo {
-        action: Action::StopAgents,
-        title: "Stop all agents",
-        keywords: "mcp sessions kill end agents headless",
-    },
-    ActionInfo {
-        action: Action::BookmarkPage,
-        title: "Bookmark this page",
-        keywords: "star save favourite",
-    },
-    ActionInfo {
-        action: Action::CyclePageTheme,
-        title: "Dark mode for this site",
-        keywords: "page theme light night invert colours colors appearance",
-    },
-    ActionInfo {
-        action: Action::LinkHints,
-        title: "Link hints",
-        keywords: "keyboard click follow labels vimium",
-    },
-    ActionInfo {
-        action: Action::ToggleReader,
-        title: "Reader mode",
-        keywords: "article read clean readability",
-    },
-    ActionInfo {
-        action: Action::ScreenshotRegion,
-        title: "Screenshot of a region",
-        keywords: "capture image snip select",
-    },
-    ActionInfo {
-        action: Action::ScreenshotVisible,
-        title: "Screenshot of the visible page",
-        keywords: "capture image window",
-    },
-    ActionInfo {
-        action: Action::ScreenshotFullPage,
-        title: "Screenshot of the full page",
-        keywords: "capture image whole long scrolling",
-    },
-    ActionInfo {
-        action: Action::NewBoost,
-        title: "New Boost for this site",
-        keywords: "css style script customise tweak userstyle userscript stylus arc",
-    },
-    ActionInfo {
-        action: Action::GoHome,
-        title: "Home",
-        keywords: "home page start",
-    },
-    ActionInfo {
-        action: Action::OpenLastSession,
-        title: "Open pages from last session",
-        keywords: "restore previous session tabs reopen",
-    },
-    ActionInfo {
-        action: Action::ClearBrowsingData,
-        title: "Clear browsing data",
-        keywords: "cookies cache site storage logins forget privacy delete container history browsing",
-    },
-    // Chromium's menu items for the chords `keys::DEFAULTS` took from its accelerator table
-    ActionInfo {
-        action: Action::SavePage,
-        title: "Save page as",
-        keywords: "download html file keep offline",
-    },
-    ActionInfo {
-        action: Action::OpenFile,
-        title: "Open file",
-        keywords: "local disk html pdf image browse",
-    },
-    ActionInfo {
-        action: Action::MoveTabUp,
-        title: "Move tab up",
-        keywords: "reorder order earlier previous",
-    },
-    ActionInfo {
-        action: Action::MoveTabDown,
-        title: "Move tab down",
-        keywords: "reorder order later next",
-    },
-    ActionInfo {
-        action: Action::DevToolsConsole,
-        title: "Console in developer tools",
-        keywords: "devtools developer tools log errors inspect",
-    },
-    ActionInfo {
-        action: Action::ToggleCaretBrowsing,
-        title: "Caret browsing",
-        keywords: "cursor keyboard arrow keys select text accessibility a11y",
-    },
-    ActionInfo {
-        action: Action::NextWindow,
-        title: "Next window",
-        keywords: "switch cycle windows focus",
-    },
-    ActionInfo {
-        action: Action::PrevWindow,
-        title: "Previous window",
-        keywords: "switch cycle windows focus back",
-    },
-    ActionInfo {
-        action: Action::PasteAndMatchStyle,
-        title: "Paste as plain text",
-        keywords: "unformatted match style clipboard",
-    },
-    ActionInfo {
-        action: Action::MinimizeWindow,
-        title: "Minimize window",
-        keywords: "hide dock taskbar",
-    },
-    ActionInfo {
-        action: Action::PasteAndGo,
-        title: "Paste and go",
-        keywords: "clipboard open address search",
-    },
-    ActionInfo {
-        action: Action::EmptyCacheHardReload,
-        title: "Empty cache and hard reload",
-        keywords: "refresh clear cache devtools",
-    },
-];
+/// Where Chrome shows a new tab.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Host {
+    /// The window's tab strip.
+    Window,
+    LittleWindow,
+}
 
-#[cfg(test)]
-mod tests {
-    use super::*;
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type")]
+pub enum Action {
+    // ----- Chrome's events
+    /// A tab exists: one the store asked for (`request`), or one Chrome opened itself. One opened
+    /// in the background (`!active`) counts as hidden from `now` (ms) for the sleep policy. `agent`:
+    /// an agent session opened it (DevTools' `Target.createTarget` while wubble hosts): it is a row
+    /// of the Agent space.
+    TabOpened {
+        request: Option<RequestId>,
+        tab: TabId,
+        window: WindowId,
+        page: Page,
+        container: ContainerId,
+        opener: Option<TabId>,
+        active: bool,
+        now: u64,
+        #[serde(default)]
+        agent: bool,
+    },
+    /// Chrome's session restore brought back a tab the host had stamped with `row`.
+    TabRestored {
+        tab: TabId,
+        window: WindowId,
+        row: ItemId,
+        page: Page,
+        container: ContainerId,
+    },
+    /// The one page Chrome opened a window with when it had nothing to restore (its new tab page,
+    /// at Ctrl+N or a launch without a session): the window shows its space's selection instead
+    /// (opened lazily) and the page closes. Any other page, or a space without rows, makes a row
+    /// as `TabOpened` does.
+    StartPage {
+        tab: TabId,
+        window: WindowId,
+        page: Page,
+        container: ContainerId,
+        now: u64,
+    },
+    /// Chrome's session restore brought back a tab that was a peek when the browser quit: it
+    /// closes (Zen does not restore glances).
+    PeekRestored {
+        tab: TabId,
+    },
+    /// Chrome selected the tab (a click in Chrome, a key, our `ActivateTab`, its own pick of the
+    /// next tab when the active one closed).
+    TabActivated {
+        tab: TabId,
+    },
+    /// The tab's URL or title changed.
+    TabUpdated {
+        tab: TabId,
+        page: Page,
+    },
+    /// Chrome closed the tab (not with its window: `WindowClosed` comes first). A tab moved into a
+    /// window wubble does not draw (a popup, an app) is closed for the store too.
+    TabClosed {
+        tab: TabId,
+    },
+    /// A tab the store knows arrived in another drawn window (an extension's `tabs.move`,
+    /// `windows.create({tabId})`): its row joins that window's space.
+    TabMoved {
+        tab: TabId,
+        window: WindowId,
+    },
+    /// Chrome did not open the tab of an `Effect::OpenTab` (no window for it, a URL the host does
+    /// not open): nobody waits for it any more.
+    OpenFailed {
+        request: RequestId,
+    },
+    /// The tab's page became visible.
+    TabShown {
+        tab: TabId,
+    },
+    /// The tab's page stopped being visible, at `now` (ms).
+    TabHidden {
+        tab: TabId,
+        now: u64,
+    },
+    /// A reason to stay awake started (`on`) or ended.
+    TabBusy {
+        tab: TabId,
+        reason: Busy,
+        on: bool,
+    },
+    /// Time passed: apply the sleep policy (ms, on the clock `TabHidden` uses).
+    Tick {
+        now: u64,
+    },
+    /// A window opened: it shows the last shown space.
+    WindowOpened {
+        window: WindowId,
+    },
+    /// A window closed: its tabs go with it, their rows stay (to reopen lazily or by restore).
+    WindowClosed {
+        window: WindowId,
+    },
+    /// New windows show this window's space.
+    WindowFocused {
+        window: WindowId,
+    },
 
-    #[test]
-    fn id_and_from_id_are_inverse() {
-        let all = Action::all();
-        assert_eq!(all.len(), 103);
-        for a in all {
-            assert_eq!(Action::from_id(&a.id()), Some(a), "{a:?}");
-        }
-        assert_eq!(
-            Action::from_id("toggle-compact-mode"),
-            Some(Action::ToggleSidebar)
-        );
-    }
+    // ----- spaces
+    ActivateSpace {
+        window: WindowId,
+        space: SpaceId,
+    },
+    CreateSpace {
+        window: WindowId,
+        name: String,
+        icon: String,
+        theme: Theme,
+        container: ContainerId,
+    },
+    /// Closes its tabs, forgets its rows and the routes to it. The last space stays.
+    DeleteSpace {
+        space: SpaceId,
+    },
+    MoveSpace {
+        space: SpaceId,
+        index: usize,
+    },
+    RenameSpace {
+        space: SpaceId,
+        name: String,
+    },
+    SetSpaceIcon {
+        space: SpaceId,
+        icon: String,
+    },
+    SetSpaceTheme {
+        space: SpaceId,
+        theme: Theme,
+    },
+    /// Moves the space's live tabs into the partition.
+    SetSpaceContainer {
+        space: SpaceId,
+        container: ContainerId,
+    },
+    /// `None` follows the global policy.
+    SetSpaceSleep {
+        space: SpaceId,
+        sleep: Option<SleepPolicy>,
+    },
+    SetSleep {
+        sleep: SleepPolicy,
+    },
 
-    #[test]
-    fn edit_actions() {
-        let edits: Vec<_> = Action::all().into_iter().filter(|a| a.is_edit()).collect();
-        assert_eq!(
-            edits,
-            [
-                Action::UndoCloseTab,
-                Action::Undo,
-                Action::Redo,
-                Action::Cut,
-                Action::Copy,
-                Action::Paste,
-                Action::PasteAndMatchStyle,
-                Action::SelectAll
-            ]
-        );
-    }
+    // ----- rows and the sidebar tree
+    /// Select a row in the window; one without a tab opens its page.
+    Activate {
+        window: WindowId,
+        row: ItemId,
+    },
+    Open {
+        window: WindowId,
+        url: String,
+        mode: OpenMode,
+        #[serde(default)]
+        transition: Transition,
+    },
+    /// A pinned row or essential unloads and stays; an unpinned row goes onto the undo list.
+    Close {
+        row: ItemId,
+    },
+    /// Bring back the last closed tab where it was, as the row it was.
+    Reopen {
+        window: WindowId,
+    },
+    Shortcut {
+        window: WindowId,
+        shortcut: Shortcut,
+    },
+    /// Drag: reorder, pin or unpin, into or out of a folder or the essentials, to another space.
+    Move {
+        node: Node,
+        to: Place,
+        index: usize,
+    },
+    /// A pinned row's home page (replace with the current page, edit, rename).
+    SetPinPage {
+        row: ItemId,
+        page: Page,
+    },
+    /// Back to the pinned row's home page.
+    ResetPin {
+        row: ItemId,
+    },
+    CreateFolder {
+        to: Place,
+        index: usize,
+        name: String,
+    },
+    RenameFolder {
+        folder: ItemId,
+        name: String,
+    },
+    ToggleFolder {
+        folder: ItemId,
+    },
+    /// Closes and forgets everything in it.
+    DeleteFolder {
+        folder: ItemId,
+    },
 
-    #[test]
-    fn ids_are_unique() {
-        let mut ids: Vec<String> = Action::all().iter().map(|a| a.id()).collect();
-        ids.sort();
-        ids.dedup();
-        assert_eq!(ids.len(), 103);
-    }
+    // ----- split view (of the window's space)
+    SplitWith {
+        window: WindowId,
+        row: ItemId,
+    },
+    SplitNext {
+        window: WindowId,
+    },
+    Unsplit {
+        window: WindowId,
+        row: ItemId,
+    },
+    SetSplitStops {
+        window: WindowId,
+        stops: Vec<f64>,
+    },
 
-    #[test]
-    fn out_of_range_and_unknown_ids_are_rejected() {
-        for id in [
-            "select-tab-0",
-            "select-tab-9",
-            "select-space-0",
-            "select-space-11",
-            "nope",
-            "",
-        ] {
-            assert_eq!(Action::from_id(id), None, "{id}");
-        }
-        assert_eq!(
-            Action::from_id("select-space-10"),
-            Some(Action::SelectSpace(10))
-        );
-    }
+    // ----- peek and little windows
+    /// Chrome opened a link of the window's page in a background tab of its strip, through all of
+    /// its checks (a Shift+click): the tab is the peek over the window's selected row. One opened
+    /// in the background counts as hidden from `now` (ms) for the sleep policy.
+    OpenPeek {
+        window: WindowId,
+        tab: TabId,
+        page: Page,
+        container: ContainerId,
+        now: u64,
+    },
+    /// The peeked page in `window` becomes a row after the one it was opened over; `beside`: split
+    /// beside that row (Zen's glance split button).
+    ExpandPeek {
+        window: WindowId,
+        #[serde(default)]
+        beside: bool,
+    },
+    OpenLittleWindow {
+        window: WindowId,
+        url: String,
+    },
+    /// A little window's tab becomes a row of `space` (the window's if `None`), shown in `window`.
+    LittleToSpace {
+        tab: TabId,
+        window: WindowId,
+        space: Option<SpaceId>,
+    },
 
-    #[test]
-    fn open_settings_and_labels() {
-        assert_eq!(Action::from_id("open-settings"), Some(Action::OpenSettings));
-        assert_eq!(Action::from_id("duplicate-tab"), Some(Action::DuplicateTab));
-        assert_eq!(Action::OpenSettings.label(), "Settings");
-        assert_eq!(Action::DuplicateTab.label(), "Duplicate tab");
-        assert_eq!(Action::NewTab.label(), "New tab");
-        assert_eq!(Action::CloseTab.label(), "Close tab");
-        assert_eq!(Action::CloseWindow.label(), "Close window");
-        assert_eq!(Action::CopyUrl.label(), "Copy URL");
-        assert_eq!(Action::SelectTab(3).label(), "Select tab 3");
-        assert_eq!(Action::DevTools.label(), "Dev tools");
-        assert_eq!(Action::MoveTabToNewWindow.label(), "Move tab to new window");
-        // the command bar's titles are sentence case too (a Space is a name)
-        for info in &PALETTE {
-            let rest: String = info.title.chars().skip(1).collect();
-            let named = ["Space", "Boost"];
-            assert!(
-                rest.split(' ')
-                    .all(|w| named.contains(&w) || w.chars().all(|c| !c.is_uppercase())),
-                "{}",
-                info.title
-            );
-        }
-        let clear = PALETTE
-            .iter()
-            .find(|i| i.action == Action::ClearBrowsingData)
-            .expect("ClearBrowsingData in PALETTE");
-        assert!(clear.keywords.contains("history"));
-        assert!(clear.keywords.contains("browsing"));
-    }
+    // ----- video controls (video.rs)
+    /// `tab`'s page (on `site`, its URL's host) has this main video: a snapshot of the page,
+    /// checked here (`VideoState::from_json`); `None` without one.
+    VideoSnapshot {
+        tab: TabId,
+        site: String,
+        video: Option<serde_json::Value>,
+        now: u64,
+    },
+    /// A new document in `tab`: nothing of the old one's video is left.
+    VideoNavigated {
+        tab: TabId,
+    },
+    /// The pointer is over `tab`'s video (`Video`), off it (`Away`) or on its controls (`Strip`).
+    VideoPointer {
+        window: WindowId,
+        tab: TabId,
+        over: Over,
+        now: u64,
+    },
+    /// A control of `tab`'s video controls was used, the pointer `over`.
+    VideoCommand {
+        window: WindowId,
+        tab: TabId,
+        cmd: VideoCmd,
+        over: Over,
+        now: u64,
+    },
 
-    #[test]
-    fn palette_is_parameterless() {
-        for info in &PALETTE {
-            assert!(!matches!(
-                info.action,
-                Action::SelectTab(_) | Action::SelectSpace(_)
-            ));
-        }
-    }
+    // ----- shell surfaces, sidebar, routing, import
+    Surface {
+        window: WindowId,
+        surface: Surface,
+        event: SurfaceEvent,
+    },
+    SetSidebarMode {
+        mode: SidebarMode,
+    },
+    SetSidebarWidth {
+        width: u32,
+    },
+    SetAppearance {
+        appearance: Appearance,
+    },
+    /// Settings, Agents (MCP): whether the browser hosts agent sessions (`Effect::Hosting`).
+    SetAgents {
+        agents: Agents,
+    },
+    /// An agent app connects (`ask`, the host's id for it; `client`, the name it gave): the user
+    /// allows or denies it in `window`'s `Surface::AgentSheet`. Denied at once while not hosting.
+    AgentAsked {
+        ask: u64,
+        client: String,
+        window: WindowId,
+    },
+    /// The user's answer to the ask `window`'s sheet shows (Allow; Deny or Escape).
+    AgentAnswered {
+        ask: u64,
+        window: WindowId,
+        allow: bool,
+    },
+    /// An agent app's connection to the browser opened (`open`) or closed (`connection`, the
+    /// host's id for it): while any is open, agent tabs never sleep.
+    AgentConnection {
+        connection: String,
+        open: bool,
+    },
+    SetRoutes {
+        routes: Vec<Route>,
+    },
+    /// The host imported from `source` (its id) at `at` (ms since the Unix epoch), with Arc's
+    /// sidebar when the user chose its spaces (`arc::parse`): they are added as new spaces,
+    /// except what an earlier import already took. Answered by `Effect::Imported`.
+    Import {
+        source: String,
+        at: u64,
+        arc: Option<Imported>,
+    },
+}
 
-    #[test]
-    fn builtin_actions_have_their_ids_and_titles() {
-        for (id, action, title) in [
-            (
-                "cycle-page-theme",
-                Action::CyclePageTheme,
-                "Dark mode for this site",
-            ),
-            ("link-hints", Action::LinkHints, "Link hints"),
-            ("toggle-reader", Action::ToggleReader, "Reader mode"),
-            (
-                "screenshot",
-                Action::ScreenshotRegion,
-                "Screenshot of a region",
-            ),
-            (
-                "screenshot-visible",
-                Action::ScreenshotVisible,
-                "Screenshot of the visible page",
-            ),
-            (
-                "screenshot-full-page",
-                Action::ScreenshotFullPage,
-                "Screenshot of the full page",
-            ),
-            ("new-boost", Action::NewBoost, "New Boost for this site"),
-            (
-                "clear-browsing-data",
-                Action::ClearBrowsingData,
-                "Clear browsing data",
-            ),
-        ] {
-            assert_eq!(Action::from_id(id), Some(action));
-            assert_eq!(action.id(), id);
-            assert_eq!(action.label(), title);
-        }
-    }
+/// What an `Action::Import` added from Arc's sidebar, for the import's report.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct ImportReport {
+    /// New spaces, a space of its own for the Favorites included.
+    pub spaces: usize,
+    /// Spaces an earlier import already took, left as they are.
+    pub known: usize,
+    /// Favorites added as essentials.
+    pub essentials: usize,
+    /// Favorites past the essentials' room, in a "Favorites" folder.
+    pub overflow: usize,
+    /// Rows left out as unreadable or unsupported (`Imported::skipped`).
+    pub skipped: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type")]
+pub enum Effect {
+    /// Open a tab and answer with `Action::TabOpened { request, .. }`, or `Action::OpenFailed`.
+    OpenTab {
+        request: RequestId,
+        window: WindowId,
+        url: String,
+        container: ContainerId,
+        host: Host,
+        active: bool,
+        transition: Transition,
+    },
+    ActivateTab {
+        tab: TabId,
+    },
+    /// The tab shows `row` now: Chrome keeps the row in the tab's session data, so its session
+    /// restore brings the tab back as this row (`TabRestored`).
+    StampRow {
+        tab: TabId,
+        row: ItemId,
+    },
+    CloseTab {
+        tab: TabId,
+    },
+    /// Chrome closes the window's active tab its own way: Ctrl+W where the store has no row to
+    /// close, so the key never does nothing.
+    CloseActiveTab {
+        window: WindowId,
+    },
+    Navigate {
+        tab: TabId,
+        url: String,
+        transition: Transition,
+    },
+    /// A peek or little window's tab joins the window's tab strip.
+    MoveTab {
+        tab: TabId,
+        window: WindowId,
+    },
+    /// The window's strip holds the live tabs of its space in this order (the sidebar's), so
+    /// Ctrl+Tab and Ctrl+1–9 follow it; sent when the order changes.
+    OrderTabs {
+        window: WindowId,
+        tabs: Vec<TabId>,
+    },
+    /// Move the tab into the partition (it reloads there).
+    SetPartition {
+        tab: TabId,
+        container: ContainerId,
+    },
+    Freeze {
+        tab: TabId,
+    },
+    Unfreeze {
+        tab: TabId,
+    },
+    Discard {
+        tab: TabId,
+    },
+    Overlay {
+        window: WindowId,
+        surface: Surface,
+        step: Step,
+    },
+    /// Host agent sessions (`on`) or stop: Chrome's DevTools protocol on the profile's private
+    /// socket, while `Saved::agents.host` (docs/decisions.md "Agent hosting"). Sent when the setting
+    /// changes, and with the first action after the store loads.
+    Hosting {
+        on: bool,
+    },
+    /// Let an agent app's connection through (`allow`) or refuse it (`Action::AgentAsked`).
+    AnswerAgent {
+        ask: u64,
+        allow: bool,
+    },
+    /// Run `cmd` on the main video of `tab`'s page.
+    PlayerCommand {
+        tab: TabId,
+        cmd: PageCmd,
+    },
+    /// Put `tab`'s video into Chrome's picture-in-picture.
+    Pip {
+        tab: TabId,
+    },
+    /// The saved document changed: write `State::save` (atomically, debounced: the host's call).
+    Persist,
+    /// The answer to `Action::Import`: what it added of Arc's sidebar (none without one).
+    Imported {
+        source: String,
+        report: Option<ImportReport>,
+    },
 }

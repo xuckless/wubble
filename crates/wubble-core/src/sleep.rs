@@ -1,74 +1,88 @@
-//! Sleep policy: decides the target [`Liveness`] for a hidden tab.
+//! Tab sleep: why a tab must stay awake, and how long a hidden, idle tab waits before it is frozen
+//! and then discarded. The reducer applies it on `Action::Tick`; Chrome freezes and discards.
 //!
-//! Pure function of tab state + time + memory pressure, so it can be tested
-//! and tuned without a browser running.
+// Ported from wubble v0.6.6 crates/wubble-core/src/{busy,sleep,lifecycle}.rs (our own code). The busy
+// reasons there were adapted from Chromium `components/performance_manager/freezing/freezing_policy.cc`
+// `CannotFreezeReason` (BSD-3-Clause) and Firefox `TabUnloader.sys.mjs` (MPL-2.0), no code copied. Left
+// out: memory pressure (Chrome's own discarder handles it) and the "never sleep" reason (a space's
+// `SleepPolicy::NEVER` now).
 
-use std::time::Duration;
+use serde::{Deserialize, Serialize};
 
-use crate::lifecycle::{Activity, Keep, Pin};
-use crate::tab::Liveness;
+/// One reason a tab must stay awake, as Chrome reports it (`Action::TabBusy`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub enum Busy {
+    Loading,
+    /// A running download (a discard would end it).
+    Download,
+    Audible,
+    /// Camera, microphone or screen capture.
+    Capture,
+    WebRtc,
+    /// A form holds input the user has not submitted.
+    UnsavedInput,
+    /// The page asks before it is left.
+    BeforeUnload,
+    DevTools,
+    PictureInPicture,
+}
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// How awake a tab's page is. Ordered: a tick only ever moves a tab down this list.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default, Serialize, Deserialize)]
+pub enum Liveness {
+    #[default]
+    Awake,
+    Frozen,
+    Discarded,
+}
+
+/// How long (ms hidden) before a hidden, idle tab is frozen and discarded; `None` never.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct SleepPolicy {
-    pub freeze_after: Duration,
-    pub discard_after: Duration,
-    /// Pinned tabs are frozen but never discarded on a timer.
-    pub keep_pinned_alive: bool,
-}
-
-impl Default for SleepPolicy {
-    fn default() -> Self {
-        Self {
-            freeze_after: Duration::from_secs(60),
-            discard_after: Duration::from_secs(15 * 60),
-            keep_pinned_alive: true,
-        }
-    }
-}
-
-/// System memory pressure as seen by the host (e.g. from PSI on Linux).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Pressure {
-    None,
-    Moderate,
-    Critical,
+    pub freeze_after: Option<u64>,
+    pub discard_after: Option<u64>,
 }
 
 impl SleepPolicy {
-    /// The policy the settings ask for (`settings::SLEEP_*`). Discarding never comes before
-    /// freezing: a discard delay below the freeze delay is raised to it.
-    pub fn from_settings(freeze_after_s: u32, discard_after_s: u32, keep_pinned: bool) -> Self {
-        let freeze_after = Duration::from_secs(u64::from(freeze_after_s));
-        Self {
-            freeze_after,
-            discard_after: Duration::from_secs(u64::from(discard_after_s)).max(freeze_after),
-            keep_pinned_alive: keep_pinned,
+    pub const NEVER: SleepPolicy = SleepPolicy {
+        freeze_after: None,
+        discard_after: None,
+    };
+
+    /// The liveness a tab hidden for `hidden` ms should have. A discard delay shorter than the
+    /// freeze delay discards straight from awake.
+    pub fn target(&self, hidden: u64) -> Liveness {
+        let past = |after: Option<u64>| after.is_some_and(|after| hidden >= after);
+        if past(self.discard_after) {
+            Liveness::Discarded
+        } else if past(self.freeze_after) {
+            Liveness::Frozen
+        } else {
+            Liveness::Awake
         }
     }
 
-    /// Target liveness for a tab that has been hidden for `hidden`. A busy tab, or one the user
-    /// asked never to sleep, stays Background whatever the time or pressure.
-    pub fn target(
-        &self,
-        hidden: Duration,
-        pin: Pin,
-        activity: Activity,
-        keep: Keep,
-        pressure: Pressure,
-    ) -> Liveness {
-        // `Keep::Awake` is checked like `Busy`, before any pressure rule: the user's "never
-        // sleep" beats the memory pressure.
-        if activity == Activity::Busy || keep == Keep::Awake {
-            return Liveness::Background;
-        }
-        let discardable = !(pin == Pin::Pinned && self.keep_pinned_alive);
+    /// How long hidden (ms) a tab at `liveness` must be before [`target`](Self::target) puts it
+    /// deeper; `None` when nothing will.
+    pub fn next(&self, liveness: Liveness) -> Option<u64> {
+        [
+            (self.freeze_after, Liveness::Frozen),
+            (self.discard_after, Liveness::Discarded),
+        ]
+        .into_iter()
+        .filter(|(_, deeper)| *deeper > liveness)
+        .filter_map(|(after, _)| after)
+        .min()
+    }
+}
 
-        if discardable && (pressure == Pressure::Critical || hidden >= self.discard_after) {
-            Liveness::Discarded
-        } else if pressure >= Pressure::Moderate || hidden >= self.freeze_after {
-            Liveness::Frozen
-        } else {
-            Liveness::Background
+impl Default for SleepPolicy {
+    /// The old core's defaults: frozen after a minute, discarded after fifteen.
+    fn default() -> Self {
+        SleepPolicy {
+            freeze_after: Some(60_000),
+            discard_after: Some(15 * 60_000),
         }
     }
 }
@@ -76,67 +90,88 @@ impl SleepPolicy {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use Liveness::*;
 
-    fn target(secs: u64, pin: Pin, activity: Activity, pressure: Pressure) -> Liveness {
-        SleepPolicy::default().target(
-            Duration::from_secs(secs),
-            pin,
-            activity,
-            Keep::Normal,
-            pressure,
-        )
+    #[test]
+    fn target_by_hidden_time() {
+        let short = SleepPolicy {
+            freeze_after: Some(100),
+            discard_after: Some(50),
+        };
+        let only_freeze = SleepPolicy {
+            freeze_after: Some(10),
+            discard_after: None,
+        };
+        let cases = [
+            ("default, just hidden", SleepPolicy::default(), 0, Awake),
+            (
+                "default, before freeze",
+                SleepPolicy::default(),
+                59_999,
+                Awake,
+            ),
+            ("default, at freeze", SleepPolicy::default(), 60_000, Frozen),
+            (
+                "default, before discard",
+                SleepPolicy::default(),
+                899_999,
+                Frozen,
+            ),
+            (
+                "default, at discard",
+                SleepPolicy::default(),
+                900_000,
+                Discarded,
+            ),
+            ("never, a day", SleepPolicy::NEVER, 86_400_000, Awake),
+            ("discard before freeze", short, 60, Discarded),
+            ("only freeze, long", only_freeze, u64::MAX, Frozen),
+        ];
+        for (name, policy, hidden, want) in cases {
+            assert_eq!(policy.target(hidden), want, "{name}");
+        }
     }
 
     #[test]
-    fn escalates_with_time() {
-        let t = |s| target(s, Pin::Unpinned, Activity::Idle, Pressure::None);
-        assert_eq!(t(5), Liveness::Background);
-        assert_eq!(t(120), Liveness::Frozen);
-        assert_eq!(t(3600), Liveness::Discarded);
-    }
-
-    #[test]
-    fn busy_and_pinned_are_protected() {
-        assert_eq!(
-            target(3600, Pin::Unpinned, Activity::Busy, Pressure::Critical),
-            Liveness::Background
-        );
-        assert_eq!(
-            target(3600, Pin::Pinned, Activity::Idle, Pressure::Critical),
-            Liveness::Frozen
-        );
-    }
-
-    #[test]
-    fn from_settings_keeps_discard_after_freeze() {
-        let p = SleepPolicy::from_settings(60, 900, true);
-        assert_eq!(p, SleepPolicy::default());
-        let p = SleepPolicy::from_settings(600, 60, false);
-        assert_eq!(p.discard_after, Duration::from_secs(600));
-        assert!(!p.keep_pinned_alive);
-    }
-
-    #[test]
-    fn critical_pressure_discards_immediately() {
-        assert_eq!(
-            target(1, Pin::Unpinned, Activity::Idle, Pressure::Critical),
-            Liveness::Discarded
-        );
-    }
-
-    #[test]
-    fn awake_beats_every_pressure() {
-        let p = SleepPolicy::default();
-        for pressure in [Pressure::None, Pressure::Moderate, Pressure::Critical] {
-            for pin in [Pin::Unpinned, Pin::Pinned] {
-                let t = p.target(
-                    Duration::from_secs(99_999),
-                    pin,
-                    Activity::Idle,
-                    Keep::Awake,
-                    pressure,
-                );
-                assert_eq!(t, Liveness::Background);
+    fn next_by_liveness() {
+        let short = SleepPolicy {
+            freeze_after: Some(100),
+            discard_after: Some(50),
+        };
+        let only_discard = SleepPolicy {
+            freeze_after: None,
+            discard_after: Some(30),
+        };
+        let cases = [
+            (
+                "default, awake",
+                SleepPolicy::default(),
+                Awake,
+                Some(60_000),
+            ),
+            (
+                "default, frozen",
+                SleepPolicy::default(),
+                Frozen,
+                Some(900_000),
+            ),
+            (
+                "default, discarded",
+                SleepPolicy::default(),
+                Discarded,
+                None,
+            ),
+            ("never", SleepPolicy::NEVER, Awake, None),
+            ("discard before freeze, awake", short, Awake, Some(50)),
+            ("discard before freeze, frozen", short, Frozen, Some(50)),
+            ("only discard, awake", only_discard, Awake, Some(30)),
+        ];
+        for (name, policy, liveness, want) in cases {
+            assert_eq!(policy.next(liveness), want, "{name}");
+            // at that time the target is deeper; a moment before it is not
+            if let Some(at) = want {
+                assert!(policy.target(at) > liveness, "{name}: at");
+                assert!(policy.target(at - 1) <= liveness, "{name}: before");
             }
         }
     }

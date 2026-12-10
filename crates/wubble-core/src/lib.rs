@@ -1,101 +1,26 @@
-//! Browser model with no dependency on CEF, wgpu or Slint.
+//! wubble's store: the state wubble adds on top of Chromium's (spaces and their containers, the
+//! sidebar tree, split view, peek and little windows, shell surfaces, tab sleep, URL routing, Arc
+//! import, video controls).
+//! Chrome owns tabs, navigation, history, downloads, passwords and storage; this crate
+//! refers to its tabs by [`state::TabId`] and asks for changes as [`Effect`]s.
 //!
-//! Everything here must stay unit-testable without a GPU or a browser process.
+//! Pure: [`reduce`] takes an [`Action`] (a Chrome event or a shell request; time comes in as data)
+//! and returns Effects. No I/O, no clocks, no threads. [`State::save`] and [`State::load`] are the
+//! saved JSON document; writing it is the host's.
 
 pub mod action;
-pub mod agent;
-pub mod answer;
-pub mod apply;
-pub mod archive;
-pub mod autofill;
-pub mod autoscroll;
-pub mod beam;
-pub mod blocker_gate;
-pub mod boost;
-pub mod bow;
-pub mod busy;
-pub mod caret;
-pub mod chrome;
-pub mod click_guard;
-pub mod clipboard;
-pub mod closed;
-pub mod controls;
-pub mod datalist;
-pub mod devtools;
-pub mod dnd;
-pub mod download;
-pub mod drag;
-pub mod engines;
-pub mod extensions;
-pub mod external;
-pub mod favicon;
-pub mod fling;
-pub mod gesture;
-pub mod glass;
-pub mod gpu;
-pub mod highlight;
-pub mod hints;
-pub mod hovercard;
-pub mod https;
-pub mod import;
-pub mod keys;
-pub mod kit_gen;
-pub mod lifecycle;
-pub mod media;
-pub mod memreport;
-pub mod model;
-pub mod motion;
-pub mod neterror;
-pub mod omnibox;
-pub mod orb;
-pub mod overlay;
-pub mod page_layer;
-pub mod pagedrag;
-pub mod pages;
-pub mod pagetheme;
-pub mod pip;
-pub mod popup;
-pub mod pressure;
-pub mod print;
-pub mod privacy;
-pub mod pump;
-pub mod quit;
-pub mod reader;
-pub mod region;
+pub mod arc;
+mod reduce;
 pub mod routing;
-pub mod scope;
-pub mod scroller;
-pub mod seam;
-pub mod search;
-pub mod secret;
-pub mod secure_dns;
-pub mod session;
-pub mod settings;
-pub mod shot;
-pub mod site;
-pub mod sitesound;
-pub mod skia_cache;
 pub mod sleep;
-pub mod snapshot;
-pub mod space;
-pub mod spacemenu;
-pub mod spell;
 pub mod split;
-pub mod sponsor;
-pub mod start;
-pub mod startup;
-pub mod stretch;
-pub mod suggest;
-pub mod tab;
-pub mod tabdrag;
-pub mod tabmarks;
-pub mod tabmenu;
-pub mod tabs;
-pub mod tasks;
-pub mod tidy;
-pub mod touch;
-pub mod update;
-pub mod url;
+pub mod state;
+pub mod surface;
 pub mod video;
-pub mod window;
-pub mod zoom;
+
+pub use action::{Action, Effect, Host, OpenMode, Shortcut};
+pub use reduce::reduce;
+pub use state::State;
+
+#[cfg(test)]
+mod tests;

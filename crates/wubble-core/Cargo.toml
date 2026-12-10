@@ -1,45 +1,13 @@
 [package]
 name = "wubble-core"
-description = "Engine- and UI-agnostic browser model: tabs, spaces, sleep policy, session."
+description = "wubble's own state on top of Chromium's: spaces, the sidebar tree, split, peek, surfaces, sleep, routing, Arc import. Pure: Action in, Effects out."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 license.workspace = true
 
+# Only crates Chromium vendors (third_party/rust), so GN can build this crate with Chromium's toolchain.
 [dependencies]
+serde.workspace = true
 serde_json.workspace = true
-# Passwords in flight are wiped on drop (`secret`); already in Cargo.lock via wubble-vault.
-zeroize = "1"
-url.workspace = true
-chrono = { version = "0.4", default-features = false, features = ["alloc"] }
-# The registrable domain for tab tidy; already in Cargo.lock via adblock (wubble-blocker).
-psl = "2"
-# Media downloader (`media`): HLS playlists (MIT), DASH manifests (parser only, MIT; not
-# `dash-mpd`, which pulls an HTTP client), and AES-128-CBC for plain HLS keys (MIT OR Apache-2.0,
-# already in Cargo.lock).
-m3u8-rs = "6.0.1"
-dash-mpd-core = "0.1.0"
-aes = "0.9.4"
-cbc = { version = "0.2.1", features = ["alloc"] }
-# The SponsorBlock lookup's hash prefix (`sponsor`); pure Rust, already in Cargo.lock (MIT OR Apache-2.0).
-sha2 = "0.11"
-# The updater (`update`): version precedence with pre-release tags (MIT OR Apache-2.0, already in
-# Cargo.lock through cef's build), and minisign signature checks, verify only, no dependencies
-# (MIT; jedisct1/rust-minisign-verify).
-semver = "1"
-minisign-verify = "0.3"
-# Extensions (`extensions`): the manifest key of an unpacked .crx copy; already in Cargo.lock
-# (MIT OR Apache-2.0).
-base64 = "0.22"
-# Codex's config.toml edited in place, comments and order kept (`agent::harness`); already in
-# Cargo.lock (MIT OR Apache-2.0).
-toml_edit = "0.25"
-# Password autofill (`autofill`): Chromium's one-time-code, SSN and card-code field-name patterns;
-# already in Cargo.lock (MIT OR Apache-2.0).
-regex = "1"
-
-[dev-dependencies]
-# Signs the updater's test manifests and archives with a key pair made in the test (MIT,
-# jedisct1/rust-minisign); tests only.
-minisign = "0.10"

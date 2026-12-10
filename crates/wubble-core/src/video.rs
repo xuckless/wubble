@@ -1,41 +1,55 @@
-//! Video controls on every page: one [`Overlay`] state and one pure [`transition`]. The page
-//! kit (`kit.js`) reports the page's main `<video>` as a [`VideoState`]; the overlay shows over
-//! it while the pointer is there or just after a control was used, and its controls become
-//! [`VideoEffect`]s the host carries out (page kit commands, the per-site rate, a frame
-//! screenshot, picture-in-picture, the media downloader's entry).
+//! Video controls over a page's main video: one [`Overlay`] per tab and one pure [`transition`].
+//! The host reports the page's main `<video>` as a [`VideoState`] (an isolated world's snapshot,
+//! asked only while Chrome says the page has a video player and the pointer is over it); the
+//! controls show over it while the pointer is there or just after a control was used, and become
+//! [`VideoEffect`]s (page commands, the per-site speed, picture-in-picture).
 //!
-//! What the controls show is [`Ui`]: the strip, its tab, or dismissed. Whether and how long
-//! they show is the store's video slot (`overlay::Kind::VideoStrip`), fed the cue of [`hold`]
-//! for where the pointer is ([`VideoEffect::Hold`]). Collapsed is a state of its own, so a
-//! collapse outlives the pointer leaving and coming back: only a click on the tab
-//! ([`VideoCmd::Expand`]) opens the strip again, never a hover. The pointer on the strip, its
-//! tab or its menu ([`Over::Strip`]) holds the slot.
+//! What the controls show is [`Ui`]: the strip, its tab, or dismissed. Whether and how long they
+//! show is the window's [`Slot`] (`Session::strips`, `Surface::VideoStrip`), fed the cue of
+//! [`hold`] for where the pointer is ([`VideoEffect::Hold`]). Collapsed is a state of its own, so
+//! a collapse outlives the pointer leaving and coming back: only a click on the tab
+//! ([`VideoCmd::Expand`]) opens the strip again, never a hover. The pointer on the strip, its tab
+//! or its menu ([`Over::Strip`]) holds the slot.
 //!
-//! Nothing here reads a clock or keeps a time.
+//! Nothing here reads a clock or keeps a time: `now` comes in.
+//!
+// Ported from wubble 0.6.6 (tag v0.6.6, crates/wubble-core/src/video.rs and the video slot of
+// overlay.rs / overlay/store.rs: `Cue`, `Life::Hover(VIDEO)`), the owner's own. Changed: the
+// media downloader's save control and the frame screenshot are not ported (their own roadmap
+// items); play and pause are separate page commands (Chrome's media session runs them); the
+// slot is a value here instead of a row of 0.6.6's overlay store.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
-use crate::download::{DownloadEntry, DownloadState};
-use crate::media::Refusal;
-use crate::media::detect::{Detected, Found};
-use crate::overlay::Cue;
-use crate::zoom;
+use serde::{Deserialize, Serialize};
+
+use crate::state::TabId;
 
 /// The speeds offered, slowest first (0.25 to 4, as Chromium's own player menu tops out at 2).
 pub const RATES: [f64; 10] = [0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0, 3.0, 4.0];
 
-/// How long the controls stay after the pointer stops moving over the video (they were shown
-/// for as long as the pointer was over it, and 2.5 s after it left).
+/// How long the controls stay after the pointer stops moving over the video.
 pub const STILL_MS: u64 = 1_200;
 /// How long they stay after the pointer leaves the video.
 pub const LEAVE_MS: u64 = 250;
 
-/// A site's remembered speed: host to rate in hundredths (`settings::VIDEO_RATES`); sites at
-/// normal speed are absent.
+/// A site's remembered speed: host to rate in hundredths; sites at normal speed are absent.
 pub type RateTable = BTreeMap<String, u32>;
 
+/// What the store remembers of the video controls (saved).
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct VideoPrefs {
+    /// Each site's speed (`RememberRate`).
+    pub rates: RateTable,
+    /// Sites whose controls the user hid (`HideSite`).
+    pub hidden: BTreeSet<String>,
+    /// A new video's strip starts tucked into its tab (`RememberCollapsed`).
+    pub tucked: bool,
+}
+
 /// A rectangle in CSS px of the page's viewport.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Rect {
     pub x: f64,
     pub y: f64,
@@ -43,64 +57,25 @@ pub struct Rect {
     pub h: f64,
 }
 
-impl Rect {
-    pub fn contains(&self, (x, y): (f64, f64)) -> bool {
-        x >= self.x && y >= self.y && x < self.x + self.w && y < self.y + self.h
-    }
-
-    /// The part of the rectangle inside `other`, if any.
-    pub fn intersect(&self, other: &Rect) -> Option<Rect> {
-        let x = self.x.max(other.x);
-        let y = self.y.max(other.y);
-        let right = (self.x + self.w).min(other.x + other.w);
-        let bottom = (self.y + self.h).min(other.y + other.h);
-        (right > x && bottom > y).then_some(Rect {
-            x,
-            y,
-            w: right - x,
-            h: bottom - y,
-        })
-    }
-
-    /// The rectangle in the window's logical px: the page is shown at `zoom_percent`, its pane
-    /// starts at `origin` (logical px).
-    pub fn on_window(&self, zoom_percent: u32, origin: (f64, f64)) -> Rect {
-        let f = f64::from(zoom_percent) / 100.0;
-        Rect {
-            x: origin.0 + self.x * f,
-            y: origin.1 + self.y * f,
-            w: self.w * f,
-            h: self.h * f,
-        }
-    }
-}
-
 /// The page's main video, as its last snapshot reported it.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct VideoState {
     pub rect: Rect,
-    /// Seconds; `duration` is infinite for a live stream.
+    /// Seconds; `duration` is infinite for a live stream (written as null).
     pub time: f64,
     pub duration: f64,
     pub paused: bool,
     pub rate: f64,
     pub looped: bool,
     pub muted: bool,
-    /// The document that answered (its `performance.timeOrigin`): an answer of the document
-    /// a navigation replaces can still arrive after the navigation began.
+    /// The document that answered (its `performance.timeOrigin`): an answer of the document a
+    /// navigation replaces can still arrive after the navigation began.
     pub doc: f64,
-    /// The element has MediaKeys attached (EME: Widevine, PlayReady, FairPlay, ClearKey): its
-    /// stream is protected, whatever the downloader saw of it.
-    pub drm: bool,
-    /// Not a video: the area of an embedded frame the page kit cannot reach into (a
-    /// cross-origin player), where only the save control is offered, over what the downloader
-    /// saw of the page.
-    pub frame: bool,
 }
 
 impl VideoState {
-    /// A snapshot's `v` object (`kit.js` `snapshot()`), its numbers checked: a page could hand
-    /// anything back.
+    /// A snapshot's object (`engine/src/wubble/video.cc` kSnapshot), its numbers checked: the page
+    /// owns the element and could hand anything back.
     pub fn from_json(v: &serde_json::Value) -> Option<VideoState> {
         let num = |k: &str| v.get(k).and_then(serde_json::Value::as_f64);
         let flag = |k: &str| {
@@ -128,30 +103,12 @@ impl VideoState {
             looped: flag("loop"),
             muted: flag("muted"),
             doc: finite(num("doc").unwrap_or(0.0)).unwrap_or(0.0),
-            drm: flag("drm"),
-            frame: flag("frame"),
         })
-    }
-
-    /// Whether it plays with its sound on: what picture-in-picture on a tab switch waits for
-    /// (Chrome's automatic picture-in-picture asks for audible playback), not a muted or
-    /// decorative clip.
-    pub fn plays_aloud(&self) -> bool {
-        !self.paused && !self.muted
-    }
-
-    /// How far along the video is, 0 to 1 (0 for a live stream).
-    pub fn progress(&self) -> f64 {
-        if self.duration.is_finite() && self.duration > 0.0 {
-            (self.time / self.duration).clamp(0.0, 1.0)
-        } else {
-            0.0
-        }
     }
 }
 
 /// Where the pointer is: off the video, on it, or on the controls (which hold them).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Over {
     // the order of [`HOLD`]'s rows
     Away,
@@ -159,17 +116,19 @@ pub enum Over {
     Strip,
 }
 
-/// What a new video's strip starts as: the strip, or its tab (the user collapsed it).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+/// What a new video's strip starts as: the strip, its tab (the user collapsed it), or dismissed
+/// (the user hid the controls on its site).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Fold {
     #[default]
     Open,
     Tucked,
+    Hidden,
 }
 
-/// What the controls show when they show; whether and how long they show is the store's video
-/// slot (`overlay::Kind::VideoStrip`), which this machine feeds with [`VideoEffect::Hold`].
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// What the controls show when they show; whether and how long they show is the window's
+/// [`Slot`], which this machine feeds with [`VideoEffect::Hold`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Ui {
     /// The strip; `speeds`: its speed menu is open.
     Strip { speeds: bool },
@@ -184,26 +143,69 @@ impl Ui {
         match fold {
             Fold::Open => Ui::Strip { speeds: false },
             Fold::Tucked => Ui::Tab,
+            Fold::Hidden => Ui::Dismissed,
         }
     }
 }
 
+/// What the slot is told: shown at once (held), for a while, left (it goes [`LEAVE_MS`] later
+/// if shown), or gone now.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Cue {
+    Show,
+    ShowFor(u64),
+    Leave,
+    Dismiss,
+}
+
 /// How the strip's slot holds, by where the pointer is (`[over]`) and the menu open or not
 /// (`[speeds]`): on the strip, its tab or with the menu open it is held; after a move over the
-/// video it goes [`STILL_MS`] later; the pointer gone, the slot's own [`LEAVE_MS`].
+/// video it goes [`STILL_MS`] later; the pointer gone, [`LEAVE_MS`] later.
 const HOLD: [[Cue; 2]; 3] = [
     [Cue::Leave, Cue::Show],
     [Cue::ShowFor(STILL_MS), Cue::Show],
     [Cue::Show, Cue::Show],
 ];
 
-/// The video slot's cue for the pointer `over`, the menu `speeds` open or not.
+/// The slot's cue for the pointer `over`, the menu `speeds` open or not.
 pub fn hold(over: Over, speeds: bool) -> Cue {
     HOLD[over as usize][usize::from(speeds)]
 }
 
+/// A window's video controls while they show: for `tab`'s video, until `until` (ms; `None`:
+/// held). Hidden is no slot.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Slot {
+    pub tab: TabId,
+    pub until: Option<u64>,
+}
+
+/// The slot after `cue` for `tab` at `now`. Leaving and dismissing are about the tab shown: a
+/// cue of another tab's video changes nothing until it shows its own.
+pub fn cue(slot: Option<Slot>, tab: TabId, cue: Cue, now: u64) -> Option<Slot> {
+    let mine = slot.is_some_and(|s| s.tab == tab);
+    match cue {
+        Cue::Show => Some(Slot { tab, until: None }),
+        Cue::ShowFor(ms) => Some(Slot {
+            tab,
+            until: Some(now.saturating_add(ms)),
+        }),
+        Cue::Leave if mine => Some(Slot {
+            tab,
+            until: Some(now.saturating_add(LEAVE_MS)),
+        }),
+        Cue::Dismiss if mine => None,
+        Cue::Leave | Cue::Dismiss => slot,
+    }
+}
+
+/// The slot at `now`: gone once its time is up.
+pub fn expire(slot: Option<Slot>, now: u64) -> Option<Slot> {
+    slot.filter(|s| s.until.is_none_or(|until| now < until))
+}
+
 /// The video controls of one page.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Overlay {
     /// No video on the page yet. `rate_set`: the site's speed was given to this document.
     NoVideo { rate_set: bool },
@@ -228,30 +230,11 @@ impl Overlay {
         }
     }
 
-    /// While the slot shows: the strip.
-    pub fn strip(&self) -> bool {
-        matches!(
-            self,
-            Overlay::Video {
-                ui: Ui::Strip { .. },
-                ..
-            }
-        )
-    }
-
-    /// While the slot shows: the controls tucked into their edge tab.
-    pub fn collapsed(&self) -> bool {
-        matches!(self, Overlay::Video { ui: Ui::Tab, .. })
-    }
-
-    pub fn speeds_open(&self) -> bool {
-        matches!(
-            self,
-            Overlay::Video {
-                ui: Ui::Strip { speeds: true },
-                ..
-            }
-        )
+    pub fn ui(&self) -> Option<Ui> {
+        match self {
+            Overlay::Video { ui, .. } => Some(*ui),
+            Overlay::NoVideo { .. } => None,
+        }
     }
 
     fn rate_set(&self) -> bool {
@@ -262,7 +245,7 @@ impl Overlay {
 }
 
 /// A control of the overlay.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub enum VideoCmd {
     PlayPause,
     /// Opens or closes the speed menu.
@@ -272,15 +255,9 @@ pub enum VideoCmd {
     Mute,
     /// Seek to this fraction of the video.
     Seek(f64),
-    /// Seek by this many seconds (the picture-in-picture window's back and forward buttons).
+    /// Seek by this many seconds.
     SeekBy(f64),
     Pip,
-    Frame,
-    /// The save button, its menu anchored at this window point (logical px).
-    Save {
-        x: f32,
-        y: f32,
-    },
     /// Tuck the strip into its tab (remembered).
     Collapse,
     /// Open the strip from its tab, by a click (a hover never does).
@@ -302,28 +279,22 @@ pub enum VideoInput {
     },
     /// The pointer moved (or left).
     Pointer { over: Over },
-    /// A control was used, the pointer `over`. `save`: the save button's state now
-    /// ([`Save::of`]), which decides what pressing it does.
-    Command {
-        cmd: VideoCmd,
-        over: Over,
-        save: Save,
-    },
-    /// The store's slot hid the controls: the menu closes with them.
+    /// A control was used, the pointer `over`.
+    Command { cmd: VideoCmd, over: Over },
+    /// The slot hid the controls: the menu closes with them.
     Hidden,
     /// A new document: nothing of the old one's video is left.
     PageChanged,
 }
 
-/// A command for the page's video (`kit.js` `cmd`).
-#[derive(Clone, Copy, Debug, PartialEq)]
+/// A command for the page's main video.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub enum PageCmd {
+    Play,
+    Pause,
     SetRate(f64),
     SetLoop(bool),
     SetMuted(bool),
-    Toggle,
-    /// Pause, whatever it was doing (picture-in-picture closed).
-    Pause,
     Seek(f64),
 }
 
@@ -332,32 +303,12 @@ pub enum VideoEffect {
     Page(PageCmd),
     /// Remember this speed for the site (1 forgets it).
     RememberRate(f64),
-    /// Save the frame shown now.
-    Frame,
     Pip,
-    /// The media downloader's entry for the page (its menu, or the default quality at once),
-    /// anchored at this window point.
-    Save {
-        x: f32,
-        y: f32,
-    },
-    /// The downloads popover, where the running save shows.
-    ShowDownloads,
-    /// The latest saved file in the system's file manager.
-    RevealSaved,
-    /// The failed save again: the downloads list's retry (a resume where it can), or the
-    /// downloader's entry anchored at this point for a stream it cannot restart.
-    RetrySave {
-        x: f32,
-        y: f32,
-    },
     /// Remember the strip folded (true) or open (false).
     RememberCollapsed(bool),
     /// Hide the controls on this tab's site from now on.
     HideSite,
-    /// The controls changed: draw them.
-    Redraw,
-    /// The store's video slot for this tab: shown at once, for a while, left or gone.
+    /// The window's slot for this tab: shown at once, for a while, left or gone.
     Hold(Cue),
 }
 
@@ -378,27 +329,32 @@ pub fn clamp_rate(rate: f64) -> f64 {
     }
 }
 
-/// The site's remembered speed for the page at `url` (1 when none).
-pub fn site_rate(table: &RateTable, url: &str) -> f64 {
-    zoom::host_of(url)
-        .and_then(|h| table.get(&h).copied())
-        .map_or(1.0, |hundredths| clamp_rate(f64::from(hundredths) / 100.0))
+/// The remembered speed of `site` (1 when none).
+pub fn site_rate(table: &RateTable, site: &str) -> f64 {
+    table
+        .get(site)
+        .map_or(1.0, |hundredths| clamp_rate(f64::from(*hundredths) / 100.0))
 }
 
-/// The table after the user chose `rate` on `host`: normal speed removes the row.
-pub fn with_rate(table: RateTable, host: &str, rate: f64) -> RateTable {
+/// The table after the user chose `rate` on `site`: normal speed removes the row.
+pub fn with_rate(mut table: RateTable, site: &str, rate: f64) -> RateTable {
     let hundredths = (clamp_rate(rate) * 100.0).round() as u32;
-    zoom::next_table(table, host, hundredths, 100)
+    if hundredths == 100 {
+        table.remove(site);
+    } else {
+        table.insert(site.to_string(), hundredths);
+    }
+    table
 }
 
 pub fn transition(state: Overlay, input: VideoInput) -> (Overlay, Vec<VideoEffect>) {
-    use VideoEffect::{Hold, Redraw};
+    use VideoEffect::Hold;
     let rate_set = state.rate_set();
     match (state, input) {
-        (_, VideoInput::PageChanged) => (Overlay::default(), vec![Redraw]),
+        (_, VideoInput::PageChanged) => (Overlay::default(), vec![Hold(Cue::Dismiss)]),
         (state, VideoInput::Snapshot { video: None, .. }) => {
             let fx = match state {
-                Overlay::Video { .. } => vec![Hold(Cue::Dismiss), Redraw],
+                Overlay::Video { .. } => vec![Hold(Cue::Dismiss)],
                 Overlay::NoVideo { .. } => vec![],
             };
             (Overlay::NoVideo { rate_set }, fx)
@@ -424,13 +380,7 @@ pub fn transition(state: Overlay, input: VideoInput) -> (Overlay, Vec<VideoEffec
                 video.duration > 0.0
             };
             // the remembered fold counts only for a new video
-            let ui = match &state {
-                Overlay::Video { ui, .. } => *ui,
-                Overlay::NoVideo { .. } => Ui::of(fold),
-            };
-            if state.video() != Some(&video) {
-                effects.push(Redraw);
-            }
+            let ui = state.ui().unwrap_or(Ui::of(fold));
             (
                 Overlay::Video {
                     video,
@@ -442,9 +392,10 @@ pub fn transition(state: Overlay, input: VideoInput) -> (Overlay, Vec<VideoEffec
         }
         (state @ Overlay::Video { ui, .. }, VideoInput::Pointer { over }) => {
             // a hover shows the controls as they were left: collapsed stays collapsed
+            let speeds = ui == Ui::Strip { speeds: true };
             let fx = match ui {
                 Ui::Dismissed => vec![],
-                _ => vec![Hold(hold(over, state.speeds_open()))],
+                _ => vec![Hold(hold(over, speeds))],
             };
             (state, fx)
         }
@@ -461,22 +412,26 @@ pub fn transition(state: Overlay, input: VideoInput) -> (Overlay, Vec<VideoEffec
                 rate_set,
                 ui: Ui::Strip { speeds: false },
             },
-            vec![Redraw],
+            vec![],
         ),
-        (state @ Overlay::Video { .. }, VideoInput::Hidden) => (state, vec![Redraw]),
+        (state @ Overlay::Video { .. }, VideoInput::Hidden) => (state, vec![]),
         (
             Overlay::Video {
                 mut video,
                 rate_set,
                 mut ui,
             },
-            VideoInput::Command { cmd, over, save },
+            VideoInput::Command { cmd, over },
         ) => {
             let mut effects = vec![];
             match cmd {
                 VideoCmd::PlayPause => {
+                    effects.push(VideoEffect::Page(if video.paused {
+                        PageCmd::Play
+                    } else {
+                        PageCmd::Pause
+                    }));
                     video.paused = !video.paused;
-                    effects.push(VideoEffect::Page(PageCmd::Toggle));
                 }
                 VideoCmd::Speeds => {
                     if let Ui::Strip { speeds } = &mut ui {
@@ -522,34 +477,22 @@ pub fn transition(state: Overlay, input: VideoInput) -> (Overlay, Vec<VideoEffec
                     video.time = to;
                     effects.push(VideoEffect::Page(PageCmd::Seek(to)));
                 }
-                VideoCmd::Seek(_) => {}
                 VideoCmd::SeekBy(delta) if video.duration.is_finite() => {
                     let to = (video.time + delta).clamp(0.0, video.duration);
                     video.time = to;
                     effects.push(VideoEffect::Page(PageCmd::Seek(to)));
                 }
-                VideoCmd::SeekBy(_) => {}
+                VideoCmd::Seek(_) | VideoCmd::SeekBy(_) => {}
                 VideoCmd::Pip => effects.push(VideoEffect::Pip),
-                VideoCmd::Frame => effects.push(VideoEffect::Frame),
-                // the button does what its state says: start, watch, find, try again
-                VideoCmd::Save { x, y } => effects.extend(match save {
-                    Save::Absent => None,
-                    Save::Offered => Some(VideoEffect::Save { x, y }),
-                    Save::Saving(_) => Some(VideoEffect::ShowDownloads),
-                    Save::Saved => Some(VideoEffect::RevealSaved),
-                    Save::Failed => Some(VideoEffect::RetrySave { x, y }),
-                }),
             }
-            // A control used shows the controls for a while (a key, the smoke, with nothing
-            // shown); the menu opening holds them, closing it starts the clock again; a
-            // dismissal ends them.
-            let speeds = matches!(ui, Ui::Strip { speeds: true });
+            // A control used shows the controls for a while (a key, with nothing shown); the
+            // menu opening holds them, closing it starts the clock again; a dismissal ends them.
+            let speeds = ui == Ui::Strip { speeds: true };
             effects.push(Hold(match (ui, hold(over, speeds)) {
                 (Ui::Dismissed, _) => Cue::Dismiss,
                 (_, Cue::Leave) => Cue::ShowFor(LEAVE_MS),
                 (_, cue) => cue,
             }));
-            effects.push(Redraw);
             (
                 Overlay::Video {
                     video,
@@ -561,75 +504,6 @@ pub fn transition(state: Overlay, input: VideoInput) -> (Overlay, Vec<VideoEffec
         }
         // Pointer, controls and hides with no video: nothing to show.
         (state @ Overlay::NoVideo { .. }, _) => (state, vec![]),
-    }
-}
-
-/// The strip's save control: where the downloader stands for the page and how the latest
-/// download started from it stands. Derived at each draw from the downloader's own state (the
-/// tab's list of streams, the downloads list's entry); nothing of it is kept here.
-///
-/// The rule: whenever the strip shows over a video the control is there (the downloader on), and
-/// pressing it either saves or says why it cannot (protected, live, YouTube's lookup off, nothing
-/// found): a missing control reads as "this browser never saw my video".
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Save {
-    /// No control: the downloader is off (`media.enabled`).
-    Absent,
-    Offered,
-    /// A download from the page runs (or is paused); its fraction, to the
-    /// percent, once the size is known.
-    Saving(Option<f32>),
-    Saved,
-    Failed,
-}
-
-impl Save {
-    /// The control for the strip over `video`, with the downloads entry of the latest download
-    /// from the page. `enabled`: the downloader is on. Protected media (an element with
-    /// MediaKeys, or a stream the downloader refused as protected) keeps the control, which
-    /// then explains: the menu never offers such a video, whatever else the page lists.
-    pub fn of(
-        video: &VideoState,
-        media: &[Detected],
-        latest: Option<&DownloadEntry>,
-        enabled: bool,
-    ) -> Save {
-        let protected = video.drm
-            || media
-                .iter()
-                .any(|i| i.found == Found::Refused(Refusal::Protected));
-        if !enabled {
-            return Save::Absent;
-        }
-        if protected {
-            return Save::Offered;
-        }
-        match latest.map(|e| (&e.state, e.fraction())) {
-            Some((DownloadState::Complete, _)) => Save::Saved,
-            // An interrupted download waits for a resume in the downloads list; the strip
-            // does not pretend it is still saving.
-            Some((DownloadState::Failed(_) | DownloadState::Interrupted(_), _)) => Save::Failed,
-            Some((state, fraction)) if state.is_active() => {
-                Save::Saving(fraction.map(|f| (f * 100.0).round() / 100.0))
-            }
-            _ => Save::Offered,
-        }
-    }
-
-    pub fn offered(self) -> bool {
-        self != Save::Absent
-    }
-
-    /// The button's accessible label and tooltip, which says what a press does (the
-    /// downloader's word is "save": its pill's "Save media", its setting "Save videos to").
-    pub fn label(self) -> String {
-        match self {
-            Save::Absent | Save::Offered => "Save video".into(),
-            Save::Saving(None) => "Saving video".into(),
-            Save::Saving(Some(f)) => format!("Saving video, {:.0}%", f * 100.0),
-            Save::Saved => "Saved, show in folder".into(),
-            Save::Failed => "Save failed, retry".into(),
-        }
     }
 }
 
@@ -652,68 +526,41 @@ mod tests {
             looped: false,
             muted: false,
             doc: 1.0,
-            drm: false,
-            frame: false,
-        }
-    }
-
-    use crate::overlay::{self, Action, Effect, Env, Key, Kind, Surface};
-    use crate::tab::TabId;
-    use crate::window::{WindowId, WindowKind};
-
-    /// Nothing of the overlays: the video slot needs no other owner.
-    struct NoEnv;
-    impl Env for NoEnv {
-        fn shown(&self, _: WindowId) -> Option<TabId> {
-            None
-        }
-        fn showing(&self, _: TabId) -> Option<WindowId> {
-            None
-        }
-        fn kind(&self, _: WindowId) -> WindowKind {
-            WindowKind::Main
-        }
-        fn page_has_keys(&self, _: WindowId) -> bool {
-            false
         }
     }
 
     const TAB: TabId = TabId(1);
-    const SLOT: Surface = Surface {
-        w: WindowId(1),
-        kind: Kind::VideoStrip,
-    };
 
-    /// The machine with the store's video slot, as the host runs them: each `Hold` a cue for
-    /// the slot, each hide of the slot `VideoInput::Hidden`; `over`, the host's pointer.
+    /// The machine with its window's slot, as the store runs them: each `Hold` a cue for the
+    /// slot, each hide of the slot `VideoInput::Hidden`; `over`, the host's pointer.
     #[derive(Clone, Debug, PartialEq)]
     struct Run {
         s: Overlay,
-        ui: overlay::Ui,
+        slot: Option<Slot>,
         over: Over,
     }
 
     impl Run {
         fn up(&self) -> bool {
-            self.ui.shown(SLOT).is_some()
+            self.slot.is_some()
         }
         fn shown(&self) -> bool {
-            self.up() && self.s.strip()
+            self.up() && matches!(self.s.ui(), Some(Ui::Strip { .. }))
         }
         fn collapsed(&self) -> bool {
-            self.up() && self.s.collapsed()
+            self.up() && self.s.ui() == Some(Ui::Tab)
         }
         fn speeds_open(&self) -> bool {
-            self.up() && self.s.speeds_open()
+            self.up() && self.s.ui() == Some(Ui::Strip { speeds: true })
         }
     }
 
-    fn store(mut r: Run, action: Action) -> Run {
-        let (ui, fx) = overlay::reduce(r.ui, &NoEnv, action);
-        r.ui = ui;
-        if fx.contains(&Effect::Unshow(SLOT)) {
+    /// The slot changed to `slot`: a hide closes the menu.
+    fn settle(mut r: Run, slot: Option<Slot>) -> Run {
+        if r.slot.is_some() && slot.is_none() {
             r.s = transition(r.s, VideoInput::Hidden).0;
         }
+        r.slot = slot;
         r
     }
 
@@ -721,9 +568,9 @@ mod tests {
         let (s, fx) = transition(r.s, input);
         r.s = s;
         for f in &fx {
-            if let VideoEffect::Hold(cue) = *f {
-                let (at, key) = (SLOT, Key::Tab(TAB));
-                r = store(r, Action::Hover { at, key, cue, now });
+            if let VideoEffect::Hold(c) = *f {
+                let slot = cue(r.slot, TAB, c, now);
+                r = settle(r, slot);
             }
         }
         (r, fx)
@@ -732,7 +579,7 @@ mod tests {
     fn start() -> Run {
         Run {
             s: Overlay::default(),
-            ui: overlay::Ui::default(),
+            slot: None,
             over: Over::Away,
         }
     }
@@ -757,12 +604,8 @@ mod tests {
     }
 
     fn cmd(r: Run, cmd: VideoCmd, now: u64) -> (Run, Vec<VideoEffect>) {
-        cmd_save(r, cmd, Save::Absent, now)
-    }
-
-    fn cmd_save(r: Run, cmd: VideoCmd, save: Save, now: u64) -> (Run, Vec<VideoEffect>) {
         let over = r.over;
-        step(r, VideoInput::Command { cmd, over, save }, now)
+        step(r, VideoInput::Command { cmd, over }, now)
     }
 
     fn point(mut r: Run, over: Over, now: u64) -> (Run, Vec<VideoEffect>) {
@@ -771,18 +614,12 @@ mod tests {
     }
 
     fn tick(r: Run, now: u64) -> Run {
-        store(r, Action::Tick { now })
+        let slot = expire(r.slot, now);
+        settle(r, slot)
     }
 
     fn page_changed(r: Run) -> Run {
-        let r = step(r, VideoInput::PageChanged, 0).0;
-        store(
-            r,
-            Action::Navigated {
-                w: SLOT.w,
-                tab: TAB,
-            },
-        )
+        step(r, VideoInput::PageChanged, 0).0
     }
 
     /// A video with the pointer over it at time 1000.
@@ -804,17 +641,49 @@ mod tests {
     }
 
     #[test]
+    fn the_slot_follows_its_cues() {
+        const B: TabId = TabId(2);
+        let held = Some(Slot {
+            tab: TAB,
+            until: None,
+        });
+        let timed = Some(Slot {
+            tab: TAB,
+            until: Some(500),
+        });
+        #[rustfmt::skip]
+        let rows = [
+            ("show from hidden", None, TAB, Cue::Show, held),
+            ("show for a while", None, TAB, Cue::ShowFor(400), timed),
+            ("a while again restarts it", timed, TAB, Cue::ShowFor(400), timed),
+            ("leave from hidden", None, TAB, Cue::Leave, None),
+            ("leave starts the short wait", held, TAB, Cue::Leave, Some(Slot { tab: TAB, until: Some(100 + LEAVE_MS) })),
+            ("dismiss", timed, TAB, Cue::Dismiss, None),
+            ("another tab's leave", held, B, Cue::Leave, held),
+            ("another tab's dismiss", held, B, Cue::Dismiss, held),
+            ("another tab's video shows", held, B, Cue::Show, Some(Slot { tab: B, until: None })),
+        ];
+        for (name, slot, tab, c, want) in rows {
+            assert_eq!(cue(slot, tab, c, 100), want, "{name}");
+        }
+        assert_eq!(expire(timed, 499), timed);
+        assert_eq!(expire(timed, 500), None);
+        assert_eq!(expire(held, u64::MAX), held);
+        assert_eq!(expire(None, 0), None);
+    }
+
+    #[test]
     fn a_playing_video_shows_no_controls_without_the_pointer() {
         let (s, e) = snap(start(), 1.0, 0);
         assert!(!s.shown());
-        assert_eq!(e, vec![VideoEffect::Redraw]);
+        assert_eq!(e, vec![]);
         // The same snapshot again changes nothing; time passing neither.
         let (s, e) = snap(s, 1.0, 100);
         assert!(e.is_empty());
         assert!(!tick(s.clone(), 100_000).shown());
         // The pointer off a hidden overlay does nothing.
         let (s2, _) = point(s.clone(), Over::Away, 9);
-        assert_eq!((s2.s, s2.ui), (s.s, s.ui));
+        assert_eq!((s2.s, s2.slot), (s.s, s.slot));
     }
 
     #[test]
@@ -823,24 +692,9 @@ mod tests {
         assert!(s.shown());
         assert!(tick(s.clone(), 1_000 + STILL_MS - 1).shown());
         assert!(!tick(s.clone(), 1_000 + STILL_MS).shown());
-        // Moving again over the video starts the wait over, re-arming nothing and drawing
-        // nothing: the slot keeps its timer (the stale fire re-arms) and the machine its state.
-        let (ui, fx) = overlay::reduce(
-            s.ui.clone(),
-            &NoEnv,
-            Action::Hover {
-                at: SLOT,
-                key: Key::Tab(TAB),
-                cue: hold(Over::Video, false),
-                now: 2_000,
-            },
-        );
-        assert_eq!(fx, vec![], "a later move: no effect, no Arm");
+        // Moving again over the video starts the wait over.
         let (s, e) = point(s, Over::Video, 2_000);
-        assert_eq!(
-            (&s.ui, &e[..]),
-            (&ui, &[VideoEffect::Hold(Cue::ShowFor(STILL_MS))][..])
-        );
+        assert_eq!(e, [VideoEffect::Hold(Cue::ShowFor(STILL_MS))]);
         let s = tick(s, 1_000 + STILL_MS);
         assert!(tick(s.clone(), 2_000 + STILL_MS - 1).shown());
         assert!(!tick(s, 2_000 + STILL_MS).shown());
@@ -885,17 +739,21 @@ mod tests {
         assert!(s.speeds_open());
         let (s, _) = cmd(s, VideoCmd::Rate(2.0), 1_600);
         let s = tick(s, 1_600 + LEAVE_MS);
-        assert!(!s.up() && !s.s.speeds_open());
+        assert!(!s.up() && s.s.ui() == Some(Ui::Strip { speeds: false }));
         // shown again, the menu is shut
         let (s, _) = point(s, Over::Video, 3_000);
         assert!(s.shown() && !s.speeds_open());
+        // the slot hiding the strip shuts an open menu
+        let (s, _) = cmd(s, VideoCmd::Speeds, 3_100);
+        let s = settle(s, None);
+        assert_eq!(s.s.ui(), Some(Ui::Strip { speeds: false }));
     }
 
     #[test]
     fn dismissed_stays_hidden_until_navigation() {
         let (s, e) = cmd(hovered(), VideoCmd::Dismiss, 1_100);
         assert!(!s.shown() && !s.collapsed() && !s.up());
-        assert!(e.contains(&VideoEffect::Redraw) && !e.contains(&VideoEffect::HideSite));
+        assert_eq!(e, [VideoEffect::Hold(Cue::Dismiss)]);
         let (s, _) = point(s, Over::Video, 1_200);
         let (s, _) = snap(s, 1.0, 1_300);
         assert!(!s.shown() && !s.collapsed());
@@ -908,7 +766,8 @@ mod tests {
     #[test]
     fn a_navigation_hides_the_strip() {
         let s = page_changed(hovered());
-        assert!(!s.up() && s.ui.idle());
+        assert!(!s.up());
+        assert_eq!(s.s, Overlay::default());
     }
 
     #[test]
@@ -1002,15 +861,23 @@ mod tests {
     }
 
     #[test]
+    fn a_hidden_site_s_new_video_starts_dismissed() {
+        let (s, _) = snap_with(start(), Some(video()), 1.0, Fold::Hidden, 0);
+        let (s, e) = point(s, Over::Video, 10);
+        assert!(!s.up() && e.is_empty());
+        // only a new video: one already shown keeps its controls
+        let (s, _) = point(hovered(), Over::Video, 1_100);
+        let (s, _) = snap_with(s, Some(video()), 1.0, Fold::Hidden, 1_200);
+        assert!(s.shown());
+    }
+
+    #[test]
     fn the_video_going_away_hides_everything() {
         let (s, _) = snap(start(), 1.0, 0);
         let (s, _) = point(s, Over::Video, 0);
         let (s, e) = snap_with(s, None, 1.0, Fold::Open, 1);
         assert_eq!(s.s, Overlay::NoVideo { rate_set: true });
-        assert_eq!(
-            e,
-            vec![VideoEffect::Hold(Cue::Dismiss), VideoEffect::Redraw]
-        );
+        assert_eq!(e, vec![VideoEffect::Hold(Cue::Dismiss)]);
         assert!(!s.up());
         // Without a video, input is ignored.
         for input in [
@@ -1019,7 +886,6 @@ mod tests {
             VideoInput::Command {
                 cmd: VideoCmd::Mute,
                 over: Over::Strip,
-                save: Save::Offered,
             },
         ] {
             let (next, e) = transition(s.s.clone(), input);
@@ -1041,7 +907,6 @@ mod tests {
                 VideoEffect::Page(PageCmd::SetRate(2.0)),
                 VideoEffect::RememberRate(2.0),
                 VideoEffect::Hold(Cue::ShowFor(LEAVE_MS)),
-                VideoEffect::Redraw,
             ]
         );
         assert_eq!(s.s.video().map(|v| v.rate), Some(2.0));
@@ -1096,51 +961,35 @@ mod tests {
 
     #[test]
     fn controls_become_page_commands() {
-        let (s, _) = snap(start(), 1.0, 0);
-        let (s, e) = cmd(s, VideoCmd::Mute, 1);
-        assert_eq!(e[0], VideoEffect::Page(PageCmd::SetMuted(true)));
-        let (s, e) = cmd(s, VideoCmd::Loop, 2);
-        assert_eq!(e[0], VideoEffect::Page(PageCmd::SetLoop(true)));
-        let (s, e) = cmd(s, VideoCmd::PlayPause, 3);
-        assert_eq!(e[0], VideoEffect::Page(PageCmd::Toggle));
-        let (s, e) = cmd(s, VideoCmd::Seek(0.5), 4);
-        assert_eq!(e[0], VideoEffect::Page(PageCmd::Seek(5.0)));
-        // By seconds from there, kept inside the video.
-        let (s, e) = cmd(s, VideoCmd::SeekBy(-10.0), 4);
-        assert_eq!(e[0], VideoEffect::Page(PageCmd::Seek(0.0)));
-        let (s, e) = cmd(s, VideoCmd::SeekBy(3.0), 4);
-        assert_eq!(e[0], VideoEffect::Page(PageCmd::Seek(3.0)));
-        let (s, e) = cmd(s, VideoCmd::SeekBy(30.0), 4);
-        assert_eq!(e[0], VideoEffect::Page(PageCmd::Seek(10.0)));
-        let (s, e) = cmd(s, VideoCmd::Frame, 5);
-        assert_eq!(e[0], VideoEffect::Frame);
-        let (s, e) = cmd(s, VideoCmd::Pip, 6);
-        assert_eq!(e[0], VideoEffect::Pip);
-        // The save button does what its state says; it neither pauses, seeks nor folds the
-        // strip.
-        let save = VideoCmd::Save { x: 3.0, y: 4.0 };
         let held = VideoEffect::Hold(Cue::ShowFor(LEAVE_MS));
-        let (s, e) = cmd(s, save, 7);
-        assert_eq!(e, vec![held.clone(), VideoEffect::Redraw], "no button");
-        let before = s.clone();
+        let (s, _) = snap(start(), 1.0, 0);
+        #[rustfmt::skip]
+        let rows = [
+            (VideoCmd::Mute, Some(PageCmd::SetMuted(true))),
+            (VideoCmd::Loop, Some(PageCmd::SetLoop(true))),
+            (VideoCmd::PlayPause, Some(PageCmd::Pause)),
+            (VideoCmd::PlayPause, Some(PageCmd::Play)),
+            (VideoCmd::Mute, Some(PageCmd::SetMuted(false))),
+            (VideoCmd::Seek(0.5), Some(PageCmd::Seek(5.0))),
+            // by seconds from there, kept inside the video
+            (VideoCmd::SeekBy(-10.0), Some(PageCmd::Seek(0.0))),
+            (VideoCmd::SeekBy(3.0), Some(PageCmd::Seek(3.0))),
+            (VideoCmd::SeekBy(30.0), Some(PageCmd::Seek(10.0))),
+            (VideoCmd::Seek(2.0), Some(PageCmd::Seek(10.0))),
+            (VideoCmd::Speeds, None),
+        ];
         let mut s = s;
-        for (state, want) in [
-            (Save::Offered, VideoEffect::Save { x: 3.0, y: 4.0 }),
-            (Save::Saving(Some(0.4)), VideoEffect::ShowDownloads),
-            (Save::Saving(None), VideoEffect::ShowDownloads),
-            (Save::Saved, VideoEffect::RevealSaved),
-            (Save::Failed, VideoEffect::RetrySave { x: 3.0, y: 4.0 }),
-        ] {
-            let (next, e) = cmd_save(s, save, state, 8);
+        for (c, want) in rows {
+            let (next, e) = cmd(s, c, 4);
             assert_eq!(
-                e,
-                vec![want, held.clone(), VideoEffect::Redraw],
-                "{state:?}"
+                e[0],
+                want.map_or(VideoEffect::Hold(Cue::Show), VideoEffect::Page),
+                "{c:?}"
             );
             s = next;
         }
-        assert_eq!(s.s.video(), before.s.video());
-        assert!(s.shown() && !s.collapsed());
+        let (_, e) = cmd(s, VideoCmd::Pip, 6);
+        assert_eq!(e[0], VideoEffect::Pip);
         // A live stream cannot be sought.
         let live = VideoState {
             duration: f64::INFINITY,
@@ -1154,185 +1003,9 @@ mod tests {
             },
             ..start()
         };
-        let (_, e) = cmd(s, VideoCmd::Seek(0.5), 9);
-        assert_eq!(e, vec![held, VideoEffect::Redraw]);
-    }
-
-    fn media(found: &[Found]) -> Vec<Detected> {
-        found
-            .iter()
-            .enumerate()
-            .map(|(i, f)| Detected {
-                id: i as u32,
-                url: format!("https://a.test/{i}.mp4"),
-                kind: crate::media::detect::Kind::File,
-                title: None,
-                note: None,
-                found: f.clone(),
-            })
-            .collect()
-    }
-
-    fn ready() -> Found {
-        use crate::media::{Container, Track, Variant};
-        Found::Ready(vec![Variant::file(
-            "https://a.test/v.mp4",
-            Track::Muxed,
-            Container::Mp4,
-            Some(1_000),
-            false,
-        )])
-    }
-
-    fn entry(state: DownloadState, received: u64, total: Option<u64>) -> DownloadEntry {
-        DownloadEntry {
-            id: 1,
-            url: "https://a.test/v.mp4".into(),
-            name: "v.mp4".into(),
-            path: "/d/v.mp4".into(),
-            received,
-            total,
-            state,
-            started_ms: 0,
-            container: crate::space::ContainerId::DEFAULT,
-            speed: None,
+        for c in [VideoCmd::Seek(0.5), VideoCmd::SeekBy(5.0)] {
+            assert_eq!(cmd(s.clone(), c, 9).1, vec![held.clone()], "{c:?}");
         }
-    }
-
-    #[test]
-    fn the_save_control_is_there_whenever_the_downloader_is_on() {
-        let v = video();
-        // Nothing seen, streams still resolving, live or broken: the control stays, and its
-        // menu says why there is nothing to save.
-        assert_eq!(Save::of(&v, &[], None, true), Save::Offered);
-        let unsaveable = media(&[
-            Found::Resolving,
-            Found::Refused(Refusal::Live),
-            Found::Refused(Refusal::Failed("x".into())),
-        ]);
-        assert_eq!(Save::of(&v, &unsaveable, None, true), Save::Offered);
-        let page = media(&[Found::Resolving, ready()]);
-        assert_eq!(Save::of(&v, &page, None, true), Save::Offered);
-        // Only the setting takes it away.
-        assert_eq!(Save::of(&v, &page, None, false), Save::Absent);
-        assert!(!Save::Absent.offered() && Save::Offered.offered());
-    }
-
-    #[test]
-    fn protected_media_keeps_the_control_but_never_saves() {
-        let page = media(&[ready()]);
-        // The element has MediaKeys: protected, whatever the downloader saw; a running or
-        // finished download of the page does not change that.
-        let drm = VideoState {
-            drm: true,
-            ..video()
-        };
-        assert_eq!(Save::of(&drm, &page, None, true), Save::Offered);
-        let running = entry(DownloadState::Running, 1, Some(2));
-        assert_eq!(Save::of(&drm, &page, Some(&running), true), Save::Offered);
-        let mixed = media(&[ready(), Found::Refused(Refusal::Protected)]);
-        assert_eq!(Save::of(&video(), &mixed, None, true), Save::Offered);
-        // The snapshot reads the flag.
-        let v = serde_json::json!({"x": 0, "y": 0, "w": 1, "h": 1, "drm": true});
-        assert!(VideoState::from_json(&v).unwrap().drm);
-    }
-
-    #[test]
-    fn the_save_button_follows_the_latest_download() {
-        let (v, page) = (video(), media(&[ready()]));
-        let at = |e: DownloadEntry| Save::of(&v, &page, Some(&e), true);
-        assert_eq!(
-            at(entry(DownloadState::Running, 1, Some(3))),
-            Save::Saving(Some(0.33))
-        );
-        assert_eq!(
-            at(entry(DownloadState::Paused, 1, Some(2))),
-            Save::Saving(Some(0.5))
-        );
-        assert_eq!(
-            at(entry(DownloadState::Interrupted("net".into()), 0, Some(2))),
-            Save::Failed
-        );
-        // Size unknown: saving, no fraction.
-        assert_eq!(
-            at(entry(DownloadState::Running, 7, None)),
-            Save::Saving(None)
-        );
-        assert_eq!(at(entry(DownloadState::Complete, 2, Some(2))), Save::Saved);
-        assert_eq!(
-            at(entry(DownloadState::Failed("x".into()), 0, None)),
-            Save::Failed
-        );
-        // Cancelled: offered again.
-        assert_eq!(at(entry(DownloadState::Cancelled, 0, None)), Save::Offered);
-        assert_eq!(Save::Offered.label(), "Save video");
-        assert_eq!(Save::Saving(Some(0.33)).label(), "Saving video, 33%");
-        assert_eq!(Save::Saving(None).label(), "Saving video");
-        assert_eq!(Save::Saved.label(), "Saved, show in folder");
-        assert_eq!(Save::Failed.label(), "Save failed, retry");
-    }
-
-    #[test]
-    fn rects_reach_the_window_through_zoom_and_the_pane() {
-        let r = Rect {
-            x: 10.0,
-            y: 20.0,
-            w: 100.0,
-            h: 50.0,
-        };
-        // At 125 % in the second pane of a split, which starts 400 px in.
-        assert_eq!(
-            r.on_window(125, (400.0, 8.0)),
-            Rect {
-                x: 412.5,
-                y: 33.0,
-                w: 125.0,
-                h: 62.5,
-            }
-        );
-        assert!(r.contains((10.0, 20.0)) && !r.contains((110.0, 20.0)));
-    }
-
-    #[test]
-    fn a_video_is_clipped_to_its_pane() {
-        let pane = Rect {
-            x: 0.0,
-            y: 0.0,
-            w: 400.0,
-            h: 300.0,
-        };
-        // Wider than the left pane of a split, and taller than the viewport.
-        let video = Rect {
-            x: 100.0,
-            y: 200.0,
-            w: 500.0,
-            h: 400.0,
-        };
-        assert_eq!(
-            video.intersect(&pane),
-            Some(Rect {
-                x: 100.0,
-                y: 200.0,
-                w: 300.0,
-                h: 100.0,
-            })
-        );
-        let below = Rect { y: 300.0, ..video };
-        assert_eq!(below.intersect(&pane), None, "scrolled out of view");
-    }
-
-    #[test]
-    fn only_a_playing_video_with_sound_plays_aloud() {
-        let v = VideoState::default();
-        assert!(v.plays_aloud());
-        assert!(
-            !VideoState {
-                muted: true,
-                ..v.clone()
-            }
-            .plays_aloud()
-        );
-        assert!(!VideoState { paused: true, ..v }.plays_aloud());
     }
 
     #[test]
@@ -1346,12 +1019,12 @@ mod tests {
         assert_eq!(clamp_rate(f64::NAN), 1.0);
         let t = with_rate(RateTable::new(), "a.test", 1.5);
         assert_eq!(t.get("a.test"), Some(&150));
-        assert_eq!(site_rate(&t, "https://a.test/v"), 1.5);
-        assert_eq!(site_rate(&t, "https://b.test/v"), 1.0);
+        assert_eq!(site_rate(&t, "a.test"), 1.5);
+        assert_eq!(site_rate(&t, "b.test"), 1.0);
         assert!(with_rate(t, "a.test", 1.0).is_empty());
         // A stored value out of range is read within it.
         let odd = RateTable::from([("a.test".to_string(), 1_000)]);
-        assert_eq!(site_rate(&odd, "https://a.test/"), 4.0);
+        assert_eq!(site_rate(&odd, "a.test"), 4.0);
     }
 
     #[test]
@@ -1365,11 +1038,11 @@ mod tests {
         assert_eq!(s.rect.w, 3.0);
         assert!(s.paused && s.looped && !s.muted);
         assert_eq!((s.time, s.duration, s.rate), (5.0, 60.0, 2.0));
-        assert!((s.progress() - 5.0 / 60.0).abs() < 1e-9);
         let live = serde_json::json!({"x": 0, "y": 0, "w": -5, "h": 1, "dur": null, "rate": -1});
         let s = VideoState::from_json(&live).unwrap();
-        assert_eq!((s.rect.w, s.rate, s.progress()), (0.0, 1.0, 0.0));
+        assert_eq!((s.rect.w, s.rate), (0.0, 1.0));
         assert!(s.duration.is_infinite());
         assert_eq!(VideoState::from_json(&serde_json::json!({"x": "a"})), None);
+        assert_eq!(VideoState::from_json(&serde_json::json!(null)), None);
     }
 }

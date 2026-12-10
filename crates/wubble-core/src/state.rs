@@ -1,0 +1,695 @@
+//! The store's state: what is saved ([`Saved`], one JSON document) and what lives only while
+//! Chrome runs ([`Session`]: the tabs Chrome reported, pending opens, the peek, the surfaces).
+//!
+//! A sidebar row is an [`ItemId`] with the page it opens when it has no tab; which Chrome tab
+//! shows it is the session's ([`Tab::holder`]), so a restart keeps every row and forgets the tabs.
+//! Pinned rows and folders live in a space's `pinned` tree, unpinned rows in its `tabs` list,
+//! essentials in one list per container: each is a [`Place`].
+//!
+// Ported from the design, xuckless/the-wallpaper-project `src/wubble/browser/model.ts` (`Space`,
+// `SplitGroup`, closed-tab undo, sidebar mode and width) and `src/wubble/core/tokens.ts` (`spaces`,
+// `chrome.sidebar*`), the owner's own; and from Zen `src/zen/spaces/ZenSpaceManager.mjs`
+// (a space's `uuid`, `name`, `icon`, `theme`, `containerTabId`), `src/zen/folders/ZenFolders.mjs`
+// (`zen.folders.max-subfolders`) and `src/zen/tabs/ZenPinnedTabManager.mjs` (`zen.tabs.essentials.max`,
+// essentials per container as `zen.workspaces.separate-essentials`) (MPL-2.0).
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use serde::{Deserialize, Serialize};
+
+use crate::arc::Bookmark;
+use crate::routing::Route;
+use crate::sleep::{Busy, Liveness, SleepPolicy};
+use crate::split::Split;
+use crate::surface::{Phase, Surface};
+use crate::video::{Overlay, Slot, VideoPrefs};
+
+/// The saved document's format; bump it with a migration when a field changes meaning.
+pub const SCHEMA: u32 = 1;
+/// What a tab the store opens without a page of its own loads.
+pub const NEW_TAB: &str = "chrome://newtab/";
+pub const MAX_ESSENTIALS: usize = 12;
+/// Folder levels in a pinned tree (Zen's `zen.folders.max-subfolders`).
+pub const MAX_FOLDER_DEPTH: usize = 5;
+/// Recently closed tabs kept for undo.
+pub const MAX_CLOSED: usize = 12;
+pub const SIDEBAR_MIN: u32 = 200;
+pub const SIDEBAR_MAX: u32 = 340;
+
+macro_rules! ids {
+    ($($(#[$doc:meta])* $name:ident),*) => {$(
+        $(#[$doc])*
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default, Serialize, Deserialize)]
+        #[serde(transparent)]
+        pub struct $name(pub u64);
+    )*};
+}
+
+ids!(
+    /// A Chrome tab, as the host maps Chrome's tab handles. Never made by the store.
+    TabId,
+    SpaceId,
+    /// A sidebar row or folder.
+    ItemId,
+    /// An `Effect::OpenTab` waiting for its `Action::TabOpened`.
+    RequestId,
+    /// A browser window, as the host maps Chrome's.
+    WindowId
+);
+
+/// A storage partition (Brave's containers, via Helium); the empty id is the default one.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Default, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct ContainerId(pub String);
+
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Page {
+    pub url: String,
+    pub title: String,
+}
+
+/// A space's tint: its accent and the three dyes of its backdrop, `#rrggbb`.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Theme {
+    pub accent: String,
+    pub dye: [String; 3],
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Space {
+    pub id: SpaceId,
+    pub name: String,
+    /// The design's icon id, or an emoji (Arc).
+    pub icon: String,
+    pub theme: Theme,
+    /// Every tab of the space is in this partition.
+    pub container: ContainerId,
+    /// Pinned rows and folders.
+    pub pinned: Vec<Node>,
+    /// Unpinned rows, top first.
+    pub tabs: Vec<Node>,
+    /// The selected row, shown when the space is.
+    pub active: Option<ItemId>,
+    pub split: Option<Split>,
+    /// Overrides the global sleep policy.
+    pub sleep: Option<SleepPolicy>,
+    /// The space agent sessions open their tabs in (`agent_space`): made with the first, kept
+    /// (and renamed or deleted) as any space.
+    pub agent: bool,
+}
+
+/// The Agent space as the store makes it: name, icon (an emoji, as Arc's are; the design has no
+/// agent space) and the design's space whose colours it takes.
+pub const AGENT_SPACE: (&str, &str, usize) = ("Agent", "\u{1F916}", 1);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Node {
+    Row(ItemId),
+    Folder(ItemId),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Folder {
+    pub name: String,
+    pub collapsed: bool,
+    pub children: Vec<Node>,
+}
+
+/// A list of nodes. Folders go only in `Pinned` and `Folder`; `Tabs` and `Essentials` hold rows.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Place {
+    Pinned(SpaceId),
+    Tabs(SpaceId),
+    Folder(ItemId),
+    Essentials(ContainerId),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum SidebarMode {
+    #[default]
+    Extended,
+    Rail,
+    Hidden,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Sidebar {
+    pub mode: SidebarMode,
+    /// The extended width, px.
+    pub width: u32,
+}
+
+impl Default for Sidebar {
+    fn default() -> Self {
+        Sidebar {
+            mode: SidebarMode::Extended,
+            width: 252,
+        }
+    }
+}
+
+/// How the shell moves (wubble's settings page, Appearance): `breathe` keeps the liquid behind the window and the start
+/// page's bubble drifting at rest, as the design's do, where by default they stop and cost nothing; `calm` is the
+/// design's Calmer motion (controls settle at once, without stretch or overshoot).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Appearance {
+    pub breathe: bool,
+    pub calm: bool,
+}
+
+/// Agent sessions (wubble's settings page, Agents (MCP)): `host` lets an agent app reach the browser
+/// over Chrome's DevTools protocol on a socket only this user can open, each connection approved
+/// in Chrome's own dialog (docs/decisions.md "Agent hosting"). Off by default: nothing listens.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Agents {
+    pub host: bool,
+}
+
+/// A closed tab, for undo: the row it was, where it was and what it showed.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Closed {
+    /// `None` in a document saved before rows came back as themselves.
+    pub row: Option<ItemId>,
+    pub page: Page,
+    pub space: SpaceId,
+    pub index: usize,
+}
+
+/// The saved document. Unknown fields are ignored and missing ones defaulted ([`State::load`]).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Saved {
+    pub schema: u32,
+    /// The next id for a space, row, folder or request.
+    pub next_id: u64,
+    pub spaces: Vec<Space>,
+    /// The space last shown: a new window shows it.
+    pub last_space: SpaceId,
+    /// Every row's page: a pinned row's home, an unpinned row's last page (reopened after a restart).
+    pub rows: BTreeMap<ItemId, Page>,
+    pub folders: BTreeMap<ItemId, Folder>,
+    pub essentials: BTreeMap<ContainerId, Vec<Node>>,
+    pub routes: Vec<Route>,
+    /// Newest last.
+    pub closed: Vec<Closed>,
+    pub sidebar: Sidebar,
+    pub sleep: SleepPolicy,
+    pub appearance: Appearance,
+    pub agents: Agents,
+    /// What was imported, by id, with when (ms since the Unix epoch): each source the host
+    /// imported from (its id), and Arc's spaces and Favorites (`arc:` and Arc's id), so importing
+    /// the same Arc profile again adds only what is new.
+    pub imported: BTreeMap<String, u64>,
+    /// The video controls' per-site speeds, hidden sites and fold (`video.rs`).
+    pub video: VideoPrefs,
+}
+
+/// The design's spaces (`tokens.ts` `spaces`): name, icon id, accent, dyes.
+pub const DEFAULT_SPACES: [(&str, &str, &str, [&str; 3]); 3] = [
+    (
+        "Personal",
+        "personal",
+        "#7CC8FF",
+        ["#2F5FC4", "#7563D8", "#237E69"],
+    ),
+    ("Work", "work", "#B8A6FF", ["#6A4FD0", "#A84886", "#2F5FC4"]),
+    (
+        "Study",
+        "study",
+        "#8AF2D0",
+        ["#1F8A72", "#2F5FC4", "#5E8F3A"],
+    ),
+];
+
+/// The `n`th default space (the design's, in turn) with id `id`.
+pub fn default_space(n: usize, id: SpaceId) -> Space {
+    let (name, icon, accent, dye) = DEFAULT_SPACES[n % DEFAULT_SPACES.len()];
+    Space {
+        id,
+        name: name.into(),
+        icon: icon.into(),
+        theme: Theme {
+            accent: accent.into(),
+            dye: dye.map(String::from),
+        },
+        ..Space::default()
+    }
+}
+
+impl Default for Saved {
+    fn default() -> Self {
+        let spaces: Vec<Space> = (0..DEFAULT_SPACES.len())
+            .map(|n| default_space(n, SpaceId(n as u64 + 1)))
+            .collect();
+        Saved {
+            schema: SCHEMA,
+            next_id: spaces.len() as u64 + 1,
+            last_space: spaces[0].id,
+            spaces,
+            rows: BTreeMap::new(),
+            folders: BTreeMap::new(),
+            essentials: BTreeMap::new(),
+            routes: Vec::new(),
+            closed: Vec::new(),
+            sidebar: Sidebar::default(),
+            sleep: SleepPolicy::default(),
+            appearance: Appearance::default(),
+            agents: Agents::default(),
+            imported: BTreeMap::new(),
+            video: VideoPrefs::default(),
+        }
+    }
+}
+
+/// What holds a Chrome tab: a row, the peek, or a little window.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Holder {
+    Row(ItemId),
+    Peek,
+    LittleWindow,
+}
+
+/// A tab Chrome reported, while it lives.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Tab {
+    pub holder: Holder,
+    /// The window it is in.
+    pub window: WindowId,
+    /// What it shows now.
+    pub page: Page,
+    pub container: ContainerId,
+    pub busy: BTreeSet<Busy>,
+    /// When Chrome last hid it (ms); `None` while it is visible.
+    pub hidden_since: Option<u64>,
+    pub liveness: Liveness,
+    /// An agent session opened it, or a page of such a tab did: it never sleeps while an agent
+    /// app is connected (`Session::connections`).
+    #[serde(default)]
+    pub agent: bool,
+}
+
+impl Tab {
+    /// A tab just reported: awake, idle, visible.
+    pub fn new(holder: Holder, window: WindowId, page: Page, container: ContainerId) -> Tab {
+        Tab {
+            holder,
+            window,
+            page,
+            container,
+            busy: BTreeSet::new(),
+            hidden_since: None,
+            liveness: Liveness::Awake,
+            agent: false,
+        }
+    }
+}
+
+/// A page peeked over the active row (Arc's Peek, Zen's Glance).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Peek {
+    pub window: WindowId,
+    /// The row it was opened over; expanding puts it after this one.
+    pub parent: Option<ItemId>,
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct Session {
+    pub next_request: u64,
+    /// Each window's shown space (its selected row is the space's `active`). A space is shown by
+    /// one window at most, unless there are more windows than spaces.
+    pub windows: BTreeMap<WindowId, SpaceId>,
+    pub tabs: BTreeMap<TabId, Tab>,
+    pub requests: BTreeMap<RequestId, Holder>,
+    pub peek: Option<Peek>,
+    /// Each window's surfaces not closed (each host view runs its own overlay machine).
+    pub surfaces: BTreeMap<WindowId, BTreeMap<Surface, Phase>>,
+    /// What the host was last told by `Effect::Hosting` (nothing before the first action).
+    pub hosting: bool,
+    /// Agent apps' connections waiting for the user, oldest first: each window's first shows in
+    /// its `Surface::AgentSheet`.
+    pub asks: Vec<Ask>,
+    /// Agent apps' connections open now, by the host's id (`Action::AgentConnection`).
+    pub connections: BTreeSet<String>,
+    /// The video controls of each tab Chrome says has a video (`Action::VideoSnapshot`).
+    pub videos: BTreeMap<TabId, TabVideo>,
+    /// Each window's video controls while they show (`Surface::VideoStrip`).
+    pub strips: BTreeMap<WindowId, Slot>,
+}
+
+/// A tab's video controls, and the site its page is on (for the site's speed and hiding).
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct TabVideo {
+    pub site: String,
+    pub overlay: Overlay,
+}
+
+/// An agent app's connection the browser holds until the user allows or denies it
+/// (`Effect::AnswerAgent`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Ask {
+    /// The host's id for the connection.
+    pub ask: u64,
+    /// The name the connecting program gave for its agent app (a claim, not checked).
+    pub client: String,
+    /// The window that asks.
+    pub window: WindowId,
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct State {
+    pub saved: Saved,
+    pub session: Session,
+}
+
+impl State {
+    /// The saved document, tolerant: unknown fields are ignored, missing ones defaulted, a
+    /// missing or bad last space is the first, and ids already used are never handed out again.
+    /// The file's bytes as they are: one that is not UTF-8 does not load.
+    pub fn load(json: &[u8]) -> Result<State, serde_json::Error> {
+        let mut saved: Saved = serde_json::from_slice(json)?;
+        if saved.spaces.is_empty() {
+            saved.spaces = Saved::default().spaces;
+        }
+        if saved.space(saved.last_space).is_none() {
+            saved.last_space = saved.spaces[0].id;
+        }
+        let used = saved.spaces.iter().map(|s| s.id.0);
+        let used = used.chain(saved.rows.keys().chain(saved.folders.keys()).map(|i| i.0));
+        saved.next_id = saved.next_id.max(used.max().unwrap_or(0) + 1);
+        saved.schema = SCHEMA;
+        Ok(State {
+            saved,
+            session: Session::default(),
+        })
+    }
+
+    pub fn save(&self) -> String {
+        serde_json::to_string(&self.saved).expect("the saved state is plain data")
+    }
+
+    /// The tabs the sleep policy applies to: hidden, idle, not a window's shown row (a minimized
+    /// window's page keeps its state) and not an agent's while an agent app is connected; with
+    /// when Chrome hid them, their space's policy and how awake they are.
+    pub fn sleepers(&self) -> impl Iterator<Item = (TabId, u64, SleepPolicy, Liveness)> + '_ {
+        let saved = &self.saved;
+        let windows = self.session.windows.values();
+        let shown: Vec<ItemId> = windows.filter_map(|s| saved.space(*s)?.active).collect();
+        let agents = !self.session.connections.is_empty();
+        self.session.tabs.iter().filter_map(move |(&id, t)| {
+            let hidden = t.hidden_since?;
+            if !t.busy.is_empty()
+                || (t.agent && agents)
+                || matches!(t.holder, Holder::Row(r) if shown.contains(&r))
+            {
+                return None;
+            }
+            let space = match t.holder {
+                Holder::Row(r) => saved
+                    .locate(Node::Row(r))
+                    .and_then(|(place, _)| saved.space_of(&place)),
+                Holder::Peek | Holder::LittleWindow => None,
+            };
+            let policy = space
+                .and_then(|s| saved.space(s)?.sleep)
+                .unwrap_or(saved.sleep);
+            Some((id, hidden, policy, t.liveness))
+        })
+    }
+
+    /// When (ms, on the clock of `TabHidden`) a `Tick` would next change a tab or hide a
+    /// window's video controls: the host's one timer, so nothing wakes for nothing. `None` while
+    /// nothing will.
+    pub fn next_deadline(&self) -> Option<u64> {
+        let sleep = self.sleepers().filter_map(|(_, hidden, policy, liveness)| {
+            Some(hidden.saturating_add(policy.next(liveness)?))
+        });
+        let strips = self.session.strips.values().filter_map(|s| s.until);
+        sleep.chain(strips).min()
+    }
+}
+
+impl Saved {
+    pub fn fresh_id(&mut self) -> u64 {
+        self.next_id += 1;
+        self.next_id - 1
+    }
+
+    /// A new row showing `page`, in no list yet.
+    pub fn add_page(&mut self, page: Page) -> ItemId {
+        let row = ItemId(self.fresh_id());
+        self.rows.insert(row, page);
+        row
+    }
+
+    /// Rows and folders for imported bookmarks, in no list yet.
+    pub fn plant(&mut self, bookmarks: Vec<Bookmark>) -> Vec<Node> {
+        bookmarks
+            .into_iter()
+            .map(|b| match b {
+                Bookmark::Page(page) => Node::Row(self.add_page(page)),
+                Bookmark::Folder { name, children } => {
+                    let folder = ItemId(self.fresh_id());
+                    let children = self.plant(children);
+                    let f = Folder {
+                        name,
+                        collapsed: false,
+                        children,
+                    };
+                    self.folders.insert(folder, f);
+                    Node::Folder(folder)
+                }
+            })
+            .collect()
+    }
+
+    pub fn space(&self, id: SpaceId) -> Option<&Space> {
+        self.spaces.iter().find(|s| s.id == id)
+    }
+
+    pub fn space_mut(&mut self, id: SpaceId) -> Option<&mut Space> {
+        self.spaces.iter_mut().find(|s| s.id == id)
+    }
+
+    pub fn list(&self, place: &Place) -> Option<&Vec<Node>> {
+        match place {
+            Place::Pinned(s) => self.space(*s).map(|s| &s.pinned),
+            Place::Tabs(s) => self.space(*s).map(|s| &s.tabs),
+            Place::Folder(f) => self.folders.get(f).map(|f| &f.children),
+            Place::Essentials(c) => self.essentials.get(c),
+        }
+    }
+
+    pub fn list_mut(&mut self, place: &Place) -> Option<&mut Vec<Node>> {
+        match place {
+            Place::Pinned(s) => self.space_mut(*s).map(|s| &mut s.pinned),
+            Place::Tabs(s) => self.space_mut(*s).map(|s| &mut s.tabs),
+            Place::Folder(f) => self.folders.get_mut(f).map(|f| &mut f.children),
+            Place::Essentials(c) => Some(self.essentials.entry(c.clone()).or_default()),
+        }
+    }
+
+    /// Where `node` is, and at which index.
+    pub fn locate(&self, node: Node) -> Option<(Place, usize)> {
+        let spaces = self
+            .spaces
+            .iter()
+            .flat_map(|s| [Place::Pinned(s.id), Place::Tabs(s.id)]);
+        let folders = self.folders.keys().map(|f| Place::Folder(*f));
+        let essentials = self.essentials.keys().map(|c| Place::Essentials(c.clone()));
+        spaces.chain(folders).chain(essentials).find_map(|place| {
+            let at = self.list(&place)?.iter().position(|n| *n == node)?;
+            Some((place, at))
+        })
+    }
+
+    /// The space a place belongs to; essentials belong to none.
+    pub fn space_of(&self, place: &Place) -> Option<SpaceId> {
+        match place {
+            Place::Pinned(s) | Place::Tabs(s) => Some(*s),
+            Place::Folder(f) => self.space_of(&self.locate(Node::Folder(*f))?.0),
+            Place::Essentials(_) => None,
+        }
+    }
+
+    /// The partition of the tabs in a place.
+    pub fn container_of(&self, place: &Place) -> Option<ContainerId> {
+        match place {
+            Place::Essentials(c) => Some(c.clone()),
+            _ => self
+                .space(self.space_of(place)?)
+                .map(|s| s.container.clone()),
+        }
+    }
+
+    /// The level a folder put in `place` would have, 0 at a space's pinned list.
+    pub fn level(&self, place: &Place) -> usize {
+        match place {
+            Place::Folder(f) => self
+                .locate(Node::Folder(*f))
+                .map_or(0, |(p, _)| self.level(&p) + 1),
+            _ => 0,
+        }
+    }
+
+    /// The folder levels `nodes` span (0 without folders).
+    pub fn height(&self, nodes: &[Node]) -> usize {
+        nodes
+            .iter()
+            .filter_map(|n| match n {
+                Node::Folder(f) => self.folders.get(f).map(|f| 1 + self.height(&f.children)),
+                Node::Row(_) => None,
+            })
+            .max()
+            .unwrap_or(0)
+    }
+
+    /// The rows under `nodes`, top to bottom.
+    pub fn flatten(&self, nodes: &[Node]) -> Vec<ItemId> {
+        nodes
+            .iter()
+            .flat_map(|n| match n {
+                Node::Row(r) => vec![*r],
+                Node::Folder(f) => self
+                    .folders
+                    .get(f)
+                    .map_or_else(Vec::new, |f| self.flatten(&f.children)),
+            })
+            .collect()
+    }
+
+    /// The folders under `nodes`, themselves included.
+    pub fn folders_under(&self, nodes: &[Node]) -> Vec<ItemId> {
+        nodes
+            .iter()
+            .filter_map(|n| match n {
+                Node::Folder(f) => Some(*f),
+                Node::Row(_) => None,
+            })
+            .flat_map(|f| {
+                let inner = self
+                    .folders
+                    .get(&f)
+                    .map_or_else(Vec::new, |d| self.folders_under(&d.children));
+                std::iter::once(f).chain(inner)
+            })
+            .collect()
+    }
+
+    /// The rows a space shows, top to bottom: its container's essentials, its pinned tree, its tabs.
+    pub fn visible(&self, space: SpaceId) -> Vec<ItemId> {
+        let Some(s) = self.space(space) else {
+            return Vec::new();
+        };
+        let essentials = self
+            .essentials
+            .get(&s.container)
+            .map_or(&[][..], Vec::as_slice);
+        [essentials, &s.pinned, &s.tabs]
+            .iter()
+            .flat_map(|nodes| self.flatten(nodes))
+            .collect()
+    }
+}
+
+impl Session {
+    pub fn tab_of(&self, holder: Holder) -> Option<TabId> {
+        self.tabs
+            .iter()
+            .find(|(_, t)| t.holder == holder)
+            .map(|(id, _)| *id)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_saved_state_loads_back_equal() {
+        let mut state = State::default();
+        state.saved.rows.insert(
+            ItemId(4),
+            Page {
+                url: "https://a.test/".into(),
+                title: "A".into(),
+            },
+        );
+        state.saved.spaces[0].tabs.push(Node::Row(ItemId(4)));
+        state.saved.spaces[0].active = Some(ItemId(4));
+        state.saved.next_id = 5;
+        state.session.peek = Some(Peek {
+            window: WindowId(1),
+            parent: None,
+        });
+        let back = State::load(state.save().as_bytes()).unwrap();
+        assert_eq!(back.saved, state.saved);
+        assert_eq!(back.session, Session::default(), "the session is not saved");
+    }
+
+    #[test]
+    fn load_is_tolerant() {
+        let cases = [
+            ("empty object", "{}", 3, SpaceId(1), 4),
+            (
+                "unknown fields, missing ids",
+                r#"{"future":1,"spaces":[{"id":7,"name":"Only","wat":[]}],"rows":{"9":{"url":"u"}}}"#,
+                1,
+                SpaceId(7),
+                10,
+            ),
+            (
+                "a last space that is gone",
+                r#"{"next_id":50,"last_space":3,"spaces":[{"id":2}]}"#,
+                1,
+                SpaceId(2),
+                50,
+            ),
+            ("no spaces", r#"{"spaces":[]}"#, 3, SpaceId(1), 4),
+        ];
+        for (name, json, spaces, active, next) in cases {
+            let s = State::load(json.as_bytes()).unwrap().saved;
+            assert_eq!(
+                (s.spaces.len(), s.last_space, s.next_id, s.schema),
+                (spaces, active, next, SCHEMA),
+                "{name}"
+            );
+        }
+        let unloadable: [(&str, &[u8]); 3] = [
+            ("not json", b"not json"),
+            (
+                "a Latin-1 byte in a name",
+                b"{\"spaces\":[{\"id\":7,\"name\":\"Caf\xe9\"}]}",
+            ),
+            ("a lone continuation byte", b"\x80{}"),
+        ];
+        for (name, bytes) in unloadable {
+            assert!(State::load(bytes).is_err(), "{name}");
+        }
+        let looks = [
+            ("no appearance", "{}", Appearance::default()),
+            (
+                "half an appearance",
+                r#"{"appearance":{"breathe":true}}"#,
+                Appearance {
+                    breathe: true,
+                    calm: false,
+                },
+            ),
+        ];
+        for (name, json, appearance) in looks {
+            assert_eq!(
+                State::load(json.as_bytes()).unwrap().saved.appearance,
+                appearance,
+                "{name}"
+            );
+        }
+    }
+}

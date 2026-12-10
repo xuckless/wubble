@@ -1,0 +1,183 @@
+//! Shell surfaces drawn in the top overlay layer: each is a row of one table, and its phase is
+//! decided here, never by the shell alone.
+//!
+//! One machine per surface ([`STEPS`]); the C++ host only runs its [`Step`]s. Across surfaces,
+//! [`LAYERS`]: opening a surface closes the others of its layer, so the command bar and menus open
+//! over a peek without closing it.
+
+use serde::{Deserialize, Serialize};
+
+/// Every surface of the top layer. Add one as a variant and a row of [`LAYERS`]; it shares [`STEPS`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub enum Surface {
+    CommandBar,
+    /// A popover or context menu (a tab's, a space's).
+    Menu,
+    /// The Spaces popup over the sidebar's switcher: every Space, and New Space.
+    Spaces,
+    Peek,
+    /// The sheet that asks the user to allow an agent app's connection (`Session::asks`).
+    AgentSheet,
+    /// The extensions popover over the sidebar's puzzle button: every action, with its pin.
+    Extensions,
+    /// The video controls over a page's main video (`video.rs`, `Session::strips`).
+    VideoStrip,
+}
+
+/// Surfaces of one layer show one at a time.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Layer {
+    /// The command bar, menus and the Spaces popup: gone at the next gesture.
+    Transient,
+    /// A peeked page, under the transient surfaces.
+    Peek,
+    /// A question only the user answers, over everything; a gesture elsewhere leaves it.
+    Modal,
+    /// Controls over the page that take the pointer only over themselves and never the keys.
+    Video,
+}
+
+/// Each surface's layer. Add a surface as a row; a new layer is a new [`Layer`].
+pub const LAYERS: [(Surface, Layer); 7] = [
+    (Surface::CommandBar, Layer::Transient),
+    (Surface::Menu, Layer::Transient),
+    (Surface::Spaces, Layer::Transient),
+    (Surface::Extensions, Layer::Transient),
+    (Surface::Peek, Layer::Peek),
+    (Surface::AgentSheet, Layer::Modal),
+    (Surface::VideoStrip, Layer::Video),
+];
+
+impl Surface {
+    pub fn layer(self) -> Layer {
+        LAYERS
+            .iter()
+            .find(|(s, _)| *s == self)
+            .expect("LAYERS lists every surface")
+            .1
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum Phase {
+    #[default]
+    Closed,
+    Opening,
+    Open,
+    Closing,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum SurfaceEvent {
+    /// The shell asks for the surface (a key, a click).
+    Open,
+    /// The shell's page shows its panels (after its open animation, and again on resize).
+    Presented,
+    /// Escape, the key again, a click outside.
+    Close,
+    /// The shell finished the close animation.
+    Closed,
+}
+
+/// What the host does for a step.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Step {
+    /// Show the overlay page (created on first use) and focus it.
+    Show,
+    /// Native blur under the reported panels.
+    Glass,
+    /// No blur.
+    ClearGlass,
+    /// Hide the overlay page (kept warm), focus the page.
+    Hide,
+}
+
+/// Every transition is a row: `(from, event) → (to, host steps)`. A pair missing here changes
+/// nothing (closing a closed surface, presenting a closing one). Add behavior as a row, not as a
+/// branch in the reducer; the host runs each [`Step`] (`engine/src/wubble/host_view.cc`, `Overlay`).
+pub const STEPS: [(Phase, SurfaceEvent, Phase, Step); 7] = [
+    (
+        Phase::Closed,
+        SurfaceEvent::Open,
+        Phase::Opening,
+        Step::Show,
+    ),
+    (
+        Phase::Closing,
+        SurfaceEvent::Open,
+        Phase::Opening,
+        Step::Show,
+    ),
+    (
+        Phase::Opening,
+        SurfaceEvent::Presented,
+        Phase::Open,
+        Step::Glass,
+    ),
+    (
+        Phase::Open,
+        SurfaceEvent::Presented,
+        Phase::Open,
+        Step::Glass,
+    ),
+    // Closed before the page presented: nothing is on screen to animate out.
+    (
+        Phase::Opening,
+        SurfaceEvent::Close,
+        Phase::Closed,
+        Step::Hide,
+    ),
+    (
+        Phase::Open,
+        SurfaceEvent::Close,
+        Phase::Closing,
+        Step::ClearGlass,
+    ),
+    (
+        Phase::Closing,
+        SurfaceEvent::Closed,
+        Phase::Closed,
+        Step::Hide,
+    ),
+];
+
+/// The row for `event` in `from`, if any.
+pub fn transition(from: Phase, event: SurfaceEvent) -> Option<(Phase, Step)> {
+    STEPS
+        .iter()
+        .find(|(f, e, _, _)| *f == from && *e == event)
+        .map(|&(_, _, to, step)| (to, step))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use Phase::*;
+    use SurfaceEvent as E;
+
+    #[test]
+    fn every_phase_and_event() {
+        use Step::*;
+        let cases = [
+            (Closed, E::Open, Some((Opening, Show))),
+            (Closed, E::Presented, None),
+            (Closed, E::Close, None),
+            (Closed, E::Closed, None),
+            (Opening, E::Open, None),
+            (Opening, E::Presented, Some((Open, Glass))),
+            (Opening, E::Close, Some((Closed, Hide))),
+            (Opening, E::Closed, None),
+            (Open, E::Open, None),
+            (Open, E::Presented, Some((Open, Glass))),
+            (Open, E::Close, Some((Closing, ClearGlass))),
+            (Open, E::Closed, None),
+            (Closing, E::Open, Some((Opening, Show))),
+            (Closing, E::Presented, None),
+            (Closing, E::Close, None),
+            (Closing, E::Closed, Some((Closed, Hide))),
+        ];
+        for (from, event, want) in cases {
+            assert_eq!(transition(from, event), want, "{from:?} × {event:?}");
+        }
+    }
+}

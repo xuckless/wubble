@@ -1,0 +1,1477 @@
+//! The one reducer: every transition of the store is an arm of [`apply`]. Add behavior as an arm
+//! (or a row of a table it reads), never as state beside it.
+//!
+// Ported from the design, xuckless/the-wallpaper-project `src/wubble/browser/model.ts` (`act`: closing
+// selects the row below, closing the last opens a start page, closed-tab undo, `open`, `splitWith`,
+// `openBeside`, `splitNext`, `unsplit`), the owner's own; and from Zen (MPL-2.0):
+// `src/zen/spaces/ZenSpaceManager.mjs` (`reorderWorkspace` ignores a bad position, `removeWorkspace`
+// closes the space's tabs, `moveTabsToWorkspace`, selecting a tab selects its space),
+// `src/zen/tabs/ZenPinnedTabManager.mjs` (closing a pinned tab unloads it, reset to the pinned URL,
+// `canEssentialBeAdded`), `src/zen/folders/ZenFolders.mjs` (`canDropElement`, deleting a folder closes
+// its tabs), `src/zen/glance/ZenGlanceManager.mjs` and its tests (a glance is a tab of its own, closing
+// it reselects its parent, expanding puts it after its parent or first among the unpinned tabs),
+// `src/zen/little-window/ZenLittleWindow.sys.mjs` (`openInSpace`, new tabs of a little window stay in
+// it), `src/zen/space-routing/ZenSpaceRoutingManager.sys.mjs` (`onBeforeAddTab`: a route to a missing
+// space does nothing).
+
+use std::collections::BTreeMap;
+
+use crate::action::{Action, Effect, Host, ImportReport, OpenMode, Shortcut, Transition};
+use crate::arc::{Bookmark, ImportedSpace};
+use crate::routing::Route;
+use crate::sleep::Liveness;
+use crate::split::{Split, even};
+use crate::state::{
+    AGENT_SPACE, Ask, Closed, ContainerId, Folder, Holder, ItemId, MAX_CLOSED, MAX_ESSENTIALS,
+    MAX_FOLDER_DEPTH, NEW_TAB, Node, Page, Peek, Place, RequestId, SIDEBAR_MAX, SIDEBAR_MIN, Space,
+    SpaceId, State, Tab, TabId, WindowId, default_space,
+};
+use crate::surface::{LAYERS, Phase, Surface, SurfaceEvent, transition};
+use crate::video::{self, Fold, Slot, VideoEffect, VideoInput, VideoState};
+
+/// Applies `action` and returns what Chrome must do, in order: the action's effects, then
+/// `StampRow` for each tab that shows another row than before, then `OrderTabs` for each window
+/// whose strip order changed, then `Hosting` when the host hosts otherwise than the setting says,
+/// then `Persist` when the saved document changed (beyond a tab's title).
+pub fn reduce(state: &mut State, action: Action) -> Vec<Effect> {
+    let mut saved = state.saved.clone();
+    let strips = strips(state);
+    let rows = rows(state);
+    let updated = matches!(action, Action::TabUpdated { .. });
+    let mut fx = Vec::new();
+    apply(state, action, &mut fx);
+    // A tab's new title alone is not worth a write (a page may tick it every second): the next
+    // write takes it, and the host writes once more as the profile goes.
+    if updated {
+        for (row, page) in &mut saved.rows {
+            if let Some(now) = state.saved.rows.get(row).filter(|now| now.url == page.url) {
+                page.title.clone_from(&now.title);
+            }
+        }
+    }
+    for (tab, row) in self::rows(state) {
+        if rows.get(&tab) != Some(&row) {
+            fx.push(Effect::StampRow { tab, row });
+        }
+    }
+    for (window, tabs) in self::strips(state) {
+        // Chrome moves each listed tab into its window.
+        for tab in &tabs {
+            if let Some(t) = state.session.tabs.get_mut(tab) {
+                t.window = window;
+            }
+        }
+        if strips.get(&window).map_or(&[][..], Vec::as_slice) != tabs.as_slice() {
+            fx.push(Effect::OrderTabs { window, tabs });
+        }
+    }
+    let on = state.saved.agents.host;
+    // An ask outlives neither hosting nor its window.
+    let (asks, gone) = std::mem::take(&mut state.session.asks)
+        .into_iter()
+        .partition(|a| on && state.session.windows.contains_key(&a.window));
+    state.session.asks = asks;
+    for Ask { ask, window, .. } in gone {
+        fx.push(Effect::AnswerAgent { ask, allow: false });
+        close_sheet(state, window, &mut fx);
+    }
+    if std::mem::replace(&mut state.session.hosting, on) != on {
+        fx.push(Effect::Hosting { on });
+    }
+    if state.saved != saved {
+        fx.push(Effect::Persist);
+    }
+    fx
+}
+
+/// Each window's strip: the live tabs of its space in sidebar order. A space shown by two
+/// windows (more windows than spaces) has its tabs in the first.
+fn strips(state: &State) -> BTreeMap<WindowId, Vec<TabId>> {
+    let mut seen = Vec::new();
+    let mut out = BTreeMap::new();
+    for (&window, &space) in &state.session.windows {
+        let rows = if seen.contains(&space) {
+            Vec::new()
+        } else {
+            state.saved.visible(space)
+        };
+        seen.push(space);
+        let tabs = rows
+            .iter()
+            .filter_map(|r| state.session.tab_of(Holder::Row(*r)));
+        out.insert(window, tabs.collect());
+    }
+    out
+}
+
+/// The row each live tab shows.
+fn rows(state: &State) -> BTreeMap<TabId, ItemId> {
+    let tabs = state.session.tabs.iter();
+    tabs.filter_map(|(&tab, t)| match t.holder {
+        Holder::Row(row) => Some((tab, row)),
+        Holder::Peek | Holder::LittleWindow => None,
+    })
+    .collect()
+}
+
+/// `None` is a rejected action: it changed nothing (or only what it owed, such as closing a tab
+/// nobody waits for).
+fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> {
+    match action {
+        Action::TabOpened {
+            request,
+            tab,
+            window,
+            page,
+            container,
+            opener,
+            active,
+            now,
+            agent,
+        } => {
+            if state.session.tabs.contains_key(&tab) {
+                return None;
+            }
+            let opener = opener.and_then(|o| state.session.tabs.get(&o));
+            // A page an agent's tab opens is the agent's too.
+            let agent_tab = agent || opener.is_some_and(|o| o.agent);
+            let opener = opener.map(|o| o.holder);
+            let holder = match request.map(|r| state.session.requests.remove(&r)) {
+                Some(Some(Holder::Row(row)))
+                    if state.saved.rows.contains_key(&row)
+                        && state.session.tab_of(Holder::Row(row)).is_none() =>
+                {
+                    Holder::Row(row)
+                }
+                Some(Some(Holder::LittleWindow)) => Holder::LittleWindow,
+                // Nobody waits for it any more (its row closed).
+                Some(_) => {
+                    fx.push(Effect::CloseTab { tab });
+                    return None;
+                }
+                None if opener == Some(Holder::LittleWindow) => Holder::LittleWindow,
+                None => {
+                    // An agent session's tab is a row of the Agent space.
+                    let agent = agent.then(|| agent_space(state));
+                    let saved = &state.saved;
+                    // Only a tab without an opener is routed (Arc's Air Traffic Control).
+                    let routed = saved
+                        .routes
+                        .iter()
+                        .filter(|_| opener.is_none() && agent.is_none())
+                        .find(|r| r.matches(&page.url) && saved.space(r.space).is_some())
+                        .map(|r| r.space);
+                    let opener_row = match opener {
+                        Some(Holder::Row(r)) => Some(r),
+                        _ => None,
+                    };
+                    let opener_space = opener_row
+                        .and_then(|r| saved.locate(Node::Row(r)))
+                        .and_then(|(place, _)| saved.space_of(&place));
+                    let shown = state.session.windows.get(&window).copied();
+                    let space = agent
+                        .or(routed)
+                        .or(opener_space)
+                        .or(shown)
+                        .unwrap_or(saved.last_space);
+                    let anchor = match routed {
+                        Some(_) => None,
+                        None => opener_row.or(saved.space(space)?.active),
+                    };
+                    let index = after(state, space, anchor);
+                    Holder::Row(add_row(state, space, index, page.clone())?)
+                }
+            };
+            let t = Tab {
+                hidden_since: (!active).then_some(now),
+                agent: agent_tab,
+                ..Tab::new(holder, window, page, container)
+            };
+            bind(state, tab, t, fx);
+        }
+        Action::TabRestored {
+            tab,
+            window,
+            row,
+            page,
+            container,
+        } => {
+            if state.session.tabs.contains_key(&tab) {
+                return None;
+            }
+            let free = state.saved.locate(Node::Row(row)).is_some()
+                && state.session.tab_of(Holder::Row(row)).is_none();
+            let row = match free {
+                true => row,
+                // Its row is gone: an unpinned row in the window's space.
+                false => {
+                    let space = state.session.windows.get(&window).copied();
+                    let space = space.unwrap_or(state.saved.last_space);
+                    let anchor = state.saved.space(space)?.active;
+                    let index = after(state, space, anchor);
+                    add_row(state, space, index, page.clone())?
+                }
+            };
+            // A lazy open in flight would make a second tab.
+            let opening = Holder::Row(row);
+            state.session.requests.retain(|_, h| *h != opening);
+            if let Some((Place::Tabs(_), _)) = state.saved.locate(Node::Row(row)) {
+                state.saved.rows.insert(row, page.clone());
+            }
+            let t = Tab::new(Holder::Row(row), window, page, container);
+            bind(state, tab, t, fx);
+        }
+        Action::StartPage {
+            tab,
+            window,
+            page,
+            container,
+            now,
+        } => {
+            let space = state.session.windows.get(&window).copied();
+            let s = space.and_then(|s| state.saved.space(s));
+            let selected = s
+                .and_then(|s| s.active)
+                .filter(|r| state.saved.rows.contains_key(r));
+            let row = selected.or_else(|| state.saved.visible(s?.id).first().copied());
+            let free = row.filter(|r| state.session.tab_of(Holder::Row(*r)).is_none());
+            match free {
+                Some(row) if page.url == NEW_TAB => {
+                    activate(state, window, row, fx);
+                    fx.push(Effect::CloseTab { tab });
+                }
+                _ => {
+                    let opened = Action::TabOpened {
+                        request: None,
+                        tab,
+                        window,
+                        page,
+                        container,
+                        opener: None,
+                        active: true,
+                        now,
+                        agent: false,
+                    };
+                    apply(state, opened, fx)?
+                }
+            }
+        }
+        Action::PeekRestored { tab } => {
+            if state.session.tabs.contains_key(&tab) {
+                return None;
+            }
+            fx.push(Effect::CloseTab { tab });
+        }
+        Action::TabActivated { tab } => {
+            let t = state.session.tabs.get(&tab)?;
+            let window = t.window;
+            // Another page shows now: the controls over the one before go.
+            if state
+                .session
+                .strips
+                .get(&window)
+                .is_some_and(|s| s.tab != tab)
+            {
+                show_strip(state, window, None, fx);
+            }
+            let t = state.session.tabs.get(&tab)?;
+            match (t.holder, t.window) {
+                (Holder::Row(row), window) => _ = select(state, window, row, fx),
+                // Chrome made the peek's page its active tab (an extension's tabs.update, the
+                // page's window.focus(), its pick of the next tab): the page becomes the row it
+                // would expand into, so it is never in the card and the window at once. Following
+                // Chrome, rather than activating the parent again, never fights whoever asked.
+                (Holder::Peek, window) => {
+                    let beside = false;
+                    apply(state, Action::ExpandPeek { window, beside }, fx)?
+                }
+                (Holder::LittleWindow, _) => {}
+            }
+        }
+        Action::TabUpdated { tab, page } => {
+            let t = state.session.tabs.get_mut(&tab)?;
+            t.page = page.clone();
+            let Holder::Row(row) = t.holder else {
+                return None;
+            };
+            // An unpinned row reopens where its tab was; a pinned row keeps its home.
+            if let Some((Place::Tabs(_), _)) = state.saved.locate(Node::Row(row)) {
+                state.saved.rows.insert(row, page);
+            }
+        }
+        Action::TabClosed { tab } => {
+            forget_video(state, tab, fx);
+            match state.session.tabs.remove(&tab)?.holder {
+                Holder::Row(row) => close_row(state, row, fx)?,
+                Holder::Peek => {
+                    let peek = state.session.peek.take()?;
+                    step(state, peek.window, Surface::Peek, SurfaceEvent::Close, fx);
+                }
+                Holder::LittleWindow => {}
+            }
+        }
+        Action::TabMoved { tab, window } => {
+            let space = *state.session.windows.get(&window)?;
+            let t = state
+                .session
+                .tabs
+                .get_mut(&tab)
+                .filter(|t| t.window != window)?;
+            t.window = window;
+            let (Holder::Row(row), page) = (t.holder, t.page.clone()) else {
+                return Some(());
+            };
+            if state.saved.visible(space).contains(&row) {
+                return Some(());
+            }
+            // It joins the space as a tab Chrome opened there would: an unpinned row after the
+            // selection. The space it left passes its selection on, as when it closes.
+            let (place, at) = state.saved.locate(Node::Row(row))?;
+            let left = state.saved.space_of(&place);
+            let next = left.map(|s| heir(state, s, &[row]));
+            state.saved.list_mut(&place)?.remove(at);
+            if let Some(s) = left.and_then(|s| state.saved.space_mut(s)) {
+                s.split = s.split.take().and_then(|split| split.without_rows(&[row]));
+            }
+            let index = after(state, space, state.saved.space(space)?.active);
+            put_row(state, space, index, row, page)?;
+            let container = state.saved.space(space)?.container.clone();
+            settle(state, &[row], &container, fx);
+            if let (Some(left), Some(next)) = (left, next) {
+                reselect(state, left, next, fx);
+            }
+        }
+        Action::OpenFailed { request } => {
+            // A row stays without a tab (selecting it opens it again).
+            state.session.requests.remove(&request)?;
+        }
+        Action::TabShown { tab } => {
+            let t = state.session.tabs.get_mut(&tab)?;
+            t.hidden_since = None;
+            t.liveness = Liveness::Awake;
+        }
+        Action::TabHidden { tab, now } => {
+            let t = state.session.tabs.get_mut(&tab)?;
+            t.hidden_since.get_or_insert(now);
+        }
+        Action::TabBusy { tab, reason, on } => {
+            let t = state.session.tabs.get_mut(&tab)?;
+            if on {
+                t.busy.insert(reason);
+            } else {
+                t.busy.remove(&reason);
+            }
+            if on && t.liveness == Liveness::Frozen {
+                t.liveness = Liveness::Awake;
+                fx.push(Effect::Unfreeze { tab });
+            }
+        }
+        Action::Tick { now } => {
+            let strips = &state.session.strips;
+            let over: Vec<WindowId> = strips
+                .iter()
+                .filter(|(_, s)| video::expire(Some(**s), now).is_none())
+                .map(|(w, _)| *w)
+                .collect();
+            for window in over {
+                show_strip(state, window, None, fx);
+            }
+            let sleepers: Vec<_> = state.sleepers().collect();
+            for (id, hidden, policy, liveness) in sleepers {
+                let target = policy.target(now.saturating_sub(hidden));
+                if target <= liveness {
+                    continue;
+                }
+                state.session.tabs.get_mut(&id)?.liveness = target;
+                fx.push(match target {
+                    Liveness::Frozen => Effect::Freeze { tab: id },
+                    _ => Effect::Discard { tab: id },
+                });
+            }
+        }
+        Action::WindowOpened { window } => {
+            if state.session.windows.contains_key(&window) {
+                return None;
+            }
+            let space = unshown(state, state.saved.last_space);
+            state.session.windows.insert(window, space);
+        }
+        Action::WindowClosed { window } => {
+            // Its tabs, peek and surfaces go with it: no effects for a host view that is gone. A
+            // little window shows no space: only its tabs go.
+            state.session.tabs.retain(|_, t| t.window != window);
+            state.session.windows.remove(&window)?;
+            state.session.surfaces.remove(&window);
+            state.session.strips.remove(&window);
+            let tabs = &state.session.tabs;
+            state.session.videos.retain(|t, _| tabs.contains_key(t));
+            if state.session.peek.is_some_and(|p| p.window == window) {
+                state.session.peek = None;
+            }
+        }
+        Action::WindowFocused { window } => {
+            state.saved.last_space = *state.session.windows.get(&window)?;
+        }
+
+        Action::ActivateSpace { window, space } => enter_space(state, window, space, fx),
+        Action::CreateSpace {
+            window,
+            name,
+            icon,
+            theme,
+            container,
+        } => {
+            let id = SpaceId(state.saved.fresh_id());
+            state.saved.spaces.push(Space {
+                id,
+                name,
+                icon,
+                theme,
+                container,
+                ..Default::default()
+            });
+            enter_space(state, window, id, fx);
+        }
+        Action::DeleteSpace { space } => {
+            let i = state.saved.spaces.iter().position(|s| s.id == space)?;
+            if state.saved.spaces.len() < 2 {
+                return None;
+            }
+            let s = &state.saved.spaces[i];
+            let nodes = [s.pinned.as_slice(), s.tabs.as_slice()].concat();
+            let rows = state.saved.flatten(&nodes);
+            let folders = state.saved.folders_under(&nodes);
+            let mut closing = Vec::new();
+            close_tabs(state, &rows, &mut closing);
+            let saved = &mut state.saved;
+            rows.iter().for_each(|r| _ = saved.rows.remove(r));
+            folders.iter().for_each(|f| _ = saved.folders.remove(f));
+            saved.routes.retain(|r| r.space != space);
+            saved.spaces.remove(i);
+            if saved.last_space == space {
+                saved.last_space = saved.spaces[0].id;
+            }
+            if let Some(window) = window_of(state, space) {
+                let near = state.saved.spaces[i.min(state.saved.spaces.len() - 1)].id;
+                enter_space(state, window, unshown(state, near), fx);
+            }
+            fx.extend(closing);
+        }
+        Action::MoveSpace { space, index } => {
+            let spaces = &mut state.saved.spaces;
+            let i = spaces.iter().position(|s| s.id == space)?;
+            if index >= spaces.len() {
+                return None;
+            }
+            let s = spaces.remove(i);
+            spaces.insert(index, s);
+        }
+        Action::RenameSpace { space, name } => state.saved.space_mut(space)?.name = name,
+        Action::SetSpaceIcon { space, icon } => state.saved.space_mut(space)?.icon = icon,
+        Action::SetSpaceTheme { space, theme } => state.saved.space_mut(space)?.theme = theme,
+        Action::SetSpaceContainer { space, container } => {
+            let s = state.saved.space_mut(space)?;
+            s.container = container.clone();
+            let nodes = [s.pinned.as_slice(), s.tabs.as_slice()].concat();
+            let rows = state.saved.flatten(&nodes);
+            settle(state, &rows, &container, fx);
+        }
+        Action::SetSpaceSleep { space, sleep } => state.saved.space_mut(space)?.sleep = sleep,
+        Action::SetSleep { sleep } => state.saved.sleep = sleep,
+
+        Action::Activate { window, row } => activate(state, window, row, fx),
+        Action::Open {
+            window,
+            url,
+            mode,
+            transition,
+        } => {
+            let space = *state.session.windows.get(&window)?;
+            let focused = state.saved.space(space)?.active;
+            let tab = focused.and_then(|r| state.session.tab_of(Holder::Row(r)));
+            if let (OpenMode::Here, Some(tab)) = (mode, tab) {
+                fx.push(Effect::Navigate {
+                    tab,
+                    url,
+                    transition,
+                });
+                return Some(());
+            }
+            let index = after(state, space, focused);
+            let page = Page {
+                url: url.clone(),
+                title: String::new(),
+            };
+            let row = add_row(state, space, index, page)?;
+            // Its tab opens as asked (typed, a search); selecting the row then waits for it.
+            let container = state.saved.space(space)?.container.clone();
+            open(
+                state,
+                window,
+                Holder::Row(row),
+                url,
+                container,
+                true,
+                transition,
+                fx,
+            );
+            if mode != OpenMode::Beside || !split_with(state, window, row, fx) {
+                activate(state, window, row, fx);
+            }
+        }
+        Action::Close { row } => close_row(state, row, fx)?,
+        Action::Reopen { window } => {
+            let shown = *state.session.windows.get(&window)?;
+            let closed = state.saved.closed.pop()?;
+            let space = match state.saved.space(closed.space) {
+                Some(_) => closed.space,
+                None => shown,
+            };
+            // The row it was (ids are never handed out twice), so a tab Chrome brings back with
+            // that row's stamp finds it.
+            let row = match closed.row.filter(|r| !state.saved.rows.contains_key(r)) {
+                Some(row) => put_row(state, space, closed.index, row, closed.page)?,
+                None => add_row(state, space, closed.index, closed.page)?,
+            };
+            activate(state, window, row, fx);
+        }
+        Action::Shortcut { window, shortcut } => {
+            let space = *state.session.windows.get(&window)?;
+            let selected = state.saved.space(space)?.active;
+            let rows = state.saved.visible(space);
+            let at = selected.and_then(|a| rows.iter().position(|r| *r == a));
+            let last = rows.len().checked_sub(1);
+            let index = match shortcut {
+                Shortcut::Close => match selected {
+                    Some(row) => return close_row(state, row, fx),
+                    None => {
+                        fx.push(Effect::CloseActiveTab { window });
+                        return Some(());
+                    }
+                },
+                Shortcut::Reopen => return apply(state, Action::Reopen { window }, fx),
+                Shortcut::Next => at.map_or(Some(0), |i| Some((i + 1) % rows.len())),
+                Shortcut::Previous => at.map_or(last, |i| Some((i + rows.len() - 1) % rows.len())),
+                Shortcut::Index(n) => Some(n),
+                Shortcut::Last => last,
+            };
+            let row = *rows.get(index?)?;
+            activate(state, window, row, fx);
+        }
+        Action::Move { node, to, index } => {
+            let saved = &state.saved;
+            let (from, at) = saved.locate(node)?;
+            let exists = matches!(to, Place::Essentials(_)) || saved.list(&to).is_some();
+            let fits = match (node, &to) {
+                (Node::Folder(_), Place::Pinned(_)) => {
+                    saved.level(&to) + saved.height(&[node]) <= MAX_FOLDER_DEPTH
+                }
+                (Node::Folder(_), Place::Folder(into)) => {
+                    !saved.folders_under(&[node]).contains(into)
+                        && saved.level(&to) + saved.height(&[node]) <= MAX_FOLDER_DEPTH
+                }
+                (Node::Folder(_), _) => false,
+                (Node::Row(_), Place::Essentials(_)) => {
+                    from == to || saved.list(&to).map_or(0, Vec::len) < MAX_ESSENTIALS
+                }
+                (Node::Row(_), _) => true,
+            };
+            if !exists || !fits {
+                return None;
+            }
+            let old_space = saved.space_of(&from);
+            let rows = saved.flatten(&[node]);
+            let saved = &mut state.saved;
+            saved.list_mut(&from)?.remove(at);
+            let list = saved.list_mut(&to)?;
+            list.insert(index.min(list.len()), node);
+            if matches!(to, Place::Tabs(_)) {
+                for &row in &rows {
+                    if let Some(tab) = state.session.tab_of(Holder::Row(row)) {
+                        let page = state.session.tabs[&tab].page.clone();
+                        state.saved.rows.insert(row, page);
+                    }
+                }
+            }
+            let container = state.saved.container_of(&to)?;
+            settle(state, &rows, &container, fx);
+            if old_space != state.saved.space_of(&to) {
+                let old_space = old_space?;
+                let old = state.saved.space_mut(old_space)?;
+                old.split = old.split.take().and_then(|s| s.without_rows(&rows));
+                let moved = old.active.filter(|a| rows.contains(a))?;
+                old.active = None;
+                // The shown tab keeps showing: its window shows its new space.
+                if let Some(window) = window_of(state, old_space) {
+                    select(state, window, moved, fx);
+                }
+            }
+        }
+        Action::SetPinPage { row, page } => {
+            if let (Place::Tabs(_), _) = state.saved.locate(Node::Row(row))? {
+                return None;
+            }
+            state.saved.rows.insert(row, page);
+        }
+        Action::ResetPin { row } => {
+            if let (Place::Tabs(_), _) = state.saved.locate(Node::Row(row))? {
+                return None;
+            }
+            let tab = state.session.tab_of(Holder::Row(row))?;
+            let url = state.saved.rows.get(&row)?.url.clone();
+            let transition = Transition::Auto;
+            fx.push(Effect::Navigate {
+                tab,
+                url,
+                transition,
+            });
+        }
+        Action::CreateFolder { to, index, name } => {
+            let fits = matches!(to, Place::Pinned(_) | Place::Folder(_))
+                && state.saved.list(&to).is_some()
+                && state.saved.level(&to) < MAX_FOLDER_DEPTH;
+            if !fits {
+                return None;
+            }
+            let folder = ItemId(state.saved.fresh_id());
+            let f = Folder {
+                name,
+                ..Default::default()
+            };
+            state.saved.folders.insert(folder, f);
+            let list = state.saved.list_mut(&to)?;
+            list.insert(index.min(list.len()), Node::Folder(folder));
+        }
+        Action::RenameFolder { folder, name } => state.saved.folders.get_mut(&folder)?.name = name,
+        Action::ToggleFolder { folder } => {
+            let f = state.saved.folders.get_mut(&folder)?;
+            f.collapsed = !f.collapsed;
+        }
+        Action::DeleteFolder { folder } => {
+            let node = Node::Folder(folder);
+            let (place, at) = state.saved.locate(node)?;
+            let space = state.saved.space_of(&place)?;
+            let rows = state.saved.flatten(&[node]);
+            let next = heir(state, space, &rows);
+            let mut closing = Vec::new();
+            close_tabs(state, &rows, &mut closing);
+            let saved = &mut state.saved;
+            rows.iter().for_each(|r| _ = saved.rows.remove(r));
+            saved
+                .folders_under(&[node])
+                .iter()
+                .for_each(|f| _ = saved.folders.remove(f));
+            saved.list_mut(&place)?.remove(at);
+            reselect(state, space, next, fx);
+            fx.extend(closing);
+        }
+
+        Action::SplitWith { window, row } => _ = split_with(state, window, row, fx),
+        Action::SplitNext { window } => {
+            let space = state.saved.space(*state.session.windows.get(&window)?)?;
+            let in_split = space.split.as_ref().map_or(&[][..], |s| s.rows.as_slice());
+            let rows = state.saved.visible(space.id);
+            let at = space.active.and_then(|a| rows.iter().position(|r| *r == a));
+            let (before, rest) = rows.split_at(at.map_or(0, |i| i + 1));
+            let next = rest
+                .iter()
+                .chain(before)
+                .find(|r| !in_split.contains(r) && Some(**r) != space.active);
+            match next.copied() {
+                Some(row) => _ = split_with(state, window, row, fx),
+                None => {
+                    let url = NEW_TAB.into();
+                    let open = Action::Open {
+                        window,
+                        url,
+                        mode: OpenMode::Beside,
+                        transition: Transition::Auto,
+                    };
+                    apply(state, open, fx)?
+                }
+            }
+        }
+        Action::Unsplit { window, row } => {
+            let space = *state.session.windows.get(&window)?;
+            let space = state.saved.space_mut(space)?;
+            let (split, heir) = space.split.as_ref()?.without(row);
+            space.split = split;
+            if let (Some(heir), true) = (heir, space.active == Some(row)) {
+                activate(state, window, heir, fx);
+            }
+        }
+        Action::SetSplitStops { window, stops } => {
+            let space = *state.session.windows.get(&window)?;
+            let split = state.saved.space_mut(space)?.split.as_mut()?;
+            if !split.fits(&stops) {
+                return None;
+            }
+            split.stops = stops;
+        }
+
+        Action::OpenPeek {
+            window,
+            tab,
+            page,
+            container,
+            now,
+        } => {
+            if state.session.tabs.contains_key(&tab) {
+                return None;
+            }
+            let shown = state.session.windows.get(&window);
+            // A window showing no space (it is closing) has no peek: the tab goes.
+            let Some(space) = shown.and_then(|s| state.saved.space(*s)) else {
+                fx.push(Effect::CloseTab { tab });
+                return None;
+            };
+            let parent = space.active;
+            // One peek at a time: a new one replaces it (and another window's card closes).
+            if let Some(old) = state.session.peek.filter(|p| p.window != window) {
+                step(state, old.window, Surface::Peek, SurfaceEvent::Close, fx);
+            }
+            if let Some(old) = state.session.tab_of(Holder::Peek) {
+                state.session.tabs.remove(&old);
+                fx.push(Effect::CloseTab { tab: old });
+            }
+            state.session.peek = Some(Peek { window, parent });
+            let t = Tab {
+                hidden_since: Some(now),
+                ..Tab::new(Holder::Peek, window, page, container)
+            };
+            bind(state, tab, t, fx);
+            step(state, window, Surface::Peek, SurfaceEvent::Open, fx);
+        }
+        Action::ExpandPeek { window, beside } => {
+            let tab = state.session.tab_of(Holder::Peek)?;
+            let Peek { parent, .. } = state.session.peek.filter(|p| p.window == window)?;
+            let space = *state.session.windows.get(&window)?;
+            state.session.peek = None;
+            let index = after(state, space, parent);
+            let page = state.session.tabs[&tab].page.clone();
+            let row = add_row(state, space, index, page)?;
+            state.session.tabs.get_mut(&tab)?.holder = Holder::Row(row);
+            fx.push(Effect::MoveTab { tab, window });
+            // Beside its parent, which is still the selection (the peek closes when it changes).
+            if !beside || !split_with(state, window, row, fx) {
+                activate(state, window, row, fx);
+            }
+            step(state, window, Surface::Peek, SurfaceEvent::Close, fx);
+        }
+        Action::OpenLittleWindow { window, url } => {
+            let space = *state.session.windows.get(&window)?;
+            let container = state.saved.space(space)?.container.clone();
+            let (holder, auto) = (Holder::LittleWindow, Transition::Auto);
+            open(state, window, holder, url, container, true, auto, fx);
+        }
+        Action::LittleToSpace { tab, window, space } => {
+            let space = space.or(state.session.windows.get(&window).copied())?;
+            let container = state.saved.space(space)?.container.clone();
+            let t = state
+                .session
+                .tabs
+                .get(&tab)
+                .filter(|t| t.holder == Holder::LittleWindow)?;
+            let row = add_row(state, space, 0, t.page.clone())?;
+            state.session.tabs.get_mut(&tab)?.holder = Holder::Row(row);
+            fx.push(Effect::MoveTab { tab, window });
+            settle(state, &[row], &container, fx);
+            activate(state, window, row, fx);
+        }
+
+        Action::VideoSnapshot {
+            tab,
+            site,
+            video,
+            now,
+        } => {
+            state.session.tabs.get(&tab)?;
+            let video = video.as_ref().and_then(VideoState::from_json);
+            // a page without a video is not followed until it has one
+            if video.is_none() && !state.session.videos.contains_key(&tab) {
+                return None;
+            }
+            let prefs = &state.saved.video;
+            let fold = match (prefs.hidden.contains(&site), prefs.tucked) {
+                (true, _) => Fold::Hidden,
+                (false, true) => Fold::Tucked,
+                (false, false) => Fold::Open,
+            };
+            let site_rate = video::site_rate(&prefs.rates, &site);
+            state.session.videos.entry(tab).or_default().site = site;
+            let input = VideoInput::Snapshot {
+                video,
+                site_rate,
+                fold,
+            };
+            video_input(state, tab, input, now, fx)?;
+        }
+        Action::VideoNavigated { tab } => forget_video(state, tab, fx),
+        Action::VideoPointer {
+            window,
+            tab,
+            over,
+            now,
+        } => {
+            state
+                .session
+                .tabs
+                .get(&tab)
+                .filter(|t| t.window == window)?;
+            video_input(state, tab, VideoInput::Pointer { over }, now, fx)?;
+        }
+        Action::VideoCommand {
+            window,
+            tab,
+            cmd,
+            over,
+            now,
+        } => {
+            state
+                .session
+                .tabs
+                .get(&tab)
+                .filter(|t| t.window == window)?;
+            video_input(state, tab, VideoInput::Command { cmd, over }, now, fx)?;
+        }
+
+        Action::Surface {
+            window,
+            surface,
+            event,
+        } => {
+            state.session.windows.get(&window)?;
+            step(state, window, surface, event, fx);
+        }
+        Action::SetSidebarMode { mode } => state.saved.sidebar.mode = mode,
+        Action::SetSidebarWidth { width } => {
+            state.saved.sidebar.width = width.clamp(SIDEBAR_MIN, SIDEBAR_MAX)
+        }
+        Action::SetAppearance { appearance } => state.saved.appearance = appearance,
+        Action::SetAgents { agents } => {
+            // Not hosting, no agent app is connected for this profile (Chrome closes them).
+            if !agents.host {
+                state.session.connections.clear();
+            }
+            state.saved.agents = agents;
+        }
+        Action::AgentAsked {
+            ask,
+            client,
+            window,
+        } => {
+            let asks = &state.session.asks;
+            if asks.iter().any(|a| a.ask == ask) {
+                return None;
+            }
+            if !state.saved.agents.host || !state.session.windows.contains_key(&window) {
+                fx.push(Effect::AnswerAgent { ask, allow: false });
+                return None;
+            }
+            state.session.asks.push(Ask {
+                ask,
+                client,
+                window,
+            });
+            step(state, window, Surface::AgentSheet, SurfaceEvent::Open, fx);
+        }
+        Action::AgentAnswered { ask, window, allow } => {
+            // Only the ask the window shows: its first.
+            let asks = &state.session.asks;
+            let shown = asks.iter().position(|a| a.window == window)?;
+            if asks[shown].ask != ask {
+                return None;
+            }
+            state.session.asks.remove(shown);
+            fx.push(Effect::AnswerAgent { ask, allow });
+            close_sheet(state, window, fx);
+        }
+        Action::AgentConnection { connection, open } => {
+            if !open || !state.saved.agents.host {
+                state.session.connections.remove(&connection);
+                return None;
+            }
+            state.session.connections.insert(connection);
+            // Agent tabs frozen while no agent app was connected wake for it.
+            let tabs = state.session.tabs.iter_mut();
+            for (&tab, t) in tabs.filter(|(_, t)| t.agent && t.liveness == Liveness::Frozen) {
+                t.liveness = Liveness::Awake;
+                fx.push(Effect::Unfreeze { tab });
+            }
+        }
+        Action::SetRoutes { routes } => state.saved.routes = routes,
+        Action::Import { source, at, arc } => {
+            let saved = &mut state.saved;
+            saved.imported.insert(source.clone(), at);
+            // What the store took from Arc before (a space or the Favorites, by Arc's id) is not
+            // taken again, so importing the same Arc profile twice adds only what is new.
+            let report = arc.map(|mut arc| {
+                let mut report = ImportReport::default();
+                let mut taken = |id: &str| {
+                    let key = format!("arc:{id}");
+                    !id.is_empty() && saved.imported.insert(key, at).is_some()
+                };
+                if taken(&arc.favorites) {
+                    arc.essentials.clear();
+                }
+                // In Arc's order, so a route's index still names its space; `None` for one taken
+                // before.
+                let mut spaces: Vec<Option<ImportedSpace>> = arc
+                    .spaces
+                    .into_iter()
+                    .map(|s| (!taken(&s.id)).then_some(s))
+                    .collect();
+                report.known = spaces.iter().filter(|s| s.is_none()).count();
+                // Favorites past the essentials' room stay together, in a folder atop the first new
+                // space (one of their own when there is none).
+                let essentials = saved.essentials.entry(ContainerId::default()).or_default();
+                let room = MAX_ESSENTIALS.saturating_sub(essentials.len());
+                let over = arc.essentials.split_off(room.min(arc.essentials.len()));
+                (report.essentials, report.overflow) = (arc.essentials.len(), over.len());
+                if !over.is_empty() {
+                    let folder = Bookmark::Folder {
+                        name: "Favorites".into(),
+                        children: over.into_iter().map(Bookmark::Page).collect(),
+                    };
+                    match spaces.iter_mut().flatten().next() {
+                        Some(first) => first.pinned.insert(0, folder),
+                        None => spaces.push(Some(ImportedSpace {
+                            name: "Favorites".into(),
+                            pinned: vec![folder],
+                            ..ImportedSpace::default()
+                        })),
+                    }
+                }
+                let essentials: Vec<Node> = arc
+                    .essentials
+                    .into_iter()
+                    .map(|p| Node::Row(saved.add_page(p)))
+                    .collect();
+                saved
+                    .essentials
+                    .entry(ContainerId::default())
+                    .or_default()
+                    .extend(essentials);
+                let ids: Vec<Option<SpaceId>> = spaces
+                    .into_iter()
+                    .map(|space| {
+                        let space = space?;
+                        let id = SpaceId(saved.fresh_id());
+                        let mut s = default_space(saved.spaces.len(), id);
+                        s.name = space.name;
+                        if !space.icon.is_empty() {
+                            s.icon = space.icon;
+                        }
+                        if let Some(accent) = space.accent {
+                            s.theme.accent = accent;
+                        }
+                        // One or two gradient colours fill the three dyes in turn.
+                        for (n, dye) in s.theme.dye.iter_mut().enumerate() {
+                            if let Some(c) = space.dyes.get(n % space.dyes.len().max(1)) {
+                                dye.clone_from(c);
+                            }
+                        }
+                        s.pinned = saved.plant(space.pinned);
+                        s.tabs = space
+                            .open
+                            .into_iter()
+                            .map(|p| Node::Row(saved.add_page(p)))
+                            .collect();
+                        saved.spaces.push(s);
+                        Some(id)
+                    })
+                    .collect();
+                report.spaces = ids.iter().flatten().count();
+                report.skipped = arc.skipped;
+                for route in arc.routes {
+                    if let Some(&Some(space)) = ids.get(route.space) {
+                        saved.routes.push(Route {
+                            pattern: route.pattern,
+                            matching: route.matching,
+                            space,
+                        });
+                    }
+                }
+                report
+            });
+            fx.push(Effect::Imported { source, report });
+        }
+    }
+    Some(())
+}
+
+/// Records a tab Chrome reported, in its row's partition.
+fn bind(state: &mut State, tab: TabId, t: Tab, fx: &mut Vec<Effect>) {
+    let holder = t.holder;
+    state.session.tabs.insert(tab, t);
+    let Holder::Row(row) = holder else { return };
+    let saved = &state.saved;
+    let place = saved.locate(Node::Row(row)).map(|(place, _)| place);
+    if let Some(container) = place.and_then(|p| saved.container_of(&p)) {
+        settle(state, &[row], &container, fx);
+    }
+}
+
+/// The window showing `space`, if any.
+fn window_of(state: &State, space: SpaceId) -> Option<WindowId> {
+    let mut windows = state.session.windows.iter();
+    windows.find(|(_, s)| **s == space).map(|(w, _)| *w)
+}
+
+/// `prefer`, unless a window shows it: then the first space no window shows (else `prefer`).
+fn unshown(state: &State, prefer: SpaceId) -> SpaceId {
+    let spaces = state.saved.spaces.iter().map(|s| s.id);
+    let mut spaces = std::iter::once(prefer).chain(spaces);
+    spaces
+        .find(|s| window_of(state, *s).is_none())
+        .unwrap_or(prefer)
+}
+
+/// `window` shows `space`; a window that showed it takes the window's old space (a space is in
+/// one window). New windows show it next.
+fn show(state: &mut State, window: WindowId, space: SpaceId) {
+    let other = window_of(state, space).filter(|w| *w != window);
+    let old = state.session.windows.insert(window, space);
+    if let (Some(other), Some(old)) = (other, old.filter(|o| state.saved.space(*o).is_some())) {
+        state.session.windows.insert(other, old);
+    }
+    state.saved.last_space = space;
+}
+
+/// Asks Chrome for a tab in `window` for `holder`.
+#[allow(clippy::too_many_arguments)]
+fn open(
+    state: &mut State,
+    window: WindowId,
+    holder: Holder,
+    url: String,
+    container: ContainerId,
+    active: bool,
+    transition: Transition,
+    fx: &mut Vec<Effect>,
+) {
+    let request = RequestId(state.session.next_request);
+    state.session.next_request += 1;
+    state.session.requests.insert(request, holder);
+    // The store opens rows and little windows; a peek is a tab Chrome opened (`OpenPeek`).
+    let host = match holder {
+        Holder::LittleWindow => Host::LittleWindow,
+        Holder::Row(_) | Holder::Peek => Host::Window,
+    };
+    fx.push(Effect::OpenTab {
+        request,
+        window,
+        url,
+        container,
+        host,
+        active,
+        transition,
+    });
+}
+
+/// Makes `row` its space's selection and the window show its space (an essential's space is the
+/// window's). Leaving the row the window's peek was opened over closes the peek.
+fn select(state: &mut State, window: WindowId, row: ItemId, fx: &mut Vec<Effect>) -> Option<Place> {
+    let (place, _) = state.saved.locate(Node::Row(row))?;
+    let shown = *state.session.windows.get(&window)?;
+    let space = state.saved.space_of(&place).unwrap_or(shown);
+    show(state, window, space);
+    state.saved.space_mut(space)?.active = Some(row);
+    if state
+        .session
+        .peek
+        .is_some_and(|p| p.window == window && p.parent != Some(row))
+    {
+        step(state, window, Surface::Peek, SurfaceEvent::Close, fx);
+    }
+    Some(place)
+}
+
+/// Selects `row` in `window` and shows its tab, opening one when it has none. A row of its
+/// space's split shows the whole split: the other panes' rows open their tabs too, behind it.
+fn activate(state: &mut State, window: WindowId, row: ItemId, fx: &mut Vec<Effect>) {
+    let Some(place) = select(state, window, row, fx) else {
+        return;
+    };
+    match state.session.tab_of(Holder::Row(row)) {
+        Some(tab) => fx.push(Effect::ActivateTab { tab }),
+        None => load(state, window, row, &place, true, fx),
+    }
+    let space = state
+        .saved
+        .space_of(&place)
+        .or(state.session.windows.get(&window).copied());
+    let split = space.and_then(|s| state.saved.space(s)?.split.clone());
+    let panes = split.filter(|s| s.rows.contains(&row)).map(|s| s.rows);
+    // The other panes show too: one without a tab loads in the background.
+    let unloaded: Vec<ItemId> = (panes.into_iter().flatten())
+        .filter(|p| *p != row && state.session.tab_of(Holder::Row(*p)).is_none())
+        .collect();
+    for pane in unloaded {
+        if let Some((place, _)) = state.saved.locate(Node::Row(pane)) {
+            load(state, window, pane, &place, false, fx);
+        }
+    }
+}
+
+/// Opens `row`'s page in a tab of `window` (in the foreground when `active`), unless one is
+/// already on its way.
+fn load(
+    state: &mut State,
+    window: WindowId,
+    row: ItemId,
+    place: &Place,
+    active: bool,
+    fx: &mut Vec<Effect>,
+) {
+    if state
+        .session
+        .requests
+        .values()
+        .any(|h| *h == Holder::Row(row))
+    {
+        return;
+    }
+    let (Some(page), Some(container)) =
+        (state.saved.rows.get(&row), state.saved.container_of(place))
+    else {
+        return;
+    };
+    let (url, auto) = (page.url.clone(), Transition::Auto);
+    open(
+        state,
+        window,
+        Holder::Row(row),
+        url,
+        container,
+        active,
+        auto,
+        fx,
+    );
+}
+
+/// `window` shows `space` with its selected row, else its first row, else a new tab.
+fn enter_space(state: &mut State, window: WindowId, space: SpaceId, fx: &mut Vec<Effect>) {
+    let Some(s) = state.saved.space(space) else {
+        return;
+    };
+    if !state.session.windows.contains_key(&window) {
+        return;
+    }
+    let row = s.active.filter(|r| state.saved.rows.contains_key(r));
+    let row = row.or_else(|| state.saved.visible(space).first().copied());
+    show(state, window, space);
+    match row {
+        Some(row) => activate(state, window, row, fx),
+        None => new_tab(state, window, space, fx),
+    }
+}
+
+fn new_tab(state: &mut State, window: WindowId, space: SpaceId, fx: &mut Vec<Effect>) {
+    let page = Page {
+        url: NEW_TAB.into(),
+        title: String::new(),
+    };
+    if let Some(row) = add_row(state, space, 0, page) {
+        activate(state, window, row, fx);
+    }
+}
+
+/// The Agent space, made (`AGENT_SPACE`, after the others) when there is none.
+fn agent_space(state: &mut State) -> SpaceId {
+    if let Some(s) = state.saved.spaces.iter().find(|s| s.agent) {
+        return s.id;
+    }
+    let (name, icon, colours) = AGENT_SPACE;
+    let id = SpaceId(state.saved.fresh_id());
+    state.saved.spaces.push(Space {
+        name: name.into(),
+        icon: icon.into(),
+        agent: true,
+        ..default_space(colours, id)
+    });
+    id
+}
+
+/// A new unpinned row of `space` at `index` of its tabs.
+fn add_row(state: &mut State, space: SpaceId, index: usize, page: Page) -> Option<ItemId> {
+    state.saved.space(space)?;
+    let row = ItemId(state.saved.fresh_id());
+    put_row(state, space, index, row, page)
+}
+
+/// Puts `row`, showing `page`, at `index` of `space`'s unpinned rows.
+fn put_row(
+    state: &mut State,
+    space: SpaceId,
+    index: usize,
+    row: ItemId,
+    page: Page,
+) -> Option<ItemId> {
+    let tabs = &mut state.saved.space_mut(space)?.tabs;
+    tabs.insert(index.min(tabs.len()), Node::Row(row));
+    state.saved.rows.insert(row, page);
+    Some(row)
+}
+
+/// The index after `anchor` in `space`'s tabs; the top when it is not among them.
+fn after(state: &State, space: SpaceId, anchor: Option<ItemId>) -> usize {
+    let tabs = state
+        .saved
+        .space(space)
+        .map_or(&[][..], |s| s.tabs.as_slice());
+    let at = anchor.and_then(|a| tabs.iter().position(|n| *n == Node::Row(a)));
+    at.map_or(0, |i| i + 1)
+}
+
+/// Moves the live tabs of `rows` into `container` where they are elsewhere.
+fn settle(state: &mut State, rows: &[ItemId], container: &ContainerId, fx: &mut Vec<Effect>) {
+    for (&tab, t) in &mut state.session.tabs {
+        let Holder::Row(row) = t.holder else { continue };
+        if rows.contains(&row) && t.container != *container {
+            t.container = container.clone();
+            fx.push(Effect::SetPartition {
+                tab,
+                container: container.clone(),
+            });
+        }
+    }
+}
+
+/// Puts `row` beside the selected row of `window`'s space (a new split, or a third pane) and
+/// selects it. False when it cannot: no selected row, the row itself, not in the space, a full
+/// split.
+fn split_with(state: &mut State, window: WindowId, row: ItemId, fx: &mut Vec<Effect>) -> bool {
+    let Some(&space) = state.session.windows.get(&window) else {
+        return false;
+    };
+    let visible = state.saved.visible(space);
+    let Some(s) = state.saved.space_mut(space) else {
+        return false;
+    };
+    let Some(focused) = s.active.filter(|f| *f != row && visible.contains(&row)) else {
+        return false;
+    };
+    let split = match &s.split {
+        Some(split) if split.rows.contains(&focused) => split.with(focused, row),
+        _ => Some(Split {
+            rows: vec![focused, row],
+            stops: even(2),
+        }),
+    };
+    let Some(split) = split else { return false };
+    s.split = Some(split);
+    activate(state, window, row, fx);
+    true
+}
+
+/// What a space selects once its selected row goes.
+enum Next {
+    Keep,
+    Row(ItemId),
+    NewTab,
+}
+
+/// The heir of `space`'s selection if `gone` takes it: the next row with a tab below it, else
+/// above it, else a new tab.
+fn heir(state: &State, space: SpaceId, gone: &[ItemId]) -> Next {
+    let active = state.saved.space(space).and_then(|s| s.active);
+    let Some(active) = active.filter(|a| gone.contains(a)) else {
+        return Next::Keep;
+    };
+    let rows = state.saved.visible(space);
+    let at = rows.iter().position(|r| *r == active).unwrap_or(rows.len());
+    let live = |r: &&ItemId| !gone.contains(r) && state.session.tab_of(Holder::Row(**r)).is_some();
+    let below = rows[at..].iter().find(live);
+    let found = below.or_else(|| rows[..at].iter().rev().find(live));
+    found.map_or(Next::NewTab, |r| Next::Row(*r))
+}
+
+/// Applies [`heir`]'s answer; only a shown space opens or shows a tab for it.
+fn reselect(state: &mut State, space: SpaceId, next: Next, fx: &mut Vec<Effect>) {
+    match (next, window_of(state, space)) {
+        (Next::Keep, _) => {}
+        (Next::Row(row), Some(window)) => activate(state, window, row, fx),
+        (Next::NewTab, Some(window)) => new_tab(state, window, space, fx),
+        (Next::Row(row), None) => {
+            if let Some(s) = state.saved.space_mut(space) {
+                s.active = Some(row);
+            }
+        }
+        (Next::NewTab, None) => {
+            if let Some(s) = state.saved.space_mut(space) {
+                s.active = None;
+            }
+        }
+    }
+}
+
+/// Closes the tabs of `rows` (and those still opening), takes them out of splits, and closes a
+/// peek opened over one.
+fn close_tabs(state: &mut State, rows: &[ItemId], fx: &mut Vec<Effect>) {
+    let opening = |h: &Holder| matches!(h, Holder::Row(r) if rows.contains(r));
+    state.session.requests.retain(|_, h| !opening(h));
+    for row in rows {
+        if let Some(tab) = state.session.tab_of(Holder::Row(*row)) {
+            state.session.tabs.remove(&tab);
+            fx.push(Effect::CloseTab { tab });
+        }
+    }
+    for space in &mut state.saved.spaces {
+        space.split = space.split.take().and_then(|s| s.without_rows(rows));
+    }
+    let peek = state.session.peek;
+    if let Some(p) = peek.filter(|p| p.parent.is_some_and(|r| rows.contains(&r))) {
+        step(state, p.window, Surface::Peek, SurfaceEvent::Close, fx);
+    }
+}
+
+/// Closes a row: a pinned row or essential unloads and stays, an unpinned row goes onto the undo
+/// list. The selection passes on first, so Chrome shows the heir before the tab goes (also when
+/// Chrome closed the tab itself: the host re-activates the store's heir).
+fn close_row(state: &mut State, row: ItemId, fx: &mut Vec<Effect>) -> Option<()> {
+    let (place, index) = state.saved.locate(Node::Row(row))?;
+    let shown = state.saved.space_of(&place).or_else(|| {
+        let mut showing = state.session.windows.values();
+        let selects = |s: &&SpaceId| {
+            state
+                .saved
+                .space(**s)
+                .is_some_and(|s| s.active == Some(row))
+        };
+        showing.find(selects).copied()
+    });
+    let space = shown.unwrap_or(state.saved.last_space);
+    let next = heir(state, space, &[row]);
+    let mut closing = Vec::new();
+    close_tabs(state, &[row], &mut closing);
+    if let Place::Tabs(_) = place {
+        state.saved.list_mut(&place)?.remove(index);
+        let page = state.saved.rows.remove(&row)?;
+        let closed = &mut state.saved.closed;
+        let row = Some(row);
+        closed.push(Closed {
+            row,
+            page,
+            space,
+            index,
+        });
+        if closed.len() > MAX_CLOSED {
+            closed.remove(0);
+        }
+    }
+    reselect(state, space, next, fx);
+    fx.extend(closing);
+    Some(())
+}
+
+/// Runs `input` through `tab`'s video controls (`video::transition`) and carries out what it
+/// says: page commands, what the store remembers, the window's slot.
+fn video_input(
+    state: &mut State,
+    tab: TabId,
+    input: VideoInput,
+    now: u64,
+    fx: &mut Vec<Effect>,
+) -> Option<()> {
+    let window = state.session.tabs.get(&tab)?.window;
+    let entry = state.session.videos.get_mut(&tab)?;
+    let (overlay, effects) = video::transition(std::mem::take(&mut entry.overlay), input);
+    entry.overlay = overlay;
+    let site = entry.site.clone();
+    for effect in effects {
+        let prefs = &mut state.saved.video;
+        match effect {
+            VideoEffect::Page(cmd) => fx.push(Effect::PlayerCommand { tab, cmd }),
+            VideoEffect::Pip => fx.push(Effect::Pip { tab }),
+            VideoEffect::RememberRate(rate) => {
+                prefs.rates = video::with_rate(std::mem::take(&mut prefs.rates), &site, rate)
+            }
+            VideoEffect::RememberCollapsed(tucked) => prefs.tucked = tucked,
+            VideoEffect::HideSite => _ = prefs.hidden.insert(site.clone()),
+            VideoEffect::Hold(cue) => {
+                let slot = state.session.strips.get(&window).copied();
+                show_strip(state, window, video::cue(slot, tab, cue, now), fx);
+            }
+        }
+    }
+    Some(())
+}
+
+/// The window's video controls become `slot`: the surface opens as they show and closes as they
+/// hide, and the controls of a video that loses them shut their menu.
+fn show_strip(state: &mut State, window: WindowId, slot: Option<Slot>, fx: &mut Vec<Effect>) {
+    let strips = &mut state.session.strips;
+    let before = match slot {
+        Some(slot) => strips.insert(window, slot),
+        None => strips.remove(&window),
+    };
+    match (before, slot) {
+        (None, Some(_)) => step(state, window, Surface::VideoStrip, SurfaceEvent::Open, fx),
+        (Some(_), None) => step(state, window, Surface::VideoStrip, SurfaceEvent::Close, fx),
+        _ => {}
+    }
+    let left = before.filter(|b| slot.is_none_or(|s| s.tab != b.tab));
+    if let Some(entry) = left.and_then(|b| state.session.videos.get_mut(&b.tab)) {
+        entry.overlay = video::transition(std::mem::take(&mut entry.overlay), VideoInput::Hidden).0;
+    }
+}
+
+/// `tab`'s page is gone (a new document, the tab closed): its controls with it.
+fn forget_video(state: &mut State, tab: TabId, fx: &mut Vec<Effect>) {
+    state.session.videos.remove(&tab);
+    let shown = state.session.strips.iter().find(|(_, s)| s.tab == tab);
+    if let Some((&window, _)) = shown {
+        show_strip(state, window, None, fx);
+    }
+}
+
+/// Runs a surface's transition in `window`. Opening one closes the others of its layer there;
+/// the peek's tab closes once its window's card is closed, unless it was expanded.
+/// `window`'s sheet goes once it has no ask left to show.
+fn close_sheet(state: &mut State, window: WindowId, fx: &mut Vec<Effect>) {
+    if !state.session.asks.iter().any(|a| a.window == window) {
+        step(state, window, Surface::AgentSheet, SurfaceEvent::Close, fx);
+    }
+}
+
+fn step(
+    state: &mut State,
+    window: WindowId,
+    surface: Surface,
+    event: SurfaceEvent,
+    fx: &mut Vec<Effect>,
+) {
+    let phases = &mut state.session.surfaces;
+    let from = phases.get(&window).and_then(|s| s.get(&surface));
+    let Some((to, host)) = transition(from.copied().unwrap_or_default(), event) else {
+        return;
+    };
+    let surfaces = phases.entry(window).or_default();
+    match to {
+        Phase::Closed => _ = surfaces.remove(&surface),
+        _ => _ = surfaces.insert(surface, to),
+    }
+    if surfaces.is_empty() {
+        phases.remove(&window);
+    }
+    fx.push(Effect::Overlay {
+        window,
+        surface,
+        step: host,
+    });
+    if event == SurfaceEvent::Open {
+        let layer = surface.layer();
+        for (other, _) in LAYERS.iter().filter(|(s, l)| *s != surface && *l == layer) {
+            step(state, window, *other, SurfaceEvent::Close, fx);
+        }
+    }
+    let here = state.session.peek.is_some_and(|p| p.window == window);
+    if surface == Surface::Peek && to == Phase::Closed && here {
+        if let Some(tab) = state.session.tab_of(Holder::Peek) {
+            state.session.tabs.remove(&tab);
+            fx.push(Effect::CloseTab { tab });
+        }
+        state.session.peek = None;
+    }
+}
