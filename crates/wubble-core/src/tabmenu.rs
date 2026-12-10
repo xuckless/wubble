@@ -26,6 +26,8 @@ pub enum Row {
     NewTabBelow,
     Reload,
     Pin,
+    /// "Add to Essentials": the row joins its container's favourites (Zen's essentials).
+    Essential,
     Duplicate,
     /// The page's address on the clipboard (the design's `MENU_ROWS` "Copy link").
     CopyLink,
@@ -75,6 +77,7 @@ pub const ROWS: &[MenuRow] = &[
     SEPARATOR,
     row(Row::Reload, "reload", false),
     row(Row::Pin, "pin", false),
+    row(Row::Essential, "star", false),
     row(Row::Duplicate, "duplicate", false),
     row(Row::CopyLink, "link", false),
     SEPARATOR,
@@ -99,6 +102,8 @@ pub enum Run {
     Reload(ItemId),
     Pin(ItemId),
     Unpin(ItemId),
+    /// Into its Space's container's essentials.
+    MakeEssential(ItemId),
     Duplicate(ItemId),
     /// Put this text on the clipboard.
     Copy(String),
@@ -184,6 +189,10 @@ pub struct Tab {
     pub id: ItemId,
     pub url: String,
     pub pinned: bool,
+    /// An essential: its menu leaves out what only a Space's own rows have (move to Space, close others).
+    pub essential: bool,
+    /// Its container's essentials have room for one more.
+    pub room: bool,
     pub muted: bool,
     /// The tab's site is on the muted list (`sitesound::is_muted`).
     pub site_muted: bool,
@@ -216,11 +225,17 @@ fn tab_rows(r: Row, t: &Tab) -> Vec<(String, Run)> {
     match r {
         Row::NewTabBelow => one("New Tab Below", Run::NewTabBelow(id)),
         Row::Reload => one("Reload", Run::Reload(id)),
-        Row::Pin => vec![if t.pinned {
+        Row::Pin => vec![if t.essential {
+            ("Remove from Essentials".into(), Run::Unpin(id))
+        } else if t.pinned {
             ("Unpin Tab".into(), Run::Unpin(id))
         } else {
             ("Pin Tab".into(), Run::Pin(id))
         }],
+        Row::Essential => when(
+            !t.essential && t.room,
+            one("Add to Essentials", Run::MakeEssential(id)),
+        ),
         Row::Duplicate => one("Duplicate Tab", Run::Duplicate(id)),
         Row::CopyLink => when(
             !t.url.is_empty(),
@@ -524,6 +539,22 @@ mod tests {
                 |t| t.url = "chrome://settings".into(),
                 "Copy Link",
                 "Mute Site",
+            ),
+            (
+                "room for an essential",
+                |t| t.room = true,
+                "Add to Essentials",
+                "Remove from Essentials",
+            ),
+            (
+                "an essential of the container",
+                |t| {
+                    t.room = true;
+                    t.pinned = true;
+                    t.essential = true;
+                },
+                "Remove from Essentials",
+                "Add to Essentials",
             ),
             (
                 "not foldable",

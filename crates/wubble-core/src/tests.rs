@@ -651,7 +651,8 @@ fn close_passes_the_selection_on() {
             row: Some(a),
             page: page("https://a.test/"),
             space: S1,
-            index: 0
+            index: 0,
+            group: None
         }]
     );
     reduce(&mut s, A::Activate { window: W, row: c });
@@ -816,6 +817,7 @@ fn reopen_brings_the_last_closed_tab_back_where_it_was() {
         page: page("https://gone.test/"),
         space: S2,
         index: 7,
+        group: None,
     });
     reduce(&mut s, A::Reopen { window: W });
     assert_eq!(
@@ -3706,6 +3708,74 @@ fn an_agent_tabs_pages_are_the_agents() {
         reduce(&mut s, opened(id, opener, agent));
         assert_eq!(s.session.tabs[&TabId(id)].agent, want, "{name}");
     }
+}
+
+#[test]
+fn stop_agents_ends_connections_and_refuses_asks() {
+    let (mut s, _) = world();
+    assert_eq!(reduce(&mut s, A::StopAgents), [], "not hosting");
+    reduce(
+        &mut s,
+        A::SetAgents {
+            agents: Agents { host: true },
+        },
+    );
+    reduce(
+        &mut s,
+        A::AgentConnection {
+            connection: "c".into(),
+            open: true,
+        },
+    );
+    reduce(
+        &mut s,
+        A::AgentAsked {
+            ask: 7,
+            client: "x".into(),
+            window: W,
+            asking: Asking::default(),
+        },
+    );
+    let fx = reduce(&mut s, A::StopAgents);
+    assert_eq!(
+        fx,
+        [
+            E::AnswerAgent {
+                ask: 7,
+                allow: false,
+                login: None
+            },
+            E::Overlay {
+                window: W,
+                surface: Surface::AgentSheet,
+                step: Step::Hide
+            },
+            E::StopAgents
+        ]
+    );
+    assert!(s.session.connections.is_empty() && s.session.asks.is_empty());
+}
+
+#[test]
+fn a_hidden_tab_is_discarded_on_request() {
+    let (mut s, [_, b, ..]) = world();
+    assert_eq!(
+        reduce(&mut s, A::DiscardTab { tab: tab(b) }),
+        [],
+        "a shown tab stays"
+    );
+    reduce(
+        &mut s,
+        A::TabHidden {
+            tab: tab(b),
+            now: 5,
+            wall: 0,
+        },
+    );
+    let fx = reduce(&mut s, A::DiscardTab { tab: tab(b) });
+    assert_eq!(fx, [E::Discard { tab: tab(b) }]);
+    assert_eq!(s.session.tabs[&tab(b)].liveness, Liveness::Discarded);
+    assert_eq!(reduce(&mut s, A::DiscardTab { tab: tab(b) }), [], "once");
 }
 
 // ----- import and the document

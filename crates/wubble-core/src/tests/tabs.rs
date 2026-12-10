@@ -586,6 +586,117 @@ fn a_rows_menu_opens_as_a_surface_and_runs_its_pick() {
 }
 
 #[test]
+fn the_essentials_menu_adds_and_removes_and_keeps_to_its_own() {
+    let (mut s, [a, b, ..]) = world();
+    reduce(&mut s, menu(Target::Row(b)));
+    pick(&mut s, "Add to Essentials");
+    let container = s.saved.space(S1).unwrap().container.clone();
+    assert_eq!(
+        s.saved.locate(Node::Row(b)).map(|p| p.0),
+        Some(Place::Essentials(container))
+    );
+    reduce(&mut s, menu(Target::Row(b)));
+    let l = labels(&s);
+    assert!(l.contains(&"Remove from Essentials".to_string()), "{l:?}");
+    for gone in ["Add to Essentials", "Close Other Tabs", "Move to Work"] {
+        assert!(!l.contains(&gone.to_string()), "{gone}: {l:?}");
+    }
+    pick(&mut s, "Remove from Essentials");
+    assert_eq!(
+        s.saved.locate(Node::Row(b)).map(|p| p.0),
+        Some(Place::Tabs(S1))
+    );
+    // a full container offers no more
+    for i in 0..MAX_ESSENTIALS {
+        let row = ItemId(900 + i as u64);
+        s.saved
+            .essentials
+            .entry(ContainerId::default())
+            .or_default()
+            .push(Node::Row(row));
+    }
+    reduce(&mut s, menu(Target::Row(a)));
+    assert!(!labels(&s).contains(&"Add to Essentials".to_string()));
+}
+
+#[test]
+fn each_tab_knows_its_space_and_whether_it_never_sleeps() {
+    let (mut s, [a, _, _, d]) = world();
+    s.saved.space_mut(S1).unwrap().sleep = Some(SleepPolicy::NEVER);
+    let sleeps = s.sleeps();
+    assert_eq!(sleeps[&tab(a)], (S1, true));
+    assert_eq!(sleeps[&tab(d)], (S2, false));
+    let essential = add(
+        &mut s,
+        Place::Essentials(ContainerId::default()),
+        "https://e.test/",
+        true,
+    );
+    assert!(
+        !s.sleeps().contains_key(&tab(essential)),
+        "an essential has no Space"
+    );
+}
+
+#[test]
+fn a_closed_folder_and_a_closed_space_come_back_whole() {
+    let (mut s, _) = world();
+    let f = add_folder(&mut s, Place::Tabs(S1));
+    add(&mut s, Place::Folder(f), "https://x.test/", false);
+    add(&mut s, Place::Folder(f), "https://y.test/", false);
+    let before = s.saved.rows.len();
+    reduce(&mut s, A::DeleteFolder { folder: f });
+    let closed = s.saved.closed.last().unwrap().clone();
+    let group = closed.group.clone().unwrap();
+    assert_eq!((group.kind, group.name.as_str()), (GroupKind::Folder, "F"));
+    assert_eq!(group.members.len(), 2);
+    assert_eq!(s.saved.rows.len(), before - 2);
+    // Ctrl+Shift+T: the folder is back with fresh rows of the same pages, the first shown
+    let fx = reduce(&mut s, A::Reopen { window: W });
+    assert!(s.saved.closed.is_empty() && !fx.is_empty());
+    let (place, _) = s.saved.locate(Node::Row(selected(&s))).unwrap();
+    let Place::Folder(back) = place else {
+        panic!("{place:?}")
+    };
+    let urls: Vec<_> = s.saved.folders[&back]
+        .children
+        .iter()
+        .map(|n| match n {
+            Node::Row(r) => s.saved.rows[r].url.clone(),
+            Node::Folder(_) => String::new(),
+        })
+        .collect();
+    assert_eq!(urls, ["https://x.test/", "https://y.test/"]);
+    // an empty folder leaves nothing to bring back
+    let empty = add_folder(&mut s, Place::Tabs(S1));
+    reduce(&mut s, A::DeleteFolder { folder: empty });
+    assert!(s.saved.closed.is_empty());
+    // a Space: rows, a pinned one and a folder's, then the Space
+    add(&mut s, Place::Pinned(S2), "https://p.test/", false);
+    let folder = add_folder(&mut s, Place::Tabs(S2));
+    add(&mut s, Place::Folder(folder), "https://q.test/", false);
+    reduce(&mut s, A::DeleteSpace { space: S2 });
+    let group = s.saved.closed.last().unwrap().group.clone().unwrap();
+    assert_eq!(group.kind, GroupKind::Space);
+    let sat: Vec<_> = group
+        .members
+        .iter()
+        .map(|m| (m.pinned, m.folder.clone()))
+        .collect();
+    // S2 held d, a pinned row, and the folder's row
+    assert!(
+        sat.contains(&(true, None)) && sat.contains(&(false, Some("F".into()))),
+        "{sat:?}"
+    );
+    let spaces = s.saved.spaces.len();
+    reduce(&mut s, A::Reopen { window: W });
+    assert_eq!(s.saved.spaces.len(), spaces + 1);
+    let back = s.saved.spaces[1].clone();
+    assert_eq!(s.session.windows[&W], back.id, "at the index it had, shown");
+    assert_eq!((back.pinned.len(), back.tabs.len()), (1, 2));
+}
+
+#[test]
 fn new_folder_with_tab_and_the_folder_menu() {
     let (mut s, [_, b, ..]) = world();
     reduce(&mut s, menu(Target::Row(b)));

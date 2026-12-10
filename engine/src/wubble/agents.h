@@ -43,6 +43,10 @@ void SetHosting(const Profile* profile, bool on);
 // The profile manager goes: the server stops while profiles still live (DevTools reads them as it stops), for good.
 void Shutdown();
 
+// The kill switch (Effect::StopAgents): every connection ends and the server listens again, so an agent app may connect
+// (and ask) anew; nothing while the server is not running.
+void Stop();
+
 // Whether the tab Chrome inserts now is an agent session's (Target.createTarget while hosting).
 bool Opening();
 

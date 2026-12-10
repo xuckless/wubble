@@ -11,11 +11,14 @@ import { Segmented } from './touch-kit';
 import { Button, Card, Empty, Group, Lead, PageFrame, Row, RowAction, dayOf, matches, run, runs, timeOf, usePage } from './list-kit';
 
 interface Visit { url: string; title: string; time: number }
-interface Closed { row: number; page: { url: string; title: string } }
+interface Closed { row: number; page: { url: string; title: string }; group?: { kind: 'Folder' | 'Space'; members: unknown[] } }
 interface HistoryState { q: string; rows: Visit[]; more: boolean; loaded: boolean; closed: Closed[]; canDelete: boolean }
 
 /** 0.6.6 ClearRange. */
 const RANGES = [{ id: 'hour', label: 'Last hour' }, { id: 'day', label: 'Last 24 hours' }, { id: 'all', label: 'All time' }];
+
+/** A closed folder's or Space's lead (core state.rs GroupKind). */
+const GROUP_ICON = { Folder: 'folder', Space: 'stack' } as const;
 
 /** Rows newest first under their local day's header (0.6.6 history_lines). */
 export function Dated<T>({ items, time, row }: { items: T[]; time(item: T): number; row(item: T): ComponentChildren }) {
@@ -57,7 +60,8 @@ export function HistoryPage() {
     </Card>}
     {closed.length > 0 && <>
       <Group text="Recently closed" />
-      <Card>{closed.map(c => <Row key={c.row} lead={<Lead url={c.page.url} />} title={c.page.title || c.page.url} note={c.page.url}
+      <Card>{closed.map(c => <Row key={c.row} lead={<Lead url={c.page.url} icon={c.group ? GROUP_ICON[c.group.kind] : undefined} />} title={c.page.title || c.page.url}
+        note={c.group ? `${c.group.kind} · ${c.group.members.length} ${c.group.members.length === 1 ? 'tab' : 'tabs'}` : c.page.url}
         onOpen={() => run('history.reopen', { row: c.row })}>
         <RowAction icon="close" label="Delete" danger onClick={() => run('history.forget', { row: c.row })} />
       </Row>)}</Card>

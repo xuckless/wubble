@@ -3,12 +3,13 @@
 //
 // Chrome's task manager through chrome://wubble-tasks' handler (//wubble/pages_tasks.cc), refreshed each second while
 // the page is open: each task with its process, memory and CPU, a tab's state from the store and what keeps it awake
-// (0.6.6's note), and End where Chrome lets the user end it. 0.6.6's "Never sleep" and Discard columns are not here
-// (the store has neither for one tab).
-import { Card, Empty, HoldButton, PageFrame, Row, bytes, run, usePage } from './list-kit';
+// (0.6.6's note), the Never sleep switch (the tab's Space never sleeps: the store has no per-tab reason) and Discard
+// (unload now) for a tab, and End where Chrome lets the user end it.
+import { Button, Card, Empty, HoldButton, PageFrame, Row, bytes, run, usePage } from './list-kit';
 import { Icon } from '../browser/icons';
+import { Toggle } from './touch-kit';
 
-interface TabFacts { liveness: 'Awake' | 'Frozen' | 'Discarded'; busy?: string[] }
+interface TabFacts { liveness: 'Awake' | 'Frozen' | 'Discarded'; busy?: string[]; handle: number; space?: number; never?: boolean }
 interface Task { id?: number; title: string; kind: string; pid?: number; memory?: number | null; cpu?: number | null; end: boolean; tab?: TabFacts }
 
 /** Why a tab stays awake (core sleep.rs Busy), as the row's note says it. */
@@ -30,12 +31,17 @@ export function TasksPage() {
     {st && rows.length === 0 && <Empty text="No tasks" />}
     {rows.length > 0 && <>
       <div class="lp-cells lp-head st-row-note"><span class="lp-open" />
-        <span class="lp-cell">State</span><span class="lp-cell">Memory</span><span class="lp-cell">CPU</span><span class="lp-slot" /></div>
+        <span class="lp-cell">State</span><span class="lp-cell">Memory</span><span class="lp-cell">CPU</span>
+        <span class="lp-cell lp-cell-narrow">Never sleep</span><span class="lp-cell lp-cell-narrow">Discard</span><span class="lp-slot" /></div>
       <Card>{rows.map((t, i) => <Row key={t.id ?? `tab ${i}`} lead={<Icon name={ICON[t.kind] ?? 'code'} />} title={t.title} note={note(t)}>
         <span class="lp-cells wb-num">
           <span class="lp-cell">{t.tab ? STATE[t.tab.liveness] : ''}</span>
           <span class="lp-cell">{t.memory != null ? bytes(t.memory) : '–'}</span>
           <span class="lp-cell">{t.cpu != null ? `${t.cpu.toFixed(1)}%` : '–'}</span>
+          <span class="lp-cell lp-cell-narrow">{t.tab?.space !== undefined &&
+            <Toggle size="sm" on={!!t.tab.never} label={`Never sleep ${t.title}`} onChange={never => run('tasks.never', { space: t.tab!.space, never })} />}</span>
+          <span class="lp-cell lp-cell-narrow">{t.tab && t.tab.liveness !== 'Discarded' &&
+            <Button label="Discard" onClick={() => run('tasks.discard', { tab: t.tab!.handle })} />}</span>
           <span class="lp-slot">{t.end && t.id !== undefined && <HoldButton compact label="End" doneLabel="Ended" onDone={() => run('tasks.end', { id: t.id })} />}</span>
         </span>
       </Row>)}</Card>

@@ -16,6 +16,7 @@
 
 use std::collections::BTreeMap;
 
+mod closed;
 mod tabs;
 
 use crate::action::{Action, Effect, Host, ImportReport, OpenMode, Shortcut, Transition};
@@ -30,10 +31,9 @@ use crate::sitesound::MuteEvent;
 use crate::sleep::Liveness;
 use crate::split::{Split, even};
 use crate::state::{
-    AGENT_SPACE, Ask, Asking, Closed, ContainerId, Folder, Holder, ItemId, MAX_CLOSED,
-    MAX_ESSENTIALS, MAX_FOLDER_DEPTH, NEW_TAB, Node, Page, Peek, Place, RequestId, SETUP,
-    SIDEBAR_MAX, SIDEBAR_MIN, SidebarMode, Space, SpaceId, State, Tab, TabId, WindowId,
-    default_space,
+    AGENT_SPACE, Ask, Asking, Closed, ContainerId, Folder, Holder, ItemId, MAX_ESSENTIALS,
+    MAX_FOLDER_DEPTH, NEW_TAB, Node, Page, Peek, Place, RequestId, SETUP, SIDEBAR_MAX, SIDEBAR_MIN,
+    SidebarMode, Space, SpaceId, State, Tab, TabId, WindowId, default_space,
 };
 use crate::surface::{LAYERS, Phase, Surface, SurfaceEvent, transition};
 use crate::tabmenu::Run;
@@ -530,6 +530,7 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
             if state.saved.spaces.len() < 2 {
                 return None;
             }
+            closed::remember_space(state, space);
             let s = &state.saved.spaces[i];
             let nodes = [s.pinned.as_slice(), s.tabs.as_slice()].concat();
             let rows = state.saved.flatten(&nodes);
@@ -866,6 +867,7 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
             let node = Node::Folder(folder);
             let (place, at) = state.saved.locate(node)?;
             let space = state.saved.space_of(&place)?;
+            closed::remember_folder(state, folder);
             let rows = state.saved.flatten(&[node]);
             let next = heir(state, space, &rows);
             let mut closing = Vec::new();
@@ -1339,6 +1341,29 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
                 fx.push(Effect::Unfreeze { tab });
             }
         }
+        Action::StopAgents => {
+            if !state.session.hosting {
+                return None;
+            }
+            state.session.connections.clear();
+            for Ask { ask, window, .. } in std::mem::take(&mut state.session.asks) {
+                fx.push(Effect::AnswerAgent {
+                    ask,
+                    allow: false,
+                    login: None,
+                });
+                close_sheet(state, window, fx);
+            }
+            fx.push(Effect::StopAgents);
+        }
+        Action::DiscardTab { tab } => {
+            let shown = state.session.tabs.get(&tab)?;
+            if shown.hidden_since.is_none() || shown.liveness == Liveness::Discarded {
+                return None;
+            }
+            state.session.tabs.get_mut(&tab)?.liveness = Liveness::Discarded;
+            fx.push(Effect::Discard { tab });
+        }
         Action::NewBoost { .. }
         | Action::EditBoost { .. }
         | Action::ToggleBoost { .. }
@@ -1675,6 +1700,9 @@ fn add_row(state: &mut State, space: SpaceId, index: usize, page: Page) -> Optio
 fn reopen(state: &mut State, window: WindowId, at: usize, fx: &mut Vec<Effect>) -> Option<()> {
     let shown = *state.session.windows.get(&window)?;
     let closed = state.saved.closed.remove(at);
+    if let Some(group) = closed.group.clone() {
+        return closed::reopen(state, window, closed, group, fx);
+    }
     let space = match state.saved.space(closed.space) {
         Some(_) => closed.space,
         None => shown,
@@ -1863,17 +1891,18 @@ fn close_row(
                 shelf.archived.truncate(MAX_ARCHIVED);
             }
             None => {
-                let closed = &mut shelf.closed;
                 let row = Some(row);
-                closed.push(Closed {
-                    row,
-                    page,
-                    space,
-                    index,
-                });
-                if closed.len() > MAX_CLOSED {
-                    closed.remove(0);
-                }
+                let group = None;
+                closed::push(
+                    shelf,
+                    Closed {
+                        row,
+                        page,
+                        space,
+                        index,
+                        group,
+                    },
+                );
             }
         }
     }

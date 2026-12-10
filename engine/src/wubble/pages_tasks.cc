@@ -4,8 +4,8 @@
 // task manager (task_manager::TaskManagerInterface, which Chrome's own task manager window reads): every task with
 // its process, memory footprint and CPU, refreshed each second while the page is open, a tab's state from the store
 // (awake, frozen or discarded, and what keeps it awake), and End for what Chrome lets the user end (KillTask). A
-// discarded tab has no process: it is listed from the store alone. 0.6.6's "Never sleep" and Discard are not here:
-// the store has no per-tab never-sleep and no user action to discard (its Discard is the sleep policy's effect).
+// discarded tab has no process: it is listed from the store alone. Never sleep is its Space's (SleepPolicy::NEVER,
+// the store's `sleeps`: {tab: {space, never}}), and Discard unloads a tab now (Action::DiscardTab).
 
 #include <algorithm>
 #include <cmath>
@@ -26,6 +26,7 @@
 #include "components/tabs/public/tab_interface.h"
 #include "wubble/page.h"
 #include "wubble/pages.h"
+#include "wubble/store.h"
 
 namespace wubble {
 
@@ -74,29 +75,41 @@ class Tasks : public PagePart, public task_manager::TaskManagerObserver {
 
 // {rows: [{id, title, kind, pid, memory, cpu, end, tab}]}, in Chrome's order (the browser first, then by process),
 // then the store's discarded tabs. `memory` (bytes) and `cpu` (percent of one core) are null until measured; `end`:
-// Chrome lets the user end it; `tab`: the store's {liveness, busy} for a tab of this profile.
+// Chrome lets the user end it; `tab`: the store's {liveness, busy} for a tab of this profile, with `handle` (its id in
+// the store), and `space`/`never` where it is a Space's row (Never sleep is that Space's).
 base::Value TasksState(PageHandler& page) {
   TaskManagerInterface* manager = page.part<Tasks>().manager();
   // The store's tabs by their task.
   std::map<TaskId, const base::DictValue*> tabs;
+  std::map<TaskId, base::DictValue> described_tabs;
   base::ListValue rows;
   static const base::NoDestructor<base::DictValue> kNone;
   const base::DictValue* store = page.store();
   const base::DictValue* session = store ? store->FindDictByDottedPath("session.tabs") : nullptr;
+  const base::DictValue* sleeps = store ? store->FindDict("sleeps") : nullptr;
+  // The store's tab as the page gets it: its own fields, its handle and its Space's sleep.
+  auto described = [&](const std::string& key, int handle, const base::DictValue& tab) {
+    base::DictValue out = tab.Clone();
+    out.Set("handle", handle);
+    if (const base::DictValue* sleep = sleeps ? sleeps->FindDict(key) : nullptr) {
+      out.Merge(sleep->Clone());
+    }
+    return out;
+  };
   for (const auto [key, value] : session ? *session : *kNone) {
     int handle = 0;
     const base::DictValue* tab = value.GetIfDict();
     tabs::TabInterface* live = base::StringToInt(key, &handle) ? tabs::TabHandle(handle).Get() : nullptr;
     const TaskId id = live && manager ? manager->GetTaskIdForWebContents(live->GetContents()) : -1;
     if (tab && id >= 0) {
-      tabs[id] = tab;
+      tabs[id] = &(described_tabs[id] = described(key, handle, *tab));
     } else if (tab) {
       const std::string* title = tab->FindStringByDottedPath("page.title");
       rows.Append(base::DictValue()
                       .Set("title", title ? *title : std::string())
                       .Set("kind", "tab")
                       .Set("end", false)
-                      .Set("tab", tab->Clone()));
+                      .Set("tab", described(key, handle, *tab)));
     }
   }
   base::ListValue tasks;
@@ -124,6 +137,31 @@ base::Value TasksState(PageHandler& page) {
 }
 
 constexpr Op kTasksOps[] = {
+    // {tab}: unloads a tab of the store now, unless a window shows it.
+    {"tasks.discard",
+     [](PageHandler& page, const base::DictValue& args) -> Result {
+       const std::optional<double> tab = args.FindDouble("tab");
+       if (!tab) {
+         return base::unexpected("no tab");
+       }
+       Store::Of(page.profile()).Dispatch(Action("DiscardTab").Set("tab", *tab));
+       return base::Value();
+     }},
+    // {space, never}: the Space never sleeps (its own policy), or follows the global policy again.
+    {"tasks.never",
+     [](PageHandler& page, const base::DictValue& args) -> Result {
+       const std::optional<double> space = args.FindDouble("space");
+       const std::optional<bool> never = args.FindBool("never");
+       if (!space || !never) {
+         return base::unexpected("no space");
+       }
+       base::Value policy;
+       if (*never) {
+         policy = base::Value(base::DictValue().Set("freeze_after", base::Value()).Set("discard_after", base::Value()));
+       }
+       Store::Of(page.profile()).Dispatch(Action("SetSpaceSleep").Set("space", *space).Set("sleep", std::move(policy)));
+       return base::Value();
+     }},
     // {id}: ends the task's process, when Chrome lets the user end it.
     {"tasks.end",
      [](PageHandler& page, const base::DictValue& args) -> Result {

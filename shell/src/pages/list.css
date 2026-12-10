@@ -53,6 +53,7 @@
 /* the task manager's table: the row's cells at fixed widths so columns line up (0.6.6 TableCell) */
 .lp-cells { display: flex; align-items: center; gap: var(--wb-s-4); }
 .lp-cell { width: calc(var(--wb-rowTall) * 2); text-align: right; font-size: var(--wb-t-label); color: var(--wb-mist); }
+.lp-cell-narrow { width: calc(var(--wb-row) * 2); display: flex; justify-content: flex-end; }
 .lp-cell-wide { width: calc(var(--wb-row) * 3); }
 .lp-head { padding: 0 var(--wb-s-6) var(--wb-s-3); }
 .lp-head .lp-cell { font-weight: 500; }

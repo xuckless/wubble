@@ -103,13 +103,14 @@ function Address({ s, onOpen }: { s: State; onOpen: (from: { x: number; y: numbe
 }
 
 /** An essential: the design's favourite, a row of the Space's container shown as its icon. */
-function Fav({ tab, on, onOpen }: { tab: Tab; on: boolean; onOpen(): void }) {
+function Fav({ tab, on, onOpen, onMenu }: { tab: Tab; on: boolean; onOpen(): void; onMenu(at: { x: number; y: number }): void }) {
   const ref = useRef<HTMLButtonElement>(null);
   const { surface, layer } = useGlass(ref, { tier: 0, r: radius.md, shadow: 0.3 });
   const [hit, setHit] = useState<'a' | 'b' | ''>('');
   return <button ref={ref} class={`wb-fav wb-press${on ? ' wb-fav-on' : ''} ${hit ? `wb-wob-${hit}` : ''}`} aria-label={tab.title || tab.url}
     onPointerEnter={() => { surface.film = 1; layer?.wake(); }} onPointerLeave={() => { surface.film = 0; layer?.wake(); }}
     onPointerDown={e => { const c = layer?.canvas.getBoundingClientRect(); if (c && layer) { layer.scene.wave(surface, e.clientX - c.left, e.clientY - c.top, 90, 0.7); layer.wake(); } }}
+    onContextMenu={e => { e.preventDefault(); onMenu({ x: e.clientX, y: e.clientY }); }}
     onClick={() => { setHit(h => h === 'a' ? 'b' : 'a'); onOpen(); }}>
     <span class="wb-icon"><Favicon tab={tab} /></span>
   </button>;
@@ -200,7 +201,7 @@ export function SideBody({ store, compact }: { store: Store; compact: boolean })
       ? <button class="wb-ib wb-rail-addr wb-press" data-ride="" aria-label="Search or type an address" {...tipOf(4)} onClick={e => { const r = e.currentTarget.getBoundingClientRect(); openCommand('here')({ x: r.right, y: r.top + r.height / 2 }); }}><Icon name="search" /></button>
       : <div class="wb-address-row" data-ride=""><Address s={s} onOpen={openCommand('here')} /><SiteButton s={s} /></div>}
     {sp.essentials.length > 0 && <div class={`wb-favs${compact ? ' wb-favs-rail' : ''}`} data-ride="" style={{ ['--wb-accent' as string]: sp.accent }}>
-      {sp.essentials.map(t => <Fav key={t.id} tab={t} on={t.id === sp.active} onOpen={() => act.pick(store.get(), t.id)} />)}
+      {sp.essentials.map(t => <Fav key={t.id} tab={t} on={t.id === sp.active} onOpen={() => act.pick(store.get(), t.id)} onMenu={at => act.menu(store.get(), { Row: t.id }, at)} />)}
     </div>}
     {!compact && <div class="wb-space-name" data-ride="">
       <span key={sp.id} class="wb-in">{sp.name}</span>
@@ -208,7 +209,7 @@ export function SideBody({ store, compact }: { store: Store; compact: boolean })
     <div class="wb-tabs-wrap" data-ride="" onDblClick={e => { if (e.target === e.currentTarget) openCommand('new')({ x: e.clientX, y: e.clientY }); }}>
       <TabList key={sp.id} items={sp.items} active={sp.active} rail={compact} touch={s.touch} accent={sp.accent} split={sp.split?.ids}
         onPick={row => act.pick(store.get(), row)} onClose={act.close} onDrop={act.drop} onToggle={act.toggle}
-        onMenu={(target, at) => act.menu(store.get(), target, at)} onMute={act.mute} onRename={act.rename} renaming={s.renaming}
+        onMenu={(target, at) => act.menu(store.get(), target, at)} onMute={act.mute} onStopAgents={act.stopAgents} onRename={act.rename} renaming={s.renaming}
         onHover={t => t === 'press' ? hoverOn.dismiss() : t ? hoverOn.row(t.id, t.el) : hoverOn.none()} />
       <button class={`wb-newtab wb-press${compact ? ' wb-newtab-rail' : ''}`} onClick={e => { const r = e.currentTarget.getBoundingClientRect(); openCommand('new')({ x: r.left + 20, y: r.top + r.height / 2 }); }}>
         <span class="wb-tab-icon"><Icon name="plus" /></span>{!compact && <span>New tab</span>}

@@ -397,6 +397,8 @@ export const act = {
   rename: (folder: number, name: string) => dispatch({ type: 'RenameFolder', folder, name }),
   /** A press on a row's sound badge: the tab's mute; a row without a tab is marked only by its site's. */
   mute: (tab: Tab) => dispatch(tab.live ? { type: 'ToggleMute', row: tab.id } : { type: 'ToggleMuteSite', row: tab.id }),
+  /** The agent mark on a row, and the command: every agent app's connection ends (StopAgents). */
+  stopAgents: () => dispatch({ type: 'StopAgents' }),
   /** The window's Space tidied by site (the host reads each address's site: tabs.tidy), its duplicates closed. */
   tidy: () => request('tabs.tidy'),
   dedupe: (s: State) => dispatch({ type: 'CloseDuplicates', window: s.window }),
