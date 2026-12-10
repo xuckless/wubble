@@ -14,7 +14,8 @@
 // question) over both; once in, it reports its panel (overlay.open {surface: Sheet}); the answer closes it
 // (sheet.answer, then SheetAnswered), and once out it says so (overlay.close {surface: Sheet, done: true}).
 // The extensions popover (Extensions; browser/extensions-popover.tsx) opens from BOTTOM's extensions button and lives
-// as the Spaces popup does. The video controls (VideoStrip; browser/video-strip.tsx) show over a page's video as the
+// as the Spaces popup does; so does the downloads popover (Downloads; browser/downloads-popover.tsx) from its button, or
+// where Chrome would have shown its download bubble. The video controls (VideoStrip; browser/video-strip.tsx) show over a page's video as the
 // store decides: entered, they report their panels (overlay.open {surface: VideoStrip, panels}), again as the video
 // moves; out, they say so. TOP takes the pointer over those panels alone while they are all it shows, never the focus.
 // The Spaces popup (Spaces; browser/spaces-menu.tsx) opens from BOTTOM's switcher (overlay.open {surface: Spaces,
@@ -66,6 +67,7 @@ import { act, createStore, current, type Command, type Menu } from './browser/mo
 import { SpacesMenu } from './browser/spaces-menu';
 import type { Rect } from './browser/popover';
 import { ExtensionsPopover } from './browser/extensions-popover';
+import { DownloadsPopover } from './browser/downloads-popover';
 import { VideoStrip, type StripVideo } from './browser/video-strip';
 import { TabMenu } from './browser/tab-menu';
 import { StatusBubble, TabPeek, Toast, Tooltip } from './browser/notices';
@@ -83,7 +85,7 @@ import type { PageToolPrefs } from './browser/model';
 
 type Phase = 'closed' | 'opening' | 'open' | 'closing';
 interface OverlayState {
-  state: Phase; peek: Phase; sheet: Phase; spaces: Phase; extensions: Phase; menu: Phase; strip: Phase; button: Phase; sidebarPeek: Phase; ask: Ask | null; command: Partial<Command>; content: Rect;
+  state: Phase; peek: Phase; sheet: Phase; spaces: Phase; extensions: Phase; downloads: Phase; menu: Phase; strip: Phase; button: Phase; sidebarPeek: Phase; ask: Ask | null; command: Partial<Command>; content: Rect;
   /** the site menu, the Boost editor (browser/boosts.tsx) */
   site: Phase; boost: Phase;
   /** the find bar (browser/find-bar.tsx) */
@@ -107,7 +109,7 @@ const store = createStore();
 // `n` counts the openings: each one is a fresh bar
 const none: Rect = { x: 0, y: 0, width: 0, height: 0 };
 const tools: PageTools = { reader: 'closed', prefs: null, shot: 'closed', page: none };
-const overlay = signal<OverlayState & { n: number }>({ state: 'closed', peek: 'closed', sheet: 'closed', spaces: 'closed', extensions: 'closed', menu: 'closed', strip: 'closed', button: 'closed', sidebarPeek: 'closed', site: 'closed', boost: 'closed', find: 'closed', ask: null, command: {}, content: none, anchor: none, glass: false, video: null, tools, n: 0 });
+const overlay = signal<OverlayState & { n: number }>({ state: 'closed', peek: 'closed', sheet: 'closed', spaces: 'closed', extensions: 'closed', downloads: 'closed', menu: 'closed', strip: 'closed', button: 'closed', sidebarPeek: 'closed', site: 'closed', boost: 'closed', find: 'closed', ask: null, command: {}, content: none, anchor: none, glass: false, video: null, tools, n: 0 });
 const follow = (next: OverlayState) => {
   const was = overlay.value;
   // a leaving sheet keeps the ask it showed, leaving controls the video they showed
@@ -125,7 +127,7 @@ function Overlay() {
   const bar = useRef<HTMLDivElement>(null);
   const sheet = useRef<HTMLDivElement>(null);
   const menu = useRef<HTMLDivElement>(null);
-  const exts = useRef<HTMLDivElement>(null);
+  const exts = useRef<HTMLDivElement>(null), dls = useRef<HTMLDivElement>(null);
   const tabMenu = useRef<HTMLDivElement>(null), root = useRef<HTMLElement>(document.body);
   // a leaving menu keeps the entries it showed
   const shownMenu = useRef<Menu | null>(null);
@@ -167,6 +169,13 @@ function Overlay() {
     ro.observe(exts.current);
     return () => ro.disconnect();
   }, [extsGlass]);
+  const dlsGlass = o.glass && o.downloads === 'open';
+  useEffect(() => {
+    if (!dlsGlass || !dls.current) return;
+    const ro = new ResizeObserver(() => present('Downloads', dls.current));
+    ro.observe(dls.current);
+    return () => ro.disconnect();
+  }, [dlsGlass]);
   // the video controls follow their video (a scroll, the time, the menu): their panels again whenever they render open
   const v = o.video;
   const stripUi = v && v.ui !== 'Dismissed' ? v.ui : null;
@@ -225,6 +234,10 @@ function Overlay() {
     {o.extensions !== 'closed' && <div class={extsGlass ? 'wb-native-glass' : ''}>
       <ExtensionsPopover anchor={o.anchor} leaving={o.extensions === 'closing'} panel={exts}
         onDone={() => o.extensions === 'closing' ? close('Extensions') : present('Extensions', exts.current)} />
+    </div>}
+    {o.downloads !== 'closed' && <div class={dlsGlass ? 'wb-native-glass' : ''} style={{ ['--tp-accent' as string]: current(store.state.value).sp.accent }}>
+      <DownloadsPopover anchor={o.anchor} leaving={o.downloads === 'closing'} panel={dls}
+        onDone={() => o.downloads === 'closing' ? close('Downloads') : present('Downloads', dls.current)} />
     </div>}
     {o.menu !== 'closed' && m && <div class={tabMenuGlass ? 'wb-native-glass' : ''}>
       <TabMenu key={JSON.stringify(m.target)} at={m.at} items={m.entries} open={m.open} root={root} panel={tabMenu} leaving={o.menu === 'closing'}

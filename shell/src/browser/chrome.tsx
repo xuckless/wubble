@@ -43,6 +43,7 @@ import { Seam, SEAM } from './seam';
 import { SPLIT, Split, paneEdges, stringLine, stringRect, type Bow, type PaneRect } from './split';
 import { edgeAt } from './bow';
 import { ExtPanel, PANEL, PANES, panelSplit, panelStops } from './ext-panel';
+import { Downloads, followDownloads } from './downloads';
 import { Extensions, follow } from './extensions';
 import { SITE, followSite, pageInfo } from './site';
 import { PipCard } from './pip-card';
@@ -221,6 +222,8 @@ export function SideBody({ store, compact, out }: { store: Store; compact: boole
       {!s.private && <SpaceSwitcher space={sp} open={spacesOpen} vertical={compact}
         onToggle={el => spacesOpen ? request('overlay.close', { surface: 'Spaces' }) : request('overlay.open', { surface: 'Spaces', anchor: box(el).rect })} />}
       <Extensions open={opened('Extensions')} />
+      <Downloads open={opened('Downloads')} />
+      <button class={`wb-ib wb-press${s.panel?.kind === 'devtools' ? ' wb-ib-on' : ''}`} aria-label="Developer tools" aria-pressed={s.panel?.kind === 'devtools'} title="Developer tools" onClick={() => request('cmd.devtools')}><Icon name="code" /></button>
       <button class="wb-ib wb-press" aria-label="Settings" {...tipOf(5)} onClick={() => act.openSettings(store.get())}><Icon name="settings" /></button>
     </div>
   </>;
@@ -382,6 +385,7 @@ export function Chrome({ store }: { store: Store }) {
     const key = JSON.stringify(report);
     if (key !== reported.current) { reported.current = key; request<string[]>('layout.content', report).then(g => { grounds.current = g ?? []; }); }
     follow();
+    followDownloads();
     followSite(side.current);
     if (moving) layer?.wake();
     return moving;
