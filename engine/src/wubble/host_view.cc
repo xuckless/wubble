@@ -79,7 +79,6 @@
 #include "content/public/common/url_constants.h"
 #include "third_party/blink/public/common/input/web_input_event.h"
 #include "third_party/blink/public/common/page/page_zoom.h"
-#include "ui/aura/env.h"
 #include "ui/aura/window.h"
 #include "ui/aura/window_targeter.h"
 #include "ui/aura/window_tree_host.h"
@@ -775,6 +774,11 @@ Result WubbleHostView::Call(std::string_view op, const base::DictValue& args) {
          // {maximize}: the maximize light's box, for Windows' Snap Layouts (MaximizeButton)
          const base::DictValue* maximize = args.FindDict("maximize");
          host.maximize_ = maximize ? ParsePane(*maximize).rect : gfx::Rect();
+         // {lights}: the traffic lights' box, where macOS's own window buttons go (frame.h PlaceLights)
+         if (views::Widget* widget = host.GetWidget()) {
+           const base::DictValue* lights = args.FindDict("lights");
+           PlaceLights(*widget, lights ? host.ConvertRectToWidget(ParsePane(*lights).rect) : gfx::Rect());
+         }
          host.Place();
          // Chrome's tab-modal dialogs sit over the page (hosted-anchors.patch): they follow it
          content::WebContents* active = host.browser_ ? host.browser_->GetTabStripModel()->GetActiveWebContents() : nullptr;
@@ -1275,8 +1279,7 @@ Result WubbleHostView::Call(std::string_view op, const base::DictValue& args) {
       {"window.drag",
        [](WubbleHostView& host, const base::DictValue&) -> Result {
          views::Widget* widget = host.GetWidget();
-         if (!widget || widget->IsFullscreen() || !aura::Env::GetInstance()->IsMouseButtonDown() ||
-             !MoveWithPointer(*widget)) {
+         if (!widget || widget->IsFullscreen() || !MoveWithPointer(*widget)) {
            return base::unexpected("the window can't be dragged now");
          }
          return base::Value();

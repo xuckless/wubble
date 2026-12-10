@@ -8,6 +8,7 @@
 #include <windows.h>
 
 #include "chrome/browser/ui/views/frame/browser_view.h"
+#include "ui/aura/env.h"
 #include "ui/base/hit_test.h"
 #include "ui/gfx/geometry/rect.h"
 #include "ui/views/widget/widget.h"
@@ -35,12 +36,15 @@ float WindowRadius(const BrowserView&, float) {
 bool MoveWithPointer(views::Widget& widget) {
   const HWND hwnd = views::HWNDForWidget(&widget);
   POINT cursor;
-  if (!hwnd || !::GetCursorPos(&cursor)) {
+  if (!hwnd || !aura::Env::GetInstance()->IsMouseButtonDown() || !::GetCursorPos(&cursor)) {
     return false;
   }
   ::ReleaseCapture();
   return ::PostMessage(hwnd, WM_SYSCOMMAND, SC_MOVE | HTCAPTION, MAKELPARAM(cursor.x, cursor.y));
 }
+
+// The shell draws its own lights (Windows' frame answers on its maximize light: InstallFrameHooks).
+void PlaceLights(views::Widget&, const gfx::Rect&) {}
 
 // Windows has no launch activation token and no startup id.
 std::optional<std::string> LaunchTokenOf(const base::CommandLine&) {
