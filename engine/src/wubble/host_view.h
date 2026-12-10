@@ -43,6 +43,7 @@
 #include "base/values.h"
 #include "chrome/browser/ui/tabs/tab_strip_model_observer.h"
 #include "third_party/skia/include/core/SkColor.h"
+#include "ui/events/event.h"
 #include "ui/events/event_rewriter.h"
 #include "ui/events/event_source.h"
 #include "ui/base/metadata/metadata_header_macros.h"
@@ -211,6 +212,14 @@ class WubbleHostView : public views::View,
   bool TopTakes(const gfx::Point& point) const;
   // Draws TOP over the open panels alone while only surfaces over panels are open and at rest (ClipTop in .cc).
   void ClipTop();
+  // The page tools for TOP (pagetools.rs): {reader, prefs, shot, page: {x, y, width, height}}: the reader's dock's
+  // and the screenshot picker's phases, the saved settings the dock writes, and the selected page's box in the window.
+  base::Value PageToolsState() const;
+  // A key while this window's link hints show: Action::HintKey, and the page never has it; false for a key they do not
+  // take.
+  bool HintKey(const ui::KeyEvent& event);
+  // Action::PageTool for `tool` (pagetools.rs Tool, as serde writes it) on this window's selected page.
+  void UseTool(std::string_view tool);
   // A TabWatch for `tab`, a tab of this window's strip.
   std::unique_ptr<TabWatch> Watch(tabs::TabInterface* tab);
   // What only Chrome knows of each tab, by the store's tab id (the tab's handle): favicon, loading, audible, history.
@@ -219,7 +228,8 @@ class WubbleHostView : public views::View,
   // views::View:
   void AddedToWidget() override;
   void RemovedFromWidget() override;
-  // Escape while a peek is open, wherever the focus is (the peek's page gets it first otherwise).
+  // Escape while a peek is open, wherever the focus is (the peek's page gets it first otherwise), and the page tools'
+  // keys (kToolKeys).
   bool AcceleratorPressed(const ui::Accelerator& accelerator) override;
   // views::ViewObserver (the BrowserView):
   void OnViewBoundsChanged(views::View* observed_view) override;

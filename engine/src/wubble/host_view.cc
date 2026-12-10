@@ -118,6 +118,7 @@
 #include "wubble/notices.h"
 #include "wubble/omnibox.h"
 #include "wubble/sites.h"
+#include "wubble/page_tools.h"
 #include "wubble/store.h"
 #include "wubble/video.h"
 #include "wubble/webui.h"
@@ -163,17 +164,32 @@ constexpr float kLittleShare = 2.f / 3;
 
 // The surfaces of TOP the shell may name (overlay.open, overlay.close): surface.rs Surface, as serde writes it. Those
 // over the page come last, from the video controls on (kOverPage: the video controls, the notices, the hidden
-// sidebar's button and peek, the Boost editor take TOP's pointer only over their panels); the others take all of it
-// (kTakeAll).
+// sidebar's button and peek, the Boost editor, the reader's dock take TOP's pointer only over their panels); the others
+// take all of it (kTakeAll).
 constexpr std::string_view kSurfaceNames[] = {
-    "CommandBar", "Peek",         "AgentSheet", "Spaces",        "Extensions",  "Menu",  "SiteMenu", "VideoStrip",
-    "TabCard",    "Tooltip",      "StatusBubble", "Toast",       "SidebarButton", "SidebarPeek", "Boost"};
-constexpr size_t kFirstOverPage = 7;
+    "CommandBar",   "Peek",  "AgentSheet",    "Spaces",      "Extensions", "Menu",      "SiteMenu",
+    "ShotPicker",   "VideoStrip", "TabCard",  "Tooltip",     "StatusBubble", "Toast",   "SidebarButton",
+    "SidebarPeek",  "Boost", "ReaderDock"};
+constexpr size_t kFirstOverPage = 8;
 static_assert(kSurfaceNames[kFirstOverPage] == "VideoStrip");
 constexpr auto kTakeAll = base::span(kSurfaceNames).first<kFirstOverPage>();
 constexpr auto kOverPage = base::span(kSurfaceNames).subspan<kFirstOverPage>();
-// The surfaces only the store closes: the sheet with its answer, the notices by their own timing (notices.rs).
-constexpr std::string_view kStoreCloses[] = {"AgentSheet", "TabCard", "Tooltip", "StatusBubble", "Toast"};
+// The surfaces only the store closes: the sheet with its answer, the notices by their own timing (notices.rs), the
+// page tools' surfaces with their tools (PageTool).
+constexpr std::string_view kStoreCloses[] = {"AgentSheet", "TabCard",    "Tooltip",   "StatusBubble",
+                                             "Toast",      "ReaderDock", "ShotPicker"};
+// The page tools' keys (wubble 0.6.6's keymap, crates/wubble-core/src/keymap.rs: Mod+Alt+R reader mode, Mod+Shift+S a
+// region's screenshot; Alt+F, link hints, is Chrome's app menu key: Command takes it), each with its tool
+// (pagetools.rs Tool, as serde writes it). A window registers them as it is made.
+struct ToolKey {
+  ui::KeyboardCode key;
+  int modifiers;
+  std::string_view tool;
+};
+constexpr ToolKey kToolKeys[] = {
+    {ui::VKEY_R, ui::EF_CONTROL_DOWN | ui::EF_ALT_DOWN, R"("Reader")"},
+    {ui::VKEY_S, ui::EF_CONTROL_DOWN | ui::EF_SHIFT_DOWN, R"({"Shot":"Region"})"},
+};
 // Those of the transient layer (surface.rs LAYERS), in the order Escape closes them: they take TOP's focus and lie over
 // the peek.
 constexpr std::string_view kTransient[] = {"CommandBar", "Spaces", "Extensions", "Menu", "SiteMenu"};
@@ -269,7 +285,8 @@ class TabWatch : public content::WebContentsObserver {
         store_(store),
         pressed_(std::move(pressed)),
         media_(std::move(media)),
-        video_(tab->GetContents(), tab_, window, store) {
+        video_(tab->GetContents(), tab_, window, store),
+        tools_(tab->GetContents(), tab_, store) {
     // Chrome's own grace period: a page between two sounds stays audible.
     if (RecentlyAudibleHelper* audible = RecentlyAudibleHelper::FromWebContents(tab->GetContents())) {
       audible_ = audible->RegisterRecentlyAudibleChangedCallback(
@@ -338,6 +355,7 @@ class TabWatch : public content::WebContentsObserver {
   base::RepeatingClosure media_;
   std::set<content::MediaPlayerId> playing_;
   PageVideo video_;
+  PageTools tools_;
   base::CallbackListSubscription audible_;
   // The favicon's bitmap (its generation; 0: none) and its data: URL.
   uint32_t favicon_generation_ = 0;
@@ -483,6 +501,11 @@ WubbleHostView::WubbleHostView(BrowserWindowInterface* browser, BrowserView* bro
   browser->GetTabStripModel()->AddObserver(this);
   fullscreen_ = ExclusiveAccessManager::From(browser)->fullscreen_controller()->RegisterOnFullscreenStateChanged(
       base::BindRepeating(&WubbleHostView::Place, base::Unretained(this)));
+  if (kind_ == Kind::kWindow) {
+    for (const ToolKey& key : kToolKeys) {
+      AddAccelerator(ui::Accelerator(key.key, key.modifiers));
+    }
+  }
 }
 
 WubbleHostView::~WubbleHostView() {
@@ -716,6 +739,8 @@ Result WubbleHostView::Call(std::string_view op, const base::DictValue& args) {
            host.card_ = parsed.empty() ? Pane() : parsed.front();
          } else if (std::ranges::find(kOverPage, surface) != kOverPage.end()) {
            host.over_panels_.insert_or_assign(std::string(surface), std::move(parsed));
+         } else if (surface == "ShotPicker") {
+           // no blur: TOP draws its backdrop, and the transient layer's panels stay its own
          } else {
            host.panels_ = std::move(parsed);
          }
@@ -747,6 +772,31 @@ Result WubbleHostView::Call(std::string_view op, const base::DictValue& args) {
       // {state, command, content, glass}: TOP reads it when it first loads (it hears `overlay` events after its first
       // request).
       {"overlay.state", [](WubbleHostView& host, const base::DictValue&) -> Result { return host.OverlayState(); }},
+      // {a: {x, y}, b: {x, y}}: the screenshot picker's drag, in TOP: into the selected page's view (its logical px),
+      // as Action::ShotPicked with the view's size (the store clamps the region to it).
+      {"shot.pick",
+       [](WubbleHostView& host, const base::DictValue& args) -> Result {
+         content::WebContents* page = host.browser_ ? host.browser_->GetTabStripModel()->GetActiveWebContents() : nullptr;
+         const views::View* view = host.ViewOf(page);
+         const base::DictValue* a = args.FindDict("a");
+         const base::DictValue* b = args.FindDict("b");
+         if (!view || !a || !b) {
+           return base::unexpected("no page to pick on");
+         }
+         const gfx::Rect bounds = view->bounds();
+         const auto point = [&bounds](const base::DictValue& at) {
+           return base::ListValue()
+               .Append(at.FindDouble("x").value_or(0) - bounds.x())
+               .Append(at.FindDouble("y").value_or(0) - bounds.y());
+         };
+         host.Report(Action("ShotPicked")
+                         .Set("window", host.window_)
+                         .Set("a", point(*a))
+                         .Set("b", point(*b))
+                         .Set("size", base::ListValue().Append(bounds.width()).Append(bounds.height()))
+                         .Set("now", NowMs()));
+         return base::Value();
+       }},
       // {action}: a shell request into the store (an Action, serde-tagged by `type`), one of kShellActions; its window
       // is this one, whatever the page says. What follows comes back as `state` events.
       {"store.dispatch",
@@ -765,6 +815,9 @@ Result WubbleHostView::Call(std::string_view op, const base::DictValue& args) {
              "DismissHover",   "Hover",         "Pointer",        "SidebarScroll", "ToastAnswered",
              // Boosts (boosting.rs)
              "BoostEdit",      "EditBoost",     "NewBoost",       "ToggleBoost",
+             // the page tools (pagetools.rs): the command bar's rows, the address bar's reader glyph, the reader's dock
+             // and the screenshot picker's buttons
+             "PageTool",       "SetPageTools",
          };
          ASSIGN_OR_RETURN(base::DictValue action, ActionOf(args, kShellActions));
          // the time is the store's clock, whatever the page says (the video controls' hold)
@@ -1315,6 +1368,11 @@ void WubbleHostView::Escape() {
                .Set("allow", false));
     return;
   }
+  // the screenshot picker over the page
+  if (Phase("ShotPicker") != "closed") {
+    UseTool(R"("CancelShot")");
+    return;
+  }
   // then the topmost surface open: a transient one (the command bar, the Spaces popup), else the peek
   const auto* open =
       std::ranges::find_if(kTransient, [this](std::string_view surface) { return Phase(surface) != "closed"; });
@@ -1424,6 +1482,9 @@ void WubbleHostView::Overlay(std::string_view surface, std::string_view step) {
       // So does the Boost editor (a click into a field focuses it).
       {"Boost", "Show", kShowTop},
       {"Boost", "Hide", kHideOver},
+      // So does the reader's dock.
+      {"ReaderDock", "Show", kShowTop},
+      {"ReaderDock", "Hide", kHideOver},
       // Show it and focus it.
       {{}, "Show",
        [](WubbleHostView& host) {
@@ -1504,7 +1565,8 @@ void WubbleHostView::StateChanged() {
   thumb_->Follow(row.value_or(-1), card ? tabs::TabInterface::MaybeGetFromContents(card) : nullptr);
   // the sheet's ask changes without a step when the next one shows; the video under the controls with each snapshot;
   // the status bubble's page with the link
-  if (Phase("AgentSheet") != "closed" || Phase("VideoStrip") != "closed" || Phase("StatusBubble") != "closed") {
+  if (Phase("AgentSheet") != "closed" || Phase("VideoStrip") != "closed" || Phase("StatusBubble") != "closed" ||
+      Phase("ReaderDock") != "closed") {
     Emit("overlay", OverlayState());
   }
 }
@@ -1558,6 +1620,7 @@ base::Value WubbleHostView::OverlayState() const {
                          .Set("site", Phase("SiteMenu"))
                          .Set("boost", Phase("Boost"))
                          .Set("video", StripVideo())
+                         .Set("tools", PageToolsState())
                          .Set("anchor", popup_anchor_.Clone())
                          .Set("ask", Ask() ? base::Value(Ask()->Clone()) : base::Value())
                          .Set("command", command_.Clone())
@@ -1613,6 +1676,23 @@ base::Value WubbleHostView::StripVideo() const {
           .Set("rates", kRates->Clone())
           // SponsorBlock's segments (boosting.rs SponsorTab::marks)
           .Set("marks", marks ? base::Value(marks->Clone()) : base::Value(base::ListValue())));
+}
+
+base::Value WubbleHostView::PageToolsState() const {
+  const base::DictValue* state = Store::Of(profile_).state().GetIfDict();
+  const base::DictValue* prefs = state ? state->FindDictByDottedPath("saved.pagetools") : nullptr;
+  content::WebContents* page = browser_ ? browser_->GetTabStripModel()->GetActiveWebContents() : nullptr;
+  const views::View* view = ViewOf(page);
+  const gfx::Rect bounds = view ? view->bounds() : gfx::Rect();
+  return base::Value(base::DictValue()
+                         .Set("reader", Phase("ReaderDock"))
+                         .Set("prefs", prefs ? base::Value(prefs->Clone()) : base::Value())
+                         .Set("shot", Phase("ShotPicker"))
+                         .Set("page", base::DictValue()
+                                          .Set("x", bounds.x())
+                                          .Set("y", bounds.y())
+                                          .Set("width", bounds.width())
+                                          .Set("height", bounds.height())));
 }
 
 bool WubbleHostView::TopTakes(const gfx::Point& point) const {
@@ -1697,7 +1777,53 @@ void WubbleHostView::Release() {
   }
 }
 
+bool WubbleHostView::HintKey(const ui::KeyEvent& event) {
+  // hints.rs HintKey, as serde writes it: a row per key the labels take; letters are Char
+  struct Key {
+    ui::KeyboardCode code;
+    std::string_view key;
+  };
+  static constexpr Key kKeys[] = {{ui::VKEY_ESCAPE, R"("Escape")"}, {ui::VKEY_BACK, R"("Backspace")"}};
+  const base::DictValue* state = Store::Of(profile_).state().GetIfDict();
+  const base::Value* mode =
+      state ? state->FindByDottedPath(base::StrCat({"session.pagetools.hints.", base::NumberToString(window_), ".hints"}))
+            : nullptr;
+  // while the labels are out (Hints::Off is the word) and the page has the keys; a chord stays the keymap's
+  const int chords = ui::EF_CONTROL_DOWN | ui::EF_ALT_DOWN | ui::EF_COMMAND_DOWN;
+  if (!mode || mode->is_string() || event.type() != ui::EventType::kKeyPressed || (event.flags() & chords) ||
+      Phase() != "closed") {
+    return false;
+  }
+  const ui::KeyboardCode code = event.key_code();
+  const auto* row = std::ranges::find(kKeys, code, &Key::code);
+  base::Value key;
+  if (row != std::end(kKeys)) {
+    key = base::JSONReader::Read(row->key, base::JSON_PARSE_RFC).value_or(base::Value());
+  } else if (code >= ui::VKEY_A && code <= ui::VKEY_Z) {
+    key = base::Value(base::DictValue().Set("Char", std::string(1, static_cast<char>('a' + (code - ui::VKEY_A)))));
+  } else {
+    return false;
+  }
+  Report(Action("HintKey")
+             .Set("window", window_)
+             .Set("key", std::move(key))
+             .Set("shift", event.IsShiftDown())
+             .Set("now", NowMs()));
+  return true;
+}
+
+void WubbleHostView::UseTool(std::string_view tool) {
+  Report(Action("PageTool")
+             .Set("window", window_)
+             .Set("tool", base::JSONReader::Read(tool, base::JSON_PARSE_RFC).value_or(base::Value()))
+             .Set("now", NowMs()));
+}
+
 ui::EventDispatchDetails WubbleHostView::RewriteEvent(const ui::Event& event, const Continuation continuation) {
+  // the link hints' letters, before the page has them
+  if (!held_ && event.IsKeyEvent() && HintKey(*event.AsKeyEvent())) {
+    return DiscardEvent(continuation);
+  }
   if (!held_ || !event.IsKeyEvent()) {
     return SendEvent(continuation, &event);
   }
@@ -1706,6 +1832,13 @@ ui::EventDispatchDetails WubbleHostView::RewriteEvent(const ui::Event& event, co
 }
 
 bool WubbleHostView::AcceleratorPressed(const ui::Accelerator& accelerator) {
+  const auto* key = std::ranges::find_if(kToolKeys, [&accelerator](const ToolKey& entry) {
+    return entry.key == accelerator.key_code() && entry.modifiers == accelerator.modifiers();
+  });
+  if (key != std::end(kToolKeys)) {
+    UseTool(key->tool);
+    return true;
+  }
   Escape();
   return true;
 }
@@ -1722,6 +1855,8 @@ bool WubbleHostView::Command(int id) {
     bool fullscreen;
     std::string_view bar;
     std::string_view shortcut;
+    // a page tool (pagetools.rs Tool, as serde writes it)
+    std::string_view tool;
   };
   static constexpr Taken kTaken[] = {
       {IDC_NEW_TAB, false, "new"},
@@ -1744,12 +1879,18 @@ bool WubbleHostView::Command(int id) {
       {IDC_SELECT_LAST_TAB, true, {}, R"("Last")"},
       // the design's Ctrl+S cycles the sidebar (hidden, or back extended): Chrome's Save page gives way
       {IDC_SAVE_PAGE, false, {}, R"("Sidebar")"},
+      // Alt+F (and Alt+E): link hints, 0.6.6's key; a hosted window shows no app menu
+      {IDC_SHOW_APP_MENU, false, {}, {}, R"("Hints")"},
   };
   const auto* row = std::ranges::find(kTaken, id, &Taken::command);
   const bool fullscreen = GetWidget() && GetWidget()->IsFullscreen();
   // A little window has no sidebar or command bar: Chrome runs its commands.
   if (row == std::end(kTaken) || !browser_ || kind_ == Kind::kLittle || (fullscreen && !row->fullscreen)) {
     return false;
+  }
+  if (!row->tool.empty()) {
+    UseTool(row->tool);
+    return true;
   }
   if (!row->shortcut.empty()) {
     Report(Action("Shortcut").Set("window", window_).Set("shortcut", base::JSONReader::Read(row->shortcut, base::JSON_PARSE_RFC).value()));

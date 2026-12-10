@@ -51,6 +51,7 @@
 #include "wubble/import.h"
 #include "wubble/sites.h"
 #include "wubble/sponsor.h"
+#include "wubble/page_tools.h"
 #include "wubble/video.h"
 
 namespace wubble {
@@ -482,10 +483,90 @@ const Store::EffectRow Store::kEffects[] = {
          ui::ScopedClipboardWriter(ui::ClipboardBuffer::kCopyPaste).WriteText(base::UTF8ToUTF16(*text));
        }
      }},
+    // The page tools (//wubble/page_tools.h): {tab, call} scripts in the tab's page, {tab, ...} on it, {window, tab, ...}
+    // the window's screenshot of it, {tabs} their themes.
+    {"ReaderScript",
+     [](Store& store, const base::DictValue& effect) {
+       tabs::TabInterface* tab = TabOf(store.profile_, effect);
+       if (const base::Value* call = effect.Find("call"); tab && call) {
+         PageTools::Script("ReaderScript", tab->GetContents(), tab->GetHandle().raw_value(), *call);
+       }
+     }},
+    {"HintScript",
+     [](Store& store, const base::DictValue& effect) {
+       tabs::TabInterface* tab = TabOf(store.profile_, effect);
+       if (const base::Value* call = effect.Find("call"); tab && call) {
+         PageTools::Script("HintScript", tab->GetContents(), tab->GetHandle().raw_value(), *call);
+       }
+     }},
+    {"Reload",
+     [](Store& store, const base::DictValue& effect) {
+       if (tabs::TabInterface* tab = TabOf(store.profile_, effect)) {
+         tab->GetContents()->GetController().Reload(content::ReloadType::NORMAL, /*check_for_repost=*/true);
+       }
+     }},
+    {"HintClick",
+     [](Store& store, const base::DictValue& effect) {
+       if (tabs::TabInterface* tab = TabOf(store.profile_, effect)) {
+         PageTools::Click(tab->GetContents(), effect.FindDouble("x").value_or(0), effect.FindDouble("y").value_or(0));
+       }
+     }},
+    {"OpenLink",
+     [](Store& store, const base::DictValue& effect) {
+       tabs::TabInterface* tab = TabOf(store.profile_, effect);
+       if (const std::string* url = effect.FindString("url"); tab && url) {
+         PageTools::OpenLink(tab->GetContents(), *url);
+       }
+     }},
+    // A tab gone meanwhile: the store hears the capture failed, so the window's screenshot is free again.
+    {"Capture",
+     [](Store& store, const base::DictValue& effect) {
+       tabs::TabInterface* tab = TabOf(store.profile_, effect);
+       const std::optional<int> window = effect.FindInt("window");
+       const base::Value* capture = effect.Find("capture");
+       if (tab && window && capture) {
+         PageTools::Capture(tab->GetContents(), *window, tab->GetHandle().raw_value(), *capture);
+       } else if (window && effect.FindInt("tab")) {
+         store.Dispatch(Action("Shot")
+                            .Set("window", *window)
+                            .Set("tab", *effect.FindInt("tab"))
+                            .Set("event", "SendFailed")
+                            .Set("now", NowMs()));
+       }
+     }},
+    // The image is the window's: saved even when its page went meanwhile (named without a title then).
+    {"SaveShot",
+     [](Store& store, const base::DictValue& effect) {
+       tabs::TabInterface* tab = TabOf(store.profile_, effect);
+       const std::optional<int> window = effect.FindInt("window");
+       const std::optional<int> id = effect.FindInt("tab");
+       const std::string* output = effect.FindString("output");
+       if (window && id && output) {
+         PageTools::Save(store.profile_, tab ? tab->GetContents()->GetTitle() : std::u16string(), *window, *id, *output);
+       }
+     }},
+    {"PageTheme",
+     [](Store& store, const base::DictValue& effect) {
+       const base::ListValue* tabs = effect.FindList("tabs");
+       if (!tabs) {
+         return;
+       }
+       for (const base::Value& id : *tabs) {
+         tabs::TabInterface* tab = id.is_int() ? Ours(store.profile_, tabs::TabHandle(id.GetInt()).Get()) : nullptr;
+         if (tab) {
+           PageTools::Retheme(tab->GetContents());
+         }
+       }
+     }},
     {"Persist", [](Store& store, const base::DictValue&) { store.writer_.ScheduleWrite(&store); }},
     // {source, report}: the import waiting for its Action::Import hears what the store added.
     {"Imported", [](Store& store, const base::DictValue& effect) { ProfileImport::Of(store.profile_).Imported(effect); }},
 };
+
+// static
+Store* Store::Find(Profile* profile) {
+  return static_cast<Store*>(profile->GetUserData(kStoreKey));
+}
 
 // static
 Store& Store::Of(Profile* profile) {

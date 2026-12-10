@@ -98,6 +98,8 @@ class Store : public base::SupportsUserData::Data,
  public:
   // The profile's store, made with its first hosted window; its file is read before the first action runs.
   static Store& Of(Profile* profile);
+  // The profile's store if it was made (Of makes it).
+  static Store* Find(Profile* profile);
 
   explicit Store(Profile* profile);
   Store(const Store&) = delete;
@@ -120,6 +122,8 @@ class Store : public base::SupportsUserData::Data,
   base::CallbackListSubscription Subscribe(base::RepeatingClosure changed) {
     return listeners_.Add(std::move(changed));
   }
+  // The theme the page at `url` is shown as (pagetools.rs theme_of): auto, dark or light.
+  std::string PageTheme(std::string_view url) const { return std::string(core_->page_theme(Bytes(url))); }
   // The request of the Effect::OpenTab running now: the tab Chrome inserts meanwhile is its answer.
   std::optional<double> opening() const { return opening_; }
 

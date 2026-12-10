@@ -45,6 +45,7 @@
 #include "wubble/busy.h"
 #include "wubble/hooks.h"
 #include "wubble/host_view.h"
+#include "wubble/page_tools.h"
 #include "wubble/pages.h"
 #include "wubble/store.h"
 #include "wubble/webui.h"
@@ -228,6 +229,8 @@ void Start() {
   agents::Start();
   StartNotices();
   busy::Start();
+  // the click guard and the pages' themes (page_hooks.h)
+  PageTools::Hook();
   RegisterWebUI(command_line.GetSwitchValuePath(kShellDirSwitch));
   static base::NoDestructor<HostRegistry> registry;
 }

@@ -33,6 +33,7 @@ rust_static_library("wubble_core") {
     "core/src/media/youtube.rs",
     "core/src/notices.rs",
     "core/src/pagetheme.rs",
+    "core/src/pagetools.rs",
     "core/src/reader.rs",
     "core/src/reduce.rs",
     "core/src/reduce/tabs.rs",
@@ -91,6 +92,30 @@ action("shell_assets") {
          ] + _shell
 }
 
+# The scripts the page tools run in pages (page_script.h): scripts/ here, Mozilla's Readability in scripts/reader/
+# (Apache-2.0, unmodified).
+_page_scripts = [
+  "click.js",
+  "hints.js",
+  "reader.js",
+  "reader/Readability-readerable.js",
+  "reader/Readability.js",
+]
+
+action("page_scripts") {
+  script = "embed.py"
+  sources = []
+  foreach(file, _page_scripts) {
+    sources += [ "scripts/$file" ]
+  }
+  outputs = [ "$target_gen_dir/page_scripts.h" ]
+  args = [
+           "--name=Script",
+           rebase_path(outputs[0], root_build_dir),
+           rebase_path("scripts", root_build_dir),
+         ] + _page_scripts
+}
+
 source_set("wubble") {
   sources = [
     "agents.cc",
@@ -112,6 +137,11 @@ source_set("wubble") {
     "notices.h",
     "omnibox.cc",
     "omnibox.h",
+    "page_hooks.h",
+    "page_script.cc",
+    "page_script.h",
+    "page_tools.cc",
+    "page_tools.h",
     "pages.cc",
     "pages.h",
     "sites.cc",
@@ -129,10 +159,13 @@ source_set("wubble") {
     "wubble.h",
   ]
   sources += get_target_outputs(":shell_assets")
+  sources += get_target_outputs(":page_scripts")
   deps = [
     ":bridge",
+    ":page_scripts",
     ":shell_assets",
     "//base",
+    "//base:i18n",
     "//cc/paint",
     "//chrome/app:command_ids",
     "//chrome/browser",
@@ -193,6 +226,7 @@ source_set("wubble") {
     "//ui/events",
     "//ui/gfx",
     "//ui/gfx:color_utils",
+    "//ui/gfx/codec",
     "//ui/platform_window",
     "//ui/platform_window/wm",
     "//ui/shell_dialogs",
