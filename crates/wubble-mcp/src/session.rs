@@ -479,36 +479,39 @@ mod tests {
             }
         };
         use Layout::*;
-        let all: &[(&str, &str)] = &[
+        type Vars = &'static [(&'static str, &'static str)];
+        let all: Vars = &[
             ("WUBBLE_CONFIG_HOME", "/w"),
             ("XDG_CONFIG_HOME", "/x"),
             ("HOME", "/h"),
             ("LOCALAPPDATA", "C:/L"),
         ];
-        let xdg: &[(&str, &str)] = &[
+        let xdg: Vars = &[
             ("WUBBLE_CONFIG_HOME", ""),
             ("XDG_CONFIG_HOME", "/x"),
             ("HOME", "/h"),
         ];
-        let home: &[(&str, &str)] = &[("HOME", "/h")];
-        // (name, layout, profile, environment, socket)
-        let cases: &[(&str, Layout, Option<&str>, &[(&str, &str)], Option<&str>)] = &[
-            ("a profile given", Linux, Some("/p"), &[], Some("/p/mcp.sock")),
-            ("a profile given, Mac", Mac, Some("/p"), all, Some("/p/mcp.sock")),
-            ("Wubble's own", Linux, None, all, Some("/w/wubble/mcp.sock")),
-            ("XDG's", Linux, None, xdg, Some("/x/wubble/mcp.sock")),
-            ("under HOME", Linux, None, home, Some("/h/.config/wubble/mcp.sock")),
-            ("nothing set", Linux, None, &[], None),
-            ("Mac", Mac, None, all, Some("/h/Library/Application Support/Wubble/mcp.sock")),
-            ("Mac, no HOME", Mac, None, &[("LOCALAPPDATA", "C:/L")], None),
-            ("Windows", Windows, None, all, Some("C:/L/Wubble/User Data/mcp.sock")),
-            ("Windows, no LOCALAPPDATA", Windows, None, home, None),
+        let home: Vars = &[("HOME", "/h")];
+        let local: Vars = &[("LOCALAPPDATA", "C:/L")];
+        let mac = "/h/Library/Application Support/Wubble/mcp.sock";
+        // (layout, profile, environment, socket)
+        let cases: &[(Layout, Option<&str>, Vars, Option<&str>)] = &[
+            (Linux, Some("/p"), &[], Some("/p/mcp.sock")),
+            (Mac, Some("/p"), all, Some("/p/mcp.sock")),
+            (Linux, None, all, Some("/w/wubble/mcp.sock")),
+            (Linux, None, xdg, Some("/x/wubble/mcp.sock")),
+            (Linux, None, home, Some("/h/.config/wubble/mcp.sock")),
+            (Linux, None, &[], None),
+            (Mac, None, all, Some(mac)),
+            (Mac, None, local, None),
+            (Windows, None, all, Some("C:/L/Wubble/User Data/mcp.sock")),
+            (Windows, None, home, None),
         ];
-        for (name, layout, profile, vars, want) in cases {
+        for (layout, profile, vars, want) in cases {
             assert_eq!(
                 socket_path_on(*layout, profile.map(Path::new), env(vars)),
                 want.map(PathBuf::from),
-                "{name}"
+                "{layout:?} {profile:?} {vars:?}"
             );
         }
     }
