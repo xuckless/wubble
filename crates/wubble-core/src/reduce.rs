@@ -243,6 +243,11 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
             if state.session.tabs.contains_key(&tab) {
                 return None;
             }
+            // The load's first tick archives before Chrome restores the tabs: the archive keeps the row.
+            if state.saved.archived.iter().any(|a| a.row == row) {
+                fx.push(Effect::CloseTab { tab });
+                return None;
+            }
             let free = state.saved.locate(Node::Row(row)).is_some()
                 && state.session.tab_of(Holder::Row(row)).is_none();
             let row = match free {

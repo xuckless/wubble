@@ -72,6 +72,16 @@ fn a_row_unvisited_for_the_setting_closes_into_the_archive() {
         "the archive is not the undo list"
     );
     assert_eq!(tabs_of(&s, S1), [Node::Row(a), Node::Row(c)]);
+    // archived at load, before Chrome restored its tab: the tab closes, no row comes back
+    let restored = A::TabRestored {
+        tab: TabId(77),
+        window: W,
+        row: b,
+        page: page("https://b.test/"),
+        container: ContainerId::default(),
+    };
+    assert_eq!(reduce(&mut s, restored), [E::CloseTab { tab: TabId(77) }]);
+    assert_eq!(tabs_of(&s, S1), [Node::Row(a), Node::Row(c)]);
     // newest first; the pinned row never goes
     reduce(
         &mut s,
