@@ -50,6 +50,7 @@
 #include "wubble/hooks.h"
 #include "wubble/host_view.h"
 #include "wubble/import.h"
+#include "wubble/motion.h"
 #include "wubble/sites.h"
 #include "wubble/sponsor.h"
 #include "wubble/page_tools.h"
@@ -686,6 +687,7 @@ void Store::Run() {
   publish();
   phase_ = Phase::kIdle;
   if (changed) {
+    motion::g_calm = state_.is_dict() && state_.GetDict().FindBoolByDottedPath("saved.appearance.calm").value_or(false);
     for (WubbleHostView* host : WubbleHostView::ForProfile(profile_)) {
       host->StateChanged();
     }
