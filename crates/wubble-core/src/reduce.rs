@@ -36,6 +36,7 @@ use crate::state::{
     default_space,
 };
 use crate::surface::{LAYERS, Phase, Surface, SurfaceEvent, transition};
+use crate::tabmenu::Run;
 use crate::video::{
     self, Fold, Over, Slot, StripMenu, Ui, VideoCmd, VideoEffect, VideoInput, VideoState,
 };
@@ -491,6 +492,7 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
             state.session.notices.remove(&window);
             state.session.autoscroll.remove(&window);
             state.session.swipes.remove(&window);
+            state.session.menus.remove(&window);
             let tabs = &state.session.tabs;
             state.session.videos.retain(|t, _| tabs.contains_key(t));
             if state.session.peek.is_some_and(|p| p.window == window) {
@@ -683,6 +685,26 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
                         _ => SidebarMode::Hidden,
                     };
                     return Some(());
+                }
+                Shortcut::NewSpace => {
+                    let n = state.saved.spaces.len();
+                    let look = default_space(n, SpaceId::default());
+                    let create = Action::CreateSpace {
+                        window,
+                        name: format!("Space {}", n + 1),
+                        icon: look.icon,
+                        theme: look.theme,
+                        container: ContainerId::default(),
+                    };
+                    return apply(state, create, fx);
+                }
+                Shortcut::NewFolder => {
+                    let create = Action::CreateFolder {
+                        to: Place::Pinned(space),
+                        index: usize::MAX,
+                        name: tabs::NEW_FOLDER.into(),
+                    };
+                    return apply(state, create, fx);
                 }
             };
             let row = *rows.get(index?)?;
@@ -1007,11 +1029,32 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
         Action::SitesMuted { sites } => tabs::sites_muted(state, sites, fx)?,
         Action::OpenMenu { window, target, at } => tabs::open_menu(state, window, target, at, fx)?,
         Action::MenuPick { window, index } => {
-            let menu = state.session.menus.get(&window)?;
-            let run = menu.entries.get(index)?.run.clone();
+            let entry = state.session.menus.get(&window)?.entries.get(index)?;
+            if !entry.choosable() {
+                return None;
+            }
+            let run = entry.run.clone();
+            let item = match run {
+                Run::Chrome(item) => Some(item),
+                _ => None,
+            };
+            tabs::drop_menu(state, window, item, fx);
             step(state, window, Surface::Menu, SurfaceEvent::Close, fx);
             tabs::run_menu(state, window, run, fx)?;
         }
+        Action::MenuSub { window, open } => {
+            let menu = state.session.menus.get_mut(&window)?;
+            if !menu.opens(&open) {
+                return None;
+            }
+            menu.open = open;
+        }
+        Action::ChromeMenu {
+            window,
+            menu,
+            at,
+            entries,
+        } => tabs::chrome_menu(state, window, menu, at, entries, fx),
         // ----- page tools: their machines are pagetools.rs'
         Action::PageTool { window, tool, now } => {
             crate::pagetools::use_tool(state, window, tool, now, fx)?
@@ -1903,13 +1946,16 @@ pub(crate) fn step(
     });
     if event == SurfaceEvent::Open && surface.layer().exclusive() {
         let layer = surface.layer();
-        for (other, _) in LAYERS.iter().filter(|(s, l)| *s != surface && *l == layer) {
+        for (other, _) in LAYERS
+            .iter()
+            .filter(|(s, l)| *s != surface && layer.closes(*l))
+        {
             step(state, window, *other, SurfaceEvent::Close, fx);
         }
     }
-    // a menu's entries go with it
+    // a menu's entries go with it (Chrome's is answered: nothing chosen)
     if surface == Surface::Menu && to == Phase::Closed {
-        state.session.menus.remove(&window);
+        tabs::drop_menu(state, window, None, fx);
     }
     let here = state.session.peek.is_some_and(|p| p.window == window);
     if surface == Surface::Peek && to == Phase::Closed && here {

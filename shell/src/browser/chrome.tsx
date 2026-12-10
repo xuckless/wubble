@@ -154,6 +154,14 @@ const RADIUS = radius.lg;
 
 const openCommand = (mode: Command['mode']) => (from: { x: number; y: number }) => request('overlay.open', { command: { mode, from } });
 
+/** A right-click on the sidebar's glass, not on anything in it (a row or folder opens its own menu, a field Chrome's
+ *  field menu): the sidebar's menu, as 0.6.6 had it (New Tab, New Space, New Folder). */
+export const sideMenu = (e: MouseEvent) => {
+  if (e.defaultPrevented || (e.target as Element).closest('button, input, textarea, a, [contenteditable]')) return;
+  e.preventDefault();
+  act.ownMenu('sidebar', { x: e.clientX, y: e.clientY });
+};
+
 /** The sidebar's sections, each riding the bowed string ([data-ride]): in BOTTOM's sidebar, and in TOP's peek of a
  *  hidden one (sidebar-float.tsx). */
 export function SideBody({ store, compact }: { store: Store; compact: boolean }) {
@@ -171,7 +179,8 @@ export function SideBody({ store, compact }: { store: Store; compact: boolean })
         <button class="wb-ib wb-press" aria-label={hidden ? 'Show sidebar' : 'Hide sidebar'} {...tipOf(0)} onClick={() => act.sidebar(hidden ? 'extended' : 'hidden')}><Icon name="sidebar" /></button>
         <button class="wb-ib wb-press" aria-label="Back" {...tipOf(1)} disabled={!tab?.back} onClick={act.back}><Icon name="back" /></button>
         <button class="wb-ib wb-press" aria-label="Forward" {...tipOf(2)} disabled={!tab?.forward} onClick={act.forward}><Icon name="forward" /></button>
-        <button class="wb-ib wb-press" aria-label="Reload" {...tipOf(3)} onClick={act.reload}><Icon name="reload" /></button>
+        <button class="wb-ib wb-press" aria-label="Reload" {...tipOf(3)} onClick={act.reload}
+          onContextMenu={e => { e.preventDefault(); act.ownMenu('reload', { x: e.clientX, y: e.clientY }); }}><Icon name="reload" /></button>
       </div>}
     </div>
     {compact
@@ -386,7 +395,7 @@ export function Chrome({ store }: { store: Store }) {
     <div class="wb-frame-drag" data-drag="" aria-hidden="true" />
     <aside ref={side} class={`wb-side ${compact ? 'wb-side-rail' : ''}`} aria-label="Sidebar" inert={hidden}
       // a sideways two-finger scroll switches the Space (the store's touch::SpaceSwipe)
-      onWheel={e => { if (e.deltaX) swipe.add(e.deltaX, e.deltaY); }}>
+      onWheel={e => { if (e.deltaX) swipe.add(e.deltaX, e.deltaY); }} onContextMenu={sideMenu}>
       <SideBody store={store} compact={compact} />
     </aside>
 

@@ -12,11 +12,11 @@ use crate::sitesound::{self, MuteEvent, Toggle};
 use crate::sleep::SleepPolicy;
 use crate::state::{Folder, Holder, ItemId, NEW_TAB, Node, Page, Place, State, TabId, WindowId};
 use crate::surface::{Surface, SurfaceEvent};
-use crate::tabmenu::{self, Menu, Point, Run, Target};
+use crate::tabmenu::{self, Entry, Menu, Point, Run, Target};
 use crate::tidy;
 
 /// The name of a folder the menu's "New Folder with Tab" makes (the design's `newFolder`).
-const NEW_FOLDER: &str = "New folder";
+pub(super) const NEW_FOLDER: &str = "New folder";
 
 /// A tab was hidden at `wall` (unix ms; 0: unknown): its unpinned row's last visit.
 pub(super) fn visited(state: &mut State, holder: Holder, now: u64, wall: u64) {
@@ -246,6 +246,8 @@ pub(super) fn open_menu(
 ) -> Option<()> {
     let shown = *state.session.windows.get(&window)?;
     let entries = match target {
+        // the host opens Chrome's, with its entries (chrome_menu)
+        Target::Chrome(_) => return None,
         Target::Folder(f) => {
             let d = state.saved.folders.get(&f)?;
             let (collapsed, empty) = (d.collapsed, d.children.is_empty());
@@ -303,16 +305,67 @@ pub(super) fn open_menu(
             })
         }
     };
-    state.session.menus.insert(
-        window,
-        Menu {
-            target,
-            at,
-            entries,
-        },
-    );
-    step(state, window, Surface::Menu, SurfaceEvent::Open, fx);
+    show_menu(state, window, target, at, entries, fx);
     Some(())
+}
+
+/// Chrome's context menu `menu` in `window`, as the host gives its entries: shown as the tab
+/// menu is; answered at once when there is nothing to show (no such window, no entries).
+pub(super) fn chrome_menu(
+    state: &mut State,
+    window: WindowId,
+    menu: u64,
+    at: Point,
+    entries: Vec<Entry>,
+    fx: &mut Vec<Effect>,
+) {
+    if entries.is_empty() || !state.session.windows.contains_key(&window) {
+        fx.push(Effect::ChromeMenuDone {
+            window,
+            menu,
+            item: None,
+        });
+        return;
+    }
+    show_menu(state, window, Target::Chrome(menu), at, entries, fx);
+}
+
+/// `window`'s menu is this one now; one it shows already is answered, as closed.
+fn show_menu(
+    state: &mut State,
+    window: WindowId,
+    target: Target,
+    at: Point,
+    entries: Vec<Entry>,
+    fx: &mut Vec<Effect>,
+) {
+    drop_menu(state, window, None, fx);
+    let open = vec![];
+    let menu = Menu {
+        target,
+        at,
+        entries,
+        open,
+    };
+    state.session.menus.insert(window, menu);
+    step(state, window, Surface::Menu, SurfaceEvent::Open, fx);
+}
+
+/// Takes `window`'s menu away (the shell keeps drawing a leaving one); Chrome's hears what was
+/// chosen of it (`item`; none when it closed), so each is answered exactly once.
+pub(super) fn drop_menu(
+    state: &mut State,
+    window: WindowId,
+    item: Option<u32>,
+    fx: &mut Vec<Effect>,
+) {
+    if let Some(Menu {
+        target: Target::Chrome(menu),
+        ..
+    }) = state.session.menus.remove(&window)
+    {
+        fx.push(Effect::ChromeMenuDone { window, menu, item });
+    }
 }
 
 /// What a menu entry does, in `window`: the store's own actions where it has them.
@@ -430,7 +483,9 @@ pub(super) fn run_menu(
             state.saved.list_mut(&place)?.splice(at..=at, children);
         }
         Run::CloseFolder(folder) => apply(state, Action::DeleteFolder { folder }, fx)?,
-        Run::Separator => return None,
+        // its answer went with the menu (drop_menu)
+        Run::Chrome(_) => {}
+        Run::Sub | Run::Separator => return None,
     }
     Some(())
 }

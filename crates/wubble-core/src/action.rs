@@ -26,7 +26,7 @@ use crate::state::{
     SpaceId, TabId, Theme, WindowId,
 };
 use crate::surface::{Step, Surface, SurfaceEvent};
-use crate::tabmenu::{Point, Target};
+use crate::tabmenu::{Entry, Point, Target};
 use crate::touch::InputEvent;
 use crate::video::{Over, PageCmd, VideoCmd};
 
@@ -72,6 +72,11 @@ pub enum Shortcut {
     /// Hide the sidebar, or bring a hidden one back extended (the design's Ctrl+S; Chrome's Save
     /// page gives way).
     Sidebar,
+    /// A Space after the last, in the design's look next in turn (`state::default_space`), named
+    /// for its place; the window shows it (the sidebar's menu, the command bar, the Spaces menu).
+    NewSpace,
+    /// A folder at the end of the window's Space's pinned rows.
+    NewFolder,
 }
 
 /// Where Chrome shows a new tab.
@@ -448,6 +453,21 @@ pub enum Action {
     MenuPick {
         window: WindowId,
         index: usize,
+    },
+    /// The submenus `open` show in `window`'s menu (`Menu::open`: the pointer or the keys on a
+    /// submenu's row, or off it); a chain that is not the menu's changes nothing.
+    MenuSub {
+        window: WindowId,
+        open: Vec<usize>,
+    },
+    /// From the host: Chrome's context menu `menu` (the host's number for it: a page's, or a
+    /// field's in wubble's own UI) at `at` in `window`, as these entries (`Run::Chrome`). It is
+    /// answered once, `Effect::ChromeMenuDone`.
+    ChromeMenu {
+        window: WindowId,
+        menu: u64,
+        at: Point,
+        entries: Vec<Entry>,
     },
 
     // ----- notices and touch input (notices.rs)
@@ -889,6 +909,13 @@ pub enum Effect {
     /// Put `text` on the clipboard.
     Clipboard {
         text: String,
+    },
+    /// Chrome's context menu `menu` of `window` (`Action::ChromeMenu`) is done: run its `item`,
+    /// or none (it closed, or another menu took its place). Once per menu.
+    ChromeMenuDone {
+        window: WindowId,
+        menu: u64,
+        item: Option<u32>,
     },
     /// Every document starts with these scripts (`boost::page_scripts`, after the page kit): sent when the Boosts
     /// change, and with the first action of a store that has some.

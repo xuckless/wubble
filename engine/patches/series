@@ -46,3 +46,5 @@ error-pages.patch
 sad-tab.patch
 error-pages-motion.patch
 page-media.patch
+context-menu.patch
+find-field.patch

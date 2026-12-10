@@ -62,6 +62,7 @@
 #include "wubble/updates.h"
 #include "wubble/page_tools.h"
 #include "wubble/media.h"
+#include "wubble/menus.h"
 #include "wubble/video.h"
 
 namespace wubble {
@@ -617,6 +618,8 @@ const Store::EffectRow Store::kEffects[] = {
          browse::ExpireHistory(store.profile_, *days);
        }
      }},
+    // {window, menu, item}: Chrome's menu answered (//wubble/menus.h).
+    {"ChromeMenuDone", [](Store&, const base::DictValue& effect) { ChromeMenuDone(effect); }},
     // {source, report}: the import waiting for its Action::Import hears what the store added.
     {"Imported", [](Store& store, const base::DictValue& effect) { ProfileImport::Of(store.profile_).Imported(effect); }},
     // {url}: the update manifest, while Settings' switch is on; it answers with UpdateManifest (//wubble/updates.h).

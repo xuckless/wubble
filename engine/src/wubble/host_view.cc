@@ -84,6 +84,7 @@
 #include "ui/base/base_window.h"
 #include "ui/base/hit_test.h"
 #include "ui/base/metadata/metadata_impl_macros.h"
+#include "ui/base/models/menu_model.h"
 #include "ui/base/page_transition_types.h"
 #include "ui/base/webui/web_ui_util.h"
 #include "ui/base/window_open_disposition.h"
@@ -96,6 +97,8 @@
 #include "ui/display/screen.h"
 #include "ui/events/event.h"
 #include "ui/events/keycodes/keyboard_codes.h"
+#include "ui/gfx/geometry/point_conversions.h"
+#include "ui/gfx/geometry/point_f.h"
 #include "ui/gfx/geometry/rect_conversions.h"
 #include "ui/gfx/geometry/rect_f.h"
 #include "ui/gfx/geometry/size_conversions.h"
@@ -120,6 +123,7 @@
 #include "wubble/agents.h"
 #include "wubble/autoscroll.h"
 #include "wubble/extensions.h"
+#include "wubble/menus.h"
 #include "wubble/notices.h"
 #include "wubble/omnibox.h"
 #include "wubble/sites.h"
@@ -210,7 +214,8 @@ constexpr ToolKey kToolKeys[] = {
 };
 // Those of the transient layer (surface.rs LAYERS), in the order Escape closes them: they take TOP's focus and lie over
 // the peek.
-constexpr std::string_view kTransient[] = {"CommandBar", "Spaces", "Extensions", "Menu", "SiteMenu"};
+// A context menu (Menu) first: it opens over the others (Escape closes the topmost first).
+constexpr std::string_view kTransient[] = {"Menu", "CommandBar", "Spaces", "Extensions", "SiteMenu"};
 // How long keys wait for a command bar's field (WubbleHostView::Hold) before they go where the focus is: longer than
 // TOP's first load, which a bar's field reports within (overlay.focused).
 constexpr base::TimeDelta kHoldLimit = base::Seconds(2);
@@ -257,6 +262,11 @@ Pane ParsePane(const base::DictValue& value) {
           .blur = std::max(number(&value, "blur"), 0.f),
           .left = ParseEdge(value.FindDict("left")),
           .right = ParseEdge(value.FindDict("right"))};
+}
+
+// {x, y}: a point in the window (the shell's CSS px, the host's DIPs).
+gfx::Point ParsePoint(const base::DictValue& value) {
+  return gfx::ToRoundedPoint(gfx::PointF(value.FindDouble("x").value_or(0), value.FindDouble("y").value_or(0)));
 }
 
 using Result = base::expected<base::Value, std::string>;
@@ -776,6 +786,9 @@ Result WubbleHostView::Call(std::string_view op, const base::DictValue& args) {
            host.card_ = parsed.empty() ? Pane() : parsed.front();
          } else if (std::ranges::find(kOverPage, surface) != kOverPage.end()) {
            host.over_panels_.insert_or_assign(std::string(surface), std::move(parsed));
+         } else if (surface == "Menu") {
+           // a context menu opens over the command bar, which keeps its own panels
+           host.menu_panels_ = std::move(parsed);
          } else if (surface == "ShotPicker") {
            // no blur: TOP draws its backdrop, and the transient layer's panels stay its own
          } else {
@@ -848,6 +861,8 @@ Result WubbleHostView::Call(std::string_view op, const base::DictValue& args) {
              "ToggleFolder",   "Unsplit",       "VideoCommand",   "VideoPointer",
              // the tab list's tools (//wubble/sites.h has tidy's own op, tabs.tidy)
              "CloseDuplicates", "MenuPick",     "OpenMenu",       "RenameFolder",  "ToggleMute",   "ToggleMuteSite",
+             // a context menu's submenus (tabmenu.rs Menu::open); a new Space or folder (action.rs Shortcut)
+             "MenuSub",        "Shortcut",
              // the notices and touch input (notices.rs): where the pointer is, a toast's answer
              "DismissHover",   "Hover",         "Pointer",        "SidebarScroll", "ToastAnswered",
              // Boosts (boosting.rs)
@@ -973,6 +988,16 @@ Result WubbleHostView::Call(std::string_view op, const base::DictValue& args) {
          host.anchor_->SetBoundsRect(ParsePane(args).rect);
          return base::Value();
        }},
+      // {menu, x, y}: a right-click on the sidebar's empty glass (`sidebar`) or the reload button (`reload`): wubble's
+      // own menu there (menus.h ShowOwnMenu), out of the pointer.
+      {"menu.open",
+       [](WubbleHostView& host, const base::DictValue& args) -> Result {
+         const std::string* menu = args.FindString("menu");
+         if (!menu || !ShowOwnMenu(host, *menu, ParsePoint(args))) {
+           return base::unexpected("no such menu");
+         }
+         return base::Value();
+       }},
       // {rect}: the address field's site icon moved, or (no rect) is not on screen.
       {"anchor.site",
        [](WubbleHostView& host, const base::DictValue& args) -> Result {
@@ -986,6 +1011,19 @@ Result WubbleHostView::Call(std::string_view op, const base::DictValue& args) {
          if (!ShowPageInfoDialog(page, base::DoNothing(), bubble_anchor_util::Anchor::kLocationBar)) {
            return base::unexpected("no page info for this page");
          }
+         return base::Value();
+       }},
+      // {id, x, y}: a right-click on action `id`'s row in the extensions popover: Chrome's menu of the extension, as
+      // its row in Chrome's extensions menu has it, shown as the window's menu (menus.h ShowMenu).
+      {"extensions.menu",
+       [](WubbleHostView& host, const base::DictValue& args) -> Result {
+         const std::string* id = args.FindString("id");
+         ui::MenuModel* menu = host.extensions_ && id ? host.extensions_->Menu(*id) : nullptr;
+         if (!menu) {
+           return base::unexpected("no such action");
+         }
+         ShowMenu(host, ParsePoint(args),
+                  {.model = menu->AsWeakPtr(), .closed = base::BindOnce(&ui::MenuModel::MenuWillClose, menu->AsWeakPtr())});
          return base::Value();
        }},
       // {id, pinned}: the extensions popover's pin: the action joins the strip, or leaves it.
@@ -1509,11 +1547,20 @@ void WubbleHostView::Overlay(std::string_view surface, std::string_view step) {
         state && state->FindByDottedPath(base::StrCat({"session.renaming.", base::NumberToString(host.window_)}));
     renaming ? host.surfaces_[kBottom]->RequestFocus() : kFocusPage(host);
   };
-  // Native blur under a transient surface's panels (TOP reported them: overlay.open {panels}), and none.
-  static constexpr auto kGlass = [](WubbleHostView& host) { host.glass_->Set(host.panels_); };
+  // Native blur under a transient surface's panels (TOP reported them: overlay.open {panels}) and a context menu's over
+  // them, and none.
+  static constexpr auto kGlass = [](WubbleHostView& host) {
+    std::vector<Pane> panes = host.panels_;
+    panes.insert(panes.end(), host.menu_panels_.begin(), host.menu_panels_.end());
+    host.glass_->Set(panes);
+  };
   static constexpr auto kClearGlass = [](WubbleHostView& host) {
     host.panels_.clear();
-    host.glass_->Set({});
+    kGlass(host);
+  };
+  static constexpr auto kClearMenuGlass = [](WubbleHostView& host) {
+    host.menu_panels_.clear();
+    kGlass(host);
   };
   // Show the overlay page (made on first use), its pointer decided by the host (TopTargeter).
   static constexpr auto kShowTop = [](WubbleHostView& host) {
@@ -1587,8 +1634,8 @@ void WubbleHostView::Overlay(std::string_view surface, std::string_view step) {
          kShowTop(host);
          host.surfaces_[kTop]->RequestFocus();
        }},
-      // The transient layer shows one surface at a time, so its surfaces share `panels_`. The sheet has none: it is
-      // modal over them, and its steps would take their blur away.
+      // The transient layer shows one surface at a time, so its surfaces share `panels_`; a context menu over them has
+      // its own (`menu_panels_`). The sheet has none: it is modal over them, and its steps would take their blur away.
       {"CommandBar", "Glass", kGlass},
       {"CommandBar", "ClearGlass", kClearGlass},
       {"Spaces", "Glass", kGlass},
@@ -1596,7 +1643,7 @@ void WubbleHostView::Overlay(std::string_view surface, std::string_view step) {
       {"Extensions", "Glass", kGlass},
       {"Extensions", "ClearGlass", kClearGlass},
       {"Menu", "Glass", kGlass},
-      {"Menu", "ClearGlass", kClearGlass},
+      {"Menu", "ClearGlass", kClearMenuGlass},
       {"SiteMenu", "Glass", kGlass},
       {"SiteMenu", "ClearGlass", kClearGlass},
       // The peek's page in its card (Place reads the phase), focused.

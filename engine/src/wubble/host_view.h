@@ -289,6 +289,8 @@ class WubbleHostView : public views::View,
   // the window, overlay.open {anchor}).
   base::DictValue popup_anchor_;
   std::vector<Pane> panels_;
+  // A context menu's panels (the Menu surface, over the transient layer's).
+  std::vector<Pane> menu_panels_;
   // The panels on screen of each surface over the page (the video controls', a toast's, the hidden sidebar's button
   // and peek), by surface: TOP takes the pointer over them alone while they are all it shows, and draws only them
   // (ClipTop).

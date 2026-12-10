@@ -1927,6 +1927,40 @@ fn shortcuts_close_reopen_and_open_lazily() {
 }
 
 #[test]
+fn shortcuts_make_a_space_and_a_folder() {
+    let key = |window, shortcut| A::Shortcut { window, shortcut };
+    // New Space, twice: after the last, in the design's look next in turn, named for its place,
+    // and the window shows it.
+    let (mut s, _) = world();
+    for n in [3, 4] {
+        reduce(&mut s, key(W, Shortcut::NewSpace));
+        let space = s.saved.spaces.last().unwrap();
+        let look = default_space(n, space.id);
+        assert_eq!(
+            (s.saved.spaces.len(), &space.name, &space.icon, &space.theme),
+            (n + 1, &format!("Space {}", n + 1), &look.icon, &look.theme),
+        );
+        assert_eq!(s.session.windows[&W], space.id, "the window shows it");
+    }
+    // New Folder: at the end of the window's Space's pinned rows.
+    let (mut s, _) = world();
+    let pin = add(&mut s, Place::Pinned(S1), "https://pin.test/", true);
+    reduce(&mut s, key(W, Shortcut::NewFolder));
+    let pinned = &s.saved.space(S1).unwrap().pinned;
+    let [first, Node::Folder(f)] = pinned[..] else {
+        panic!("{pinned:?}")
+    };
+    assert_eq!(first, Node::Row(pin));
+    assert_eq!(s.saved.folders[&f].name, "New folder");
+    // A window the store does not know: neither.
+    let before = s.clone();
+    for shortcut in [Shortcut::NewSpace, Shortcut::NewFolder] {
+        assert_eq!(reduce(&mut s, key(W2, shortcut)), [], "{shortcut:?}");
+    }
+    assert_eq!(s, before);
+}
+
+#[test]
 fn tab_updates_move_unpinned_rows_only() {
     let (mut s, [a, ..]) = world();
     let pin = add(&mut s, Place::Pinned(S1), "https://pin.test/", true);
@@ -3096,21 +3130,25 @@ fn surfaces_of_a_layer_show_one_at_a_time() {
         "the command bar opens over a peek"
     );
     let fx = reduce(&mut s, surface(Surface::Menu, SurfaceEvent::Open));
-    let want = [
-        overlay(Surface::Menu, Step::Show),
-        overlay(Surface::CommandBar, Step::ClearGlass),
-    ];
-    assert_eq!(fx, want, "a menu closes the command bar, not the peek");
+    assert_eq!(
+        fx,
+        [overlay(Surface::Menu, Step::Show)],
+        "a context menu opens over the command bar (a field's menu)"
+    );
     assert_eq!(
         phases(&s, W).to_vec(),
-        with([Closing, Opening, Closed, Closed, Open, Closed, Closed])
+        with([Open, Opening, Closed, Closed, Open, Closed, Closed])
     );
     let fx = reduce(&mut s, surface(Surface::Spaces, SurfaceEvent::Open));
     let want = [
         overlay(Surface::Spaces, Step::Show),
+        overlay(Surface::CommandBar, Step::ClearGlass),
         overlay(Surface::Menu, Step::Hide),
     ];
-    assert_eq!(fx, want, "the Spaces popup closes a menu, not the peek");
+    assert_eq!(
+        fx, want,
+        "the Spaces popup closes the command bar and a menu, not the peek"
+    );
     assert_eq!(
         phases(&s, W).to_vec(),
         with([Closing, Closed, Opening, Closed, Open, Closed, Closed])
@@ -3162,14 +3200,14 @@ fn each_window_has_its_own_command_bar() {
             event(window, Surface::CommandBar, SurfaceEvent::Presented),
         );
     }
-    // A menu in one window leaves the other's command bar open.
-    let fx = reduce(&mut s, event(W, Surface::Menu, SurfaceEvent::Open));
+    // A popup in one window leaves the other's command bar open.
+    let fx = reduce(&mut s, event(W, Surface::Spaces, SurfaceEvent::Open));
     let closes = E::Overlay {
         window: W,
         surface: Surface::CommandBar,
         step: Step::ClearGlass,
     };
-    assert_eq!(fx, [show(W, Surface::Menu), closes]);
+    assert_eq!(fx, [show(W, Surface::Spaces), closes]);
     let bar = |s: &State, window| {
         s.session.surfaces[&window]
             .get(&Surface::CommandBar)

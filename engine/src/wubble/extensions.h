@@ -41,6 +41,10 @@ class BrowserWindowInterface;
 class ExtensionsToolbarDesktop;
 class Profile;
 
+namespace ui {
+class MenuModel;
+}  // namespace ui
+
 namespace wubble {
 
 class ExtensionsStrip : public ExtensionsToolbarViewModel::Observer,
@@ -64,6 +68,9 @@ class ExtensionsStrip : public ExtensionsToolbarViewModel::Observer,
   bool Run(const std::string& id);
   // Pins action `id` to the strip, or unpins it (the extensions popover's pin).
   bool Pin(const std::string& id, bool pinned);
+  // Chrome's menu of action `id` as its row in Chrome's extensions menu has it (pin, site access, options, removal),
+  // or null: the action's model, made again each time.
+  ui::MenuModel* Menu(const std::string& id);
 
  private:
   // Something changed: one List() goes out after the current task.

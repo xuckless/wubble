@@ -5,7 +5,7 @@ use super::*;
 use crate::archive::{ArchiveAfter, Archived, MAX_ARCHIVED};
 use crate::sitesound::Mute;
 use crate::tabmarks::{Marks, Sound};
-use crate::tabmenu::{Point, Target};
+use crate::tabmenu::{Entry, Point, Run, Target};
 use std::collections::BTreeMap;
 
 const H: u64 = 3_600_000;
@@ -551,20 +551,180 @@ fn new_folder_with_tab_and_the_folder_menu() {
 }
 
 #[test]
-fn a_menu_closes_the_other_transient_surfaces_and_escape_closes_it() {
+fn a_menu_opens_over_the_transient_surfaces_and_a_popup_closes_it() {
     let (mut s, [_, b, ..]) = world();
     reduce(&mut s, surface(Surface::CommandBar, SurfaceEvent::Open));
     let fx = reduce(&mut s, menu(Target::Row(b)));
-    assert_eq!(
-        fx,
-        [
-            overlay(Surface::Menu, Step::Show),
-            overlay(Surface::CommandBar, Step::Hide)
-        ]
-    );
+    assert_eq!(fx, [overlay(Surface::Menu, Step::Show)], "the bar stays");
     reduce(&mut s, surface(Surface::Menu, SurfaceEvent::Presented));
     reduce(&mut s, surface(Surface::Menu, SurfaceEvent::Close));
     assert!(s.session.menus.contains_key(&W), "kept while it leaves");
     reduce(&mut s, surface(Surface::Menu, SurfaceEvent::Closed));
     assert!(s.session.menus.is_empty());
+    reduce(&mut s, menu(Target::Row(b)));
+    let fx = reduce(&mut s, surface(Surface::Spaces, SurfaceEvent::Open));
+    assert!(fx.contains(&overlay(Surface::Menu, Step::Hide)), "{fx:?}");
+    assert!(s.session.menus.is_empty());
+}
+
+/// Chrome's menu 9 in W: Back (disabled), a divider, Copy, an extension's submenu holding Block
+/// element and a greyed submenu, Inspect.
+fn chrome_entries() -> Vec<Entry> {
+    let e = |label: &str, run: Run, parent: Option<usize>, disabled: bool| Entry {
+        label: label.into(),
+        run,
+        parent,
+        disabled,
+        ..Entry::default()
+    };
+    vec![
+        e("Back", Run::Chrome(0), None, true),
+        e("", Run::Separator, None, false),
+        e("Copy", Run::Chrome(2), None, false),
+        e("uBlock Origin", Run::Sub, None, false),
+        e("Block element…", Run::Chrome(4), Some(3), false),
+        e("More", Run::Sub, Some(3), true),
+        e("Deeper", Run::Chrome(6), Some(5), false),
+        e("Inspect", Run::Chrome(7), None, false),
+    ]
+}
+
+fn chrome(menu: u64, entries: Vec<Entry>) -> A {
+    A::ChromeMenu {
+        window: W,
+        menu,
+        at: Point { x: 5.0, y: 6.0 },
+        entries,
+    }
+}
+
+fn done(menu: u64, item: Option<u32>) -> E {
+    E::ChromeMenuDone {
+        window: W,
+        menu,
+        item,
+    }
+}
+
+#[test]
+fn chromes_menu_shows_as_the_menu_and_answers_its_pick_once() {
+    let (mut s, _) = world();
+    let fx = reduce(&mut s, chrome(9, chrome_entries()));
+    assert_eq!(fx, [overlay(Surface::Menu, Step::Show)]);
+    assert_eq!(s.session.menus[&W].target, Target::Chrome(9));
+    reduce(&mut s, surface(Surface::Menu, SurfaceEvent::Presented));
+    // a submenu's row is picked like any other
+    let fx = reduce(
+        &mut s,
+        A::MenuPick {
+            window: W,
+            index: 4,
+        },
+    );
+    assert_eq!(
+        fx,
+        [done(9, Some(4)), overlay(Surface::Menu, Step::ClearGlass)]
+    );
+    assert!(
+        s.session.menus.is_empty(),
+        "the shell keeps the leaving one"
+    );
+    let fx = reduce(&mut s, surface(Surface::Menu, SurfaceEvent::Closed));
+    assert_eq!(fx, [overlay(Surface::Menu, Step::Hide)], "answered once");
+}
+
+#[test]
+fn what_a_pick_may_not_choose() {
+    for (name, index) in [
+        ("disabled", 0),
+        ("a divider", 1),
+        ("a submenu's row", 3),
+        ("past the end", 8),
+    ] {
+        let (mut s, _) = world();
+        reduce(&mut s, chrome(9, chrome_entries()));
+        let fx = reduce(&mut s, A::MenuPick { window: W, index });
+        assert_eq!(fx, [], "{name}");
+        assert!(s.session.menus.contains_key(&W), "{name}: still open");
+    }
+}
+
+#[test]
+fn chromes_menu_is_answered_when_it_closes_or_gives_way() {
+    let (mut s, [a, ..]) = world();
+    // closed: answered once it is gone, not as it starts to leave
+    reduce(&mut s, chrome(1, chrome_entries()));
+    reduce(&mut s, surface(Surface::Menu, SurfaceEvent::Presented));
+    let fx = reduce(&mut s, surface(Surface::Menu, SurfaceEvent::Close));
+    assert!(!fx.contains(&done(1, None)), "{fx:?}");
+    let fx = reduce(&mut s, surface(Surface::Menu, SurfaceEvent::Closed));
+    assert_eq!(fx, [overlay(Surface::Menu, Step::Hide), done(1, None)]);
+    // another menu in its place: Chrome's next one, or a row's
+    reduce(&mut s, chrome(2, chrome_entries()));
+    let fx = reduce(&mut s, chrome(3, chrome_entries()));
+    assert_eq!(fx, [done(2, None)]);
+    let fx = reduce(&mut s, menu(Target::Row(a)));
+    assert_eq!(fx, [done(3, None)]);
+    // a popup over it closes it
+    let (mut s, _) = world();
+    reduce(&mut s, chrome(4, chrome_entries()));
+    let fx = reduce(&mut s, surface(Surface::Spaces, SurfaceEvent::Open));
+    assert!(fx.contains(&done(4, None)), "{fx:?}");
+    // its window closing takes it along, quietly: the host's menu goes with its page
+    reduce(&mut s, chrome(5, chrome_entries()));
+    assert_eq!(reduce(&mut s, A::WindowClosed { window: W }), []);
+    assert!(s.session.menus.is_empty());
+}
+
+#[test]
+fn a_chrome_menu_with_nothing_to_show_is_answered_at_once() {
+    for (name, window, entries) in [
+        ("no entries", W, vec![]),
+        ("no such window", W2, chrome_entries()),
+    ] {
+        let (mut s, _) = world();
+        let fx = reduce(
+            &mut s,
+            A::ChromeMenu {
+                window,
+                menu: 5,
+                at: Point::default(),
+                entries,
+            },
+        );
+        let answer = E::ChromeMenuDone {
+            window,
+            menu: 5,
+            item: None,
+        };
+        assert_eq!(fx, [answer], "{name}");
+        assert!(s.session.menus.is_empty(), "{name}");
+    }
+    // the shell never opens Chrome's itself
+    let (mut s, _) = world();
+    assert_eq!(reduce(&mut s, menu(Target::Chrome(5))), []);
+}
+
+#[test]
+fn submenus_open_as_a_chain_of_the_menus_rows() {
+    for (name, open, shown) in [
+        ("the extension's", vec![3], vec![3]),
+        ("none", vec![], vec![]),
+        ("not a submenu's row", vec![2], vec![3]),
+        ("a greyed submenu", vec![3, 5], vec![3]),
+        ("not the menu's own", vec![5], vec![3]),
+        ("past the end", vec![12], vec![3]),
+    ] {
+        let (mut s, _) = world();
+        reduce(&mut s, chrome(9, chrome_entries()));
+        reduce(
+            &mut s,
+            A::MenuSub {
+                window: W,
+                open: vec![3],
+            },
+        );
+        reduce(&mut s, A::MenuSub { window: W, open });
+        assert_eq!(s.session.menus[&W].open, shown, "{name}");
+    }
 }

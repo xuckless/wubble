@@ -92,7 +92,7 @@ pub const ROWS: &[MenuRow] = &[
 ];
 
 /// What choosing an entry does; the store runs each as its actions and effects.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum Run {
     NewTabBelow(ItemId),
     /// Reload the tab's page (Chrome owns it).
@@ -139,15 +139,37 @@ pub enum Run {
     Ungroup(ItemId),
     /// Closes its tabs and the folder.
     CloseFolder(ItemId),
+    /// Item `0` of Chrome's menu ([`Target::Chrome`]): the host runs it through Chrome's model.
+    Chrome(u32),
+    /// Opens the submenu of the entries whose `parent` is this one; never chosen.
+    Sub,
+    #[default]
     Separator,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct Entry {
     pub label: String,
+    /// A glyph's name (the shell's `Icon`), a `data:` URL (an extension's icon), or empty.
     pub icon: String,
     pub danger: bool,
     pub run: Run,
+    /// Shown greyed; never chosen.
+    #[serde(default)]
+    pub disabled: bool,
+    /// The [`Run::Sub`] entry whose submenu lists this one; `None` in the menu itself.
+    #[serde(default)]
+    pub parent: Option<usize>,
+    /// The key that does the same, as Chrome prints it; empty for none.
+    #[serde(default)]
+    pub key: String,
+}
+
+impl Entry {
+    /// What a pick may choose: not a divider, a submenu's row or a greyed entry.
+    pub fn choosable(&self) -> bool {
+        !self.disabled && !matches!(self.run, Run::Separator | Run::Sub)
+    }
 }
 
 /// What the menu of one tab needs, stated by the host.
@@ -272,10 +294,9 @@ pub fn entries(t: &Tab) -> Vec<Entry> {
         let Some(kind) = r.row else {
             if out.last().is_some_and(|e| e.run != Run::Separator) {
                 out.push(Entry {
-                    label: String::new(),
                     icon: r.icon.into(),
                     danger: r.danger,
-                    run: Run::Separator,
+                    ..Entry::default()
                 });
             }
             continue;
@@ -285,6 +306,7 @@ pub fn entries(t: &Tab) -> Vec<Entry> {
             icon: r.icon.into(),
             danger: r.danger,
             run,
+            ..Entry::default()
         }));
     }
     if out.last().is_some_and(|e| e.run == Run::Separator) {
@@ -343,16 +365,19 @@ pub fn folder_entries(f: Folder) -> Vec<Entry> {
                 icon: icon.into(),
                 danger,
                 run,
+                ..Entry::default()
             }
         })
         .collect()
 }
 
-/// What a menu is of: a row of the sidebar, or a folder's header.
+/// What a menu is of: a row of the sidebar, a folder's header, or Chrome's context menu (a page's, or a field's
+/// in wubble's own UI), by the host's number for it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Target {
     Row(ItemId),
     Folder(ItemId),
+    Chrome(u64),
 }
 
 /// Where in the window (CSS px) the menu grows out of: the pointer.
@@ -369,6 +394,21 @@ pub struct Menu {
     pub target: Target,
     pub at: Point,
     pub entries: Vec<Entry>,
+    /// The submenus shown, outermost first: each a [`Run::Sub`] entry of the one before (of the
+    /// menu itself, first).
+    #[serde(default)]
+    pub open: Vec<usize>,
+}
+
+impl Menu {
+    /// Whether `open` is a chain of submenus of this menu ([`Menu::open`]'s rule).
+    pub fn opens(&self, open: &[usize]) -> bool {
+        open.iter().enumerate().all(|(k, &i)| {
+            self.entries.get(i).is_some_and(|e| {
+                e.run == Run::Sub && !e.disabled && e.parent == k.checked_sub(1).map(|k| open[k])
+            })
+        })
+    }
 }
 
 #[cfg(test)]

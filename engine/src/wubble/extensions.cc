@@ -9,6 +9,7 @@
 #include "base/functional/bind.h"
 #include "base/strings/stringprintf.h"
 #include "base/strings/utf_string_conversions.h"
+#include "chrome/browser/extensions/extension_context_menu_model.h"
 #include "chrome/browser/extensions/extension_install_prompt.h"
 #include "chrome/browser/extensions/extension_tab_util.h"
 #include "chrome/browser/extensions/extension_util.h"
@@ -19,6 +20,7 @@
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
 #include "chrome/browser/ui/extensions/extension_action_view_model.h"
 #include "chrome/browser/ui/tabs/tab_strip_model.h"
+#include "chrome/browser/ui/toolbar/toolbar_action_view_model.h"
 #include "chrome/browser/ui/views/extensions/extensions_toolbar_desktop.h"
 #include "components/sessions/content/session_tab_helper.h"
 #include "content/public/browser/web_contents.h"
@@ -142,6 +144,11 @@ bool ExtensionsStrip::Pin(const std::string& id, bool pinned) {
   }
   actions->SetActionVisibility(id, pinned);
   return true;
+}
+
+ui::MenuModel* ExtensionsStrip::Menu(const std::string& id) {
+  ToolbarActionViewModel* action = model_ ? model_->GetActionModelForId(id) : nullptr;
+  return action ? action->GetContextMenu(extensions::ExtensionContextMenuModel::ContextMenuSource::kMenuItem) : nullptr;
 }
 
 void ExtensionsStrip::Changed() {

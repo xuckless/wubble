@@ -10,15 +10,17 @@
 /** Icons: lucide's by name, wubble's own marks, the Space icons, and the tabs' favicons. */
 import type { JSX } from 'preact';
 import {
-  ArrowRight, ArrowRightToLine, BookOpen, Bot, Briefcase, Camera, Check, ChevronDown, ChevronLeft, ChevronRight, Clock, Code, Columns2,
-  Copy, Cpu, Download, Expand, ExternalLink, Eye, Folder, FolderOpen, Gauge, Globe, House, Import, Keyboard, Layers, LayersPlus, Link,
-  Lock, Minus, PanelLeft, PanelLeftDashed, Palette, Pause, PictureInPicture2, Pencil, Pin, Play, Plus, Pointer, Puzzle, Repeat, RotateCw,
-  Search, Shield, SlidersHorizontal, Sparkle, Star, Sun, Trash2, Volume2, VolumeX, X, type LucideIcon,
+  AppWindow, ArrowRight, ArrowRightToLine, BookOpen, Bot, Briefcase, Camera, Cast, Check, ChevronDown, ChevronLeft, ChevronRight,
+  ClipboardPaste, Clock, Code, Columns2, Copy, Cpu, Download, Expand, ExternalLink, Eye, Folder, FolderOpen, Gauge, Globe, House,
+  Image as Picture, Import, Keyboard, Languages, Layers, LayersPlus, Link, Lock, Minus, Palette, PanelLeft, PanelLeftDashed,
+  Pause, Pencil, PictureInPicture2, Pin, Play, Plus, Pointer, Printer, Puzzle, QrCode, Redo2, Repeat, RotateCw, Save, Scissors,
+  Search, Shield, SlidersHorizontal, Smile, Sparkle, SquareMousePointer, Star, Sun, TextSelect, Trash2, Undo2, VenetianMask,
+  Volume2, VolumeX, X, type LucideIcon,
 } from 'lucide-preact';
 import { radius, size as SIZE, stroke } from '../core/tokens';
 import { pageOf, type PageId, type Tab } from './model';
 
-/** Every glyph by the name callers give it (wubble-core tabmenu.rs names the tab menu's). */
+/** Every glyph by the name callers give it (wubble-core tabmenu.rs names the tab menu's, //wubble/menus.cc Chrome's). */
 const GLYPHS: Record<string, LucideIcon> = {
   sidebar: PanelLeft, rail: PanelLeftDashed, back: ChevronLeft, forward: ChevronRight, chevronRight: ChevronRight, chevron: ChevronDown,
   reload: RotateCw, plus: Plus, close: X, minus: Minus, search: Search, lock: Lock, code: Code, download: Download, arrow: ArrowRight,
@@ -28,6 +30,9 @@ const GLYPHS: Record<string, LucideIcon> = {
   settings: SlidersHorizontal, touch: Pointer, clock: Clock, star: Star, gauge: Gauge, agent: Bot, cpu: Cpu, open: ExternalLink,
   import: Import, palette: Palette, shield: Shield, keyboard: Keyboard, home: House, briefcase: Briefcase, edit: Pencil, trash: Trash2,
   camera: Camera,
+  // Chrome's context menu rows (//wubble/menus.cc kGlyphs)
+  save: Save, print: Printer, cast: Cast, inspect: SquareMousePointer, window: AppWindow, private: VenetianMask, image: Picture,
+  undo: Undo2, redo: Redo2, cut: Scissors, paste: ClipboardPaste, select: TextSelect, emoji: Smile, translate: Languages, qr: QrCode,
 };
 
 /** wubble's own glyphs, lucide's 24 grid: the bubble (wubble:// pages, About). */
