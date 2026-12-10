@@ -438,8 +438,9 @@ source_set("wubble") {
   }
 
   # macOS: the POSIX files where macOS is POSIX (the socket's peer check is net's getpeereid there), its own where it is
-  # not; frame_mac.mm hands the lights' box to Chrome's browser NSWindow (mac-frame.patch).
-  # Known Mac blocker: input.h has no macOS body yet.
+  # not; frame_mac.mm hands the lights' box to Chrome's browser NSWindow (mac-frame.patch); input_mac.mm is the input
+  # seam through AppKit (TOP's hitTest:, a local NSEvent monitor, NSCursor) where Linux and Windows use Aura
+  # (input_aura.cc). No common file includes Aura now; written, unbuilt.
   if (is_mac) {
     sources += [
       "agent_apps_file_posix.cc",
@@ -448,6 +449,7 @@ source_set("wubble") {
       "import_keys_mac.mm",
       "import_keys_posix.cc",
       "import_keys_posix.h",
+      "input_mac.mm",
       "updates_mac.cc",
     ]
     deps += [ "//components/remote_cocoa/app_shim" ]
