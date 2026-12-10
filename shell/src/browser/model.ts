@@ -70,6 +70,8 @@ interface CoreState {
     drags?: Record<string, Drag>;
     /* permission prompts and the location bar's icons (prompts.rs): each window's prompt, each tab's icons */
     prompting?: Record<string, Prompting>; indicators?: Record<string, Indicator[]>;
+    /** where each window's command bar has its field (startbar.rs Placement), and each start page's search capsule */
+    bars?: Record<string, 'Overlay' | { InPage: number }>; capsules?: Record<string, Rect4>;
   };
   /** each row's marks (//wubble/bridge.rs state_json, tabmarks.rs): an agent drives it; its sound badge and what a
    *  press on it does */
@@ -158,9 +160,9 @@ export type SidebarMode = 'extended' | 'rail' | 'hidden';
 /** What opened the command bar: 'new' opens the pick in a new tab, 'here' in this one, 'split' beside it (the bar's
  *  "Open beside…"); `from` is where it grows out of; `q` seeds the field (typing on the start page opens the bar with
  *  what you typed). */
-export interface Command { mode: 'new' | 'here' | 'split'; from?: { x: number; y: number }; q?: string }
-/** The bar's modes as the store's (action.rs OpenMode). */
-export const OPEN = { here: 'Here', new: 'NewTab', split: 'Beside' } as const satisfies Record<Command['mode'], string>;
+export interface Command { mode: 'new' | 'here' | 'split' | 'tabs'; from?: { x: number; y: number }; q?: string }
+/** The bar's modes as the store's (action.rs OpenMode): tab search (`tabs`) opens here. */
+export const OPEN = { here: 'Here', new: 'NewTab', split: 'Beside', tabs: 'Here' } as const satisfies Record<Command['mode'], string>;
 
 export interface State {
   /** the store's id of this window */
@@ -211,6 +213,9 @@ export interface State {
   indicators: Indicator[];
   /** a private window (an incognito profile's store): 0.6.6's tint and Private chip, no Space switcher */
   private?: boolean;
+  /** the start page's search capsule (window px) this window's command bar has its field in (startbar.rs
+   *  Placement::InPage), else null: the bar is the overlay */
+  inPage?: Rect4 | null;
 }
 
 /** Before the store's first state: the design's first Space, empty. */
@@ -265,6 +270,7 @@ function view(window: number, core: CoreState | null, chrome: ChromeTab[]): Stat
     : (mode?.Off as { readerable?: boolean } | undefined)?.readerable ? 'available' : 'none';
   // the pane: the shown page's docked DevTools before the window's extension panel
   const ext = session.panels?.[window];
+  const bar = session.bars?.[window];
   const panel: Pane | null = active != null && session.devtools?.includes(Number(tabOf.get(active)))
     ? { kind: 'devtools', id: '', name: 'DevTools', width: saved.devtools_width }
     : ext ? { kind: 'extension', ...ext } : null;
@@ -278,6 +284,7 @@ function view(window: number, core: CoreState | null, chrome: ChromeTab[]): Stat
     drag: session.drags?.[window] ?? null,
     prompt: session.prompting?.[window] ?? null, indicators: session.indicators?.[tabOf.get(active ?? -1) ?? ''] ?? [],
     private: core.private,
+    inPage: bar && bar !== 'Overlay' ? session.capsules?.[bar.InPage] ?? null : null,
   };
 }
 

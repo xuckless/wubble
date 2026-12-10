@@ -107,9 +107,10 @@ const ROWS = {
   },
 };
 
-/** `leaving`: the host is closing the overlay. `onDone`: an entrance or exit animation finished. */
-export function CommandBar({ store, command, leaving, bar, onDone }: {
-  store: Store; command: Partial<Command>; leaving: boolean; bar: RefObject<HTMLDivElement>; onDone(): void;
+/** `leaving`: the host is closing the overlay. `onDone`: an entrance or exit animation finished. `content`: the page's
+ *  rect in the window, where TOP lays the bar. */
+export function CommandBar({ store, command, leaving, bar, content, onDone }: {
+  store: Store; command: Partial<Command>; leaving: boolean; bar: RefObject<HTMLDivElement>; content: { x: number; y: number }; onDone(): void;
 }) {
   const s = store.state.value;
   const input = useRef<HTMLInputElement>(null);
@@ -231,25 +232,39 @@ export function CommandBar({ store, command, leaving, bar, onDone }: {
 
   const addr = addressOf(s);
   const web = current(s).tab?.url.startsWith('http');
+  const accent = { ['--wb-accent' as string]: s.spaces[s.space].accent };
+  const done = (e: AnimationEvent) => { if (e.target !== e.currentTarget) return; onDone(); if (leaving) later.current?.run(); };
+  const out = leaving ? ' wb-cmd-out' : '';
+  const head = <div class="wb-cmd-head">
+    <Icon name="search" />
+    <input ref={input} class="wb-cmd-in" value={q} onInput={e => setQ(e.currentTarget.value)}
+      placeholder={mode === 'split' ? 'Open beside this page' : mode === 'here' && web ? `${addr.host}` : 'Search or type an address'}
+      aria-label="Search or type an address" aria-controls="wb-cmd-list" aria-activedescendant={items[sel] ? `wb-cmd-${items[sel].key}` : undefined} />
+  </div>;
+  const list = <div class="wb-cmd-list" id="wb-cmd-list" role="listbox">
+    <span class="wb-cmd-sel" ref={selEl} aria-hidden="true" style={{ opacity: items.length ? 1 : 0 }} />
+    {items.map((it, i) => <button key={it.key} id={`wb-cmd-${it.key}`} role="option" aria-selected={i === sel} class="wb-cmd-row" data-squeeze="" style={{ animationDelay: `${60 + i * CMD.stagger}ms` }}
+      onPointerEnter={() => setSel(i)} onClick={() => run(it)}>
+      <span class="wb-cmd-icon">{it.icon}</span><span class="wb-cmd-label">{mark(it.label)}</span><span class="wb-cmd-hint">{it.hint}</span>
+    </button>)}
+    {!items.length && <p class="wb-cmd-empty">Nothing here by that name.</p>}
+  </div>;
+  // Over the start page (the store's Placement::InPage, 0.6.6's): the field is the page's search capsule, which keeps
+  // its glass and hides its face, and the results hang beneath it; the page stays undimmed. Anywhere else the bar grows
+  // out of what opened it at the page's top.
+  const cap = s.inPage;
   return <div class="wb-cmd-layer">
-    <div class={`wb-scrim${leaving ? ' wb-scrim-out' : ''}`} onClick={close} />
-    <div ref={bar} class={`wb-cmd wb-thick wb-glass${leaving ? ' wb-cmd-out' : ''}`} role="dialog" aria-label="Command bar"
-      style={{ transformOrigin: origin, ['--wb-accent' as string]: s.spaces[s.space].accent }} onKeyDown={key}
-      onAnimationEnd={e => { if (e.target !== e.currentTarget) return; onDone(); if (leaving) later.current?.run(); }}>
-      <div class="wb-cmd-head">
-        <Icon name="search" />
-        <input ref={input} class="wb-cmd-in" value={q} onInput={e => setQ(e.currentTarget.value)}
-          placeholder={mode === 'split' ? 'Open beside this page' : mode === 'here' && web ? `${addr.host}` : 'Search or type an address'}
-          aria-label="Search or type an address" aria-controls="wb-cmd-list" aria-activedescendant={items[sel] ? `wb-cmd-${items[sel].key}` : undefined} />
+    <div class={`wb-scrim${cap ? ' wb-scrim-clear' : ''}${leaving ? ' wb-scrim-out' : ''}`} onClick={close} />
+    {cap
+      ? <div class="wb-cmd wb-cmd-in-page" role="dialog" aria-label="Command bar" onKeyDown={key}
+        style={{ ...accent, left: cap.x - content.x, top: cap.y - content.y, width: cap.w, ['--wb-capsule' as string]: `${cap.h}px` }}>
+        {head}
+        <div ref={bar} class={`wb-cmd-drop wb-thick wb-glass${out}`} onAnimationEnd={done}>{list}</div>
       </div>
-      <div class="wb-cmd-list" id="wb-cmd-list" role="listbox">
-        <span class="wb-cmd-sel" ref={selEl} aria-hidden="true" style={{ opacity: items.length ? 1 : 0 }} />
-        {items.map((it, i) => <button key={it.key} id={`wb-cmd-${it.key}`} role="option" aria-selected={i === sel} class="wb-cmd-row" data-squeeze="" style={{ animationDelay: `${60 + i * CMD.stagger}ms` }}
-          onPointerEnter={() => setSel(i)} onClick={() => run(it)}>
-          <span class="wb-cmd-icon">{it.icon}</span><span class="wb-cmd-label">{mark(it.label)}</span><span class="wb-cmd-hint">{it.hint}</span>
-        </button>)}
-        {!items.length && <p class="wb-cmd-empty">Nothing here by that name.</p>}
-      </div>
-    </div>
+      : <div ref={bar} class={`wb-cmd wb-thick wb-glass${out}`} role="dialog" aria-label="Command bar"
+        style={{ ...accent, transformOrigin: origin }} onKeyDown={key} onAnimationEnd={done}>
+        {head}
+        {list}
+      </div>}
   </div>;
 }

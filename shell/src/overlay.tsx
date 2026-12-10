@@ -238,7 +238,7 @@ function Overlay() {
     </div>}
     {(o.state !== 'closed' || o.peek !== 'closed' || o.sheet !== 'closed') && <div class={`wb-page${glassOn ? ' wb-native-glass' : ''}`} style={{ left: x, top: y, width, height }}>
     {o.peek !== 'closed' && <Glance store={store} leaving={o.peek === 'closing'} onState={follow} />}
-    {o.state !== 'closed' && <CommandBar key={o.n} store={store} command={o.command} leaving={leaving} bar={bar}
+    {o.state !== 'closed' && <CommandBar key={o.n} store={store} command={o.command} leaving={leaving} bar={bar} content={o.content}
       onDone={() => leaving ? request('overlay.close', { done: true }) : present('CommandBar', bar.current)} />}
     {o.sheet !== 'closed' && o.ask && <div style={{ ['--tp-accent' as string]: current(store.state.value).sp.accent }}>
       <Sheet key={o.ask.ask} ask={o.ask} leaving={o.sheet === 'closing'} panel={sheet}
