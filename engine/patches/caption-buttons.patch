@@ -1,0 +1,36 @@
+Chrome's caption buttons never show in a window wubble draws. The shell draws the window's controls; Chrome's
+minimize, maximize and close buttons stayed laid out in the top-right corner, hidden only by a layer opacity the host
+set (SetCaptionButtonsOpacity(0)), which Helium's own paths set back to 1 (zen mode, fullscreen changes, a new frame
+view), and the close button showed inside wubble's rounded frame. A WubbleFrame window now gives the layout no button
+order, so OpaqueBrowserFrameViewLayout hides all three (HideButton): never painted, never hit. The order is applied
+in the constructor whether or not a LinuxUi exists, so a window starts without them. Part of wubble, GPL-3.0-only.
+
+--- a/chrome/browser/ui/views/frame/browser_frame_view_linux.cc
++++ b/chrome/browser/ui/views/frame/browser_frame_view_linux.cc
+@@ -36,8 +36,8 @@
+   layout->set_view(this);
+   if (auto* linux_ui = ui::LinuxUi::instance()) {
+     window_button_order_observation_.Observe(linux_ui);
+-    OnWindowButtonOrderingChange();
+   }
++  OnWindowButtonOrderingChange();
+ }
+ 
+ BrowserFrameViewLinux::~BrowserFrameViewLinux() = default;
+@@ -105,8 +105,14 @@
+ 
+ void BrowserFrameViewLinux::OnWindowButtonOrderingChange() {
+   auto* provider = views::WindowButtonOrderProvider::GetInstance();
+-  layout_->SetButtonOrdering(provider->leading_buttons(),
+-                             provider->trailing_buttons());
++  // wubble: the shell draws a borderless window's controls; Chrome's are laid
++  // out nowhere, so they never show or take a click.
++  if (layout_->WubbleFrame()) {
++    layout_->SetButtonOrdering({}, {});
++  } else {
++    layout_->SetButtonOrdering(provider->leading_buttons(),
++                               provider->trailing_buttons());
++  }
+ 
+   // We can receive OnWindowButtonOrderingChange events before we've been added
+   // to a Widget. We need a Widget because layout crashes due to dependencies

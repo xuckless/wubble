@@ -59,7 +59,6 @@
 #include "components/omnibox/browser/autocomplete_match.h"
 #include "components/tabs/public/tab_interface.h"
 #include "components/web_modal/web_contents_modal_dialog_host.h"
-#include "chrome/browser/ui/view_ids.h"
 #include "chrome/browser/ui/views/frame/browser_frame_view.h"
 #include "chrome/browser/ui/views/frame/browser_view.h"
 #include "chrome/browser/ui/views/frame/browser_widget.h"
@@ -109,7 +108,6 @@
 #include "ui/gfx/scrollbar_size.h"
 #include "ui/platform_window/platform_window.h"
 #include "ui/platform_window/wm/wm_move_resize_handler.h"
-#include "ui/views/accessibility/view_accessibility.h"
 #include "ui/views/bubble/bubble_dialog_delegate_view.h"
 #include "ui/views/controls/native/native_view_host.h"
 #include "ui/views/controls/webview/web_contents_set_background_color.h"
@@ -1037,7 +1035,8 @@ Result WubbleHostView::Call(std::string_view op, const base::DictValue& args) {
          mover->DispatchHostWindowDragMovement(HTCAPTION, location);
          return base::Value();
        }},
-      // {command: close | minimize | maximize}: the shell's window controls (Chrome's caption buttons are hidden).
+      // {command: close | minimize | maximize}: the shell's window controls (Chrome's are laid out nowhere:
+      // caption-buttons.patch).
       {"window.command",
        [](WubbleHostView& host, const base::DictValue& args) -> Result {
          struct Command {
@@ -1116,14 +1115,6 @@ void WubbleHostView::Fit() {
     browser_view_->layer()->SetIsFastRoundedCorner(true);
   }
   surfaces_[kBottom]->holder()->SetNativeViewCornerRadii(corners);
-
-  // The shell draws the window's controls; Chrome's stay laid out under it, invisible and out of the a11y tree.
-  frame->SetCaptionButtonsOpacity(0);
-  for (int id : {VIEW_ID_MINIMIZE_BUTTON, VIEW_ID_MAXIMIZE_BUTTON, VIEW_ID_RESTORE_BUTTON, VIEW_ID_CLOSE_BUTTON}) {
-    if (views::View* button = frame->GetViewByID(id)) {
-      button->GetViewAccessibility().SetIsIgnored(true);
-    }
-  }
 }
 
 void WubbleHostView::Place() {
