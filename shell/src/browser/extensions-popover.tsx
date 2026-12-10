@@ -35,7 +35,7 @@ export function ExtensionsPopover({ anchor, leaving, panel, onDone }: {
           </button>
           <button class={`wb-ib wb-press${a.pinned ? ' wb-ib-on' : ''}`} aria-pressed={a.pinned} aria-label={`${a.pinned ? 'Unpin' : 'Pin'} ${a.name}`}
             title={a.pinned ? 'Unpin' : 'Pin to the top'} onClick={() => request('extensions.pin', { id: a.id, pinned: !a.pinned })}>
-            <Icon name="pin" size={size.iconSm} />
+            <Icon name="pin" size="sm" />
           </button>
         </div>)}
       </div>

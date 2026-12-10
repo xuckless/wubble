@@ -181,7 +181,7 @@ export function CommandBar({ store, command, leaving, bar, onDone }: {
       style={{ transformOrigin: origin, ['--wb-accent' as string]: s.spaces[s.space].accent }} onKeyDown={key}
       onAnimationEnd={e => { if (e.target === e.currentTarget) onDone(); }}>
       <div class="wb-cmd-head">
-        <Icon name="search" size={18} />
+        <Icon name="search" />
         <input ref={input} class="wb-cmd-in" value={q} onInput={e => setQ(e.currentTarget.value)}
           placeholder={mode === 'split' ? 'Open beside this page' : mode === 'here' && web ? `${addr.host}` : 'Search or type an address'}
           aria-label="Search or type an address" aria-controls="wb-cmd-list" aria-activedescendant={items[sel] ? `wb-cmd-${items[sel].key}` : undefined} />

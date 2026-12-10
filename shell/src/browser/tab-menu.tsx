@@ -50,7 +50,7 @@ export function TabMenu({ at, items, root, panel: el, leaving, onPick, onDismiss
       ? <div key={`rule${i}`} class="wb-mrule on" role="separator" />
       : <button key={`${i}${it.label}`} role="menuitem" class={`wb-menu-row wb-press${it.danger ? ' wb-menu-danger' : ''}`}
         style={{ animationDelay: `${40 + n++ * motion.overlap.stagger}ms` }} onClick={() => onPick(i)}>
-        <Icon name={it.icon} size={15} /><span>{it.label}</span>
+        <Icon name={it.icon} /><span>{it.label}</span>
       </button>)}
   </div>;
 }

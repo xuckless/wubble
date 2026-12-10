@@ -22,7 +22,7 @@ export function SiteButton({ s }: { s: State }) {
   return <button class={`wb-ib wb-press${open ? ' wb-ib-on' : ''}`} aria-label="Boosts for this site" title="Boosts for this site"
     aria-expanded={open}
     onClick={e => open ? request('overlay.close', { surface: 'SiteMenu' }) : request('overlay.open', { surface: 'SiteMenu', anchor: box(e.currentTarget).rect })}>
-    <Icon name="code" size={15} />
+    <Icon name="code" />
   </button>;
 }
 
@@ -44,7 +44,7 @@ export function SiteMenu({ store, anchor, leaving, panel, onDone }: {
             <span class="st-mcheck">{b.enabled && <Icon name="check" />}</span><span class="wb-pop-name">{b.name}</span>
           </button>
           <button class="wb-ib wb-press" aria-label={`Edit “${b.name}”`} title={`Edit “${b.name}”`} onClick={pick(() => act.editBoost(s, b.id))}>
-            <Icon name="code" size={size.iconSm} />
+            <Icon name="code" size="sm" />
           </button>
         </div>)}
       </div>

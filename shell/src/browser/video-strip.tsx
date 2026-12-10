@@ -82,7 +82,7 @@ export function VideoStrip({ v, leaving, strip, tab, speeds, onDone }: {
   if (v.ui === 'Tab') {
     return <button ref={tab} class={`wb-vtab${shown ? ' shown' : ''}`} aria-label="Show the video controls" {...pointer}
       style={{ left: box.page.x + box.page.width - TAB, top, width: TAB }} onClick={() => cmd('Expand')} onTransitionEnd={done}>
-      <Icon name="back" size={14} />
+      <Icon name="back" />
     </button>;
   }
   const open = typeof v.ui === 'object' ? v.ui.Strip.menu : null;
@@ -91,7 +91,7 @@ export function VideoStrip({ v, leaving, strip, tab, speeds, onDone }: {
   const saving = save && typeof save.save === 'object' ? save.save.Saving : null;
   const media = (a: object) => dispatch({ ...a, tab: v.tab });
   const btn = (label: string, icon: string, c: Cmd, on = false) =>
-    <button class={`wb-ib wb-press${on ? ' wb-ib-on' : ''}`} aria-label={label} title={label} aria-pressed={on || undefined} onClick={() => cmd(c)}><Icon name={icon} size={16} /></button>;
+    <button class={`wb-ib wb-press${on ? ' wb-ib-on' : ''}`} aria-label={label} title={label} aria-pressed={on || undefined} onClick={() => cmd(c)}><Icon name={icon} /></button>;
   return <>
     <div ref={strip} class={`wb-vstrip${shown ? ' shown' : ''}`} role="toolbar" aria-label="Video" {...pointer}
       style={{ right, top, maxWidth: Math.max(0, box.width - 2 * gaps[4]) }} onTransitionEnd={done}>
@@ -111,18 +111,18 @@ export function VideoStrip({ v, leaving, strip, tab, speeds, onDone }: {
       {btn(video.muted ? 'Unmute' : 'Mute', video.muted ? 'muted' : 'speaker', 'Mute', video.muted)}
       {save && <button class={`wb-ib wb-press wb-vsave${open === 'Save' ? ' wb-ib-on' : ''}`} aria-label={save.label} title={save.label}
         onClick={() => media({ type: 'MediaPress' })}>
-        <Icon name={save.save === 'Saved' ? 'check' : 'download'} size={16} />
+        <Icon name={save.save === 'Saved' ? 'check' : 'download'} />
         {saving !== null && <span class="wb-vsave-bar" style={{ width: `${(saving ?? 0) * 100}%` }} />}
       </button>}
       {save && save.rows.some(r => r.kind === 'Save') && btn('Quality and subtitles', 'settings', 'SaveMenu', open === 'Save')}
       {btn('Collapse', 'chevronRight', 'Collapse')}
       <button class="wb-ib wb-press" aria-label="Close" title="Close (secondary click: hide on this site)" onClick={() => cmd('Dismiss')}
-        onContextMenu={e => { e.preventDefault(); cmd('HideSite'); }}><Icon name="close" size={16} /></button>
+        onContextMenu={e => { e.preventDefault(); cmd('HideSite'); }}><Icon name="close" /></button>
     </div>
     {menu && <div ref={speeds} role="menu" aria-label="Speed" class="tp-menu wb-thick wb-vspeeds shown" {...pointer}
       style={{ right, top: top + STRIP + gaps[2], maxHeight: Math.max(0, box.page.y + box.page.height - top - STRIP - gaps[2] - gaps[4]) }}>
       {rates.map(r => <button key={r} role="menuitemradio" aria-checked={r === nearest} class="tp-mrow" onClick={() => cmd({ Rate: r })}>
-        <span class="st-mcheck">{r === nearest && <Icon name="check" size={15} />}</span><span class="wb-num">{r}×</span>
+        <span class="st-mcheck">{r === nearest && <Icon name="check" />}</span><span class="wb-num">{r}×</span>
       </button>)}
     </div>}
     {open === 'Save' && save && <div ref={speeds} role="menu" aria-label="Save" class="tp-menu wb-thick wb-vspeeds wb-vsave-menu shown" {...pointer}
@@ -141,7 +141,7 @@ export function VideoStrip({ v, leaving, strip, tab, speeds, onDone }: {
       {save.jobs.map(j => <div key={j.job} class="tp-mrow wb-vsave-job">
         <span class="wb-vsave-file" title={j.file}>{j.file}<small>{j.status}</small></span>
         {j.cmds.map(c => <button key={c} class="wb-ib wb-press" aria-label={JOB_CMDS[c].label} title={JOB_CMDS[c].label}
-          onClick={() => dispatch({ type: 'MediaCommand', job: j.job, cmd: c })}><Icon name={JOB_CMDS[c].icon} size={14} /></button>)}
+          onClick={() => dispatch({ type: 'MediaCommand', job: j.job, cmd: c })}><Icon name={JOB_CMDS[c].icon} /></button>)}
       </div>)}
     </div>}
   </>;

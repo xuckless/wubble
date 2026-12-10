@@ -82,12 +82,12 @@ export function PageFrame({ title, search, q = '', onQ, toolbar, note, children 
     <div class="lp-col">
       <h1 class="wb-display lp-title">{title}</h1>
       {search && onQ && <label class={`st-search wb-thin wb-film ${focused || q ? 'wb-on' : ''}`}>
-        <Icon name="search" size={16} />
+        <Icon name="search" />
         <input ref={field} type="search" placeholder={search} value={q} aria-label={search} spellcheck={false}
           onInput={e => onQ(e.currentTarget.value)} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
           onKeyDown={e => { if (e.key === 'Escape' && q) { e.preventDefault(); onQ(''); } }} />
         <button class={`st-clear wb-press ${q ? 'on' : ''}`} aria-label="Clear search" tabIndex={q ? 0 : -1} onClick={() => { onQ(''); field.current?.focus(); }}>
-          <Icon name="close" size={14} />
+          <Icon name="close" />
         </button>
       </label>}
       <div class="st-count lp-toolbar"><span class="lp-toolbar-note" aria-live="polite">{note}</span>{toolbar}</div>
@@ -145,7 +145,7 @@ export function Row({ lead, title, note, href, onOpen, progress, indent = 0, chi
 /** A row's icon action (0.6.6 RowAction): shown on the row's hover or keyboard focus; `danger` is coral. */
 export const RowAction = ({ icon, label, onClick, danger, always }: { icon: string; label: string; onClick(): void; danger?: boolean; always?: boolean }) =>
   <button class={`wb-ib lp-act ${danger ? 'lp-danger' : ''} ${always ? 'lp-always' : ''}`} aria-label={label} title={label} onClick={onClick}>
-    <Icon name={icon} size={16} />
+    <Icon name={icon} />
   </button>;
 
 /** A row's lead: the page's favicon from Chrome's favicon store, else the icon. */
@@ -153,7 +153,7 @@ export function Lead({ url, icon = 'globe', tint }: { url?: string; icon?: strin
   const [broken, setBroken] = useState(false);
   return url && !broken
     ? <img class="lp-fav" src={`chrome://favicon2/?size=16&scaleFactor=${devicePixelRatio}x&allowGoogleServerFallback=0&pageUrl=${encodeURIComponent(url)}`} width={16} height={16} alt="" onError={() => setBroken(true)} />
-    : <Icon name={icon} size={16} style={tint ? { color: tint } : undefined} />;
+    : <Icon name={icon} style={tint ? { color: tint } : undefined} />;
 }
 
 /** 0.6.6's ListProgress: the slider's rail and accent fill, thin; below 0 the size is unknown (a third full, faint). */
@@ -204,7 +204,7 @@ export function HoldButton({ label, doneLabel, onDone, disabled, compact }: { la
   useEffect(() => () => clearTimeout(s.t), []);
   const start = () => { if (disabled || s.done) return; s.held = true; kick(); };
   const end = () => { if (!s.held) return; s.held = false; kick(); };
-  const text = <Swap k={done ? 'd' : 'i'}>{done ? <span class="st-hold-done"><Icon name="check" size={16} />{doneLabel}</span> : label}</Swap>;
+  const text = <Swap k={done ? 'd' : 'i'}>{done ? <span class="st-hold-done"><Icon name="check" />{doneLabel}</span> : label}</Swap>;
   return <button ref={btn} class={`st-hold ${compact ? 'lp-compact' : ''} ${done ? 'done' : ''}`} disabled={disabled}
     onPointerDown={e => { if (e.button !== 0) return; e.currentTarget.setPointerCapture(e.pointerId); start(); }}
     onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end}
@@ -238,7 +238,7 @@ export function ConfirmButton({ idle, done, run: act }: { idle: string; done: st
   return <button class="tp-btn wb-press" onClick={click} aria-live="polite">
     <span class="tp-btn-body ghost lp-btn lp-confirm">
       {pulse > 0 && <span key={pulse} class="tp-pulse" aria-hidden="true" />}
-      <Swap k={st === 'done' ? 'd' : 'i'}>{st === 'done' ? <span class="st-ok"><Icon name="check" size={15} />{done}</span> : idle}</Swap>
+      <Swap k={st === 'done' ? 'd' : 'i'}>{st === 'done' ? <span class="st-ok"><Icon name="check" />{done}</span> : idle}</Swap>
     </span>
   </button>;
 }

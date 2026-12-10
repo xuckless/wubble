@@ -33,7 +33,7 @@ import { Fragment } from 'preact';
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { box, request } from '../bridge';
 import { Loop, clamp, reducedMotion } from '../core/physics';
-import { chrome, radius } from '../core/tokens';
+import { chrome, radius, size } from '../core/tokens';
 import { act, addressOf, current, dispatch, splitShown, type Command, type State, type Store, type Tab } from './model';
 import { hoverOn, tipOf } from './notices';
 import { Favicon, Icon } from './icons';
@@ -90,12 +90,12 @@ function Address({ s, onOpen }: { s: State; onOpen: (from: { x: number; y: numbe
         if ((e.target as Element).closest(SITE)) { pageInfo(); return; }
         const r = e.currentTarget.getBoundingClientRect(); onOpen({ x: r.left + 40, y: r.top + r.height / 2 });
       }}>
-      <Icon name={secure ? 'lock' : 'bubble'} size={13} stroke={1.9} class="wb-address-icon" />
+      <Icon name={secure ? 'lock' : 'bubble'} size="sm" class="wb-address-icon" />
       <span class="wb-address-text">{a.host}<span>{a.path}</span></span>
     </button>
     {s.reader !== 'none' && <button class={`wb-ib wb-press wb-address-reader${s.reader === 'on' ? ' on' : ''}`}
       aria-label={s.reader === 'on' ? 'Leave reader' : 'Reader'} title={s.reader === 'on' ? 'Leave reader' : 'Reader'}
-      aria-pressed={s.reader === 'on'} onClick={() => act.tool(s, 'Reader')}><Icon name="book" size={15} /></button>}
+      aria-pressed={s.reader === 'on'} onClick={() => act.tool(s, 'Reader')}><Icon name="book" /></button>}
   </div>;
 }
 
@@ -108,17 +108,23 @@ function Fav({ tab, on, onOpen }: { tab: Tab; on: boolean; onOpen(): void }) {
     onPointerEnter={() => { surface.film = 1; layer?.wake(); }} onPointerLeave={() => { surface.film = 0; layer?.wake(); }}
     onPointerDown={e => { const c = layer?.canvas.getBoundingClientRect(); if (c && layer) { layer.scene.wave(surface, e.clientX - c.left, e.clientY - c.top, 90, 0.7); layer.wake(); } }}
     onClick={() => { setHit(h => h === 'a' ? 'b' : 'a'); onOpen(); }}>
-    <span class="wb-icon"><Favicon tab={tab} size={18} /></span>
+    <span class="wb-icon"><Favicon tab={tab} /></span>
   </button>;
 }
 
 const windowCommand = (command: 'close' | 'minimize' | 'maximize') => () => request('window.command', { command });
 
+/** The traffic lights, macOS's marks (ours: lucide has none): [label, command, glyph on the 24 grid, its stroke]. */
+const LIGHTS = [
+  ['Close window', 'close', 'M6.5 6.5l11 11M17.5 6.5l-11 11', 2.6], ['Minimise window', 'minimize', 'M6 12h12', 2.6],
+  ['Full screen', 'maximize', 'M8 16 16 8M10 8h6v6', 2.4],
+] as const;
+
 export function Lights() {
   return <div class="wb-lights">
-    <button class="wb-light" data-squeeze="" aria-label="Close window" onClick={windowCommand('close')}><Icon name="close" size={9} stroke={2.6} /></button>
-    <button class="wb-light" data-squeeze="" aria-label="Minimise window" onClick={windowCommand('minimize')}><Icon name="M6 12h12" size={9} stroke={2.6} /></button>
-    <button class="wb-light" data-squeeze="" aria-label="Full screen" onClick={windowCommand('maximize')}><Icon name="M8 16 16 8M10 8h6v6" size={9} stroke={2.4} /></button>
+    {LIGHTS.map(([label, command, d, w]) => <button key={command} class="wb-light" data-squeeze="" aria-label={label} onClick={windowCommand(command)}>
+      <svg width={size.iconXs} height={size.iconXs} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width={w} stroke-linecap="round" aria-hidden="true"><path d={d} /></svg>
+    </button>)}
   </div>;
 }
 
@@ -183,7 +189,7 @@ export function SideBody({ store, compact }: { store: Store; compact: boolean })
         onMenu={(target, at) => act.menu(store.get(), target, at)} onMute={act.mute} onRename={act.rename} renaming={s.renaming}
         onHover={t => t === 'press' ? hoverOn.dismiss() : t ? hoverOn.row(t.id, t.el) : hoverOn.none()} />
       <button class={`wb-newtab wb-press${compact ? ' wb-newtab-rail' : ''}`} onClick={e => { const r = e.currentTarget.getBoundingClientRect(); openCommand('new')({ x: r.left + 20, y: r.top + r.height / 2 }); }}>
-        <span class="wb-tab-icon"><Icon name="plus" size={15} stroke={2} /></span>{!compact && <span>New tab</span>}
+        <span class="wb-tab-icon"><Icon name="plus" /></span>{!compact && <span>New tab</span>}
       </button>
     </div>
     <PipCard s={s} rail={compact} />

@@ -15,7 +15,7 @@ import { Icon } from './icons';
 /** Zen's glance buttons, top to bottom: [label, icon, what it does]. */
 const BUTTONS: [string, string, (store: Store) => unknown][] = [
   ['Close', 'close', () => request('overlay.close', { surface: 'Peek' })],
-  ['Open as a tab', 'M14 5h5v5M19 5l-7 7M10 5H5v14h14v-5', store => act.expandPeek(store.get(), false)],
+  ['Open as a tab', 'open', store => act.expandPeek(store.get(), false)],
   ['Open beside this page', 'split', store => act.expandPeek(store.get(), true)],
 ];
 

@@ -60,13 +60,13 @@ export function BookmarksPage() {
     {lines.length > 0 && <Card>{lines.map(({ node, depth, path }) => {
       const mine = editable && !node.fixed;
       return <div key={node.id}>
-        <Row indent={q ? 0 : depth} lead={node.folder ? <Icon name={isOpen(node.id) ? 'folderOpen' : 'folder'} size={16} /> : <Lead url={node.url} />}
+        <Row indent={q ? 0 : depth} lead={node.folder ? <Icon name={isOpen(node.id) ? 'folderOpen' : 'folder'} /> : <Lead url={node.url} />}
           title={node.title || node.url || ''} note={node.folder ? undefined : q ? path : node.url}
           href={node.folder ? undefined : node.url} onOpen={node.folder ? () => toggle(node.id) : undefined}>
           {mine && <Button label="Rename" onClick={() => setEdit({ kind: 'rename', id: node.id })} />}
           {mine && <Button label="Move" onClick={() => setEdit({ kind: 'move', id: node.id })} />}
           {mine && <RowAction icon="close" label="Delete" danger onClick={() => run('bookmarks.delete', { id: node.id })} />}
-          {node.folder && <Icon name="chevron" size={16} class={`tp-chev ${isOpen(node.id) ? 'up' : ''}`} />}
+          {node.folder && <Icon name="chevron" class={`tp-chev ${isOpen(node.id) ? 'up' : ''}`} />}
         </Row>
         {edit && edit.kind === 'rename' && edit.id === node.id && <NameField value={node.title} onCancel={() => setEdit(null)}
           onSave={title => { setEdit(null); run('bookmarks.rename', { id: node.id, title }); }} />}

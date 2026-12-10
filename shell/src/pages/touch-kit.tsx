@@ -234,10 +234,10 @@ export function Segmented({ items, value, onChange, label, class: cls = '' }: { 
     <span class="tp-seg-ind" ref={ind} aria-hidden="true" />
     {items.map((it, i) => <button key={it.id} class="tp-seg-btn" role="tab" aria-selected={i === idx} tabIndex={i === idx ? 0 : -1}
       onClick={e => { if (e.detail === 0) onChange(it.id); }}>
-      {it.icon && <Icon name={it.icon} size={16} />}<span>{it.label}</span>
+      {it.icon && <Icon name={it.icon} />}<span>{it.label}</span>
     </button>)}
     <div class="tp-seg-top" ref={top} aria-hidden="true">
-      {items.map(it => <span key={it.id} class="tp-seg-btn">{it.icon && <Icon name={it.icon} size={16} />}<span>{it.label}</span></span>)}
+      {items.map(it => <span key={it.id} class="tp-seg-btn">{it.icon && <Icon name={it.icon} />}<span>{it.label}</span></span>)}
     </div>
   </div>;
 }

@@ -173,10 +173,10 @@ export function TabList({ items, active, rail, touch, onPick, onClose, onDrop, o
           if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); press(item); }
           if ((e.key === 'Delete' || e.key === 'Backspace') && item.kind === 'row') close(item.tab.id);
         }}>
-        <span class="wb-tab-icon">{item.kind === 'row' ? <Favicon tab={item.tab} size={16} /> : <Icon name={item.collapsed ? 'folder' : 'folderOpen'} size={16} />}
+        <span class="wb-tab-icon">{item.kind === 'row' ? <Favicon tab={item.tab} /> : <Icon name={item.collapsed ? 'folder' : 'folderOpen'} />}
           {rail && sound && <button class="wb-tab-badge wb-tab-badge-sound" tabIndex={-1} aria-label={marks!.label ?? undefined} title={marks!.label ?? undefined}
-            onClick={e => { e.stopPropagation(); onMute(row!); }}><Icon name={sound} size={9} stroke={2.2} /></button>}
-          {marks?.agent && <span class="wb-tab-badge wb-tab-badge-agent" title="An agent is using this tab"><Icon name="sparkle" size={9} stroke={2.2} /></span>}
+            onClick={e => { e.stopPropagation(); onMute(row!); }}><Icon name={sound} size="xs" /></button>}
+          {marks?.agent && <span class="wb-tab-badge wb-tab-badge-agent" title="An agent is using this tab"><Icon name="sparkle" size="xs" /></span>}
         </span>
         {!rail && (item.kind === 'folder' && renaming === item.id
           ? <input class="wb-tab-rename" value={item.name} aria-label="Folder name" ref={el => { if (el && document.activeElement !== el) { el.focus(); el.select(); } }}
@@ -190,9 +190,9 @@ export function TabList({ items, active, rail, touch, onPick, onClose, onDrop, o
             onBlur={e => onRename(item.id, e.currentTarget.value)} />
           : <span class="wb-tab-title">{title}</span>)}
         {!rail && sound && <button class="wb-tab-sound" tabIndex={-1} aria-label={marks!.label ?? undefined} title={marks!.label ?? undefined}
-          onClick={e => { e.stopPropagation(); onMute(row!); }}><Icon name={sound} size={14} /></button>}
-        {!rail && item.kind === 'row' && split?.includes(item.tab.id) && <span class="wb-tab-split" title="In split view"><Icon name="split" size={13} /></span>}
-        {!rail && item.kind === 'row' && (item.tab.live || !item.pinned) && <button class="wb-tab-x" tabIndex={-1} aria-label={`Close ${title}`} onClick={e => { e.stopPropagation(); close(item.tab.id); }}><Icon name="close" size={12} stroke={2} /></button>}
+          onClick={e => { e.stopPropagation(); onMute(row!); }}><Icon name={sound} /></button>}
+        {!rail && item.kind === 'row' && split?.includes(item.tab.id) && <span class="wb-tab-split" title="In split view"><Icon name="split" size="sm" /></span>}
+        {!rail && item.kind === 'row' && (item.tab.live || !item.pinned) && <button class="wb-tab-x" tabIndex={-1} aria-label={`Close ${title}`} onClick={e => { e.stopPropagation(); close(item.tab.id); }}><Icon name="close" size="sm" /></button>}
       </div>;
     })}
   </div>;
@@ -211,7 +211,7 @@ export function SpaceSwitcher({ space, open, vertical, onToggle }: { space: Spac
   const [hit, setHit] = useState<[number, 'a' | 'b'] | null>(null);
   const tiles = [
     { label: `${space.name} Space`, glyph: <SpaceGlyph icon={space.icon} /> },
-    { label: 'Spaces', glyph: <span class="wb-icon"><Icon name="chevron" size={17} class={`tp-chev${open ? '' : ' up'}`} /></span> },
+    { label: 'Spaces', glyph: <span class="wb-icon"><Icon name="chevron" class={`tp-chev${open ? '' : ' up'}`} /></span> },
   ];
   return <div class={`wb-spaces${vertical ? ' wb-spaces-v' : ''}`}>
     <span class="wb-spaces-ind" aria-hidden="true" style={{ background: space.accent }} />
@@ -223,8 +223,8 @@ export function SpaceSwitcher({ space, open, vertical, onToggle }: { space: Spac
   </div>;
 }
 
-/** A Space's icon: the design's drawn ones by id; anything else (an emoji from Arc) as itself. */
-export function SpaceGlyph({ icon, size = 17 }: { icon: string; size?: number }) {
+/** A Space's icon: the design's by id; anything else (an emoji from Arc) as itself. */
+export function SpaceGlyph({ icon }: { icon: string }) {
   if (!SPACE_ICONS[icon]) return <span class="wb-icon" aria-hidden="true">{icon}</span>;
-  return <svg class="wb-icon" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={SPACE_ICONS[icon]} /></svg>;
+  return <Icon name={SPACE_ICONS[icon]} class="wb-icon" />;
 }

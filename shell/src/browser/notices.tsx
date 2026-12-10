@@ -149,7 +149,7 @@ export function TabPeek({ s, phase, thumb }: { s: State; phase: Phase; thumb: { 
         {!src && <Favicon tab={tab} size={size.row} />}
       </div>}
       <div key={n.key} class="wb-peek-text wb-in">
-        <span class="wb-peek-title wb-round"><Favicon tab={tab} size={size.iconSm} />{titleOf(tab)}</span>
+        <span class="wb-peek-title wb-round"><Favicon tab={tab} size="sm" />{titleOf(tab)}</span>
         <span class="wb-peek-addr">{host}{path}</span>
       </div>
     </div>
@@ -198,7 +198,7 @@ export function Toast({ s, phase }: { s: State; phase: Phase }) {
   return <div ref={el} class={cls('wb-note wb-toast wb-glass wb-thick', shown && 'shown', t.button && 'wb-toast-act')} role="status">
     <span key={t.id} class="wb-in">{t.text}</span>
     {t.button && <button class="wb-toast-btn wb-press" disabled={!shown} onClick={answer(true)}>{t.button.label}</button>}
-    {t.button && t.sticky && <button class="wb-ib wb-press" aria-label="Close" disabled={!shown} onClick={answer(false)}><Icon name="close" size={15} /></button>}
+    {t.button && t.sticky && <button class="wb-ib wb-press" aria-label="Close" disabled={!shown} onClick={answer(false)}><Icon name="close" /></button>}
   </div>;
 }
 
