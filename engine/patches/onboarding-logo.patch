@@ -1,0 +1,51 @@
+wubble's mark in place of Helium's where Helium's onboarding shows the browser's own logo (the welcome page, as it
+opens and after, and the last page): /wubble.svg, which engine/brand-resources.txt lays into the page's public files
+(with its favicon). Helium's logo stays where the onboarding speaks of Helium itself (its services, its partner search
+engines).
+--- a/components/helium_onboarding/src/pages/Welcome.svelte
++++ b/components/helium_onboarding/src/pages/Welcome.svelte
+@@ -2,7 +2,6 @@
+     import { flushSync, onMount } from "svelte";
+     import {
+         Button,
+-        HeliumLogo,
+         IconArrowRight,
+         IconCheck,
+         Link,
+@@ -70,7 +69,7 @@
+ 
+ {#if introLogoVisible}
+     <div id="welcome-logo-intro">
+-        <HeliumLogo height="84px" />
++        <img src="/wubble.svg" height="84" alt="" />
+     </div>
+ {/if}
+ 
+@@ -85,7 +84,7 @@
+         <div id="welcome-top">
+             <div id="welcome-logo-text">
+                 <div id="welcome-logo" class:visible={finalLogoVisible}>
+-                    <HeliumLogo height="48px" />
++                    <img src="/wubble.svg" height="48" alt="" />
+                 </div>
+                 <div id="welcome-text">
+                     <h1>
+--- a/components/helium_onboarding/src/pages/Finish.svelte
++++ b/components/helium_onboarding/src/pages/Finish.svelte
+@@ -1,7 +1,6 @@
+ <script lang="ts">
+     import {
+         Button,
+-        HeliumLogo,
+         IconArrowLeft,
+         IconCheck,
+     } from "@imput/helium-prism";
+@@ -26,7 +25,7 @@
+         <div id="finish-top">
+             <div id="finish-logo-text">
+                 <div id="finish-logo">
+-                    <HeliumLogo height="64px" />
++                    <img src="/wubble.svg" height="64" alt="" />
+                 </div>
+                 <div id="finish-text">
+                     <h1>{s.finish.title}</h1>
