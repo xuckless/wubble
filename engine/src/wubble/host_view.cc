@@ -735,10 +735,9 @@ Result WubbleHostView::Call(std::string_view op, const base::DictValue& args) {
       {"tab.forward", IDC_FORWARD},
       {"tab.reload", IDC_RELOAD},
       {"tab.stop", IDC_STOP},
-      // the address pill's star: Chrome's bookmark bubble (adds the page, or edits its bookmark)
-      {"tab.bookmark", IDC_BOOKMARK_THIS_TAB},
       // the command bar's rows for what Chrome keeps in its hidden app menu and accelerators (shell/src/browser/command.tsx
       // CHROME): a command its state disables does nothing, as in the menu
+      // also the address pill's star: Chrome's bookmark bubble (adds the page, or edits its bookmark)
       {"cmd.bookmark", IDC_BOOKMARK_THIS_TAB},
       {"cmd.cast", IDC_ROUTE_MEDIA},
       {"cmd.caret", IDC_CARET_BROWSING_TOGGLE},

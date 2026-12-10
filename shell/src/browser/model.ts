@@ -417,7 +417,7 @@ export const act = {
   reload: () => request('tab.reload'),
   stop: () => request('tab.stop'),
   /** Chrome's bookmark bubble for the page: the star in the address pill */
-  bookmark: () => request('tab.bookmark'),
+  bookmark: () => request('cmd.bookmark'),
   /** The back (or forward) button's right click: the page's history there, as the store's menu (OpenHistory). */
   history: async (s: State, row: number, forward: boolean, at: { x: number; y: number }) => {
     const entries = await request<{ title: string; offset: number }[]>('tab.history', { forward });
