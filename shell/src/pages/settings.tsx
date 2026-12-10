@@ -675,7 +675,7 @@ export function SettingsPage() {
         const idle = button === CHECK_NOW && (!on || status.state === 'Checking');
         return { note: !on && status.state === 'Idle' ? 'Checks are off.' : text, ctl: <>
           {st.wubbleVersion && <span class="st-quiet wb-num">{st.wubbleVersion}</span>}
-          <button class="tp-btn wb-press" disabled={idle} onClick={() => request('settings.dispatch', { action: { type: button.type } }).catch(() => {})}>
+          <button class="tp-btn wb-press" aria-label={button.label} disabled={idle} onClick={() => request('settings.dispatch', { action: { type: button.type } }).catch(() => {})}>
             <span class="tp-btn-body wb-thin wb-film">{button.label}</span>
           </button>
         </> };
