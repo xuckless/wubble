@@ -726,6 +726,34 @@ pub enum Action {
         at: u64,
         arc: Option<Imported>,
     },
+
+    // ----- the updater (update.rs)
+    /// Wubble opened (the host, as the store is made) at `wall` (unix ms): the check on open, when
+    /// Settings' switch is on and the last one is `update::EVERY_MS` old.
+    UpdateOpened {
+        wall: u64,
+    },
+    /// Settings > Updates: checks on or off (off forgets a check on its way).
+    SetUpdates {
+        on: bool,
+    },
+    /// Settings' "Check now" (only while checks are on).
+    CheckUpdates,
+    /// The answer to `Effect::FetchUpdates`: the manifest's text, or none (offline, an error
+    /// status, too large).
+    UpdateManifest {
+        #[serde(default)]
+        body: Option<String>,
+        now: u64,
+    },
+    /// The program on disk is another than the one running (a package manager replaced it).
+    UpdateInstalled {
+        now: u64,
+    },
+    /// "Get it": the release page of the version a check found, in a new tab.
+    GetUpdate,
+    /// "Restart to update", once another program is on disk.
+    RestartToUpdate,
 }
 
 /// What an `Action::Import` added from Arc's sidebar, for the import's report.
@@ -925,4 +953,11 @@ pub enum Effect {
         source: String,
         report: Option<ImportReport>,
     },
+    /// GET the update manifest at `url` (https, no cookies, at most `update::MAX_MANIFEST` bytes)
+    /// and answer with `Action::UpdateManifest`.
+    FetchUpdates {
+        url: String,
+    },
+    /// Restart into the program on disk: Chrome's relaunch (the session comes back).
+    Relaunch,
 }

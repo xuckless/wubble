@@ -4511,3 +4511,110 @@ fn notices_are_not_saved_and_go_with_their_window() {
         "a window that is gone"
     );
 }
+
+// ----- the updater (update.rs)
+
+#[test]
+fn the_updater_asks_only_while_on_and_its_toasts_open_the_release_page_or_restart() {
+    use crate::update::{Failure, Status};
+    let fetch = || E::FetchUpdates {
+        url: "https://github.com/xuckless/wubble/releases/download/updates/stable.json".into(),
+    };
+    let answer = |body: Option<&str>, now| A::UpdateManifest {
+        body: body.map(String::from),
+        now,
+    };
+    let newer = r#"{"schema":1,"version":"99.0.0","platforms":
+        {"linux-x86_64":{},"macos-aarch64":{},"macos-x86_64":{}}}"#;
+    let pressed = |toast| A::ToastAnswered {
+        window: W,
+        toast,
+        acted: true,
+    };
+    // off by default: opening asks nothing, "Check now" neither, and off forgets a check on its way
+    let (mut s, _) = world();
+    script(
+        &mut s,
+        vec![
+            ("opened, off", A::UpdateOpened { wall: 5 }, vec![]),
+            ("check now, off", A::CheckUpdates, vec![]),
+            ("on", A::SetUpdates { on: true }, vec![E::Persist]),
+            ("check now", A::CheckUpdates, vec![fetch()]),
+            ("off", A::SetUpdates { on: false }, vec![E::Persist]),
+            ("its late answer", answer(Some(newer), 1_000), vec![]),
+        ],
+    );
+    assert_eq!(s.session.update, Status::Idle);
+    assert_eq!(
+        s.saved.update.last_check, 0,
+        "a check now is not the check on open"
+    );
+    // on: opening asks and records when, so opening again within 6 h does not
+    s.saved.update.check = true;
+    script(
+        &mut s,
+        vec![(
+            "opened",
+            A::UpdateOpened { wall: 5 },
+            vec![fetch(), E::Persist],
+        )],
+    );
+    let mut again = State::load(s.save().as_bytes()).unwrap();
+    assert_eq!(again.session.update, Status::Idle, "not saved");
+    assert_eq!(reduce(&mut again, A::UpdateOpened { wall: 6 }), []);
+    // what came back
+    script(
+        &mut s,
+        vec![
+            ("offline", answer(None, 1_000), vec![]),
+            ("check now", A::CheckUpdates, vec![fetch()]),
+            (
+                "newer: a toast",
+                answer(Some(newer), 1_000),
+                vec![overlay(Surface::Toast, Step::Show)],
+            ),
+        ],
+    );
+    assert_eq!(
+        s.session.update,
+        Status::Available {
+            version: "99.0.0".into()
+        }
+    );
+    let fx = reduce(&mut s, pressed(1));
+    let opened = fx.iter().any(|e| {
+        matches!(e, E::OpenTab { url, window: W, .. }
+            if url == "https://github.com/xuckless/wubble/releases/tag/v99.0.0")
+    });
+    assert!(opened, "Get it opens the release page: {fx:?}");
+    // the program on disk was replaced: a toast whose button restarts, and nothing moves on
+    let fx = reduce(&mut s, A::UpdateInstalled { now: 2_000 });
+    assert_eq!(fx, [overlay(Surface::Toast, Step::Show)]);
+    assert_eq!(
+        reduce(&mut s, A::UpdateInstalled { now: 2_100 }),
+        [],
+        "once"
+    );
+    assert_eq!(
+        reduce(&mut s, pressed(2)),
+        [overlay(Surface::Toast, Step::Hide), E::Relaunch]
+    );
+    assert_eq!(reduce(&mut s, A::CheckUpdates), [], "ready stays");
+    assert_eq!(
+        reduce(&mut s, A::RestartToUpdate),
+        [E::Relaunch],
+        "Settings' button"
+    );
+    // nothing installed: the restart does nothing
+    let (mut s, _) = world();
+    assert_eq!(reduce(&mut s, A::RestartToUpdate), []);
+    s.saved.update.check = true;
+    reduce(&mut s, A::CheckUpdates);
+    reduce(&mut s, answer(Some("not json"), 0));
+    assert_eq!(
+        s.session.update,
+        Status::Failed {
+            why: Failure::Unreadable
+        }
+    );
+}
