@@ -90,12 +90,10 @@
 
 .wb-side-bottom { margin-top: auto; display: flex; align-items: center; justify-content: space-between; gap: var(--wb-s-2); padding: 0; }
 .wb-side-bottom-rail { flex-direction: column; gap: var(--wb-s-4); padding: 0; }
-/* Source and Settings sit together at the end of the row (wubble: the extensions strip just before Settings) */
-.wb-side-bottom:not(.wb-side-bottom-rail) > .wb-spaces + .wb-ib, .wb-side-bottom:not(.wb-side-bottom-rail) > .wb-exts { margin-left: auto; }
+/* Source and Settings sit together at the end of the row (wubble: the extensions button just before Settings) */
+.wb-side-bottom:not(.wb-side-bottom-rail) > .wb-spaces + .wb-ib { margin-left: auto; }
 
-/* wubble: the extensions strip, the design's icon buttons; a badge as Chrome draws it, at the icon's lower right */
-.wb-exts { display: flex; align-items: center; gap: var(--wb-s-1); min-width: 0; }
-.wb-exts-v { flex-direction: column; }
+/* wubble: an extension action's icon in the extensions popover; a badge as Chrome draws it, at the icon's lower right */
 .wb-ext img { display: block; }
 .wb-ext-off img { filter: grayscale(1); opacity: .5; }
 .wb-ext-badge { position: absolute; right: calc(-1 * var(--wb-s-2)); bottom: calc(-1 * var(--wb-s-2)); min-width: var(--wb-iconSm); height: calc(var(--wb-t-tiny) + var(--wb-s-1)); padding: 0 var(--wb-s-2); border-radius: var(--wb-r-pill);

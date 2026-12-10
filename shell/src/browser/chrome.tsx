@@ -10,8 +10,8 @@
 // The sidebar is the store's (model.ts): the favourites are the Space's essentials, the list its pinned tree and rows,
 // the switcher its Spaces; every gesture is a store action. The switcher is 0.6.6's (tabs.tsx SpaceSwitcher): it opens
 // the Spaces popup in TOP (overlay.open {surface: Spaces, anchor}: its box) and closes it while the store has it open.
-// The bottom bar also holds the extensions strip (no design source: beside Settings, as Arc has it;
-// browser/extensions.tsx), and over it the card of a video in picture in picture (browser/pip-card.tsx).
+// The bottom bar also holds the extensions button (no design source: beside Settings, as Arc has it; the extensions
+// are in its popover, browser/extensions.tsx), and over it the card of a video in picture in picture (browser/pip-card.tsx).
 // Split view (the design's layoutSplit and WebView's split grabs): while the selected row is in the Space's split, the
 // loop steps the design's Split and reports each pane's box with its row (layout.content {panes}); the host shows each
 // row's page there. The pages lie over BOTTOM, so what is drawn here shows only in the gaps: the seams' grabs and
@@ -190,7 +190,7 @@ export function SideBody({ store, compact }: { store: Store; compact: boolean })
     <div class={`wb-side-bottom${compact ? ' wb-side-bottom-rail' : ''}`} data-ride="">
       <SpaceSwitcher space={sp} open={spacesOpen} vertical={compact}
         onToggle={el => spacesOpen ? request('overlay.close', { surface: 'Spaces' }) : request('overlay.open', { surface: 'Spaces', anchor: box(el).rect })} />
-      <Extensions vertical={compact} open={opened('Extensions')} />
+      <Extensions open={opened('Extensions')} />
       <button class="wb-ib wb-press" aria-label="Settings" {...tipOf(5)} onClick={() => act.openSettings(store.get())}><Icon name="settings" /></button>
     </div>
   </>;

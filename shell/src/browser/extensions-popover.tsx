@@ -2,8 +2,8 @@
 //
 // The extensions popover in TOP, opened from the sidebar's extensions button: ported from wubble 0.6.6 (tag v0.6.6,
 // crates/wubble-ui/ui/components/extensions-popover.slint, the owner's own: a row per extension, its action's icon,
-// title and badge, then "Manage extensions"), with each row's pin, as Chrome's extensions menu has it (the strip shows
-// the pinned ones). The design has no extensions: the panel is the Spaces popup's (./spaces-menu.tsx, the touch kit's
+// title and badge, then "Manage extensions"), with each row's pin, as Chrome's extensions menu has it: the pinned ones
+// come first (the sidebar shows none: owner, 2026-12-09). The design has no extensions: the panel is the Spaces popup's (./spaces-menu.tsx, the touch kit's
 // Menu), opening above the button. Every action, pinned or not, is Chrome's (./extensions.tsx `actions`); a click runs
 // it as its toolbar button would, its popup hanging from the extensions button; the pin is Chrome's
 // (extensions.pin); Manage opens Settings' Extensions section. Its life is the store's (Surface::Extensions, driven
@@ -13,9 +13,9 @@ import type { RefObject } from 'preact';
 import { useEffect, useLayoutEffect, useState } from 'preact/hooks';
 import { request } from '../bridge';
 import { clamp } from '../core/physics';
-import { space as gaps } from '../core/tokens';
+import { size, space as gaps } from '../core/tokens';
 import { MENU } from '../pages/touch-kit';
-import { ActionIcon, actions } from './extensions';
+import { actions } from './extensions';
 import { Icon } from './icons';
 import type { Rect } from './spaces-menu';
 
@@ -39,7 +39,7 @@ export function ExtensionsPopover({ anchor, leaving, panel, onDone }: {
   const run = (id: string) => close().then(() => request('extensions.run', { id, rect: anchor }));
   const manage = () => close().then(() => request('tab.navigate', { url: 'chrome://wubble-settings/#extensions', mode: 'NewTab' }));
 
-  const list = actions.value;
+  const list = [...actions.value.filter(a => a.pinned), ...actions.value.filter(a => !a.pinned)];
   const left = clamp(anchor.x + anchor.width / 2 - WIDTH / 2, gaps[2], innerWidth - WIDTH - gaps[2]);
   const origin = `${anchor.x + anchor.width / 2 - left}px calc(100% + ${MENU.gap}px)`;
   const delay = (i: number) => ({ transitionDelay: shown ? `${MENU.first + i * MENU.stagger}ms` : '0ms' });
@@ -52,10 +52,14 @@ export function ExtensionsPopover({ anchor, leaving, panel, onDone }: {
         {list.length === 0 && <div class="tp-mrow wb-ext-none" style={delay(0)}>No extensions</div>}
         {list.map((a, i) => <div key={a.id} class="tp-mrow wb-ext-row" style={delay(i)}>
           <button role="menuitem" class={`wb-ext-run${a.enabled ? '' : ' wb-ext-off'}`} title={a.title || a.name} onClick={() => run(a.id)}>
-            <span class="wb-ext wb-ext-icon"><ActionIcon action={a} /></span><span class="wb-spaces-menu-name">{a.name}</span>
+            <span class="wb-ext wb-ext-icon">
+              {a.icon ? <img src={a.icon} width={size.icon} height={size.icon} alt="" /> : <Icon name="puzzle" />}
+              {/* the badge Chrome draws on the icon, at its lower right */}
+              {a.badge && <span class="wb-ext-badge" style={{ color: a.badgeColor || undefined, background: a.badgeBackground || undefined }}>{a.badge}</span>}
+            </span><span class="wb-spaces-menu-name">{a.name}</span>
           </button>
           <button class={`wb-ib wb-press${a.pinned ? ' wb-ib-on' : ''}`} aria-pressed={a.pinned} aria-label={`${a.pinned ? 'Unpin' : 'Pin'} ${a.name}`}
-            title={a.pinned ? 'Unpin' : 'Pin to the sidebar'} onClick={() => request('extensions.pin', { id: a.id, pinned: !a.pinned })}>
+            title={a.pinned ? 'Unpin' : 'Pin to the top'} onClick={() => request('extensions.pin', { id: a.id, pinned: !a.pinned })}>
             <Icon name="pin" size={15} />
           </button>
         </div>)}
