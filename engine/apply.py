@@ -22,6 +22,7 @@ Modelled on Ardia v0.2.50 engine/ardiacore-linux/apply.sh (copy the layer, --che
 Mantra Patel, Apache-2.0.
 """
 import argparse
+import filecmp
 import hashlib
 import os
 import shutil
@@ -68,14 +69,16 @@ def sync(src, dst, keep, check):
             else:
                 path.unlink()
     for path, is_dir in wanted.items():
-        have, want = dst / path, (src / path).stat()
-        same = have.is_file() and (have.stat().st_size, have.stat().st_mtime_ns) == (want.st_size, want.st_mtime_ns)
-        if is_dir or same:
+        have = dst / path
+        # compared by content and copied with a fresh time: a copy keeping its source's older time would let ninja skip
+        # it when an older version comes back (a baseline build, then the merge again, linked the stale objects)
+        if is_dir or (have.is_file() and filecmp.cmp(src / path, have, shallow=False)):
             continue
         differed = True
         if not check:
             have.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(src / path, have)
+            shutil.copyfile(src / path, have)
+            shutil.copymode(src / path, have)
     return differed
 
 
