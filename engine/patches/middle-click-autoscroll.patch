@@ -1,0 +1,21 @@
+Middle-click autoscroll on Linux, as wubble 0.6.6 had it (it turned on Chromium's MiddleClickAutoscroll by a start
+switch). Helium's HeliumMiddleClickAutoscroll feature (add-middle-click-autoscroll-flag.patch) is on by default only on
+Windows; it is on everywhere here. Blink's own rules are what 0.6.6 relied on: a link, or an editable field or text
+control where the primary selection pastes (X11, Wayland), keep their middle-click; any click or key ends the scroll.
+The off switch is Helium's chrome://flags entry "Middle Click Autoscroll" (Settings > General links to it).
+--- a/third_party/blink/common/features.cc
++++ b/third_party/blink/common/features.cc
+@@ -21,12 +21,7 @@
+ 
+ BASE_FEATURE(kHeliumMiddleClickAutoscroll,
+              "HeliumMiddleClickAutoscroll",
+-#if BUILDFLAG(IS_WIN)
+-             base::FEATURE_ENABLED_BY_DEFAULT
+-#else
+-             base::FEATURE_DISABLED_BY_DEFAULT
+-#endif
+-);
++             base::FEATURE_ENABLED_BY_DEFAULT);
+ 
+ BASE_FEATURE(kDisableLinkDrag, "DisableLinkDrag", base::FEATURE_DISABLED_BY_DEFAULT);
+ BASE_FEATURE(kReducedSystemInfo, "ReducedSystemInfo", base::FEATURE_DISABLED_BY_DEFAULT);

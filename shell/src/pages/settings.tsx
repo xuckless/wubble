@@ -201,6 +201,7 @@ const ROWS: RowDef[] = [
   { id: 'startup', sec: 'general', title: 'When Wubble opens', note: 'Wubble continues where you left off, unless you choose otherwise.', href: 'chrome://settings/onStartup', find: 'startup launch restore session' },
   { id: 'engine', sec: 'general', title: 'Search engine', note: 'Used by the command bar and the start page.', href: 'chrome://settings/search', find: 'google duckduckgo kagi bing ecosia suggestions' },
   { id: 'default', sec: 'general', title: 'Default browser', href: 'chrome://settings/defaultBrowser', find: 'make default' },
+  { id: 'autoscroll', sec: 'general', title: 'Scroll by middle-click and drag', note: 'Middle-click a page and move the pointer: it scrolls on its own until you click or press a key. Links and text fields keep their middle-click. Chromium’s flag page turns it off, and asks for a restart.', href: 'chrome://flags/#middle-click-autoscroll', find: 'middle click autoscroll scroll wheel button pan' },
   { id: 'chrome', sec: 'general', title: 'Everything else', note: 'Chromium’s own settings.', href: 'chrome://settings', find: 'chrome chromium advanced' },
 
   { id: 'import-found', sec: 'import', title: 'From this computer', note: 'Browsers wubble found here. It looks when this section first comes into view, reading only which profiles each has; nothing is imported until you choose, and nothing leaves this computer.', find: 'import migrate arc chrome chromium brave vivaldi edge opera helium firefox zen bookmarks history passwords spaces' },
