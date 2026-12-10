@@ -106,6 +106,7 @@
 #include "url/origin.h"
 #include "wubble/agents.h"
 #include "wubble/extensions.h"
+#include "wubble/notices.h"
 #include "wubble/omnibox.h"
 #include "wubble/sites.h"
 #include "wubble/store.h"
@@ -151,12 +152,17 @@ std::string& LaunchToken() {
 constexpr gfx::Size kLittleSize(1200, 800);
 constexpr float kLittleShare = 2.f / 3;
 
-// The surfaces of TOP the shell may name (overlay.open, overlay.close): surface.rs Surface, as serde writes it. The
-// video controls are last: the others take all of TOP's pointer (kTakeAll).
-constexpr std::string_view kSurfaceNames[] = {"CommandBar", "Peek",       "AgentSheet", "Spaces",
-                                              "Extensions", "Menu",       "VideoStrip"};
-static_assert(kSurfaceNames[std::size(kSurfaceNames) - 1] == "VideoStrip");
-constexpr auto kTakeAll = base::span(kSurfaceNames).first<std::size(kSurfaceNames) - 1>();
+// The surfaces of TOP the shell may name (overlay.open, overlay.close): surface.rs Surface, as serde writes it. Those
+// over the page come last, from the video controls on (kOverPage: they take TOP's pointer only over their panels); the
+// others take all of it (kTakeAll).
+constexpr std::string_view kSurfaceNames[] = {"CommandBar", "Peek",    "AgentSheet", "Spaces",       "Extensions", "Menu",
+                                              "VideoStrip", "TabCard", "Tooltip",    "StatusBubble", "Toast"};
+constexpr size_t kFirstOverPage = 6;
+static_assert(kSurfaceNames[kFirstOverPage] == "VideoStrip");
+constexpr auto kTakeAll = base::span(kSurfaceNames).first<kFirstOverPage>();
+constexpr auto kOverPage = base::span(kSurfaceNames).subspan<kFirstOverPage>();
+// The surfaces only the store closes: the sheet with its answer, the notices by their own timing (notices.rs).
+constexpr std::string_view kStoreCloses[] = {"AgentSheet", "TabCard", "Tooltip", "StatusBubble", "Toast"};
 // Those of the transient layer (surface.rs LAYERS), in the order Escape closes them: they take TOP's focus and lie over
 // the peek.
 constexpr std::string_view kTransient[] = {"CommandBar", "Spaces", "Extensions", "Menu"};
@@ -198,6 +204,16 @@ ExtensionsToolbarDesktop* ToolbarOf(BrowserWindowInterface* browser) {
              ? nullptr
              : static_cast<ExtensionsToolbarDesktop*>(
                    ToolbarButtonProvider::From(browser)->GetExtensionsContainerViews());
+}
+
+// What the notice `name` of `window` shows (notices.rs Notices: card, tip, status, toast; `of`): its `field` (the row
+// of the card, the tab of the status bubble).
+std::optional<int64_t> NoticeOf(const base::Value& state, int window, std::string_view name, std::string_view field) {
+  const std::optional<double> key =
+      state.is_dict() ? state.GetDict().FindDoubleByDottedPath(
+                            base::StrCat({"session.notices.", base::NumberToString(window), ".", name, ".of.", field}))
+                      : std::nullopt;
+  return key ? std::optional(static_cast<int64_t>(*key)) : std::nullopt;
 }
 
 // A tab's page as the store has it (state::Page).
@@ -351,6 +367,8 @@ WubbleHostView::WubbleHostView(BrowserWindowInterface* browser, BrowserView* bro
   surfaces_[kBottom] = AddSurface(kAbyss, kind_ == Kind::kLittle ? kLittleUrl : kShellUrl);
   viewports_.push_back(AddChildView(std::make_unique<ViewportView>()));
   glass_ = AddChildView(std::make_unique<GlassView>());
+  thumb_ = std::make_unique<PeekThumb>(base::BindRepeating(
+      [](WubbleHostView* host) { host->Emit("overlay", host->OverlayState()); }, base::Unretained(this)));
   Hosts().push_back(this);
   browser_view_observation_.Observe(browser_view);
   browser->GetTabStripModel()->AddObserver(this);
@@ -575,8 +593,8 @@ Result WubbleHostView::Call(std::string_view op, const base::DictValue& args) {
          }
          if (surface == "Peek") {
            host.card_ = parsed.empty() ? Pane() : parsed.front();
-         } else if (surface == "VideoStrip") {
-           host.strip_panels_ = std::move(parsed);
+         } else if (std::ranges::find(kOverPage, surface) != kOverPage.end()) {
+           host.over_panels_.insert_or_assign(std::string(surface), std::move(parsed));
          } else {
            host.panels_ = std::move(parsed);
          }
@@ -592,9 +610,9 @@ Result WubbleHostView::Call(std::string_view op, const base::DictValue& args) {
            return base::unexpected("no such surface");
          }
          const bool done = args.FindBool("done").value_or(false);
-         // the sheet goes with its answer (AgentAnswered), never by itself
-         if (surface == "AgentSheet" && !done) {
-           return base::unexpected("answer it");
+         // the sheet goes with its answer (AgentAnswered), a notice when its time is up, never by themselves
+         if (std::ranges::find(kStoreCloses, surface) != std::end(kStoreCloses) && !done) {
+           return base::unexpected("the store closes it");
          }
          host.SurfaceEvent(surface, done ? "Closed" : "Close");
          return host.OverlayState();
@@ -621,6 +639,8 @@ Result WubbleHostView::Call(std::string_view op, const base::DictValue& args) {
              "ToggleFolder",   "Unsplit",       "VideoCommand",   "VideoPointer",
              // the tab list's tools (//wubble/sites.h has tidy's own op, tabs.tidy)
              "CloseDuplicates", "MenuPick",     "OpenMenu",       "RenameFolder",  "ToggleMute",   "ToggleMuteSite",
+             // the notices and touch input (notices.rs): where the pointer is, a toast's answer
+             "DismissHover",   "Hover",         "Pointer",        "SidebarScroll", "ToastAnswered",
          };
          ASSIGN_OR_RETURN(base::DictValue action, ActionOf(args, kShellActions));
          // the time is the store's clock, whatever the page says (the video controls' hold)
@@ -1236,21 +1256,36 @@ void WubbleHostView::Overlay(std::string_view surface, std::string_view step) {
       window->SetEventTargeter(std::make_unique<TopTargeter>(host));
     }
   };
+  // A surface over the page goes and leaves the focus where it is, giving it back to the page when a click on the
+  // surface took it.
+  static constexpr auto kHideOver = [](WubbleHostView& host) {
+    const bool focused = host.surfaces_[kTop] && host.surfaces_[kTop]->HasFocus();
+    if (host.surfaces_[kTop] && !host.AnyOpen(kSurfaceNames)) {
+      host.surfaces_[kTop]->SetVisible(false);
+    }
+    host.Place();
+    if (focused && !host.AnyOpen(kTransient)) {
+      kFocusPage(host);
+    }
+  };
+  // What a surface over the page no longer covers goes back to the page.
+  if (step == "ClearGlass") {
+    if (const auto found = over_panels_.find(surface); found != over_panels_.end()) {
+      over_panels_.erase(found);
+    }
+  }
   static constexpr Step kSteps[] = {
-      // The video controls show over the page and leave the focus where it is; they give it back to the page when a
-      // click on them took it.
+      // The video controls and the notices show over the page and leave the focus where it is.
       {"VideoStrip", "Show", kShowTop},
-      {"VideoStrip", "Hide",
-       [](WubbleHostView& host) {
-         const bool focused = host.surfaces_[kTop] && host.surfaces_[kTop]->HasFocus();
-         if (host.surfaces_[kTop] && !host.AnyOpen(kSurfaceNames)) {
-           host.surfaces_[kTop]->SetVisible(false);
-         }
-         host.Place();
-         if (focused && !host.AnyOpen(kTransient)) {
-           kFocusPage(host);
-         }
-       }},
+      {"VideoStrip", "Hide", kHideOver},
+      {"TabCard", "Show", kShowTop},
+      {"TabCard", "Hide", kHideOver},
+      {"Tooltip", "Show", kShowTop},
+      {"Tooltip", "Hide", kHideOver},
+      {"StatusBubble", "Show", kShowTop},
+      {"StatusBubble", "Hide", kHideOver},
+      {"Toast", "Show", kShowTop},
+      {"Toast", "Hide", kHideOver},
       // Show it and focus it.
       {{}, "Show",
        [](WubbleHostView& host) {
@@ -1267,8 +1302,6 @@ void WubbleHostView::Overlay(std::string_view surface, std::string_view step) {
       {"Extensions", "ClearGlass", kClearGlass},
       {"Menu", "Glass", kGlass},
       {"Menu", "ClearGlass", kClearGlass},
-      // The video controls have no blur: TOP draws their backdrop; what they no longer cover goes back to the page.
-      {"VideoStrip", "ClearGlass", [](WubbleHostView& host) { host.strip_panels_.clear(); }},
       // The peek's page in its card (Place reads the phase), focused.
       {"Peek", "Glass",
        [](WubbleHostView& host) {
@@ -1297,10 +1330,46 @@ void WubbleHostView::Overlay(std::string_view surface, std::string_view step) {
 void WubbleHostView::StateChanged() {
   Emit("state", StateEvent());
   Place();
-  // the sheet's ask changes without a step when the next one shows; the video under the controls with each snapshot
-  if (Phase("AgentSheet") != "closed" || Phase("VideoStrip") != "closed") {
+  // the tab peek's picture follows the row it shows
+  const std::optional<int64_t> row =
+      Phase("TabCard") != "closed" ? NoticeOf(Store::Of(profile_).state(), window_, "card", "key") : std::nullopt;
+  content::WebContents* card = row ? RowContents(*row) : nullptr;
+  thumb_->Follow(row.value_or(-1), card ? tabs::TabInterface::MaybeGetFromContents(card) : nullptr);
+  // the sheet's ask changes without a step when the next one shows; the video under the controls with each snapshot;
+  // the status bubble's page with the link
+  if (Phase("AgentSheet") != "closed" || Phase("VideoStrip") != "closed" || Phase("StatusBubble") != "closed") {
     Emit("overlay", OverlayState());
   }
+}
+
+void WubbleHostView::AvoidPointer(bool near) {
+  if (std::exchange(status_mirrored_, near) != near && Phase("StatusBubble") != "closed") {
+    Emit("overlay", OverlayState());
+  }
+}
+
+base::Value WubbleHostView::NoticeState() const {
+  const std::optional<int64_t> tab = Phase("StatusBubble") != "closed"
+                                        ? NoticeOf(Store::Of(profile_).state(), window_, "status", "tab")
+                                        : std::nullopt;
+  tabs::TabInterface* page = tab ? tabs::TabHandle(static_cast<int32_t>(*tab)).Get() : nullptr;
+  content::WebContents* contents = page ? page->GetContents() : nullptr;
+  const views::View* view = contents && contents == PeekContents() ? peek_.get() : ViewOf(contents);
+  base::Value box;
+  if (view) {
+    const gfx::Rect bounds = view->bounds();
+    box = base::Value(base::DictValue()
+                          .Set("x", bounds.x())
+                          .Set("y", bounds.y())
+                          .Set("width", bounds.width())
+                          .Set("height", bounds.height()));
+  }
+  return base::Value(
+      base::DictValue()
+          .Set("status", base::DictValue().Set("box", std::move(box)).Set("mirrored", status_mirrored_))
+          .Set("thumb", base::DictValue()
+                            .Set("row", static_cast<double>(thumb_->row()))
+                            .Set("src", thumb_->src())));
 }
 
 base::Value WubbleHostView::StateEvent() const {
@@ -1316,6 +1385,7 @@ base::Value WubbleHostView::OverlayState() const {
                          .Set("extensions", Phase("Extensions"))
                          .Set("menu", Phase("Menu"))
                          .Set("strip", Phase("VideoStrip"))
+                         .Set("notices", NoticeState())
                          .Set("video", StripVideo())
                          .Set("anchor", popup_anchor_.Clone())
                          .Set("ask", Ask() ? base::Value(Ask()->Clone()) : base::Value())
@@ -1371,8 +1441,9 @@ base::Value WubbleHostView::StripVideo() const {
 }
 
 bool WubbleHostView::TopTakes(const gfx::Point& point) const {
-  return AnyOpen(kTakeAll) ||
-         std::ranges::any_of(strip_panels_, [&point](const Pane& panel) { return panel.rect.Contains(point); });
+  return AnyOpen(kTakeAll) || std::ranges::any_of(over_panels_, [&point](const auto& surface) {
+           return std::ranges::any_of(surface.second, [&point](const Pane& panel) { return panel.rect.Contains(point); });
+         });
 }
 
 std::unique_ptr<TabWatch> WubbleHostView::Watch(tabs::TabInterface* tab) {

@@ -22,6 +22,7 @@
 
 class BrowserView;
 class BrowserWindowInterface;
+class GURL;
 class Profile;
 struct StartupTab;
 
@@ -33,6 +34,10 @@ namespace content {
 struct OpenURLParams;
 class WebContents;
 }  // namespace content
+
+namespace ui {
+class Event;
+}  // namespace ui
 
 namespace views {
 class View;
@@ -82,6 +87,12 @@ extern views::View* (*g_wubble_popup_anchor)(BrowserWindowInterface* browser, vi
 extern std::optional<base::AutoReset<bool>> (*g_wubble_open_url)(BrowserWindowInterface* browser,
                                                                  content::WebContents* source,
                                                                  const content::OpenURLParams& params);
+
+// The status bubble (engine/patches/status-bubble.patch). `source`'s page hovers the link `url` (empty: none), and its
+// mouse moves or leaves it (`event`): true when //wubble shows the page, whose status bubble is //wubble's. Defined in
+// chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc.
+extern bool (*g_wubble_target_url)(content::WebContents* source, const GURL& url);
+extern bool (*g_wubble_page_mouse)(content::WebContents* source, const ui::Event& event);
 
 // Links from other apps (engine/patches/external-links.patch). The running browser was asked by `command_line` to open
 // `tabs` (its URLs) in `profile`: another app opened a link with it. True when //wubble opened them (little windows).

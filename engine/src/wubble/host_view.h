@@ -69,6 +69,7 @@ namespace wubble {
 
 class ExtensionsStrip;
 class Omnibox;
+class PeekThumb;
 class TabWatch;
 class TopTargeter;
 class ViewportView;
@@ -145,6 +146,9 @@ class WubbleHostView : public views::View,
   // Where Chrome's bubbles for the shell's buttons hang from (the extensions menu, an action's popup: the rect the
   // shell last gave), and their arrow.
   views::View* Anchor(views::BubbleBorder::Arrow* arrow) const;
+  // The pointer moved over the page the status bubble shows a link of (`near`: by the bubble's corner) or left it: the
+  // bubble moves to the page's other corner out of its way, and back (notices.cc).
+  void AvoidPointer(bool near);
   // The `state` event: {window, state}, the store's state and which window this is.
   base::Value StateEvent() const;
   void Emit(std::string_view topic, const base::Value& payload);
@@ -199,8 +203,11 @@ class WubbleHostView : public views::View,
   // The video controls' video in this window, for TOP: {tab, box: {x, y, width, height} in the window, video, ui}
   // (video.rs VideoState and Ui) and the speeds offered (rates), or null while they do not show.
   base::Value StripVideo() const;
-  // Whether TOP takes a pointer event at `point` (in TOP): anywhere while a surface other than the video controls is
-  // open, else only over the controls' panels.
+  // The notices' part of the `overlay` event, for TOP: {status: {box, mirrored}, thumb: {row, src}}: the page box of the
+  // tab whose link the status bubble shows (null without one) and which corner it takes; the tab peek's picture.
+  base::Value NoticeState() const;
+  // Whether TOP takes a pointer event at `point` (in TOP): anywhere while a surface other than those over the page (the
+  // video controls, the notices) is open, else only over their panels.
   bool TopTakes(const gfx::Point& point) const;
   // A TabWatch for `tab`, a tab of this window's strip.
   std::unique_ptr<TabWatch> Watch(tabs::TabInterface* tab);
@@ -258,8 +265,13 @@ class WubbleHostView : public views::View,
   // the window, overlay.open {anchor}).
   base::DictValue popup_anchor_;
   std::vector<Pane> panels_;
-  // The video controls' panels on screen: TOP takes the pointer over them alone while they are all it shows.
-  std::vector<Pane> strip_panels_;
+  // The panels on screen of each surface over the page (the video controls', a toast's), by surface: TOP takes the
+  // pointer over them alone while they are all it shows.
+  std::map<std::string, std::vector<Pane>, std::less<>> over_panels_;
+  // The status bubble keeps to the page's right corner while the pointer is by its left one (AvoidPointer).
+  bool status_mirrored_ = false;
+  // The picture of the row the tab peek shows (notices.h).
+  std::unique_ptr<PeekThumb> thumb_;
   // The command bar's suggestions and the extensions strip, made on the shell's first request.
   std::unique_ptr<Omnibox> omnibox_;
   std::unique_ptr<ExtensionsStrip> extensions_;
