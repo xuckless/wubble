@@ -363,5 +363,7 @@ source_set("wubble") {
   } else if (is_win) {
     sources += [ "import_keys_win.cc" ]
     libs = [ "crypt32.lib" ]
+    # updates.cc: the installed version against the running one.
+    deps += [ "//chrome/browser/upgrade_detector" ]
   }
 }

@@ -18,6 +18,7 @@
 #include "base/strings/string_number_conversions.h"
 #include "base/task/thread_pool.h"
 #include "base/time/time.h"
+#include "build/build_config.h"
 #include "chrome/browser/lifetime/application_lifetime.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/common/chrome_switches.h"
@@ -31,6 +32,11 @@
 #include "url/gurl.h"
 #include "url/url_constants.h"
 #include "wubble/store.h"
+
+#if BUILDFLAG(IS_WIN)
+#include "chrome/browser/upgrade_detector/get_installed_version.h"
+#include "components/version_info/version_info.h"
+#endif
 
 namespace wubble::updates {
 
@@ -59,6 +65,20 @@ constexpr net::NetworkTrafficAnnotationTag kAnnotation = net::DefineNetworkTraff
       policy_exception_justification: "Not implemented."
     })");
 
+#if BUILDFLAG(IS_WIN)
+// Whether the installed wubble is another than the running one: Windows keeps the running chrome.exe and the installer
+// writes the new version beside it (new_chrome.exe, renamed on restart), so the installed version (the registry's
+// `pv`, as Chrome's own poller reads it) differs from the running one. GetInstalledVersion reads on a thread pool task
+// and replies here.
+void CheckReplaced(base::OnceCallback<void(bool)> reply) {
+  GetInstalledVersion(base::BindOnce(
+      [](base::OnceCallback<void(bool)> reply, InstalledAndCriticalVersion versions) {
+        std::move(reply).Run(versions.installed_version.IsValid() &&
+                             versions.installed_version != version_info::GetVersion());
+      },
+      std::move(reply)));
+}
+#else
 // The kernel's name for a running program whose path another file took since (what /proc/self/exe reads then).
 constexpr std::string_view kDeleted = " (deleted)";
 
@@ -78,6 +98,15 @@ bool Replaced() {
          base::File::Stat(base::FilePath(path), &on_disk) == 0 &&
          (running.st_ino != on_disk.st_ino || running.st_dev != on_disk.st_dev);
 }
+
+// Whether a package manager put a new wubble at the running one's path: `Replaced`, off the UI thread.
+void CheckReplaced(base::OnceCallback<void(bool)> reply) {
+  base::ThreadPool::PostTaskAndReplyWithResult(
+      FROM_HERE,
+      {base::MayBlock(), base::TaskPriority::BEST_EFFORT, base::TaskShutdownBehavior::CONTINUE_ON_SHUTDOWN},
+      base::BindOnce(&Replaced), std::move(reply));
+}
+#endif
 
 // Chrome's own switch for its poll (installed_version_poller.cc GetPollingInterval), so a test can shorten it.
 base::TimeDelta PollEvery() {
@@ -132,10 +161,7 @@ Watch::Watch(Store& store) : store_(store) {
 Watch::~Watch() = default;
 
 void Watch::Poll() {
-  base::ThreadPool::PostTaskAndReplyWithResult(
-      FROM_HERE,
-      {base::MayBlock(), base::TaskPriority::BEST_EFFORT, base::TaskShutdownBehavior::CONTINUE_ON_SHUTDOWN},
-      base::BindOnce(&Replaced), base::BindOnce(&Watch::Polled, weak_factory_.GetWeakPtr()));
+  CheckReplaced(base::BindOnce(&Watch::Polled, weak_factory_.GetWeakPtr()));
 }
 
 void Watch::Polled(bool replaced) {
