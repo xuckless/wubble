@@ -1,0 +1,73 @@
+Extension side panels in the windows wubble draws, as panes of its split. Chrome opens an extension's side panel the
+usual way (the action's click, sidePanel.open(), the extension's shortcut: all end in its SidePanelUI, whose entry
+here is ExtensionSidePanelCoordinator's) but its side panel lies hidden under wubble's host. Two hooks (//wubble/hooks.h):
+g_wubble_panel_view takes the extension's view (an ExtensionViewViews) when Chrome makes it and gives Chrome a stand-in,
+so the host can show the page in the pane the shell lays out; g_wubble_panel_shown tells the host when the entry shows
+or is about to hide, whatever the reason, so the store's row follows Chrome's truth. Closing the pane is Chrome's
+SidePanelUI::Close. Both hooks are null outside the host, and Chrome is stock.
+--- a/chrome/browser/ui/extensions/extension_side_panel_coordinator.cc
++++ b/chrome/browser/ui/extensions/extension_side_panel_coordinator.cc
+@@ -26,6 +26,11 @@
+ #include "ui/base/layout.h"
+ #include "ui/base/page_transition_types.h"
+ #include "ui/base/ui_base_features.h"
++#include "wubble/hooks.h"  // nogncheck
++
++void (*g_wubble_panel_shown)(BrowserWindowInterface* browser,
++                             const extensions::Extension& extension,
++                             bool shown) = nullptr;
+ 
+ namespace extensions {
+ 
+@@ -302,6 +307,11 @@
+     return;
+   }
+ 
++  // wubble: its split's pane shows the panel.
++  if (g_wubble_panel_shown && GetBrowser()) {
++    g_wubble_panel_shown(GetBrowser(), *extension_, true);
++  }
++
+   // Set `is_panel_active_` to true to track the panel’s current state for this
+   // context.
+   if (!is_panel_active_) {
+@@ -323,6 +333,10 @@
+ void ExtensionSidePanelCoordinator::OnEntryWillHide(
+     SidePanelEntry* entry,
+     SidePanelEntryHideReason reason) {
++  // wubble: its split's pane hides the panel, whatever the reason.
++  if (g_wubble_panel_shown && entry->key() == GetEntryKey() && GetBrowser()) {
++    g_wubble_panel_shown(GetBrowser(), *extension_, false);
++  }
+   if (entry->key() != GetEntryKey() ||
+       reason != SidePanelEntryHideReason::kReplaced) {
+     return;
+--- a/chrome/browser/ui/extensions/extension_side_panel_coordinator_views.cc
++++ b/chrome/browser/ui/extensions/extension_side_panel_coordinator_views.cc
+@@ -27,6 +27,12 @@
+ #include "ui/actions/actions.h"
+ #include "ui/views/controls/webview/webview.h"
+ #include "ui/views/view.h"
++#include "wubble/hooks.h"  // nogncheck
++
++std::unique_ptr<views::View> (*g_wubble_panel_view)(
++    BrowserWindowInterface* browser,
++    const extensions::Extension& extension,
++    std::unique_ptr<views::View> view) = nullptr;
+ 
+ namespace extensions {
+ 
+@@ -63,6 +69,13 @@
+     extension_view->SetVisible(true);
+     scoped_view_observation_.Reset();
+     scoped_view_observation_.Observe(extension_view.get());
++    // wubble: a window wubble draws shows the panel in its split's pane, and Chrome's hidden side panel gets a stand-in
++    // (the view itself in any other).
++    if (BrowserWindowInterface* browser = coordinator_->GetBrowser();
++        browser && g_wubble_panel_view) {
++      return g_wubble_panel_view(browser, *coordinator_->extension(),
++                                 std::move(extension_view));
++    }
+     return extension_view;
+   }
+ 
