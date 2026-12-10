@@ -16,6 +16,7 @@ pub mod click_guard;
 pub mod gesture;
 pub mod hints;
 pub mod hovercard;
+pub mod media;
 pub mod pagetheme;
 pub mod reader;
 mod reduce;
