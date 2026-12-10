@@ -1,0 +1,16 @@
+/* Folders in the tab list (tabs.tsx), as Discord's server folders (owner, 2026-12-09), on the φ scale: an open folder's
+   lines sit in a strip tinted with the Space's accent; on the rail a closed folder is a tile of its first four
+   favicons; on the extended sidebar a closed folder's row lists its tabs' favicons. A line a drag would drop onto
+   tints the same way. */
+.wb-folder-strip { position: absolute; left: 0; right: 0; top: 0; border-radius: var(--wb-r-md); pointer-events: none;
+  background: color-mix(in srgb, var(--wb-accent) 9%, rgb(255 255 255 / .03)); animation: wb-strip-in .24s var(--wb-ease-out) backwards; }
+@keyframes wb-strip-in { from { opacity: 0; } }
+.wb-tabs-rail .wb-folder-strip { left: 50%; right: auto; width: calc(var(--wb-row) + 2 * var(--wb-s-2)); margin-left: calc(var(--wb-row) / -2 - var(--wb-s-2));
+  border-radius: var(--wb-r-lg); }
+.wb-tab-onto, .wb-tab-onto:hover { background: color-mix(in srgb, var(--wb-accent) 22%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--wb-accent) 50%, transparent); }
+.wb-folder-tile { width: 100%; height: 100%; display: grid; grid-template-columns: repeat(2, var(--wb-iconSm)); grid-auto-rows: var(--wb-iconSm);
+  gap: var(--wb-s-1); place-content: center; border-radius: var(--wb-r-md); background: color-mix(in srgb, var(--wb-accent) 16%, rgb(255 255 255 / .06)); }
+.wb-tab-folder .wb-tab-title { flex: 0 1 auto; }
+.wb-folder-faces { flex: 1 1 0; min-width: 0; height: 100%; display: flex; align-items: center; justify-content: flex-end; gap: var(--wb-s-2); overflow: hidden; }
+.wb-folder-more { min-width: var(--wb-iconSm); color: var(--wb-haze); font-size: var(--wb-t-tiny); font-weight: 600; text-align: center; }

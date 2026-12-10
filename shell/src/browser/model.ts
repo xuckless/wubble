@@ -112,9 +112,10 @@ export interface Tab {
   back: boolean; forward: boolean;
   marks: Marks | null;
 }
-/** A line of a Space's list: a row or a folder, where the store has it (for Move) and how deep it is. */
+/** A line of a Space's list: a row or a folder, where the store has it (for Move) and how deep it is. A folder's `tabs`
+ *  are the rows under it, open or not, top to bottom (its favicons). */
 export type Item = { place: Place; index: number; depth: number; pinned: boolean }
-  & ({ kind: 'row'; tab: Tab } | { kind: 'folder'; id: number; name: string; collapsed: boolean });
+  & ({ kind: 'row'; tab: Tab } | { kind: 'folder'; id: number; name: string; collapsed: boolean; tabs: Tab[] });
 /** The design's SplitGroup: the rows side by side, left to right, and where the seams rest (fractions of the width). */
 export interface SplitGroup { ids: number[]; stops: number[] }
 export interface Space {
@@ -186,13 +187,14 @@ function view(window: number, core: CoreState | null, chrome: ChromeTab[]): Stat
     const tab = tabOf.get(id);
     return tabView(id, tab, tab ? session.tabs[tab].page : saved.rows[id] ?? { url: '', title: '' });
   };
+  const under = (nodes: Node[]): Tab[] => nodes.flatMap(n => 'Row' in n ? [row(n.Row)] : under(saved.folders[n.Folder]?.children ?? []));
   const flat = (nodes: Node[], place: Place, depth: number, pinned: boolean): Item[] => nodes.flatMap((n, index): Item[] => {
     const at = { place, index, depth, pinned };
     if ('Row' in n) return [{ ...at, kind: 'row', tab: row(n.Row) }];
     const f = saved.folders[n.Folder];
     if (!f) return [];
     const inside = f.collapsed ? [] : flat(f.children, { Folder: n.Folder }, depth + 1, pinned);
-    return [{ ...at, kind: 'folder', id: n.Folder, name: f.name, collapsed: f.collapsed }, ...inside];
+    return [{ ...at, kind: 'folder', id: n.Folder, name: f.name, collapsed: f.collapsed, tabs: under(f.children) }, ...inside];
   });
   const spaces = saved.spaces.map((sp): Space => ({
     id: sp.id, name: sp.name, icon: sp.icon, accent: sp.theme.accent, dye: sp.theme.dye, container: sp.container, active: sp.active,
@@ -330,6 +332,9 @@ export const act = {
     const same = JSON.stringify(item.place) === JSON.stringify(target.place);
     return move(nodeOf(item), target.place, same ? target.index : target.index + (down ? 1 : 0));
   },
+  /** A dragged line dropped onto `target` (not between lines): the store makes a folder of two rows, or files the line
+   *  in a folder (DropOnto). */
+  dropOnto: (s: State, item: Item, target: Item) => dispatch({ type: 'DropOnto', window: s.window, node: nodeOf(item), onto: nodeOf(target) }),
   space: (s: State, i: number) => dispatch({ type: 'ActivateSpace', window: s.window, space: s.spaces[i].id }),
   /** A new Space, tinted as the design's Spaces in turn. */
   newSpace(s: State) {
