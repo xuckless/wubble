@@ -259,6 +259,7 @@ source_set("wubble") {
     "//brave/browser/containers",
     "//brave/components/containers/content/browser",
     "//brave/components/containers/core/browser",
+    "//brave/components/containers/core/common:features",
     "//brave/components/containers/core/mojom",
     "//cc/paint",
     "//chrome/app:command_ids",

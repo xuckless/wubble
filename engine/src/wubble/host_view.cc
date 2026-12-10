@@ -30,7 +30,6 @@
 #include "base/strings/utf_string_conversions.h"
 #include "base/task/sequenced_task_runner.h"
 #include "base/types/expected_macros.h"
-#include "brave/components/containers/content/browser/storage_partition_utils.h"
 #include "chrome/app/chrome_command_ids.h"
 #include "chrome/browser/autocomplete/autocomplete_classifier_factory.h"
 #include "chrome/browser/devtools/devtools_window.h"
@@ -1591,7 +1590,7 @@ void WubbleHostView::Opened(tabs::TabInterface* tab, bool start) {
                                .Set("tab", id)
                                .Set("window", window_)
                                .Set("page", PageOf(tab->GetContents()))
-                               .Set("container", containers::GetContainerIdForWebContents(tab->GetContents()))
+                               .Set("container", ContainerOf(tab->GetContents()))
                                .Set("row", static_cast<double>(row))
                                .Set("active", strip->GetActiveTab() == tab)
                                .Set("now", NowMs())

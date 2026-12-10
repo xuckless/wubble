@@ -27,7 +27,6 @@
 #include "base/task/bind_post_task.h"
 #include "base/task/sequenced_task_runner.h"
 #include "base/task/thread_pool.h"
-#include "brave/components/containers/content/browser/storage_partition_utils.h"
 #include "chrome/browser/download/download_prefs.h"
 #include "chrome/browser/platform_util.h"
 #include "chrome/browser/profiles/profile.h"
@@ -183,7 +182,7 @@ int TabFor(Profile* profile, const Source& source) {
     const base::TimeDelta active = contents->GetLastActiveTime() - base::Time::UnixEpoch();
     live.Append(base::DictValue()
                     .Set("tab", handle)
-                    .Set("container", containers::GetContainerIdForWebContents(contents))
+                    .Set("container", ContainerOf(contents))
                     .Set("origin", contents->GetPrimaryMainFrame()->GetLastCommittedOrigin().Serialize())
                     .Set("last_active_ms", static_cast<double>(active.InMilliseconds())));
   }

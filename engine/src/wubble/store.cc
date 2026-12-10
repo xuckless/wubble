@@ -8,6 +8,7 @@
 #include <utility>
 
 #include "base/auto_reset.h"
+#include "base/feature_list.h"
 #include "base/files/file_path.h"
 #include "base/files/file_util.h"
 #include "base/functional/bind.h"
@@ -24,6 +25,7 @@
 #include "brave/browser/containers/container_specifier_utils.h"
 #include "brave/components/containers/content/browser/storage_partition_utils.h"
 #include "brave/components/containers/core/browser/container_specifier.h"
+#include "brave/components/containers/core/common/features.h"
 #include "chrome/browser/lifetime/application_lifetime.h"
 #include "chrome/browser/media/webrtc/media_capture_devices_dispatcher.h"
 #include "chrome/browser/profiles/profile.h"
@@ -264,6 +266,12 @@ std::optional<content::StoragePartitionConfig> PartitionOf(Profile* profile, con
 }
 
 }  // namespace
+
+std::string ContainerOf(content::WebContents* contents) {
+  return base::FeatureList::IsEnabled(containers::features::kContainers)
+             ? containers::GetContainerIdForWebContents(contents)
+             : std::string();
+}
 
 double NowMs() {
   return (base::TimeTicks::Now() - base::TimeTicks()).InMilliseconds();
@@ -529,7 +537,7 @@ const Store::EffectRow Store::kEffects[] = {
        tabs::TabInterface* tab = TabOf(store.profile_, effect);
        TabStripModel* strip = StripOf(tab);
        const std::string* id = effect.FindString("container");
-       if (!strip || !id || containers::GetContainerIdForWebContents(tab->GetContents()) == *id) {
+       if (!strip || !id || ContainerOf(tab->GetContents()) == *id) {
          return;
        }
        std::optional<content::StoragePartitionConfig> partition = PartitionOf(store.profile_, *id);

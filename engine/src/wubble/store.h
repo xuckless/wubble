@@ -93,6 +93,9 @@ bool Droppable(const GURL& url, bool from_page);
 // Milliseconds on the clock the store's sleep policy reads (TabHidden, Tick): monotonic, so a changed wall clock
 // never wakes or sleeps a tab.
 double NowMs();
+// The container (Brave's, behind Helium's flag "helium-containers") `contents` is in: empty for the default
+// partition, and always while the flag is off (containers' own lookup CHECKs the flag).
+std::string ContainerOf(content::WebContents* contents);
 // The wall clock (whole ms since the Unix epoch: the store reads `wall` as an integer) the store's archive reads (TabHidden, Tick: `wall`): when a row was last
 // visited survives a restart.
 double WallMs();
