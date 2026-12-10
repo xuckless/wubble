@@ -471,6 +471,8 @@ class TabWatch : public content::WebContentsObserver {
         event.GetType() == blink::WebInputEvent::Type::kRawKeyDown) {
       AutoscrollEnds(web_contents());
     }
+    // any of them (a press, a key, a scroll's start, a touch) takes the page's tooltip away
+    PageInput(web_contents());
     if (event.GetType() == blink::WebInputEvent::Type::kMouseDown ||
         event.GetType() == blink::WebInputEvent::Type::kTouchStart) {
       pressed_.Run(tab_);
