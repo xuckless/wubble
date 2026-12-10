@@ -1,0 +1,11 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Persist fixture</title>
+<body style="font: 18px sans-serif; padding: 2em">
+<p id="out"></p>
+<script>
+// The relaunch check: a first-party cookie kept for a year, set on the first visit; a later visit says it was kept.
+const had = document.cookie.includes('wubble_persist=');
+if (!had) document.cookie = `wubble_persist=${Date.now()}; max-age=31536000; path=/; SameSite=Lax`;
+document.getElementById('out').textContent = `${had ? 'kept' : 'set'}: ${document.cookie}`;
+</script>
