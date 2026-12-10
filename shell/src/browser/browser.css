@@ -135,7 +135,7 @@
   animation: wb-pop-in .22s var(--wb-ease-out) both; }
 .wb-cmd-out { animation: wb-pop-out .176s var(--wb-ease-in-out) both; }
 
-/* wubble: an agent app's sheet (browser/agent-sheet.tsx), 0.6.6's kit Sheet on the scale: 377 wide at the command bar's
+/* wubble: the sheet (browser/sheet.tsx), 0.6.6's kit Sheet on the scale: 377 wide at the command bar's
    top, 21 padding, 13 radius, the title as a settings section heading, the message in body mist */
 .wb-sheet-layer { position: absolute; inset: 0; z-index: 8; }
 .wb-sheet { position: absolute; left: 50%; top: var(--wb-panelTop); width: min(var(--wb-sheet), calc(100% - 2 * var(--wb-s-5))); translate: -50% 0; display: flex; flex-direction: column;
@@ -147,6 +147,13 @@
 .wb-sheet-msg b { font-weight: 600; color: var(--wb-ink); overflow-wrap: anywhere; }
 .wb-sheet-note { margin: 0; font-size: var(--wb-t-label); line-height: 1.4; color: var(--wb-haze); }
 .wb-sheet-btns { display: flex; justify-content: flex-end; gap: var(--wb-s-4); margin-top: var(--wb-s-4); }
+/* a page's question: its lines (a link, an extension's rights) in ink, 0.6.6's labelled fields (the kit's `.st-group`
+   label over the list pages' field), the switch that remembers on a row of its own */
+.wb-sheet-lines { margin: 0; padding-left: var(--wb-s-6); font-size: var(--wb-t-body); line-height: 1.45; color: var(--wb-ink); overflow-wrap: anywhere; }
+.wb-sheet-group { display: flex; flex-direction: column; gap: var(--wb-s-3); padding-left: var(--wb-s-3); font-size: var(--wb-t-label); font-weight: 500; color: var(--wb-mist); }
+.wb-sheet-group .lp-field { margin-left: calc(-1 * var(--wb-s-3)); }
+.wb-sheet .lp-field { flex: none; }
+.wb-sheet-remember { display: flex; align-items: center; justify-content: space-between; gap: var(--wb-s-4); font-size: var(--wb-t-body); color: var(--wb-mist); }
 .wb-cmd-head { display: flex; align-items: center; gap: var(--wb-s-4); padding: 0 var(--wb-s-2) 0 var(--wb-s-4); color: var(--wb-mist); }
 .wb-cmd-in:focus-visible { outline: none; }
 .wb-cmd-in { flex: 1; min-width: 0; height: var(--wb-rowTall); border: 0; background: transparent; color: var(--wb-ink); font: inherit; font-size: var(--wb-t-lead); outline: none; }

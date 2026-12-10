@@ -10,9 +10,9 @@
 // The peek (Peek; browser/glance.tsx): opening, it reports its card at once (overlay.open {surface: Peek, panels}) and
 // the host shows the peeked page in it once open; closing, the host takes the page away and the scrim fades, then it
 // says so (overlay.close {surface: Peek, done: true}). The command bar opens over it.
-// The agent sheet (AgentSheet; browser/agent-sheet.tsx) shows the store's ask for this window (`ask`) over both; once
-// in, it reports its panel (overlay.open {surface: AgentSheet}); the answer closes it (AgentAnswered), and once out it
-// says so (overlay.close {surface: AgentSheet, done: true}).
+// The sheet (Sheet; browser/sheet.tsx) shows the store's ask for this window (`ask`: an agent app's, or a page's
+// question) over both; once in, it reports its panel (overlay.open {surface: Sheet}); the answer closes it
+// (sheet.answer, then SheetAnswered), and once out it says so (overlay.close {surface: Sheet, done: true}).
 // The extensions popover (Extensions; browser/extensions-popover.tsx) opens from BOTTOM's extensions button and lives
 // as the Spaces popup does. The video controls (VideoStrip; browser/video-strip.tsx) show over a page's video as the
 // store decides: entered, they report their panels (overlay.open {surface: VideoStrip, panels}), again as the video
@@ -49,7 +49,7 @@ import { useEffect, useRef } from 'preact/hooks';
 import { box, request, watch } from './bridge';
 import { squeeze } from './core/squeeze';
 import { glass, tokenCss } from './core/tokens';
-import { AgentSheet, type AgentAsk } from './browser/agent-sheet';
+import { Sheet, type Ask } from './browser/sheet';
 import { CommandBar } from './browser/command';
 import { Glance } from './browser/glance';
 import { act, createStore, current, type Command, type Menu } from './browser/model';
@@ -69,7 +69,7 @@ import type { PageToolPrefs } from './browser/model';
 
 type Phase = 'closed' | 'opening' | 'open' | 'closing';
 interface OverlayState {
-  state: Phase; peek: Phase; sheet: Phase; spaces: Phase; extensions: Phase; menu: Phase; strip: Phase; button: Phase; sidebarPeek: Phase; ask: AgentAsk | null; command: Partial<Command>; content: Rect;
+  state: Phase; peek: Phase; sheet: Phase; spaces: Phase; extensions: Phase; menu: Phase; strip: Phase; button: Phase; sidebarPeek: Phase; ask: Ask | null; command: Partial<Command>; content: Rect;
   /** the site menu, the Boost editor (browser/boosts.tsx) */
   site: Phase; boost: Phase;
   /** the box of the button a popover opened from (the Spaces switcher, the extensions button) */
@@ -213,9 +213,9 @@ function Overlay() {
     {o.state !== 'closed' && <CommandBar key={o.n} store={store} command={o.command} leaving={leaving} bar={bar}
       onDone={() => leaving ? request('overlay.close', { done: true }) : present('CommandBar', bar.current)} />}
     {o.sheet !== 'closed' && o.ask && <div style={{ ['--tp-accent' as string]: current(store.state.value).sp.accent }}>
-      <AgentSheet key={o.ask.ask} ask={o.ask} leaving={o.sheet === 'closing'} panel={sheet}
+      <Sheet key={o.ask.ask} ask={o.ask} leaving={o.sheet === 'closing'} panel={sheet}
         onDone={() => request<OverlayState>(o.sheet === 'closing' ? 'overlay.close' : 'overlay.open',
-          o.sheet === 'closing' ? { surface: 'AgentSheet', done: true } : { surface: 'AgentSheet', panels: sheet.current ? [box(sheet.current)] : [] }).then(follow)} />
+          o.sheet === 'closing' ? { surface: 'Sheet', done: true } : { surface: 'Sheet', panels: sheet.current ? [box(sheet.current)] : [] }).then(follow)} />
     </div>}
     </div>}
     <Tooltip s={s} phase={s.surfaces.Tooltip} />
