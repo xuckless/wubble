@@ -54,7 +54,7 @@ The Preact shell, the store (`wubble-core`), the agent relay (`wubble-mcp`, alre
   Keychain item `Wubble Safe Storage`, no Helium `Assets.car`); bundle id and helper names come from BRANDING
   (`branding.patch`); `brand-resources.txt` lays `macos/mac/wubble.icns` over `app.icns`. Left: a wubble `Assets.car`
   (Xcode `actool`, on the Mac). Merged 0281aec.
-- [ ] **[M]** Build stock helium-macos first (toolchain smoke, ~2 h `[g]`), then wubble (~2 h), then 2–4 compile-fix
+- [x] **[M]** Build stock helium-macos first (toolchain smoke, ~2 h `[g]`), then wubble (~2 h), then 2–4 compile-fix
   passes (10–30 min each; round 3 needed eight fix commits on Linux `[m]`). Gate: the setup page draws in the composed
   window, `wubble-core` linked, `cargo test` green on the Mac.
   **2026-12-10 (macbuild), as `ali` in `/Users/Shared/wubble-chromium*`:** fetch (4 GB, ~1 min), Helium's patches,
@@ -63,6 +63,21 @@ The Preact shell, the store (`wubble-core`), the agent relay (`wubble-mcp`, alre
   each start cpu_count (10) Python workers, ~100 MB each under macOS' spawn start method (nothing caps the pool), beside
   the owner's iOS Simulator. Fixed: `build-macos.py` builds `generate_bindings_all` first at -j 2 (~2 min), then the
   rest at JOBS=8: load ~13, ~860 steps/min early on `[m]`.
+  No stock helium-macos build first: wubble's own was the toolchain smoke. Xcode 27.2 (SDK 27.2) needed nothing: no
+  new warnings, no `-Wno-…`. The full ninja run took 2h02m (39.6k steps after ~17k earlier; 5.4 steps/s average), ~2h35m
+  wall from the first fetch `[m]`. It linked, but without //wubble (wubble-layer.patch adds it on `is_linux` only).
+  Two fix passes `[m]`: `mac-layer.patch` (//wubble into the macOS `chrome_dll`, `wubble::Start()` on macOS too, as
+  win-layer) and `mac-context-menu.patch` (`g_wubble_context_menu` in `ChromeWebContentsViewDelegateViewsMac`: the one
+  undefined symbol); every //wubble macOS source (`frame_mac`, `input_mac`, `import_keys_mac`, `updates_mac`, the posix
+  seams) compiled the first time. Each pass: //wubble ~1 min, the framework's ThinLTO link ~3 min `[m]`.
+  `cargo test --workspace` on the Mac: 518 + 35 passed `[m]`. First launch as `ali` (`open -n Wubble.app --args …`):
+  one on-screen window 1448x905; BOTTOM (`chrome://wubble/`: rail, address, Personal, Start page), TOP
+  (`overlay.html`) and the start page in the hole (1241x889) all render, seen through DevTools' captures `[m]`; the
+  composed window itself is unseen until Screen Recording is granted to sshd-keygen-wrapper. Found on launch: from ssh,
+  Chrome cannot read the login Keychain and blocks on a modal "Keychain" alert (`ShowKeychainStartupError`); test runs
+  use `--use-mock-keychain`, which also keeps the owner's Keychain untouched. The shell logs WebGL
+  `GL_INVALID_FRAMEBUFFER_OPERATION` (zero-size attachment) ~26 times at start `[m]`. Disk: build tree 33 GB, cache
+  3.9 GB; pixlbot's abandoned tree 14 GB `[m]`.
 
 ## M1: usable every day (~4–6 h `[g]`: one coding wave, 1–2 builds, two check runs)
 
