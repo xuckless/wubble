@@ -6,7 +6,7 @@
 //           page per pane, each in the pane's box the shell reports (by row), the focused pane Chrome's active tab;
 //   TOP     only while a popover, the command bar, a peek or a video's controls are open: chrome://wubble/overlay.html,
 //           transparent, with native blur (GlassView) under its popovers' panels; while it shows only a video's
-//           controls it takes the pointer only over them (TopTargeter) and never the focus. Its surfaces' phases are the store's (Effect::Overlay steps run
+//           controls it takes the pointer only over them (TopTakes) and never the focus. Its surfaces' phases are the store's (Effect::Overlay steps run
 //           here). A peek's page is a card of its own over TOP (under it while the command bar is open), in the box
 //           TOP reports; TOP draws its scrim, shadow and controls around it.
 // A little window (Kind::kLittle: a page from another app, in a small window of its own) has the same layers with
@@ -44,14 +44,13 @@
 #include "chrome/browser/ui/tabs/tab_strip_model_observer.h"
 #include "third_party/skia/include/core/SkColor.h"
 #include "ui/events/event.h"
-#include "ui/events/event_rewriter.h"
-#include "ui/events/event_source.h"
 #include "ui/base/metadata/metadata_header_macros.h"
 #include "ui/gfx/geometry/rect_f.h"
 #include "ui/views/bubble/bubble_border.h"
 #include "ui/views/view.h"
 #include "ui/views/view_observer.h"
 #include "wubble/glass.h"
+#include "wubble/input.h"
 
 struct AutocompleteMatch;
 class BrowserView;
@@ -78,14 +77,12 @@ class ExtPanes;
 class Omnibox;
 class PeekThumb;
 class TabWatch;
-class TopTargeter;
 class ViewportView;
 class WubbleHandler;
 
 class WubbleHostView : public views::View,
                        public views::ViewObserver,
-                       public TabStripModelObserver,
-                       public ui::EventRewriter {
+                       public TabStripModelObserver {
   METADATA_HEADER(WubbleHostView, views::View)
 
  public:
@@ -283,8 +280,9 @@ class WubbleHostView : public views::View,
   void OnTabChangedAt(tabs::TabInterface* tab, TabChangeType change_type) override;
   void WillCloseAllTabs(TabStripModel* tab_strip_model) override;
   void CloseAllTabsStopped(TabStripModel* tab_strip_model, CloseAllStoppedReason reason) override;
-  // ui::EventRewriter (the window's, before its input method): holds key events while held_ is.
-  ui::EventDispatchDetails RewriteEvent(const ui::Event& event, const Continuation continuation) override;
+  // An event of the window before anything in it has it (interceptor_): the link hints' letters, a press on a surface
+  // that never takes the focus, the keys while holding_.
+  Verdict Intercept(const ui::Event& event);
 
   raw_ptr<BrowserWindowInterface> browser_;
   raw_ptr<BrowserView> browser_view_;
@@ -353,14 +351,12 @@ class WubbleHostView : public views::View,
   std::map<int32_t, std::unique_ptr<TabWatch>> watches_;
   std::array<base::WeakPtr<WubbleHandler>, kSurfaces> handlers_;
   base::ScopedObservation<views::View, views::ViewObserver> browser_view_observation_{this};
-  // The keys held while a command bar opens (Hold), in order; none while nothing is held. `hold_limit_` gives them
-  // back if the bar never reports its field (the store did not open it, TOP's renderer went away).
-  std::optional<std::vector<std::unique_ptr<ui::Event>>> held_;
+  // Whether the keys are held while a command bar opens (Hold); interceptor_ keeps them, in order. `hold_limit_` gives
+  // them back if the bar never reports its field (the store did not open it, TOP's renderer went away).
+  bool holding_ = false;
   base::OneShotTimer hold_limit_;
-  base::ScopedObservation<ui::EventSource, ui::EventRewriter> rewriter_{this};
+  std::unique_ptr<Interceptor> interceptor_;
   base::WeakPtrFactory<WubbleHostView> weak_factory_{this};
-
-  friend class TopTargeter;
 };
 
 }  // namespace wubble

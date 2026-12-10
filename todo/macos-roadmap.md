@@ -71,16 +71,19 @@ The Preact shell, the store (`wubble-core`), the agent relay (`wubble-mcp`, alre
   command bar opens (`Hold`, below).
 - [ ] **[L]** Trackpad: swipe back/forward, pinch zoom and elastic scroll stay Chromium's (`RenderWidgetHostViewMac`);
   the host's layers must not swallow them.
-  Not written: it hangs on the host's input layer, which is Aura only (`host_view.cc`: `TopTargeter`, an
-  `aura::WindowTargeter` that lets the page under TOP have what TOP does not take; `rewriter_`, a `ui::EventRewriter`
-  on the window's `WindowTreeHost` for held keys, hint letters and the no-focus surfaces' presses; `aura::Env`'s mouse
-  state; `autoscroll.cc`'s cursor client). macOS needs the same through AppKit: TOP's `NSView` `hitTest:` returning nil
-  outside `TopTakes` (a content hook in `web_contents_view_cocoa.mm` or `render_widget_host_view_cocoa.mm`), and an
-  `NSEvent` local monitor for the rewriter's keys; one seam (an `input.h` with `_aura` and `_mac` bodies) beside
-  `frame.h`. Without it TOP's view covers the page and takes every click, scroll and gesture. Then check, over the page
-  with TOP closed and with a TOP surface open elsewhere: two-finger swipe back and forward (Chromium's `HistorySwiper`,
-  its arrow; wubble's `gesture.rs`, unwired, must stay off on macOS), pinch zoom and smart zoom (two-finger double
-  tap), elastic overscroll at each edge inside the page's rounded clip, momentum scroll, force click (Look Up), the
+  Written, unbuilt (lane mac-inputlayer): the host's input layer behind one seam, `input.h` (`PassThrough`,
+  `Interceptor` with `Verdict` pass/drop/hold and `Replay`, `ShowPointer`); `input_aura.cc` is the old Aura code
+  moved (Linux, Windows), `input_mac.mm` the AppKit one: TOP's view class gets a `hitTest:` (added at runtime, as
+  Chromium's `override_ns_next_step_frame_hit_test.mm` does) that answers nil outside `TopTakes`, a local `NSEvent`
+  monitor (as `EventMonitorMac`) holds, drops and replays the window's keys and button presses through
+  `-[NSApplication sendEvent:]`, and `NSCursor`'s arrow ends autoscroll. The monitor's mask leaves out swipe, magnify,
+  rotate, pressure and wheel events. `//ui/aura` and `//ui/platform_window` are deps of the Linux and Windows blocks
+  only. Check first: clicks, wheel and hover reach the page through TOP where it draws nothing (a video's controls
+  open, the notices) and stop at its panels; type Cmd+K then letters at once: they land in the bar in order; Option+F
+  hint letters; a press on the video controls keeps the page's focus; autoscroll's end shows the arrow at once.
+  Then, over the page with TOP closed and with a TOP surface open elsewhere: two-finger swipe back and forward
+  (Chromium's `HistorySwiper`, its arrow; wubble's `gesture.rs`, unwired, must stay off on macOS), pinch zoom and
+  smart zoom (two-finger double tap), elastic overscroll at each edge inside the page's rounded clip, momentum scroll, force click (Look Up), the
   sidebar's two-finger Space swipe (`SidebarScroll`) over BOTTOM only, and that none of them reach the page through a
   TOP panel.
 - [ ] **[L]** System: full screen in its own Space, light/dark from the system (with the themes lane's
