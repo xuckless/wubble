@@ -16,6 +16,7 @@ pub mod sleep;
 pub mod split;
 pub mod state;
 pub mod surface;
+pub mod url;
 pub mod video;
 
 pub use action::{Action, Effect, Host, OpenMode, Shortcut};
