@@ -1,0 +1,100 @@
+The error panel's motion in the renderer's error pages (after error-pages.patch; 0.6.6's error-panel.slint, overlap.slint,
+fold.slint): the ground fades in over the sheets' 220 ms (ease-out), the column arrives as Overlap's `wb-in` (240 ms
+ease-out, 7 px below at .98, blurred 4 px), the details fold opens by height and opacity (240 ms ease-out; closing 190 ms
+ease-in-out, from 7 px above, blurred 4 px; `display` and `height: auto` tween through allow-discrete, @starting-style and
+interpolate-size). All of it off under prefers-reduced-motion. A refused certificate opens with Details unfolded (the
+interstitial script drops `hidden` from #details for the SSL type and sets the button to its "hide" text); the net
+error's Details starts folded.
+--- a/components/security_interstitials/core/common/resources/interstitial_common.css
++++ b/components/security_interstitials/core/common/resources/interstitial_common.css
+@@ -622,3 +622,74 @@
+ body .small-link {
+   font-size: 14px;
+ }
++
++/* wubble: the error panel's motion (error-panel.slint, kit/motion/overlap.slint, fold.slint; core/tokens.ts motion).
++ * The ground fades in over the sheets' 220 ms, ease-out; the column arrives as Overlap's `wb-in` (240 ms ease-out, from
++ * 7 px below at .98 and clear, blurred 4 px); the details fold runs the fold's height and opacity (240 ms ease-out
++ * open, 190 ms ease-in-out closed, from 7 px above, blurred 4 px). */
++@keyframes wubble-ground {
++  from { background-color: transparent; }
++}
++
++@keyframes wubble-in {
++  from {
++    filter: blur(4px);
++    opacity: 0;
++    transform: translateY(7px) scale(.98);
++  }
++}
++
++html {
++  interpolate-size: allow-keywords;
++}
++
++body {
++  animation: wubble-ground 220ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
++}
++
++body .interstitial-wrapper {
++  animation: wubble-in 240ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
++}
++
++body #details {
++  display: block;
++  filter: none;
++  height: auto;
++  overflow: clip;
++  transition: display 240ms allow-discrete, filter 240ms, height 240ms,
++      margin 240ms, opacity 240ms, transform 240ms;
++  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
++}
++
++body #details.hidden,
++body #main-frame-error:not(.showing-details) #details {
++  display: none;
++  filter: blur(4px);
++  height: 0;
++  margin-bottom: 0;
++  opacity: 0;
++  transform: translateY(-7px);
++  transition-duration: 190ms;
++  transition-timing-function: cubic-bezier(0.65, 0, 0.35, 1);
++}
++
++@starting-style {
++  body #details {
++    filter: blur(4px);
++    height: 0;
++    margin-bottom: 0;
++    opacity: 0;
++    transform: translateY(-7px);
++  }
++}
++
++@media (prefers-reduced-motion: reduce) {
++  body,
++  body .interstitial-wrapper {
++    animation: none;
++  }
++
++  body #details {
++    transition: none;
++  }
++}
+--- a/components/security_interstitials/core/browser/resources/interstitial_large.js
++++ b/components/security_interstitials/core/browser/resources/interstitial_large.js
+@@ -286,6 +286,13 @@
+       }
+     }
+ 
++    if (ssl) {
++      // wubble: a refused certificate opens with its details unfolded, as
++      // 0.6.6's error panel did.
++      document.querySelector('#details').classList.remove(HIDDEN_CLASS);
++      detailsButton.innerText = loadTimeData.getString('closeDetails');
++    }
++
+     detailsButton.setAttribute(
+         'aria-expanded',
+         !document.querySelector('#details').classList.contains(HIDDEN_CLASS));
