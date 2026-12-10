@@ -257,6 +257,7 @@ class WubbleHostView : public views::View,
   // Escape while a peek is open, wherever the focus is (the peek's page gets it first otherwise), and the page tools'
   // keys (kToolKeys).
   bool AcceleratorPressed(const ui::Accelerator& accelerator) override;
+  void OnMouseExited(const ui::MouseEvent& event) override;
   // views::ViewObserver (the BrowserView):
   void OnViewBoundsChanged(views::View* observed_view) override;
   void OnViewIsDeleting(views::View* observed_view) override;

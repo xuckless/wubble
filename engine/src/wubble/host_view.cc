@@ -1449,6 +1449,14 @@ void WubbleHostView::Place() {
   surfaces_[kBottom]->SetVisible(!fullscreen);
 }
 
+void WubbleHostView::OnMouseExited(const ui::MouseEvent& event) {
+  // The pointer leaves the window from the sidebar's peek (no pointer-leave reaches the peek's page then): the store
+  // closes the peek as for any leave. A move onto a child surface is no exit.
+  if (!GetLocalBounds().Contains(event.location()) && (Phase("SidebarPeek") == "open" || Phase("SidebarPeek") == "opening")) {
+    SurfaceEvent("SidebarPeek", "Close");
+  }
+}
+
 void WubbleHostView::DevToolsDocked(content::WebContents* inspected) {
   extpanes_->Docked(inspected);
   Place();
