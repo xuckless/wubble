@@ -1,0 +1,12 @@
+{
+  "$schema": "../schema/rule.schema.json",
+  "site": "perplexity.ai",
+  "rules": [
+    {
+      "host": "*.perplexity.ai",
+      "pathPrefix": "/search",
+      "source": "perplexityThread",
+      "notes": "A thread is a question-and-answer sequence the app renders from its cookie-authenticated thread endpoint; reading the DOM instead gets the app chrome, the related-question rail, and only the mounted part of a long thread. Each entry's answer sits two JSON layers deep in the payload (the FINAL step's content.answer), with older entries keeping plain markdown — the browser reads both shapes. Scoped to /search, where threads live; the home feed and discover pages have no article in them."
+    }
+  ]
+}

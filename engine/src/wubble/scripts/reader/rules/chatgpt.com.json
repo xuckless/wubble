@@ -1,0 +1,12 @@
+{
+  "$schema": "../schema/rule.schema.json",
+  "site": "chatgpt.com",
+  "rules": [
+    {
+      "host": "chatgpt.com",
+      "pathPrefix": "/c",
+      "source": "chatGptConversation",
+      "notes": "The conversation view virtualises: messages scrolled out of view are unmounted, so the DOM only ever holds the tail of a long chat and a selector rule would silently truncate everything above it. Scrolling the page back up to remount them is exactly what extraction promises never to do to a live tab. This rule instead points the browser at the conversation JSON the app itself renders from — the same origin, under the user's own session — which returns every message of the active branch regardless of scroll position — pictures included: an upload or a generated image arrives as a file pointer, which the browser turns into an address through the app's own download endpoint and carries into the reader as a figure. Scoped to /c/ so it fires only on a conversation, not the home screen, projects, or settings, which are app chrome with no article in them. Logged-out or expired sessions make the source decline and the ordinary ladder takes over on whatever the DOM holds."
+    }
+  ]
+}

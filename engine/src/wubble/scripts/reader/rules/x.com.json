@@ -1,0 +1,18 @@
+{
+  "$schema": "../schema/rule.schema.json",
+  "site": "x.com",
+  "rules": [
+    {
+      "host": "x.com",
+      "pathContains": "/status/",
+      "content": [
+        "article"
+      ],
+      "thread": {
+        "body": "[data-testid=\"tweetText\"], [data-testid=\"tweetPhoto\"], article:not([data-testid]) div[dir=\"auto\"], img[src*=\"pbs.twimg.com/media/\"]",
+        "author": "[data-testid=\"User-Name\"], div[data-slot=\"hover-card-trigger\"]"
+      },
+      "notes": "X serves two different front-ends at the same URL. The one a guest session gets is a rewrite with no data-testid anywhere — utility classes and generated ids, with `article` the only semantic hook left. The older app, where hashed classes made data-testid the only stable hook, may still be served to signed-in sessions, so both sets are kept; `article` is the post container in both, and matching it once rather than listing a selector per front-end is what keeps a post from being taken twice. The body selector carries the picture, not just the text, and that is the point of it: when this rule matched nothing the ladder fell to Readability, which threw the media away — a tweet's photo sits in a text-free, link-heavy subtree beside the text, exactly the shape its boilerplate scoring deletes — so the reader showed the post and dropped its image. `img[src*=pbs.twimg.com/media/]` is the attached photo in both front-ends; avatars (/profile_images/) and link-card art (/card_img/) live on other paths and stay out. On the old markup that same image is inside tweetPhoto, and the outermost match wins, so it is taken once. `article:not([data-testid]) div[dir=\"auto\"]` is the new front-end's tweet text — exactly one per article there — and the :not() scoping keeps it off the old markup, where other dir=auto divs hold the name and the timestamp and would print them into the body. No meta selector: User-Name already ends with the date, and adding time printed it twice. The timeline is virtualised, so extraction sees only the tweets currently rendered — a long reply chain will be partial, and no rule can fix that from inside the page."
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "$schema": "../schema/rule.schema.json",
+  "site": "doubao.com",
+  "rules": [
+    {
+      "host": "www.doubao.com",
+      "pathPrefix": "/chat",
+      "source": "doubaoConversation",
+      "notes": "Same chat-app problem as the other conversation rules: the view keeps only recent turns mounted, so the DOM of a long chat holds the tail. Conversations live at /chat/<numeric id>, confirmed against the live app; the exact id form is gated by the source implementation, not the rule."
+    }
+  ]
+}

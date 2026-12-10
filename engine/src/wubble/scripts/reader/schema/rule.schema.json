@@ -1,0 +1,118 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://phibrowser.github.io/phi-reader-rules/schema/rule.schema.json",
+  "title": "Phi Reader View site rule file",
+  "description": "One file per site. The filename must be <site>.json.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["site", "rules"],
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "site": {
+      "type": "string",
+      "description": "Registrable domain, used only to match the filename.",
+      "minLength": 1,
+      "pattern": "^[a-z0-9.-]+$"
+    },
+    "rules": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/definitions/rule" }
+    }
+  },
+  "definitions": {
+    "rule": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["host"],
+      "properties": {
+        "host": {
+          "type": "string",
+          "description": "Exact host (news.example.com), suffix wildcard (*.example.com, which also matches the bare host), or contains wildcard (*example*). Exact beats suffix beats contains.",
+          "minLength": 1,
+          "pattern": "^(\\*\\.[a-z0-9.-]+|\\*[a-z0-9.-]+\\*|[a-z0-9.-]+)$"
+        },
+        "pathPrefix": {
+          "type": "string",
+          "description": "Restricts the rule to a path subtree. Matched on a / boundary, so /blog does not match /blogroll. A longer prefix wins over a shorter one.",
+          "minLength": 1,
+          "pattern": "^/"
+        },
+        "pathContains": {
+          "type": "string",
+          "description": "Restricts the rule to paths containing this substring. A prefix cannot express the shape a thread URL usually has, where the identifying part sits in the middle: /r/programming/comments/..., /naval/status/.... Without it a thread rule also fires on the subreddit listing and the home timeline, which are feeds. A rule with pathContains outranks one without.",
+          "minLength": 1
+        },
+        "content": {
+          "type": "array",
+          "description": "Selectors for the article body. Every match of every selector is concatenated in document order, which is what makes articles split across sibling containers come out whole. Required unless the rule sets `source`, which takes its content from somewhere other than the page.",
+          "minItems": 1,
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "strip": {
+          "type": "array",
+          "description": "Selectors removed from the extracted content.",
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "expand": {
+          "type": "array",
+          "description": "Selectors clicked before extraction, for read-more and show-comments style controls that hide part of the article.",
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "title": {
+          "type": "string",
+          "description": "Selector for the article title. Falls back to document.title.",
+          "minLength": 1
+        },
+        "byline": {
+          "type": "string",
+          "description": "Selector for the author line.",
+          "minLength": 1
+        },
+        "thread": {
+          "type": "object",
+          "description": "Present when the page is a thread rather than an article: a question and its answers, or a post and its comments. Each node `content` selects becomes its own post with a byline, instead of everything being concatenated into one run-on page. Every field below is either a selector run inside the post, or @name to read an attribute off the post element itself.",
+          "additionalProperties": false,
+          "properties": {
+            "body": {
+              "type": "string",
+              "description": "The post's text. Omit only when the container holds nothing but the body; otherwise the vote widgets and reply forms come too. A selector that matches nothing drops the post, so a stale selector makes the rule decline rather than producing junk.",
+              "minLength": 1
+            },
+            "author": {
+              "type": "string",
+              "description": "Who wrote the post. Selector, or @name for an attribute (Reddit puts the author on the shreddit-comment element).",
+              "minLength": 1
+            },
+            "meta": {
+              "type": "string",
+              "description": "Score, timestamp, or whatever else belongs beside the author. Selector or @name.",
+              "minLength": 1
+            },
+            "depth": {
+              "type": "string",
+              "description": "Nesting depth of a comment tree, indented in the reader up to a fixed maximum. Selector or @name.",
+              "minLength": 1
+            }
+          }
+        },
+        "source": {
+          "type": "string",
+          "description": "Takes the article from somewhere other than the page's own markup, for a document the browser cannot read by selecting elements. Only the values listed here exist: the capability is implemented in the browser and a rule only chooses which sites use it, so a rule can never name a URL of its own to fetch. `googleDocsExport` asks a Google Doc for itself through the export endpoint the Docs UI uses, because the editor paints its text into a canvas and leaves nothing in the DOM to select. `chatGptConversation` asks ChatGPT for the conversation JSON the app itself renders from, because the chat virtualises scrolled-away messages out of the DOM and no selector can reach them. Every conversation source keeps the pictures a turn carries — uploads, generated images, markdown images — alongside its text. `claudeConversation` does the same for claude.ai, whose conversation view keeps only recent turns mounted. `geminiConversation` does the same for gemini.google.com, which pages its history ten turns at a time. `deepSeekConversation` and `perplexityThread` do the same for chat.deepseek.com and perplexity.ai threads. `doubaoConversation` and `qwenConversation` reserve the same treatment for www.doubao.com and chat.qwen.ai — published ahead of the browser capability: a client without a rule's source treats its pages as unreadable (no Reader offer, no extraction), which is what makes early publication safe.",
+          "enum": ["googleDocsExport", "chatGptConversation", "claudeConversation", "geminiConversation", "deepSeekConversation", "perplexityThread", "doubaoConversation", "qwenConversation"]
+        },
+        "forceRung": {
+          "type": "string",
+          "description": "Restricts extraction to a single rung. Use only when the other rungs produce a worse result than no result.",
+          "enum": ["rule", "readability", "structural"]
+        },
+        "notes": {
+          "type": "string",
+          "description": "Why this rule exists. Free text, ignored by the browser."
+        }
+      }
+    }
+  }
+}

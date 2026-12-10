@@ -1,0 +1,12 @@
+{
+  "$schema": "../schema/rule.schema.json",
+  "site": "deepseek.com",
+  "rules": [
+    {
+      "host": "chat.deepseek.com",
+      "pathPrefix": "/a/chat/s",
+      "source": "deepSeekConversation",
+      "notes": "The conversation view keeps only recent turns mounted, so the DOM of a long chat holds the tail and a selector rule would silently truncate the rest — the same problem every chat app rule here solves. The app's own history endpoint returns the whole conversation in one bearer-authenticated request, with each message's markdown in a plain content field. Scoped to /a/chat/s, the only path shape a conversation has, so the new-chat screen never matches."
+    }
+  ]
+}
