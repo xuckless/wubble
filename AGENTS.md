@@ -15,10 +15,10 @@ archived CEF/Slint roadmap: [todo/archive/cef-slint/](todo/archive/cef-slint/)).
 |---|---|
 | `engine/helium-linux/` | Helium for Linux, vendored unmodified (credit in `THIRD_PARTY_NOTICES.md`): its patch series, build container, scripts |
 | `engine/src/wubble/` | `//wubble`: window host, WebUI, bridge. C++ |
-| `engine/patches/`, `engine/apply.sh` | Our hook patches on top of Helium's; `apply.sh` applies them and links `//wubble` |
+| `engine/patches/`, `engine/apply.py` | Our hook patches on top of Helium's; `apply.py` (Linux and Windows; `apply.sh` runs it) applies them and links `//wubble` |
 | `engine/build-linux.sh` | The Linux build, in Helium's container |
 | `shell/` | The Preact + TypeScript shell (`chrome://wubble/` BOTTOM and `overlay.html` TOP), Vite; built by `engine/build-linux.sh` into `shell/dist` and embedded (`dist/files.json` lists the files for GN) |
-| `crates/wubble-core` | The Rust store: `Action` + `reduce` → `Effect`s, pure, unit-tested (serde only). `engine/apply.sh` carries it to `//wubble/core`, GN's `rust_static_library` builds it, `engine/src/wubble/bridge.rs` (cxx, JSON in and out) and `store.{h,cc}` (one per profile, the effect table) connect it; Cargo runs its tests |
+| `crates/wubble-core` | The Rust store: `Action` + `reduce` → `Effect`s, pure, unit-tested (serde only). `engine/apply.py` carries it to `//wubble/core`, GN's `rust_static_library` builds it, `engine/src/wubble/bridge.rs` (cxx, JSON in and out) and `store.{h,cc}` (one per profile, the effect table) connect it; Cargo runs its tests |
 | `crates/wubble-mcp` | Agent sessions: the MCP protocol, tool table and the relay's pure tables (the library, no I/O), and the relay `wubble-mcp` (`src/bin/wubble-mcp`: MCP on stdio, DevTools on the browser's `<user-data-dir>/mcp.sock`, which `//wubble/agents.cc` serves while Settings > Agents (MCP) is on) |
 | `packages/wubble-mcp` | The npm launcher: finds and runs the relay |
 | `scripts/` | `base-check.py`, `shot.py` (+ `cdp.mjs`), `headless.sh`, `codec-clips.sh`, `make-icons.py`, `bench/` |

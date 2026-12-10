@@ -1,6 +1,8 @@
-# wubble's Chromium patches, applied by engine/apply.sh in this order AFTER Helium's series (helium-chromium
+# wubble's Chromium patches, applied by engine/apply.py in this order AFTER Helium's series (helium-chromium
 # patches/series) on Chromium 159.0.8154.58. One patch per line; each is made against the tree every line above leaves.
 # One concern per patch, with a header saying why. Modelled on Ardia v0.2.50 engine/patches/series (Apache-2.0).
+# A patch for some targets only names them after it (`win-frame.patch win`; targets: linux, win); Windows-only
+# patches go at the end. A line naming none is for every target.
 
 wubble-layer.patch
 linux-borderless-frame.patch
