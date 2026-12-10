@@ -15,7 +15,8 @@
 //   - MoreSites: request_more, sites for the agent's session (where its tabs may go), as 0.6.6's sheet asked for them.
 // - a page's (Page: a Question the host worded, //wubble/sheets.h): 0.6.6's dialog sheet (dialog-sheet.slint: a
 //   prompt's field with its text selected, a sign-in's labelled Username and Password, Enter going from one to the
-//   other), its extension sheet and its permission prompt's link and download rows (the switch that remembers).
+//   other), its bookmark sheet (bookmark-sheet.slint: Ctrl+D and the star: name, a flat list of Chrome's folders, Remove
+//   when the page is bookmarked already; Save, Cancel), its extension sheet and its permission prompt's link and download rows (the switch that remembers).
 // Its life is the store's (Surface::Sheet, Session::asks): it shows while the window has an ask. Its buttons answer
 // through the host (sheet.answer, with the login picked, the text typed, the switch), which tells the store
 // (SheetAnswered); Escape is the host's (it cancels). Enter accepts only a question that says so (a page's own dialog,
@@ -26,12 +27,16 @@ import type { ComponentChildren, RefObject } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { request } from '../bridge';
 import { Segmented, Toggle } from '../pages/touch-kit';
+import { Icon } from './icons';
 import { useArmed } from './notices';
 import '../pages/touch.css';
 import '../pages/list.css';
 
+/** A folder the bookmark sheet offers (wubble-core state.rs FolderChoice). */
+export interface FolderChoice { id: number; label: string; depth: number }
 /** What the user types into a page's question (wubble-core state.rs Field). */
-export type Field = 'None' | 'SignIn' | { Text: { text: string } };
+export type Field = 'None' | 'SignIn' | { Text: { text: string } }
+  | { Bookmark: { name: string; folder: number; folders: FolderChoice[]; can_remove: boolean } };
 /** A page's question as the host words it (wubble-core state.rs Question). */
 export interface Question {
   title: string; message: string; lines: string[]; note: string; accept: string; cancel: string; field: Field;
@@ -54,8 +59,11 @@ export function Sheet({ ask, leaving, panel, onDone }: {
   const asking = typeof ask.asking === 'object' ? ask.asking : null;
   const page = asking && 'Page' in asking ? asking.Page : null;
   const field = page?.field ?? 'None';
+  const bookmark = typeof field === 'object' && 'Bookmark' in field ? field.Bookmark : null;
+  const typed = typeof field === 'object' && 'Text' in field ? field.Text.text : null;
   const [login, setLogin] = useState(0);
-  const [text, setText] = useState(typeof field === 'object' ? field.Text.text : '');
+  const [text, setText] = useState(typed ?? bookmark?.name ?? '');
+  const [folder, setFolder] = useState(bookmark?.folder ?? -1);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [remember, setRemember] = useState(false);
@@ -64,7 +72,8 @@ export function Sheet({ ask, leaving, panel, onDone }: {
   const first = useRef<HTMLInputElement>(null), second = useRef<HTMLInputElement>(null);
   // the first field takes the keys, its text selected; else the panel
   useEffect(() => { first.current ? first.current.select() : panel.current?.focus(); }, []);
-  const answer = (allow: boolean) => request('sheet.answer', { ask: ask.ask, allow, login, text, username, password, remember });
+  const answer = (allow: boolean, remove = false) =>
+    request('sheet.answer', { ask: ask.ask, allow, login, text, username, password, remember, folder, remove });
   const face = page ? pageFace(page) : agentFace(ask, asking, login, setLogin);
   const input = (ref: RefObject<HTMLInputElement>, value: string, set: (v: string) => void, label: string, secret = false) =>
     <input ref={ref} class="lp-field" value={value} type={secret ? 'password' : 'text'} spellcheck={false} aria-label={label}
@@ -83,7 +92,15 @@ export function Sheet({ ask, leaving, panel, onDone }: {
       }}>
       <h2 id="wb-sheet-title" class="wb-sheet-title">{face.title}</h2>
       {face.body}
-      {typeof field === 'object' && input(first, text, setText, page?.message || face.title)}
+      {(typed !== null || bookmark) && input(first, text, setText, bookmark ? 'Name' : page?.message || face.title)}
+      {bookmark && <div class="wb-sheet-group">Folder
+        <div class="wb-sheet-folders" role="radiogroup" aria-label="Folder">
+          {bookmark.folders.map(f => <button class="wb-sheet-folder wb-press" role="radio" aria-checked={f.id === folder}
+            style={{ paddingLeft: `calc(var(--wb-s-4) + ${f.depth} * var(--wb-s-6))` }} onClick={() => setFolder(f.id)}>
+            <Icon name="folder" size="sm" /><span>{f.label}</span>{f.id === folder && <Icon name="check" size="sm" />}
+          </button>)}
+        </div>
+      </div>}
       {field === 'SignIn' && <>
         <label class="wb-sheet-group">Username{input(first, username, setUsername, 'Username')}</label>
         <label class="wb-sheet-group">Password{input(second, password, setPassword, 'Password', true)}</label>
@@ -93,6 +110,8 @@ export function Sheet({ ask, leaving, panel, onDone }: {
       </div>}
       {page?.note && <p class="wb-sheet-note">{page.note}</p>}
       <div class="wb-sheet-btns">
+        {bookmark?.can_remove && <button class="tp-btn wb-press wb-sheet-remove" disabled={leaving} onClick={() => answer(false, true)}>
+          <span class="tp-btn-body ghost">Remove bookmark</span></button>}
         {face.cancel && <button class="tp-btn wb-press" disabled={leaving} onClick={() => answer(false)}><span class="tp-btn-body ghost">{face.cancel}</span></button>}
         <button class="tp-btn wb-press" disabled={leaving || !armed} onClick={() => answer(true)}><span class="tp-btn-body pri">{face.accept}</span></button>
       </div>
