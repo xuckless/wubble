@@ -107,16 +107,17 @@
 .wb-space:hover, .wb-space-on { color: var(--wb-ink); }
 .wb-space > span.wb-icon { display: grid; }
 
-/* wubble: the Spaces popup (spaces-menu.tsx), 0.6.6's: the touch kit's menu over the whole window, opening above the
-   switcher (placed inline); its Spaces scroll under CMD.rows, a rule (0.6.6's MenuRule: a rim-top hairline in an 8 px
-   row, inset by the row padding), then the sticky row. Each part has its highlight. */
-.wb-spaces-layer { position: fixed; inset: 0; z-index: 7; }
-.tp-menu.wb-spaces-menu { top: auto; outline: none; }
-.wb-spaces-menu-list { position: relative; overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgb(255 255 255 / .2) transparent; overscroll-behavior: contain; }
-.wb-spaces-menu-sticky { position: relative; }
-.wb-spaces-menu .tp-menu-hl { left: 0; right: 0; top: 0; }
-.wb-spaces-menu-name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.wb-mrule { position: relative; height: var(--wb-s-4); opacity: 0; transition: opacity .12s; }
+/* wubble: the one popover (popover.tsx): the touch kit's menu over the whole window, placed inline; a header row, its
+   rows scrolling once the frame reaches its height (popover.maxHeight), a rule (0.6.6's MenuRule: a rim-top hairline in
+   an 8 px row, inset by the row padding), then a sticky row. Each part has its highlight. */
+.wb-pop-layer { position: fixed; inset: 0; z-index: 7; }
+.tp-menu.wb-pop { top: auto; outline: none; }
+.wb-pop-list { position: relative; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgb(255 255 255 / .2) transparent; overscroll-behavior: contain; }
+.wb-pop-sticky { position: relative; flex: none; }
+.wb-pop .tp-menu-hl { left: 0; right: 0; top: 0; }
+.wb-pop-name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wb-pop-head { flex: none; font-size: var(--wb-t-tiny); font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--wb-mist); cursor: default; }
+.wb-mrule { position: relative; flex: none; height: var(--wb-s-4); opacity: 0; transition: opacity .12s; }
 .wb-mrule::after { content: ""; position: absolute; left: var(--wb-s-4); right: var(--wb-s-4); top: calc((var(--wb-s-4) - 1px) / 2); height: 1px; background: rgb(255 255 255 / .07); }
 .tp-menu.shown .wb-mrule { opacity: 1; transition: opacity .24s var(--wb-ease-out); }
 
@@ -175,9 +176,9 @@
 .wb-top .wb-page { position: absolute; border-radius: var(--wb-r-lg); overflow: hidden; }
 /* TOP: a separate surface, so CSS backdrop-filter can't see the page. The host blurs under the bar natively once it
    is presented (.wb-native-glass); until then, or without GPU glass, the bar is the shell colour, opaque. */
-.wb-top .wb-sheet.wb-thick, .wb-top .wb-spaces-menu.wb-thick { background: rgb(26 29 38 / .97); backdrop-filter: none; -webkit-backdrop-filter: none; }
+.wb-top .wb-sheet.wb-thick, .wb-top .wb-pop.wb-thick { background: rgb(26 29 38 / .97); backdrop-filter: none; -webkit-backdrop-filter: none; }
 .wb-top .wb-cmd.wb-thick { background: rgb(26 29 38 / .97); backdrop-filter: none; -webkit-backdrop-filter: none; transition: background-color .15s; }
-.wb-top .wb-native-glass .wb-cmd.wb-thick, .wb-top .wb-native-glass .wb-spaces-menu.wb-thick { background: rgb(70 74 86 / .42); }
+.wb-top .wb-native-glass .wb-cmd.wb-thick, .wb-top .wb-native-glass .wb-pop.wb-thick { background: rgb(70 74 86 / .42); }
 
 /* wubble: the store's sidebar tree. The rule under the pinned rows, a folder's line, the essentials (the design's
    favourites grid). */
@@ -261,9 +262,9 @@
 .wb-little-open:hover { background: rgb(255 255 255 / .12); }
 .wb-little .wb-main-in { left: var(--wb-inset); right: var(--wb-inset); top: var(--wb-rowTall); bottom: var(--wb-inset); }
 
-/* wubble: the extensions popover (extensions-popover.tsx), the Spaces popup's panel: a row per action (its icon and
-   badge as the strip draws them, its name) with its pin at the end */
-.wb-ext-menu .tp-mrow.wb-ext-row { padding: 0 var(--wb-s-2) 0 0; cursor: default; }
+/* wubble: a row with its own button at the end (popover.tsx's: an extension and its pin, a Boost and its Edit): the
+   row's main button fills it */
+.wb .tp-mrow.wb-ext-row { padding: 0 var(--wb-s-2) 0 0; cursor: default; }
 .wb-ext-row:hover { background: rgb(255 255 255 / .06); }
 .wb-ext-run { display: flex; flex: 1; min-width: 0; align-items: center; gap: var(--wb-s-4); height: 100%; padding: 0 0 0 var(--wb-s-4); border: 0; background: transparent;
   color: inherit; font: inherit; text-align: left; cursor: pointer; }
@@ -291,7 +292,7 @@
 .wb-vrate:hover { background: rgb(255 255 255 / .07); color: var(--wb-ink); }
 .wb-vtab { justify-content: center; height: calc(var(--wb-control) + 2 * var(--wb-s-2)); padding: 0; border-radius: var(--wb-r-md) 0 0 var(--wb-r-md); border: 0; color: var(--wb-mist); cursor: pointer; }
 .wb-vtab:hover { color: var(--wb-ink); }
-.wb-top .tp-menu.wb-vspeeds { position: fixed; left: auto; background: rgb(26 29 38 / .94); backdrop-filter: none; -webkit-backdrop-filter: none; }
+.wb-top .tp-menu.wb-vspeeds { position: fixed; left: auto; overflow-y: auto; background: rgb(26 29 38 / .94); backdrop-filter: none; -webkit-backdrop-filter: none; }
 /* the media downloader's save button (its progress along its foot, 0.6.6 BDockSave) and its menu, in the speeds' slot */
 .wb-vsave { position: relative; }
 .wb-vsave-bar { position: absolute; left: var(--wb-s-3); bottom: var(--wb-s-1); max-width: calc(100% - 2 * var(--wb-s-3)); height: var(--wb-s-1); border-radius: 1px; background: var(--wb-ink); }

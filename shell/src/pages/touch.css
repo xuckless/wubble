@@ -51,20 +51,24 @@ button.tp-seg-btn:hover { color: var(--wb-ink); }
 /* ── menu ──────────────────────────────────────────────────────────── */
 .tp-chev { transition: transform .22s var(--wb-ease-out); }
 .tp-chev.up { transform: rotate(180deg); }
-.tp-menu { position: absolute; left: 0; top: calc(100% + var(--m-gap)); z-index: 3; width: 236px; padding: 6px; border-radius: 16px; pointer-events: none;
+/* The one popover frame and its rows (core/tokens.ts popover), shared by the tab menu (.wb-menu, browser/tab-menu.css):
+   233 wide, 5 in, rows 26 (concentric: radius 13 − 5 = 8), at most 233 × φ high. */
+.tp-menu, .wb-menu { display: flex; flex-direction: column; width: var(--wb-pop-width); max-height: var(--wb-pop-maxHeight); padding: var(--wb-pop-pad); border-radius: var(--wb-r-lg); }
+.wb .tp-mrow, .wb .wb-menu-row { flex: none; display: flex; align-items: center; gap: var(--wb-s-4); width: 100%; height: var(--wb-pop-row); padding: 0 var(--wb-s-4); border: 0;
+  border-radius: var(--wb-r-md); background: transparent; color: var(--wb-ink); font-size: var(--wb-t-body); text-align: left; cursor: pointer; }
+.tp-menu { position: absolute; left: 0; top: calc(100% + var(--m-gap)); z-index: 3; pointer-events: none;
   opacity: 0; filter: blur(var(--m-blur)); transform: scale(var(--m-from));
   transition: opacity var(--m-out) var(--wb-ease-inOut), filter var(--m-out) var(--wb-ease-inOut), transform var(--m-out) var(--wb-ease-inOut); }
 .tp-menu.shown { opacity: 1; filter: none; transform: none; pointer-events: auto;
   transition: opacity var(--m-in) var(--wb-ease-out), filter var(--m-in) var(--wb-ease-out), transform var(--m-in) var(--wb-ease-out); }
-.wb .tp-mrow { position: relative; z-index: 1; display: flex; align-items: center; gap: 10px; width: 100%; height: 36px; padding: 0 10px; border: 0; border-radius: 10px; background: transparent; color: var(--wb-ink); font-size: 13.5px; text-align: left; cursor: pointer;
-  opacity: 0; transform: translateY(-4px); transition: opacity .12s, transform .12s; }
+.wb .tp-mrow { position: relative; z-index: 1; opacity: 0; transform: translateY(-4px); transition: opacity .12s, transform .12s; }
 .tp-menu.shown .tp-mrow { opacity: 1; transform: none; transition: opacity .24s var(--wb-ease-out), transform .24s var(--wb-ease-out); }
 .tp-mrow svg { color: var(--wb-mist); flex: none; }
 .tp-mrow.danger, .tp-mrow.danger svg { color: var(--wb-coral); }
-.tp-mrow kbd { margin-left: auto; font-size: 11.5px; color: var(--wb-haze); }
+.tp-mrow kbd { margin-left: auto; font-size: var(--wb-t-label); color: var(--wb-haze); }
 .tp-mrow .tp-mrow-sub { margin-left: auto; color: var(--wb-haze); }
 .wb .tp-mrow:focus-visible { outline: none; }
-.tp-menu-hl { position: absolute; left: 6px; right: 6px; top: 6px; height: 36px; border-radius: 10px; background: rgb(255 255 255 / .09); opacity: 0; pointer-events: none;
+.tp-menu-hl { position: absolute; left: var(--wb-pop-pad); right: var(--wb-pop-pad); top: var(--wb-pop-pad); height: var(--wb-pop-row); border-radius: var(--wb-r-md); background: rgb(255 255 255 / .09); opacity: 0; pointer-events: none;
   transition: transform .16s var(--wb-ease-out), opacity .12s, background-color .15s; }
 .tp-menu-hl.on { opacity: 1; }
 .tp-menu-hl.jump { transition: opacity .12s; }

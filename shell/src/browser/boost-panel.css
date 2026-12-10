@@ -19,4 +19,3 @@
 /* wubble: its dock at the page's right edge in TOP (browser/boosts.tsx) */
 .wb-boost-dock { position: fixed; z-index: 6; opacity: 0; transform: translateX(var(--wb-s-6)); transition: transform .24s var(--wb-ease-out), opacity .24s; }
 .wb-boost-dock.shown { opacity: 1; transform: none; }
-.wb-site-head { font-size: var(--wb-t-tiny); font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: #A3A9B8; }

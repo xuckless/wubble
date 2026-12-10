@@ -11,6 +11,7 @@ import { useLayoutEffect, useState } from 'preact/hooks';
 import { motion } from '../core/tokens';
 import { Icon } from './icons';
 import type { Menu } from './model';
+import '../pages/touch.css';
 import './tab-menu.css';
 
 export function TabMenu({ at, items, root, panel: el, leaving, onPick, onDismiss, onDone }: {

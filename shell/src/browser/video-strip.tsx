@@ -17,7 +17,7 @@ import { useLayoutEffect, useState } from 'preact/hooks';
 import { request } from '../bridge';
 import { size, space as gaps } from '../core/tokens';
 import { Icon } from './icons';
-import type { Rect } from './spaces-menu';
+import type { Rect } from './popover';
 
 /** video.rs VideoCmd as serde writes it. */
 type Cmd = 'PlayPause' | 'Speeds' | 'SaveMenu' | 'Loop' | 'Mute' | 'Pip' | 'Collapse' | 'Expand' | 'Dismiss' | 'HideSite' | { Rate: number } | { Seek: number };
