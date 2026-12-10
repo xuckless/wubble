@@ -8,7 +8,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::action::Effect;
-use crate::state::{State, WindowId};
+use crate::state::{PANEL_MAX, PANEL_MIN, State, WindowId};
 
 /// A window's open extension panel.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -16,6 +16,8 @@ pub struct ExtPanel {
     /// The extension's id.
     pub id: String,
     pub name: String,
+    /// Its pane's width, px (`PANEL_MIN`..=`PANEL_MAX`): the shell's seam sets it.
+    pub width: u32,
 }
 
 /// What reached a window's panel.
@@ -25,6 +27,8 @@ pub enum Event {
     Shown { id: String, name: String },
     /// Chrome hid `id`'s panel (closed, replaced, or its extension went).
     Hidden { id: String },
+    /// The pane's seam settled at `width` px.
+    Width(u32),
     /// The pane's close button.
     Close,
 }
@@ -42,15 +46,24 @@ pub fn apply(
     let panels = &mut state.session.panels;
     match event {
         Event::Shown { id, name } => {
-            let panel = ExtPanel { id, name };
-            if panels.get(&window) == Some(&panel) {
+            let width = state.saved.panel_width;
+            if panels
+                .get(&window)
+                .is_some_and(|p| p.id == id && p.name == name)
+            {
                 return None;
             }
-            panels.insert(window, panel);
+            panels.insert(window, ExtPanel { id, name, width });
         }
         Event::Hidden { id } => {
             panels.get(&window).filter(|p| p.id == id)?;
             panels.remove(&window);
+        }
+        Event::Width(width) => {
+            let width = width.clamp(PANEL_MIN, PANEL_MAX);
+            let panel = panels.get_mut(&window)?;
+            panel.width = width;
+            state.saved.panel_width = width;
         }
         Event::Close => {
             let panel = panels.remove(&window)?;
@@ -115,6 +128,32 @@ mod tests {
         assert!(s.session.panels.is_empty());
         // Chrome's report of it going is nothing new
         assert_eq!(event(&mut s, Event::Hidden { id: "a".into() }), []);
+    }
+
+    #[test]
+    fn the_width_is_clamped_kept_and_given_to_the_next_panel() {
+        use crate::state::{PANEL_DEFAULT, PANEL_MAX, PANEL_MIN};
+        let mut s = State::default();
+        reduce(&mut s, A::WindowOpened { window: W });
+        assert_eq!(event(&mut s, Event::Width(300)), []);
+        event(&mut s, shown("a"));
+        assert_eq!(s.session.panels[&W].width, PANEL_DEFAULT);
+        let cases = [(300, 300), (10, PANEL_MIN), (5000, PANEL_MAX)];
+        for (set, want) in cases {
+            reduce(
+                &mut s,
+                A::SetExtPanelWidth {
+                    window: W,
+                    width: set,
+                },
+            );
+            assert_eq!(s.session.panels[&W].width, want, "{set}");
+            assert_eq!(s.saved.panel_width, want, "{set}");
+        }
+        // the next panel opens at the last width set
+        event(&mut s, Event::Close);
+        event(&mut s, shown("b"));
+        assert_eq!(s.session.panels[&W].width, PANEL_MAX);
     }
 
     #[test]

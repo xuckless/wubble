@@ -396,6 +396,11 @@ pub enum Action {
         window: WindowId,
         event: ExtPanelEvent,
     },
+    /// The pane's seam settled at `width` px (clamped to the φ-scale range).
+    SetExtPanelWidth {
+        window: WindowId,
+        width: u32,
+    },
     /// The pane's close button.
     CloseExtPanel {
         window: WindowId,

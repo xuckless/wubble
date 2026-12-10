@@ -775,7 +775,7 @@ Result WubbleHostView::Call(std::string_view op, const base::DictValue& args) {
              "ExpandPeek",     "Move",          "SetSidebarMode", "SetSplitStops", "SplitNext",   "SplitWith",
              "SetSidebarWidth",
              // the extension panel pane's close button (extpanel.rs)
-             "CloseExtPanel",
+             "CloseExtPanel", "SetExtPanelWidth",
              "ToggleFolder",   "Unsplit",       "VideoCommand",   "VideoPointer",
              // the tab list's tools (//wubble/sites.h has tidy's own op, tabs.tidy)
              "CloseDuplicates", "MenuPick",     "OpenMenu",       "RenameFolder",  "ToggleMute",   "ToggleMuteSite",

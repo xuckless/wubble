@@ -930,6 +930,9 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
         } => autoscroll::apply(state, window, input, at, zoom, fx)?,
 
         Action::ExtPanel { window, event } => extpanel::apply(state, window, event, fx)?,
+        Action::SetExtPanelWidth { window, width } => {
+            extpanel::apply(state, window, extpanel::Event::Width(width), fx)?
+        }
         Action::CloseExtPanel { window } => {
             extpanel::apply(state, window, extpanel::Event::Close, fx)?
         }
