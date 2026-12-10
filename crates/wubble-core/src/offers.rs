@@ -44,12 +44,15 @@ impl Offer {
 /// does, and then after it.
 pub(crate) fn ask(state: &mut State, offer: Offer, now: u64, fx: &mut Vec<Effect>) {
     if !state.session.windows.contains_key(&offer.window) {
-        // no window to show it in: Chrome's own answer, as if dismissed
-        fx.push(Effect::AnswerOffer {
-            origin: offer.origin,
-            id: offer.id,
-            accept: false,
-        });
+        // No window to show it in. The crash bubble is dismissed (its lock lets go); an infobar
+        // stays Chrome's, unanswered: nobody saw it, and it is not ours to dismiss.
+        if offer.origin == Origin::Restore {
+            fx.push(Effect::AnswerOffer {
+                origin: offer.origin,
+                id: offer.id,
+                accept: false,
+            });
+        }
         return;
     }
     let window = offer.window;
@@ -265,6 +268,7 @@ mod tests {
     #[test]
     fn a_window_the_store_does_not_show_is_refused_and_closing_dismisses() {
         let mut s = State::default();
+        assert!(reduce(&mut s, ask_for(Origin::InfoBar, 3, "Flags")).is_empty());
         let fx = reduce(&mut s, ask_for(Origin::Restore, 0, "Restore pages?"));
         assert_eq!(
             fx,
