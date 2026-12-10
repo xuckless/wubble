@@ -1,0 +1,130 @@
+wubble's palette in Chrome's own UI (owner, 2026-12-09: native surfaces take wubble 0.6.6's numbers, one fixed
+accent): a color mixer added after every other Chrome mixer (and after themes and app mixers), dark keys only. It sets
+Chrome's sys tokens, which every other color resolves through, and the few component colors the design names apart
+(menu highlight and columns, rim borders, the inverse tooltip, field wells). Menus, bubbles and dialogs take the opaque
+`shell` color as their stand-in for 0.6.6's thick glass: they are separate windows and cannot blur what is behind
+them. chrome:// pages follow through chrome://theme/colors.css. The values live in //wubble's skin.h.
+--- a/chrome/browser/ui/color/BUILD.gn
++++ b/chrome/browser/ui/color/BUILD.gn
+@@ -46,6 +46,8 @@
+     "tab_group_color_ids.h",
+     "tab_strip_color_mixer.cc",
+     "tab_strip_color_mixer.h",
++    "wubble_color_mixer.cc",
++    "wubble_color_mixer.h",
+   ]
+ 
+   deps = [
+--- a/chrome/browser/ui/color/chrome_color_mixers.cc
++++ b/chrome/browser/ui/color/chrome_color_mixers.cc
+@@ -21,6 +21,7 @@
+ #include "chrome/browser/ui/color/omnibox_color_mixer.h"
+ #include "chrome/browser/ui/color/product_specifications_color_mixer.h"
+ #include "chrome/browser/ui/color/tab_strip_color_mixer.h"
++#include "chrome/browser/ui/color/wubble_color_mixer.h"
+ #include "ui/color/color_provider_utils.h"
+ 
+ namespace {
+@@ -73,4 +74,7 @@
+   if (key.app_controller) {
+     key.app_controller->AddColorMixers(provider, key);
+   }
++
++  // wubble's palette over everything (native-colors.patch).
++  AddWubbleColorMixer(provider, key);
+ }
+--- /dev/null
++++ b/chrome/browser/ui/color/wubble_color_mixer.h
+@@ -0,0 +1,17 @@
++// Copyright 2026 The wubble Authors. Licensed under GPL-3.0-only.
++
++#ifndef CHROME_BROWSER_UI_COLOR_WUBBLE_COLOR_MIXER_H_
++#define CHROME_BROWSER_UI_COLOR_WUBBLE_COLOR_MIXER_H_
++
++#include "ui/color/color_provider_key.h"
++
++namespace ui {
++class ColorProvider;
++}
++
++// Adds wubble's palette (wubble/skin.h) to `provider` in dark mode: Chrome's own
++// UI in wubble's colors. Added after every other Chrome mixer, so it wins.
++void AddWubbleColorMixer(ui::ColorProvider* provider,
++                         const ui::ColorProviderKey& key);
++
++#endif  // CHROME_BROWSER_UI_COLOR_WUBBLE_COLOR_MIXER_H_
+--- /dev/null
++++ b/chrome/browser/ui/color/wubble_color_mixer.cc
+@@ -0,0 +1,72 @@
++// Copyright 2026 The wubble Authors. Licensed under GPL-3.0-only.
++
++#include "chrome/browser/ui/color/wubble_color_mixer.h"
++
++#include "ui/color/color_id.h"
++#include "ui/color/color_mixer.h"
++#include "ui/color/color_provider.h"
++#include "ui/color/color_recipe.h"
++#include "ui/color/color_transform.h"
++#include "wubble/skin.h"  // nogncheck
++
++void AddWubbleColorMixer(ui::ColorProvider* provider,
++                         const ui::ColorProviderKey& key) {
++  // Chrome's UI is always dark (native-dark.patch); a light key is the
++  // renderer's light form-control map, which stays Chrome's. Forced colors are
++  // the user's accessibility palette and win.
++  if (key.color_mode != ui::ColorProviderKey::ColorMode::kDark ||
++      key.forced_colors != ui::ColorProviderKey::ForcedColors::kNone) {
++    return;
++  }
++  namespace skin = wubble::skin;
++  const auto over_shell = [](SkColor wash) {
++    return ui::GetResultingPaintColor(wash, skin::kShell);
++  };
++  ui::ColorMixer& mixer = provider->AddMixer();
++
++  // The sys tokens every other Chrome colour derives from (later mixers resolve
++  // references against the last one), so most of the UI follows from these.
++  mixer[ui::kColorSysBase] = {skin::kDeep};
++  mixer[ui::kColorSysBaseContainer] = {skin::kShell};
++  mixer[ui::kColorSysBaseContainerElevated] = over_shell(skin::kWell);
++  mixer[ui::kColorSysSurface] = {skin::kShell};
++  mixer[ui::kColorSysSurfaceContainerLowest] = {skin::kAbyss};
++  mixer[ui::kColorSysSurfaceContainerLow] = {skin::kDeep};
++  mixer[ui::kColorSysSurfaceContainer] = {skin::kShell};
++  mixer[ui::kColorSysSurfaceContainerHigh] = over_shell(skin::kWell);
++  mixer[ui::kColorSysSurfaceContainerHighest] = {skin::kRim};
++  mixer[ui::kColorSysNeutralContainer] = over_shell(skin::kWell);
++  mixer[ui::kColorSysOnSurface] = {skin::kInk};
++  mixer[ui::kColorSysOnSurfaceVariant] = {skin::kMist};
++  mixer[ui::kColorSysOnSurfaceSecondary] = {skin::kMist};
++  mixer[ui::kColorSysOnSurfaceSubtle] = {skin::kHaze};
++  mixer[ui::kColorSysPrimary] = {skin::kAccent};
++  mixer[ui::kColorSysOnPrimary] = {skin::kAbyss};
++  mixer[ui::kColorSysOnSurfacePrimary] = {skin::kAccent};
++  mixer[ui::kColorSysTonalContainer] = over_shell(skin::kHighlight);
++  mixer[ui::kColorSysOnTonalContainer] = {skin::kInk};
++  mixer[ui::kColorSysError] = {skin::kCoral};
++  mixer[ui::kColorSysOnError] = {skin::kAbyss};
++  mixer[ui::kColorSysOutline] = {skin::kRim};
++  mixer[ui::kColorSysTonalOutline] = {skin::kRim};
++  mixer[ui::kColorSysNeutralOutline] = {skin::kRim};
++  mixer[ui::kColorSysDivider] = {skin::kRimLight};
++  mixer[ui::kColorSysStateHoverOnSubtle] = {skin::kHover};
++  mixer[ui::kColorSysStateFocusRing] = {skin::kAccent};
++
++  // Menus, bubbles and dialogs: the opaque stand-in for thick glass, its rim
++  // light as their border, the menu's highlight and quiet columns (skin.h).
++  mixer[ui::kColorMenuBackground] = {skin::kShell};
++  mixer[ui::kColorBubbleBackground] = {skin::kShell};
++  mixer[ui::kColorDialogBackground] = {skin::kShell};
++  mixer[ui::kColorMenuBorder] = {skin::kRimLight};
++  mixer[ui::kColorBubbleBorder] = {skin::kRimLight};
++  mixer[ui::kColorMenuSeparator] = {skin::kRimLight};
++  mixer[ui::kColorMenuItemBackgroundSelected] = {skin::kHighlight};
++  mixer[ui::kColorMenuItemForegroundSecondary] = {skin::kHaze};
++  mixer[ui::kColorMenuIcon] = {skin::kMist};
++  mixer[ui::kColorTextfieldBackground] = {skin::kDeep};
++  // The tooltip is an inverse-ink pill (tp-tip, touch.css:103).
++  mixer[ui::kColorTooltipBackground] = {skin::kInk};
++  mixer[ui::kColorTooltipForeground] = {skin::kAbyss};
++}

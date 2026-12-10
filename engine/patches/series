@@ -27,4 +27,5 @@ click-guard.patch
 page-theme.patch
 media-hook.patch
 native-dark.patch
+native-colors.patch
 hosted-anchors.patch
