@@ -30,6 +30,7 @@
 #include "ui/base/page_transition_types.h"
 #include "wubble/bridge.rs.h"
 #include "wubble/busy.h"
+#include "wubble/scheme.h"
 #include "wubble/updates.h"
 
 class GURL;
@@ -190,6 +191,8 @@ class Store : public base::SupportsUserData::Data,
   busy::Downloads downloads_{profile_, *this};
   // The updater: Wubble opened, and whether the program on disk is still this one (//wubble/updates.h).
   updates::Watch updates_{*this};
+  // The system's light or dark (//wubble/scheme.h).
+  SystemScheme scheme_{*this};
   // A private store's: its profile's store, the document last followed and the subscription to its changes.
   raw_ptr<Store> parent_;
   std::string followed_;
