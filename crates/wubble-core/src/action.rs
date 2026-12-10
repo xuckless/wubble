@@ -302,6 +302,13 @@ pub enum Action {
     DeleteFolder {
         folder: ItemId,
     },
+    /// Drag: `node` dropped onto the line `onto` in `window`'s sidebar (not between lines): a row
+    /// onto a row makes a folder of both, anything onto a folder goes into it.
+    DropOnto {
+        window: WindowId,
+        node: Node,
+        onto: Node,
+    },
 
     // ----- split view (of the window's space)
     SplitWith {

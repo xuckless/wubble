@@ -10,12 +10,15 @@ use crate::action::{Action, Effect};
 use crate::archive;
 use crate::sitesound::{self, MuteEvent, Toggle};
 use crate::sleep::SleepPolicy;
-use crate::state::{Folder, Holder, ItemId, NEW_TAB, Node, Page, Place, State, TabId, WindowId};
+use crate::state::{
+    Folder, Holder, ItemId, NEW_TAB, Node, Page, Place, SidebarMode, State, TabId, WindowId,
+};
 use crate::surface::{Surface, SurfaceEvent};
 use crate::tabmenu::{self, Menu, Point, Run, Target};
 use crate::tidy;
 
-/// The name of a folder the menu's "New Folder with Tab" makes (the design's `newFolder`).
+/// The name of a folder the menu's "New Folder with Tab" or a drop onto a row makes (the design's
+/// `newFolder`).
 const NEW_FOLDER: &str = "New folder";
 
 /// A tab was hidden at `wall` (unix ms; 0: unknown): its unpinned row's last visit.
@@ -315,6 +318,74 @@ pub(super) fn open_menu(
     Some(())
 }
 
+/// A new folder holding `row`, where `row` was (the menu's "New Folder with Tab", a drop onto it).
+fn folder_with(state: &mut State, row: ItemId, fx: &mut Vec<Effect>) -> Option<ItemId> {
+    let (to, index) = state.saved.locate(Node::Row(row))?;
+    let name = NEW_FOLDER.into();
+    apply(state, Action::CreateFolder { to, index, name }, fx)?;
+    // CreateFolder took the last id handed out
+    let folder = ItemId(state.saved.next_id - 1);
+    let into = Action::Move {
+        node: Node::Row(row),
+        to: Place::Folder(folder),
+        index: 0,
+    };
+    apply(state, into, fx)?;
+    Some(folder)
+}
+
+/// What a drop onto a line (not between lines) does; every case is an arm here: add a pairing
+/// as an arm, not as a branch in `drop_onto`.
+enum Onto {
+    /// A folder of both, where the line was, named to edit at once.
+    NewFolder(ItemId),
+    /// Into the folder, last.
+    Into(ItemId),
+}
+
+fn onto(node: Node, target: Node) -> Option<Onto> {
+    match (node, target) {
+        _ if node == target => None,
+        (Node::Row(_), Node::Row(row)) => Some(Onto::NewFolder(row)),
+        (_, Node::Folder(folder)) => Some(Onto::Into(folder)),
+        // a folder onto a row would bury the folder in a new one: Discord's folders don't nest
+        (Node::Folder(_), Node::Row(_)) => None,
+    }
+}
+
+/// `node` dropped onto `target` in `window`'s sidebar. The store's `Move` keeps its rules: depth,
+/// no folder into itself, no folder in the essentials, pinned or not by the place it lands in.
+pub(super) fn drop_onto(
+    state: &mut State,
+    window: WindowId,
+    node: Node,
+    target: Node,
+    fx: &mut Vec<Effect>,
+) -> Option<()> {
+    state.saved.locate(node)?;
+    let to = match onto(node, target)? {
+        Onto::Into(folder) => folder,
+        Onto::NewFolder(row) => {
+            let folder = folder_with(state, row, fx)?;
+            // the rail draws no names (Discord's folders): nothing to edit there
+            if state.saved.sidebar.mode != SidebarMode::Rail {
+                state.session.renaming.insert(window, folder);
+            }
+            folder
+        }
+    };
+    let index = usize::MAX;
+    apply(
+        state,
+        Action::Move {
+            node,
+            to: Place::Folder(to),
+            index,
+        },
+        fx,
+    )
+}
+
 /// What a menu entry does, in `window`: the store's own actions where it has them.
 pub(super) fn run_menu(
     state: &mut State,
@@ -360,22 +431,7 @@ pub(super) fn run_menu(
             apply(state, mv(Node::Row(row), Place::Tabs(space), 0), fx)?;
         }
         Run::Copy(text) => fx.push(Effect::Clipboard { text }),
-        Run::NewFolderWith(row) => {
-            let (_, place, at) = home(state, row)?;
-            let name = NEW_FOLDER.into();
-            apply(
-                state,
-                Action::CreateFolder {
-                    to: place,
-                    index: at,
-                    name,
-                },
-                fx,
-            )?;
-            // CreateFolder took the last id handed out
-            let folder = ItemId(state.saved.next_id - 1);
-            apply(state, mv(Node::Row(row), Place::Folder(folder), 0), fx)?;
-        }
+        Run::NewFolderWith(row) => _ = folder_with(state, row, fx)?,
         Run::MoveToFolder { tab, folder } => apply(
             state,
             mv(Node::Row(tab), Place::Folder(folder), usize::MAX),
