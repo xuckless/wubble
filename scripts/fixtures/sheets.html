@@ -13,7 +13,7 @@
   <a id="app" href="wubble-test-app:hello">custom-scheme link</a>
 </p>
 <p><button id="many" onclick="for (const n of ['a','b','c']) { const a = document.createElement('a'); a.href = 'data:text/plain,' + n; a.download = n + '.txt'; a.click(); } say('three downloads started')">three downloads at once</button></p>
-<p><a id="auth" href="http://127.0.0.1:8767/">a page behind HTTP sign-in (site/basic-auth.py: user / pass)</a></p>
+<p><a id="auth" href="http://127.0.0.1:8767/">a page behind HTTP sign-in (scripts/fixtures/basic-auth.py: user / pass)</a></p>
 <p>out: <b id="out">nothing yet</b></p>
 <script>function say(t) { document.getElementById('out').textContent = t; }</script>
 </body></html>

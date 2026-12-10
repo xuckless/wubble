@@ -1,0 +1,36 @@
+<!doctype html>
+<!-- The context menu's fixture (lane menus): a link, an image, a field with a misspelled word, a text, a frame, and the
+     page's other popups for the audit (a select, a date and a colour picker). Each target is at a fixed place, so a
+     test right-clicks it by its id (shot.py `menu http://127.0.0.1 #id`). -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Menus</title>
+<style>
+  body { font: 16px system-ui, sans-serif; margin: 24px; background: #f4f4f6; color: #222; }
+  .row { display: flex; gap: 24px; align-items: center; margin-bottom: 24px; }
+  #pic { width: 96px; height: 64px; display: block; }
+  input, textarea, select { font: inherit; padding: 6px 8px; }
+  #frame { width: 260px; height: 64px; border: 1px solid #aaa; }
+</style>
+</head>
+<body>
+  <div class="row">
+    <a id="link" href="http://127.0.0.1:8765/index.html">A link to the index</a>
+    <img id="pic" alt="a blue square" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='64'%3E%3Crect width='96' height='64' fill='%233b82f6'/%3E%3C/svg%3E">
+  </div>
+  <div class="row">
+    <input id="field" value="helo wrold" spellcheck="true" size="24">
+    <textarea id="area" rows="2" cols="24">Some text to cut</textarea>
+  </div>
+  <p id="text">Select this sentence and right-click it for the search row.</p>
+  <div class="row">
+    <iframe id="frame" srcdoc="<p style='font:14px system-ui'>A frame's own page</p>"></iframe>
+  </div>
+  <div class="row">
+    <select id="select"><option>One</option><option>Two</option><option>Three</option></select>
+    <input id="date" type="date">
+    <input id="color" type="color" value="#3b82f6">
+  </div>
+</body>
+</html>
