@@ -14,6 +14,7 @@ pub mod archive;
 pub mod boost;
 pub mod click_guard;
 pub mod hints;
+pub mod hovercard;
 pub mod pagetheme;
 pub mod reader;
 mod reduce;
