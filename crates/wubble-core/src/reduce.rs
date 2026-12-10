@@ -538,7 +538,14 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
             let s = spaces.remove(i);
             spaces.insert(index, s);
         }
-        Action::RenameSpace { space, name } => state.saved.space_mut(space)?.name = name,
+        Action::RenameSpace { space, name } => {
+            // a blank name keeps the old one (Settings' field lets go of an emptied name)
+            let name = name.trim();
+            if name.is_empty() {
+                return None;
+            }
+            state.saved.space_mut(space)?.name = name.to_string();
+        }
         Action::SetSpaceIcon { space, icon } => state.saved.space_mut(space)?.icon = icon,
         Action::SetSpaceTheme { space, theme } => state.saved.space_mut(space)?.theme = theme,
         Action::SetSpaceContainer { space, container } => {

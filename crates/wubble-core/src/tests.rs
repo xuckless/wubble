@@ -548,6 +548,21 @@ fn setters_change_one_field_and_persist() {
         name: "N".into(),
     };
     assert_eq!(reduce(&mut s, rename), [], "a missing space");
+    for name in ["", "  "] {
+        let blank = A::RenameSpace {
+            space: S1,
+            name: name.into(),
+        };
+        assert_eq!(reduce(&mut s, blank), [], "a blank name");
+    }
+    reduce(
+        &mut s,
+        A::RenameSpace {
+            space: S1,
+            name: " Home ".into(),
+        },
+    );
+    assert_eq!(s.saved.spaces[0].name, "Home", "trimmed");
     let same = A::SetSidebarMode {
         mode: SidebarMode::Extended,
     };
