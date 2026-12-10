@@ -8,7 +8,7 @@
 //! page is given, undo), the owner's own. There the host kept it; here the store does, and the host runs the effects.
 //!
 //! Every transition is an arm of [`apply`] (the actions) or a step of [`follow`] (what the store keeps in line after
-//! any action: editors whose page went, the page scripts, each tab's SponsorBlock, the site menus' rows).
+//! any action: editors whose page went, the page scripts, each tab's SponsorBlock, each window's site rows).
 
 use std::collections::BTreeMap;
 
@@ -71,8 +71,8 @@ pub enum Edit {
     Close,
 }
 
-/// What the site menu of a window lists: the Boosts of the page its shown tab has (on or off, the editor's order),
-/// and whether that page can have one (a web page).
+/// What a window's site menu and Boost button show: the Boosts of the page its shown tab has (on or off, the editor's
+/// order), and whether that page can have one (a web page).
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct SiteRows {
     pub boosts: Vec<i64>,
@@ -232,13 +232,13 @@ pub(crate) fn follow(state: &mut State, before: &Saved, fx: &mut Vec<Effect>) {
         fx.push(Effect::PageScripts { scripts });
     }
     follow_sponsor(state, fx);
-    // The site menus not closed list the Boosts of the page their window shows.
+    // Each window has the Boosts of the page it shows: its site menu lists them, its address field's Boost button
+    // shows whether one is on.
     let site = state
         .session
-        .surfaces
-        .iter()
-        .filter(|(_, s)| s.contains_key(&Surface::SiteMenu))
-        .map(|(w, _)| (*w, site_rows(state, *w)))
+        .windows
+        .keys()
+        .map(|w| (*w, site_rows(state, *w)))
         .collect();
     state.session.site = site;
 }
@@ -876,12 +876,12 @@ mod tests {
         };
         reduce(&mut s, close(SurfaceEvent::Presented));
         reduce(&mut s, close(SurfaceEvent::Close));
-        assert!(
-            s.session.site.contains_key(&W),
-            "still on screen as it leaves"
-        );
         reduce(&mut s, close(SurfaceEvent::Closed));
-        assert!(s.session.site.is_empty());
+        assert_eq!(
+            s.session.site[&W].boosts,
+            vec![4, 3],
+            "the address field's Boost button reads them with the menu closed"
+        );
         let mut s = world("chrome://newtab/");
         reduce(&mut s, open_menu());
         assert_eq!(s.session.site[&W], SiteRows::default());

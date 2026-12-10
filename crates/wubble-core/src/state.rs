@@ -574,7 +574,7 @@ pub struct Session {
     pub touch: bool,
     /// Each window's Boost editor (`Surface::Boost`).
     pub editors: BTreeMap<WindowId, Editor>,
-    /// What each window's site menu lists while it is not closed (`Surface::SiteMenu`).
+    /// What each window's site menu and Boost button show of the page it shows (`boosting::SiteRows`).
     pub site: BTreeMap<WindowId, SiteRows>,
     /// SponsorBlock of each tab showing a YouTube video while the setting is on.
     pub sponsor: BTreeMap<TabId, SponsorTab>,
