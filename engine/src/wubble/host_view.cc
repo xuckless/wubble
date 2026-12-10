@@ -1485,9 +1485,14 @@ void WubbleHostView::Overlay(std::string_view surface, std::string_view step) {
       host.surfaces_[kTop]->SetVisible(false);
     }
     host.Place();
-    if (!host.AnyOpen(kTransient)) {
-      kFocusPage(host);
+    if (host.AnyOpen(kTransient)) {
+      return;
     }
+    // a folder the tab menu set to rename takes the keys in BOTTOM's field
+    const base::DictValue* state = Store::Of(host.profile_).state().GetIfDict();
+    const bool renaming =
+        state && state->FindByDottedPath(base::StrCat({"session.renaming.", base::NumberToString(host.window_)}));
+    renaming ? host.surfaces_[kBottom]->RequestFocus() : kFocusPage(host);
   };
   // Native blur under a transient surface's panels (TOP reported them: overlay.open {panels}), and none.
   static constexpr auto kGlass = [](WubbleHostView& host) { host.glass_->Set(host.panels_); };
