@@ -762,4 +762,63 @@ mod tests {
         assert_eq!(input(&mut s, shown(3, rows(), false)), [], "no window");
         assert!(s.session.autofill.is_empty());
     }
+
+    /// The store's autofill rows reach BOTTOM, TOP and every page that hears the state: they hold
+    /// Chrome's labels (the username, the masked password) and nothing more. A field the host
+    /// might send besides (a password, a payload) never lands in the state.
+    #[test]
+    fn the_state_never_holds_a_password() {
+        let (mut s, _, _) = world();
+        let secret = "hunter2";
+        let row = serde_json::json!({"label": "ann", "detail": "•••••••", "icon": "key", "kind": "Choice",
+            "password": secret, "payload": {"password": secret}});
+        let shown = serde_json::json!({"Shown": {"popup": 3, "field": FIELD, "rows": [row], "first": false,
+            "password": secret}});
+        let offer = serde_json::json!({"Prompt": {"prompt": 5, "title": "Save password?", "username": "ann",
+            "update": false, "password": secret, "password_value": secret}});
+        for input in [shown, offer] {
+            input_json(&mut s, input);
+        }
+        let saved = serde_json::to_value(&s.session.autofill).unwrap();
+        let mut keys = BTreeSet::new();
+        let mut texts = BTreeSet::new();
+        walk(&saved, &mut keys, &mut texts);
+        let want_keys = [
+            "dropdown", "prompt", "popup", "field", "x", "y", "w", "h", "rows", "label", "detail",
+            "icon", "kind", "selected", "title", "username", "update",
+        ];
+        assert_eq!(
+            keys,
+            want_keys.into_iter().map(String::from).collect(),
+            "{saved}"
+        );
+        let want_texts = ["ann", "•••••••", "key", "Choice", "Save password?"];
+        assert_eq!(
+            texts,
+            want_texts.into_iter().map(String::from).collect(),
+            "{saved}"
+        );
+        assert!(!saved.to_string().contains(secret));
+    }
+
+    fn input_json(s: &mut State, json: serde_json::Value) {
+        input(s, serde_json::from_value(json).unwrap());
+    }
+
+    /// Every object key (but the windows' ids) and every string in `v`.
+    fn walk(v: &serde_json::Value, keys: &mut BTreeSet<String>, texts: &mut BTreeSet<String>) {
+        match v {
+            serde_json::Value::Object(o) => o.iter().for_each(|(k, v)| {
+                if k.parse::<u64>().is_err() {
+                    keys.insert(k.clone());
+                }
+                walk(v, keys, texts);
+            }),
+            serde_json::Value::Array(a) => a.iter().for_each(|v| walk(v, keys, texts)),
+            serde_json::Value::String(t) => {
+                texts.insert(t.clone());
+            }
+            _ => {}
+        }
+    }
 }

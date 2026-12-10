@@ -10,6 +10,7 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <variant>
 
 #include "base/functional/bind.h"
 #include "base/location.h"
@@ -99,8 +100,16 @@ std::string_view GlyphOf(const Suggestion& suggestion) {
 }
 
 // A row of the store's dropdown (autofill.rs Row) for a suggestion: Chrome's main text, the first of its labels (the
-// masked password, an affiliated login's site), its glyph, and whether it is a choice.
+// masked password, an affiliated login's site), its glyph, and whether it is a choice. Never its payload: the store's
+// state reaches every shell page. Chrome's labels never hold a password (password_suggestion_generator.cc masks it);
+// still, a text that is the suggestion's own password goes blank.
 base::DictValue RowOf(const Suggestion& suggestion) {
+  const auto* login = std::get_if<Suggestion::PasswordSuggestionDetails>(&suggestion.payload);
+  const auto shown = [login](const std::u16string& text) {
+    const bool secret = login && !text.empty() &&
+                        (text == login->password || (login->backup_password && text == *login->backup_password));
+    return base::UTF16ToUTF8(secret ? std::u16string() : text);
+  };
   const std::u16string& detail = !suggestion.labels.empty() && !suggestion.labels[0].empty()
                                      ? suggestion.labels[0][0].value
                                  : !suggestion.minor_texts.empty() ? suggestion.minor_texts[0].value
@@ -109,8 +118,8 @@ base::DictValue RowOf(const Suggestion& suggestion) {
                                 : suggestion.IsAcceptable()                    ? "Choice"
                                                                                : "Inert";
   return base::DictValue()
-      .Set("label", base::UTF16ToUTF8(suggestion.main_text.value))
-      .Set("detail", base::UTF16ToUTF8(detail))
+      .Set("label", shown(suggestion.main_text.value))
+      .Set("detail", shown(detail))
       .Set("icon", GlyphOf(suggestion))
       .Set("kind", kind);
 }
