@@ -1,0 +1,8 @@
+/* Ported 1:1 from the design: xuckless/the-wallpaper-project, branch pixl-playroom, commit d0dada2, src/wubble/core/type.css.
+   Changed: the font paths (the fonts are in ../fonts, copied from the design repo's src/geist-plus/fonts). */
+/* @source type-faces */
+/* Wubble's type is one family, Geist Plus (built in ../../geist-plus from Geist, OFL 1.1), in two voices:
+   neutral for what you read, Rounded for what you touch and for display. No mono anywhere: numbers that
+   change in place use tabular figures (.wb-num) instead. */
+@font-face { font-family: "Geist Plus"; src: url("../fonts/GeistPlus-VF.woff2") format("woff2"); font-weight: 100 900; font-stretch: 75% 125%; font-display: swap; }
+@font-face { font-family: "Geist Plus Rounded"; src: url("../fonts/GeistPlusRounded-VF.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }

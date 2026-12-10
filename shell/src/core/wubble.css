@@ -1,0 +1,90 @@
+/* Ported 1:1 from the design: xuckless/the-wallpaper-project, branch pixl-playroom, commit d0dada2, src/wubble/core/wubble.css. */
+/* Wubble shared styles. Scoped to .wb so nothing leaks into a host page.
+   Glass here is the CSS fallback used for overlays that sit over web content
+   (menus, command bar, tooltips). Surfaces over the liquid use the WebGL glass in core/gl/scene.ts. */
+
+@property --wb-film-a { syntax: '<angle>'; inherits: false; initial-value: 210deg; }
+
+/* @source shadows */
+/* Shadows: one light, from above. Each is a tight contact shadow plus a soft one that falls further down,
+   both pulled in at the sides (negative spread) so nothing wears a dark halo. Three depths:
+   1 things that sit on a surface (indicators, knobs), 2 things that float (menus, cards), 3 the command bar. */
+.wb {
+  --wb-shadow-1: 0 1px 2px rgb(0 0 0 / .18), 0 5px 10px -4px rgb(0 0 0 / .26);
+  --wb-shadow-2: 0 2px 5px rgb(0 0 0 / .16), 0 14px 28px -10px rgb(0 0 0 / .4);
+  --wb-shadow-3: 0 3px 8px rgb(0 0 0 / .16), 0 26px 48px -16px rgb(0 0 0 / .48);
+  color: var(--wb-ink); font-family: var(--wb-font-ui); font-size: 14px; line-height: 1.45;
+  -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale;
+}
+.wb *, .wb *::before, .wb *::after { box-sizing: border-box; }
+.wb button { font: inherit; color: inherit; -webkit-tap-highlight-color: transparent; }
+.wb :focus-visible { outline: 2px solid var(--wb-sky); outline-offset: 2px; }
+
+/* @source glass-css */
+/* ── Glass tiers (CSS) ─────────────────────────────────────────────── */
+.wb-glass { position: relative; isolation: isolate; }
+/* Coloured frost: a heavy blur keeps the hue of what's behind and loses its detail; a translucent milk
+   lifts it into a pane. No specular band and no hairline: the edge is a faint inner light. Thick glass
+   sits over live pages, so it also dims what's behind (brightness .55) to keep white text legible on a
+   bright site. */
+.wb-glass::after { /* a breath of light at the top, not a specular band */
+  content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  background: linear-gradient(180deg, rgb(255 255 255 / .035), rgb(255 255 255 / 0) 50%);
+}
+.wb-thin { background: rgb(255 255 255 / .09); backdrop-filter: blur(24px) saturate(170%) brightness(1.08); -webkit-backdrop-filter: blur(24px) saturate(170%) brightness(1.08);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / .05), inset 0 1px 0 rgb(255 255 255 / .06), var(--wb-shadow-1); }
+.wb-regular { background: rgb(190 198 216 / .11); backdrop-filter: blur(36px) saturate(170%); -webkit-backdrop-filter: blur(36px) saturate(170%);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / .05), inset 0 1px 0 rgb(255 255 255 / .06), var(--wb-shadow-2); }
+.wb-thick { background: rgb(70 74 86 / .42); backdrop-filter: blur(48px) saturate(170%) brightness(.55); -webkit-backdrop-filter: blur(48px) saturate(170%) brightness(.55);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / .06), inset 0 1px 0 rgb(255 255 255 / .07), var(--wb-shadow-2); }
+
+/* @source film-rim */
+/* ── Film rim: a 1.5px soap-film ring, only on touch ───────────────── */
+.wb-film::before {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 1.5px; pointer-events: none; z-index: 1;
+  background: conic-gradient(from var(--wb-film-a), #7CC8FF, #B8A6FF, #FF9ED8, #8AF2D0, #7CC8FF);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude;
+  opacity: 0; transition: opacity .15s var(--wb-ease-out);
+}
+.wb-film:hover::before, .wb-film:focus-visible::before, .wb-film.wb-on::before {
+  opacity: .8; transition: opacity .2s var(--wb-ease-out); animation: wb-film-swirl 4s linear infinite;
+}
+@keyframes wb-film-swirl { to { --wb-film-a: 570deg; } }
+
+/* @source press */
+/* ── Press: a squeeze, not a shrink. core/squeeze.ts springs the `scale` property of anything .wb-press:
+   the pressed axis gives, the other bulges, it sinks a little further while held and rebounds once. ── */
+.wb-press { transition: background-color .15s, color .15s; }
+
+/* @source overlap */
+/* ── Overlap: in 240 ms, out 190 ms, blur 4px, shift 7px ───────────── */
+@keyframes wb-in { from { opacity: 0; filter: blur(4px); transform: translateY(7px) scale(.98); } }
+@keyframes wb-out { to { opacity: 0; filter: blur(4px); transform: translateY(-5px) scale(.98); } }
+@keyframes wb-pop-in { from { opacity: 0; filter: blur(5px); transform: scale(.95); } 60% { opacity: 1; filter: none; } }
+@keyframes wb-pop-out { to { opacity: 0; filter: blur(4px); transform: scale(.95); } }
+.wb-in { animation: wb-in .24s var(--wb-ease-out) backwards; }
+.wb-out { animation: wb-out .19s var(--wb-ease-in-out) forwards; pointer-events: none; }
+
+/* @source wobble */
+/* Hit (an icon takes a tap: it squashes and comes back, no spin) and squash (a landing), two names each so a repeat restarts */
+@keyframes wb-wob-a { 22% { transform: scale(1.16, .84); } 52% { transform: scale(.95, 1.06); } 78% { transform: scale(1.02, .99); } }
+@keyframes wb-wob-b { 22% { transform: scale(1.16, .84); } 52% { transform: scale(.95, 1.06); } 78% { transform: scale(1.02, .99); } }
+@keyframes wb-sq-a { 28% { transform: scale(1.2, .84); } 58% { transform: scale(.95, 1.05); } 80% { transform: scale(1.015, .99); } }
+@keyframes wb-sq-b { 28% { transform: scale(1.2, .84); } 58% { transform: scale(.95, 1.05); } 80% { transform: scale(1.015, .99); } }
+@keyframes wb-pulse { from { box-shadow: 0 0 0 0 rgb(138 242 208 / .5); } to { box-shadow: 0 0 0 14px rgb(138 242 208 / 0); } }
+.wb-wob-a > svg, .wb-wob-a > .wb-icon { animation: wb-wob-a .55s ease-out; }
+.wb-wob-b > svg, .wb-wob-b > .wb-icon { animation: wb-wob-b .55s ease-out; }
+
+/* @source type-voices */
+/* Two voices of one family. Neutral Geist Plus is for reading. Rounded is for display and for anything
+   you can press: headings, buttons, tabs, options, keys. Numbers that change in place keep tabular figures. */
+.wb h1, .wb h2, .wb h3, .wb h4, .wb button, .wb kbd, .wb summary,
+.wb [role=tab], .wb [role=option], .wb [role=radio], .wb [role=menuitem], .wb-round { font-family: var(--wb-font-display); }
+.wb-num { font-variant-numeric: tabular-nums; font-feature-settings: "tnum"; }
+/* Display type arrives sharp and softens as it settles: the roundness axis runs 0 to 100 behind the entrance. */
+@keyframes wb-soften { from { font-variation-settings: "ROND" 0; } to { font-variation-settings: "ROND" 100; } }
+.wb-display { font-family: var(--wb-font-display); font-weight: 700; animation: wb-in .4s var(--wb-ease-out) backwards, wb-soften .7s var(--wb-ease-in-out) backwards; }
+
+@media (prefers-reduced-motion: reduce) {
+  .wb *, .wb *::before, .wb *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; }
+}
