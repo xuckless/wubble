@@ -380,6 +380,9 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
             let window = t.window;
             // another page in front: the bubble of a link in the one before goes
             notices::unlink(state, window, |t| t != tab, fx);
+            // and a row's drag out of the list ends with its ghost (a cancel reads no clock): BOTTOM
+            // ends its drags, this is the store's own end should one be left
+            drag::input(state, window, crate::tabdrag::Input::Cancel, 0, fx);
             // Another page shows now: the controls over the one before go.
             if state
                 .session
