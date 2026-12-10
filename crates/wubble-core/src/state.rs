@@ -421,6 +421,24 @@ pub struct Ask {
     pub client: String,
     /// The window that asks.
     pub window: WindowId,
+    /// What it asks for.
+    #[serde(default)]
+    pub asking: Asking,
+}
+
+/// What an agent app asks the user for in the sheet.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum Asking {
+    /// Its connection to the browser.
+    #[default]
+    Connect,
+    /// `fill_secret` on `site` (as Chrome's password store keys it): one of the site's saved
+    /// logins, by username (`logins`, never a password), filled by the browser where the agent
+    /// asks on that site until its connection closes.
+    Fill { site: String, logins: Vec<String> },
+    /// `request_more`: `sites` join the sites the agent's session may load (the relay adds them
+    /// on Allow only).
+    MoreSites { sites: Vec<String> },
 }
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]

@@ -14,8 +14,8 @@ use crate::notices::{Hovered, ToastButton};
 use crate::routing::Route;
 use crate::sleep::{Busy, SleepPolicy};
 use crate::state::{
-    Agents, Appearance, ContainerId, ItemId, Node, Page, Place, RequestId, SidebarMode, SpaceId,
-    TabId, Theme, WindowId,
+    Agents, Appearance, Asking, ContainerId, ItemId, Node, Page, Place, RequestId, SidebarMode,
+    SpaceId, TabId, Theme, WindowId,
 };
 use crate::surface::{Step, Surface, SurfaceEvent};
 use crate::tabmenu::{Point, Target};
@@ -533,18 +533,29 @@ pub enum Action {
     SetAgents {
         agents: Agents,
     },
-    /// An agent app connects (`ask`, the host's id for it; `client`, the name it gave): the user
-    /// allows or denies it in `window`'s `Surface::AgentSheet`. Denied at once while not hosting.
+    /// An agent app asks (`ask`, the host's id for it; `client`, the name it gave) for what
+    /// `asking` says: the user allows or denies it in `window`'s `Surface::AgentSheet`. Denied at
+    /// once while not hosting.
     AgentAsked {
         ask: u64,
         client: String,
         window: WindowId,
+        #[serde(default)]
+        asking: Asking,
     },
-    /// The user's answer to the ask `window`'s sheet shows (Allow; Deny or Escape).
+    /// The user's answer to the ask `window`'s sheet shows (Allow; Deny or Escape); `login`, the
+    /// saved login picked for a fill (an index into `Asking::Fill::logins`).
     AgentAnswered {
         ask: u64,
         window: WindowId,
         allow: bool,
+        #[serde(default)]
+        login: usize,
+    },
+    /// What ask `ask` waited for went (its connection closed, its tab closed or left the page):
+    /// its sheet stops asking, with nothing to answer.
+    AgentAskGone {
+        ask: u64,
     },
     /// An agent app's connection to the browser opened (`open`) or closed (`connection`, the
     /// host's id for it): while any is open, agent tabs never sleep.
@@ -651,10 +662,12 @@ pub enum Effect {
     Hosting {
         on: bool,
     },
-    /// Let an agent app's connection through (`allow`) or refuse it (`Action::AgentAsked`).
+    /// Let an agent app have what it asked for (`allow`) or refuse it (`Action::AgentAsked`);
+    /// `login`, the saved login a fill may use (allowed fills only).
     AnswerAgent {
         ask: u64,
         allow: bool,
+        login: Option<usize>,
     },
     /// Run `cmd` on the main video of `tab`'s page.
     PlayerCommand {

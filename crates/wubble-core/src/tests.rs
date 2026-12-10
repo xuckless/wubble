@@ -1043,16 +1043,23 @@ fn agent_apps_wait_for_the_user() {
         ask,
         client: "Claude Code".into(),
         window,
+        asking: Asking::Connect,
     };
     let answer = |ask, allow| A::AgentAnswered {
         ask,
         window: W,
         allow,
+        login: 0,
+    };
+    let answered = |ask, allow| E::AnswerAgent {
+        ask,
+        allow,
+        login: None,
     };
     let mut s = State::default();
     reduce(&mut s, A::WindowOpened { window: W });
     reduce(&mut s, A::WindowOpened { window: W2 });
-    let refused = |ask| [E::AnswerAgent { ask, allow: false }];
+    let refused = |ask| [answered(ask, false)];
     assert_eq!(reduce(&mut s, ask(1, W)), refused(1), "not hosting");
     reduce(
         &mut s,
@@ -1078,10 +1085,7 @@ fn agent_apps_wait_for_the_user() {
     );
     assert_eq!(
         reduce(&mut s, answer(2, true)),
-        [E::AnswerAgent {
-            ask: 2,
-            allow: true
-        }],
+        [answered(2, true)],
         "the next one shows"
     );
     let open = |s: &State| {
@@ -1094,13 +1098,7 @@ fn agent_apps_wait_for_the_user() {
     assert_eq!(open(&s), Some(Phase::Opening));
     assert_eq!(
         reduce(&mut s, answer(3, false)),
-        [
-            E::AnswerAgent {
-                ask: 3,
-                allow: false
-            },
-            overlay(Surface::AgentSheet, Step::Hide)
-        ]
+        [answered(3, false), overlay(Surface::AgentSheet, Step::Hide)]
     );
     // Turning hosting off, or closing the window, refuses what still waits.
     reduce(&mut s, ask(5, W2));
@@ -1114,15 +1112,206 @@ fn agent_apps_wait_for_the_user() {
     );
     assert_eq!(
         fx[..2],
-        [
-            E::AnswerAgent {
-                ask: 6,
-                allow: false
-            },
-            overlay(Surface::AgentSheet, Step::Hide)
-        ]
+        [answered(6, false), overlay(Surface::AgentSheet, Step::Hide)]
     );
     assert!(s.session.asks.is_empty());
+}
+
+#[test]
+fn agent_fills_name_a_login() {
+    let fill = |ask, logins: &[&str]| A::AgentAsked {
+        ask,
+        client: "Claude Code".into(),
+        window: W,
+        asking: Asking::Fill {
+            site: "https://a.test/".into(),
+            logins: logins.iter().map(|l| (*l).into()).collect(),
+        },
+    };
+    let answer = |ask, allow, login| A::AgentAnswered {
+        ask,
+        window: W,
+        allow,
+        login,
+    };
+    let answered = |ask, allow, login| E::AnswerAgent { ask, allow, login };
+    let shown = [overlay(Surface::AgentSheet, Step::Show)];
+    let closes = |e| vec![e, overlay(Surface::AgentSheet, Step::Hide)];
+    let two = &["ann", "bo"][..];
+    // (name, the ask's logins, the answer: allow, login; the effects)
+    type Case<'a> = (&'a str, &'a [&'a str], bool, usize, Vec<E>);
+    let cases: [Case; 7] = [
+        (
+            "first login",
+            two,
+            true,
+            0,
+            closes(answered(1, true, Some(0))),
+        ),
+        (
+            "second login",
+            two,
+            true,
+            1,
+            closes(answered(1, true, Some(1))),
+        ),
+        ("no such login: the sheet stays", two, true, 2, vec![]),
+        (
+            "deny names no login",
+            two,
+            false,
+            1,
+            closes(answered(1, false, None)),
+        ),
+        (
+            "deny past the list too",
+            two,
+            false,
+            9,
+            closes(answered(1, false, None)),
+        ),
+        (
+            "one login without a name",
+            &[""],
+            true,
+            0,
+            closes(answered(1, true, Some(0))),
+        ),
+        ("no saved login: refused at once", &[], true, 0, vec![]),
+    ];
+    for (name, logins, allow, login, want) in cases {
+        let mut s = State::default();
+        reduce(&mut s, A::WindowOpened { window: W });
+        reduce(
+            &mut s,
+            A::SetAgents {
+                agents: Agents { host: true },
+            },
+        );
+        if logins.is_empty() {
+            // a fill with nothing to pick is refused at once, nothing shows
+            assert_eq!(
+                reduce(&mut s, fill(1, logins)),
+                [answered(1, false, None)],
+                "{name}"
+            );
+            assert!(s.session.asks.is_empty(), "{name}");
+            continue;
+        }
+        assert_eq!(reduce(&mut s, fill(1, logins)), shown, "{name}: shown");
+        assert_eq!(reduce(&mut s, answer(1, allow, login)), want, "{name}");
+    }
+    // A connection's Allow carries no login, whatever the shell sends.
+    let mut s = State::default();
+    reduce(&mut s, A::WindowOpened { window: W });
+    reduce(
+        &mut s,
+        A::SetAgents {
+            agents: Agents { host: true },
+        },
+    );
+    reduce(
+        &mut s,
+        A::AgentAsked {
+            ask: 2,
+            client: "c".into(),
+            window: W,
+            asking: Asking::Connect,
+        },
+    );
+    assert_eq!(
+        reduce(&mut s, answer(2, true, 4)),
+        closes(answered(2, true, None))
+    );
+}
+
+#[test]
+fn agent_asks_end_with_what_they_wait_for() {
+    let ask = |ask, asking| A::AgentAsked {
+        ask,
+        client: "c".into(),
+        window: W,
+        asking,
+    };
+    let more = |sites: &[&str]| Asking::MoreSites {
+        sites: sites.iter().map(|s| (*s).into()).collect(),
+    };
+    let refused = |ask| E::AnswerAgent {
+        ask,
+        allow: false,
+        login: None,
+    };
+    let show = overlay(Surface::AgentSheet, Step::Show);
+    let hide = overlay(Surface::AgentSheet, Step::Hide);
+    let mut s = State::default();
+    reduce(&mut s, A::WindowOpened { window: W });
+    reduce(
+        &mut s,
+        A::SetAgents {
+            agents: Agents { host: true },
+        },
+    );
+    // (what happens, the action, the effects, the asks left)
+    let cases = [
+        (
+            "no site to add",
+            ask(1, more(&[])),
+            vec![refused(1)],
+            vec![],
+        ),
+        (
+            "sites to add",
+            ask(2, more(&["b.test"])),
+            vec![show],
+            vec![2],
+        ),
+        ("one behind it", ask(3, Asking::Connect), vec![], vec![2, 3]),
+        (
+            "an unknown one goes",
+            A::AgentAskGone { ask: 9 },
+            vec![],
+            vec![2, 3],
+        ),
+        (
+            "the shown one goes",
+            A::AgentAskGone { ask: 2 },
+            vec![],
+            vec![3],
+        ),
+        (
+            "the last goes",
+            A::AgentAskGone { ask: 3 },
+            vec![hide.clone()],
+            vec![],
+        ),
+    ];
+    for (name, action, want, left) in cases {
+        assert_eq!(reduce(&mut s, action), want, "{name}");
+        let asks: Vec<u64> = s.session.asks.iter().map(|a| a.ask).collect();
+        assert_eq!(asks, left, "{name}");
+    }
+    // Allowing sites names no login.
+    reduce(&mut s, ask(4, more(&["b.test"])));
+    let allowed = reduce(
+        &mut s,
+        A::AgentAnswered {
+            ask: 4,
+            window: W,
+            allow: true,
+            login: 3,
+        },
+    );
+    assert_eq!(
+        allowed,
+        [
+            E::AnswerAgent {
+                ask: 4,
+                allow: true,
+                login: None,
+            },
+            hide,
+        ]
+    );
 }
 
 #[test]

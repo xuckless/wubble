@@ -28,9 +28,9 @@ use crate::sitesound::MuteEvent;
 use crate::sleep::Liveness;
 use crate::split::{Split, even};
 use crate::state::{
-    AGENT_SPACE, Ask, Closed, ContainerId, Folder, Holder, ItemId, MAX_CLOSED, MAX_ESSENTIALS,
-    MAX_FOLDER_DEPTH, NEW_TAB, Node, Page, Peek, Place, RequestId, SIDEBAR_MAX, SIDEBAR_MIN,
-    SidebarMode, Space, SpaceId, State, Tab, TabId, WindowId, default_space,
+    AGENT_SPACE, Ask, Asking, Closed, ContainerId, Folder, Holder, ItemId, MAX_CLOSED,
+    MAX_ESSENTIALS, MAX_FOLDER_DEPTH, NEW_TAB, Node, Page, Peek, Place, RequestId, SIDEBAR_MAX,
+    SIDEBAR_MIN, SidebarMode, Space, SpaceId, State, Tab, TabId, WindowId, default_space,
 };
 use crate::surface::{LAYERS, Phase, Surface, SurfaceEvent, transition};
 use crate::video::{self, Fold, Slot, VideoEffect, VideoInput, VideoState};
@@ -80,7 +80,11 @@ pub fn reduce(state: &mut State, action: Action) -> Vec<Effect> {
         .partition(|a| on && state.session.windows.contains_key(&a.window));
     state.session.asks = asks;
     for Ask { ask, window, .. } in gone {
-        fx.push(Effect::AnswerAgent { ask, allow: false });
+        fx.push(Effect::AnswerAgent {
+            ask,
+            allow: false,
+            login: None,
+        });
         close_sheet(state, window, &mut fx);
     }
     state.session.touch = crate::touch::is_touch(state.saved.appearance.touch, state.session.input);
@@ -973,31 +977,61 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
             ask,
             client,
             window,
+            asking,
         } => {
             let asks = &state.session.asks;
             if asks.iter().any(|a| a.ask == ask) {
                 return None;
             }
-            if !state.saved.agents.host || !state.session.windows.contains_key(&window) {
-                fx.push(Effect::AnswerAgent { ask, allow: false });
+            // A fill with no login to pick, or no site to add, has nothing to allow.
+            let empty = match &asking {
+                Asking::Connect => false,
+                Asking::Fill { logins, .. } => logins.is_empty(),
+                Asking::MoreSites { sites } => sites.is_empty(),
+            };
+            if empty || !state.saved.agents.host || !state.session.windows.contains_key(&window) {
+                fx.push(Effect::AnswerAgent {
+                    ask,
+                    allow: false,
+                    login: None,
+                });
                 return None;
             }
             state.session.asks.push(Ask {
                 ask,
                 client,
                 window,
+                asking,
             });
             step(state, window, Surface::AgentSheet, SurfaceEvent::Open, fx);
         }
-        Action::AgentAnswered { ask, window, allow } => {
+        Action::AgentAnswered {
+            ask,
+            window,
+            allow,
+            login,
+        } => {
             // Only the ask the window shows: its first.
             let asks = &state.session.asks;
             let shown = asks.iter().position(|a| a.window == window)?;
             if asks[shown].ask != ask {
                 return None;
             }
+            // An allowed fill names one of the logins it listed; nothing else carries a login.
+            let login = match &asks[shown].asking {
+                Asking::Fill { logins, .. } if allow => {
+                    (login < logins.len()).then_some(Some(login))?
+                }
+                _ => None,
+            };
             state.session.asks.remove(shown);
-            fx.push(Effect::AnswerAgent { ask, allow });
+            fx.push(Effect::AnswerAgent { ask, allow, login });
+            close_sheet(state, window, fx);
+        }
+        Action::AgentAskGone { ask } => {
+            let asks = &state.session.asks;
+            let gone = asks.iter().position(|a| a.ask == ask)?;
+            let window = state.session.asks.remove(gone).window;
             close_sheet(state, window, fx);
         }
         Action::AgentConnection { connection, open } => {
