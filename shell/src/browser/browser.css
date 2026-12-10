@@ -145,9 +145,18 @@
 .wb-scrim { position: absolute; inset: 0; background: rgb(5 6 9 / .32); animation: wb-fade .2s ease-out both; }
 .wb-scrim-out { animation: wb-fade-out .16s ease-in both; }
 @keyframes wb-fade { from { opacity: 0; } } @keyframes wb-fade-out { to { opacity: 0; } }
-.wb-cmd.wb-thick { box-shadow: inset 0 0 0 1px rgb(255 255 255 / .06), inset 0 1px 0 rgb(255 255 255 / .07), var(--wb-shadow-3); }
+:is(.wb-cmd, .wb-cmd-drop).wb-thick { box-shadow: inset 0 0 0 1px rgb(255 255 255 / .06), inset 0 1px 0 rgb(255 255 255 / .07), var(--wb-shadow-3); }
 .wb-cmd { position: absolute; left: 50%; top: var(--wb-panelTop); width: min(var(--wb-command), calc(100% - 2 * var(--wb-s-5))); translate: -50% 0; padding: var(--wb-s-3); border-radius: var(--wb-r-lg);
   animation: wb-pop-in .22s var(--wb-ease-out) both; }
+/* wubble: the bar over the start page (startbar.rs Placement::InPage, 0.6.6's start.slint): its field lies on the page's
+   search capsule (the page keeps the capsule's glass and hides its face), as the capsule's own text sits in it, and the
+   results hang beneath it as a menu under its trigger; the page stays undimmed, the scrim only takes a click outside. */
+.wb-scrim-clear { background: none; }
+.wb-cmd.wb-cmd-in-page { translate: none; padding: 0; border-radius: 0; animation: none; }
+.wb-cmd-in-page .wb-cmd-head { height: var(--wb-capsule); gap: var(--wb-s-4); padding: 0 var(--wb-s-6); font-size: var(--wb-t-heading); }
+.wb-cmd-in-page .wb-cmd-in { height: 100%; font-size: inherit; }
+.wb-cmd-in-page .wb-cmd-in::placeholder { color: var(--wb-mist); }
+.wb-cmd-drop { margin-top: var(--wb-s-3); padding: var(--wb-s-3); border-radius: var(--wb-r-lg); transform-origin: 50% 0; animation: wb-pop-in .22s var(--wb-ease-out) both; }
 .wb-cmd-out { animation: wb-pop-out .176s var(--wb-ease-in-out) both; }
 
 /* wubble: the sheet (browser/sheet.tsx), 0.6.6's kit Sheet on the scale: 377 wide at the command bar's

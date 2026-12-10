@@ -1712,16 +1712,25 @@ Result WubbleHostView::Open(const AutocompleteMatch& match, std::string_view mod
   return base::Value();
 }
 
+std::optional<gfx::RectF> WubbleHostView::InWindow(const gfx::RectF& rect, const content::WebContents* page) const {
+  ViewportView* view = ViewOf(page);
+  return view ? std::optional(ConvertRectToTarget(view, this, rect)) : std::nullopt;
+}
+
 void WubbleHostView::OpenCommand(base::DictValue command, const content::WebContents* page) {
   const base::DictValue* from = command.FindDict("from");
-  if (ViewportView* view = ViewOf(page); view && from) {
-    const gfx::PointF at = ConvertRectToTarget(
-        view, this, gfx::RectF(from->FindDouble("x").value_or(0), from->FindDouble("y").value_or(0), 0, 0)).origin();
-    command.Set("from", base::DictValue().Set("x", at.x()).Set("y", at.y()));
+  if (const std::optional<gfx::RectF> at =
+          from ? InWindow(gfx::RectF(from->FindDouble("x").value_or(0), from->FindDouble("y").value_or(0), 0, 0), page)
+               : std::nullopt) {
+    command.Set("from", base::DictValue().Set("x", at->x()).Set("y", at->y()));
   }
+  // the store places the bar's field (startbar.rs BarMode, as the openers write it): the start page's capsule or the
+  // overlay
+  const std::string* mode = command.FindString("mode");
+  const std::string opened = mode ? *mode : "here";
   command_ = std::move(command);
   Hold();
-  SurfaceEvent("CommandBar", "Open");
+  Report(Action("OpenCommandBar").Set("window", window_).Set("mode", opened));
   // A bar already opening takes what was typed since (the start page hands every key over until the bar has the focus).
   Emit("overlay", OverlayState());
 }
@@ -2423,7 +2432,7 @@ bool WubbleHostView::Command(int id) {
       // 0.6.6's keys on Chrome's commands: Ctrl+Shift+A searches tabs (the command bar), Ctrl+Shift+PgUp/PgDn move the
       // row in the sidebar's order, Ctrl+Shift+D pins it and Ctrl+Shift+C copies its address (Chrome: bookmark all tabs,
       // inspect), Shift+Esc is wubble's Tasks page, F6 and Shift+F6 cycle the regions (address, sidebar, page)
-      {IDC_TAB_SEARCH, false, "here"},
+      {IDC_TAB_SEARCH, false, "tabs"},
       {IDC_MOVE_TAB_PREVIOUS, true, {}, R"("MoveUp")"},
       {IDC_MOVE_TAB_NEXT, true, {}, R"("MoveDown")"},
       {IDC_BOOKMARK_ALL_TABS, true, {}, R"("Pin")"},
@@ -2492,11 +2501,8 @@ bool WubbleHostView::Command(int id) {
     SurfaceEvent("CommandBar", "Close");
     return true;
   }
-  command_ = base::DictValue().Set("mode", row->bar);
-  Hold();
-  SurfaceEvent("CommandBar", "Open");
   // A bar already open takes the new mode.
-  Emit("overlay", OverlayState());
+  OpenCommand(base::DictValue().Set("mode", row->bar));
   return true;
 }
 

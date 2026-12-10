@@ -7,7 +7,9 @@
 // (`start.sites`, favicons from Chrome's store), links in this tab, where the design has its snapshot sites. The search
 // field hands over to the window's command bar in this tab (`start.command`): a click opens it out of the field, typing
 // opens it with what was typed, and keys typed until the bar has the focus follow (the design's gap, through the
-// host). The bubble rests (core/idle.ts) unless breathe is on; the tab's visibility pauses it (core/physics.ts Loop).
+// host). Over this page the bar's field is the search field itself (the store's startbar.rs Placement::InPage, 0.6.6's
+// rule): the page reports the field's box (`start.capsule`) as it lays out, and while the bar is in it (`bar`) the field
+// keeps its glass and hides its face, TOP's field lying on it. The bubble rests (core/idle.ts) unless breathe is on; the tab's visibility pauses it (core/physics.ts Loop).
 // Left out, by decision (docs/decisions.md, "Start page voice and code buttons left out"): the voice bus (the design's
 // microphone glow: no grant path, no shared bus across pages) and the show-code button (the design's Source panel).
 /** wubble://start: the living bubble on its own liquid, a search field and shortcuts to real sites. */
@@ -22,7 +24,7 @@ import { Icon, faviconOf } from '../browser/icons';
 import './start.css';
 
 /** The page's slice of the store (//wubble/pages.cc StartState). */
-interface StartState { space?: { name: string; theme: { accent: string; dye: string[] } }; appearance?: Appearance }
+interface StartState { space?: { name: string; theme: { accent: string; dye: string[] } }; appearance?: Appearance; bar?: boolean }
 interface Site { url: string; title: string }
 
 const state = signal<StartState>({});
@@ -69,13 +71,35 @@ export function StartPage() {
     return () => { removeEventListener('keydown', key); removeEventListener('blur', blur); };
   }, []);
 
+  // the field's box as laid out (the entrance's and a press's transforms left out), to the store whenever it moves: the
+  // page laid out or resized, shown again (it may be in another window now)
+  const front = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    let sent = '';
+    const report = () => {
+      const el = field.current;
+      if (!el || document.hidden) { sent = ''; return; }
+      let x = 0, y = 0;
+      for (let e: HTMLElement | null = el; e; e = e.offsetParent as HTMLElement | null) { x += e.offsetLeft; y += e.offsetTop; }
+      const box = { x, y, w: el.offsetWidth, h: el.offsetHeight };
+      if (JSON.stringify(box) === sent) return;
+      sent = JSON.stringify(box);
+      request('start.capsule', box).catch(() => { sent = ''; });
+    };
+    const ro = new ResizeObserver(report);
+    ro.observe(front.current!);
+    addEventListener('resize', report);
+    document.addEventListener('visibilitychange', report);
+    return () => { ro.disconnect(); removeEventListener('resize', report); document.removeEventListener('visibilitychange', report); };
+  }, []);
+
   const from = (e: Event) => { const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; };
 
   return <div class="wb-start">
     <div class="wb-start-stage" ref={stage} />
-    <div class="wb-start-front">
+    <div class="wb-start-front" ref={front}>
       <h1 class="wb-display">Where to next?</h1>
-      <button ref={field} class="wb-start-search wb-thin wb-glass wb-film wb-press" onClick={e => request('start.command', { q: '', from: from(e) })}>
+      <button ref={field} class={`wb-start-search wb-thin wb-glass wb-film wb-press${st.bar ? ' wb-on wb-start-search-held' : ''}`} onClick={e => request('start.command', { q: '', from: from(e) })}>
         <Icon name="search" />
         <span>Search or type an address</span>
         <kbd class="wb-num">Ctrl L</kbd>

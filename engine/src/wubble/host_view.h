@@ -47,6 +47,7 @@
 #include "ui/events/event_rewriter.h"
 #include "ui/events/event_source.h"
 #include "ui/base/metadata/metadata_header_macros.h"
+#include "ui/gfx/geometry/rect_f.h"
 #include "ui/views/bubble/bubble_border.h"
 #include "ui/views/view.h"
 #include "ui/views/view_observer.h"
@@ -146,6 +147,8 @@ class WubbleHostView : public views::View,
   // Opens the command bar: `command` is what opened it, for TOP ({mode, from, q}: `from` where it grows out of, in the
   // window's CSS px, or in `page`'s when one is given: the start page's search; `q` the text it starts with).
   void OpenCommand(base::DictValue command, const content::WebContents* page = nullptr);
+  // `rect` in `page`'s view (its CSS px) in the window's CSS px, or nothing while this window does not show `page`.
+  std::optional<gfx::RectF> InWindow(const gfx::RectF& rect, const content::WebContents* page) const;
   // Runs one of TOP's steps for `surface` (Effect::Overlay): Show, Glass, ClearGlass, Hide.
   void Overlay(std::string_view surface, std::string_view step);
   // The store's state changed: the shell hears it (`state`), and the pages are placed again (a pane's tab arrived).

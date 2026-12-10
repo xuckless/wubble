@@ -33,10 +33,13 @@
 #include "components/history/core/browser/top_sites.h"
 #include "components/tabs/public/tab_interface.h"
 #include "components/version_info/version_info.h"
+#include "content/public/browser/host_zoom_map.h"
 #include "content/public/browser/render_frame_host.h"
 #include "content/public/browser/web_contents.h"
 #include "content/public/browser/web_ui.h"
 #include "content/public/browser/web_ui_message_handler.h"
+#include "third_party/blink/public/common/page/page_zoom.h"
+#include "ui/gfx/geometry/rect_f.h"
 #include "url/gurl.h"
 #include "url/origin.h"
 #include "wubble/agents.h"
@@ -174,6 +177,12 @@ base::Value StartState(PageHandler& page) {
                            .Set("theme", theme ? theme->Clone() : base::DictValue()));
     }
   }
+  // `bar`: the window's command bar has its field in this page's capsule (startbar.rs Placement::InPage)
+  tabs::TabInterface* tab = tabs::TabInterface::MaybeGetFromContents(page.contents());
+  const base::DictValue* bars = store->FindDictByDottedPath("session.bars");
+  const base::DictValue* at = host && bars ? bars->FindDict(base::NumberToString(host->window())) : nullptr;
+  const std::optional<int> in_page = at ? at->FindInt("InPage") : std::nullopt;
+  out.Set("bar", tab && in_page == tab->GetHandle().raw_value());
   return base::Value(std::move(out));
 }
 
@@ -217,6 +226,33 @@ constexpr Op kStartOps[] = {
                              .Set("q", q ? q->substr(0, 256) : std::string())
                              .Set("from", from ? from->Clone() : base::DictValue()),
                          page.contents());
+       return base::Value();
+     }},
+    // {x, y, w, h}: the search field's box in the page (CSS px), as it lays out (loaded, resized, shown again): the store keeps
+    // it in the window's px (startbar.rs StartCapsule), where the command bar's field sits while it opens over this page.
+    {"start.capsule",
+     [](PageHandler& page, const base::DictValue& args) -> Result {
+       WubbleHostView* host = page.host();
+       tabs::TabInterface* tab = tabs::TabInterface::MaybeGetFromContents(page.contents());
+       // the page's CSS px are the view's DIPs times its zoom (Ctrl+plus on the page), as Chrome's own zoom converts
+       const double zoom = blink::ZoomLevelToZoomFactor(content::HostZoomMap::GetZoomLevel(page.contents()));
+       const auto number = [&args, zoom](std::string_view key) {
+         return static_cast<float>(args.FindDouble(key).value_or(0) * zoom);
+       };
+       const std::optional<gfx::RectF> box =
+           host && tab ? host->InWindow(gfx::RectF(number("x"), number("y"), number("w"), number("h")), page.contents())
+                       : std::nullopt;
+       if (!box) {
+         return base::unexpected("not shown in a window of ours");
+       }
+       Store::Of(page.profile())
+           .Dispatch(Action("StartCapsule")
+                         .Set("tab", tab->GetHandle().raw_value())
+                         .Set("capsule", base::DictValue()
+                                             .Set("x", box->x())
+                                             .Set("y", box->y())
+                                             .Set("w", box->width())
+                                             .Set("h", box->height())));
        return base::Value();
      }},
 };
