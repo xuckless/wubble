@@ -1,0 +1,41 @@
+The wubble layer hook: links //wubble (engine/src/wubble, copied in by engine/apply.sh) into chrome on Linux and
+starts it in ChromeBrowserMainParts::PreBrowserStart, before the first browser window exists, so the borderless frame
+hook is set when that window is made. With --wubble-stock, wubble::Start() returns at once and Chrome is stock.
+Ported from Ardia v0.2.50 engine/patches/chromium-ardia-linux-layer.patch (Copyright 2026 Mantra Patel,
+Apache-2.0): the BUILD.gn dependency and the start call; Ardia calls it from PostBrowserStart.
+--- a/chrome/BUILD.gn
++++ b/chrome/BUILD.gn
+@@ -144,6 +144,10 @@
+       deps += [ "//components/webapps/isolated_web_apps:scheme" ]
+     }
+ 
++    if (is_linux) {
++      deps += [ "//wubble" ]
++    }
++
+     if (is_chromeos) {
+       data_deps += [ "//sandbox/linux:chrome_sandbox" ]
+       if (build_mojo_proxy) {
+--- a/chrome/browser/chrome_browser_main.cc
++++ b/chrome/browser/chrome_browser_main.cc
+@@ -30,6 +30,10 @@
+ #include "base/values.h"
+ #include "build/branding_buildflags.h"
+ #include "build/build_config.h"
++
++#if BUILDFLAG(IS_LINUX)
++#include "wubble/wubble.h"  // nogncheck
++#endif
+ #include "chrome/browser/active_use_util.h"
+ #include "chrome/browser/after_startup_task_utils.h"
+ #include "chrome/browser/browser_features.h"
+@@ -1735,6 +1739,9 @@
+ 
+ void ChromeBrowserMainParts::PreBrowserStart() {
+   TRACE_EVENT0("startup", "ChromeBrowserMainParts::PreBrowserStart");
++#if BUILDFLAG(IS_LINUX)
++  wubble::Start();
++#endif
+   for (auto& chrome_extra_part : chrome_extra_parts_) {
+     chrome_extra_part->PreBrowserStart();
+   }
