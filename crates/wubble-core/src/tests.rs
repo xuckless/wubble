@@ -1672,6 +1672,23 @@ fn questions_read_as_the_host_writes_them() {
             r#"{"title":"t","accept":"OK","remember":"Always","lines":[]}"#,
             Some(q(Field::None, "Always", false)),
         ),
+        (
+            r#"{"title":"t","accept":"OK","field":{"Bookmark":{"name":"n","folder":2,"folders":[{"id":2,"label":"Other","depth":1}],"can_remove":true}}}"#,
+            Some(q(
+                Field::Bookmark {
+                    name: "n".into(),
+                    folder: 2,
+                    folders: vec![FolderChoice {
+                        id: 2,
+                        label: "Other".into(),
+                        depth: 1,
+                    }],
+                    can_remove: true,
+                },
+                "",
+                false,
+            )),
+        ),
         (r#"{"title":"t","field":"Password"}"#, None),
     ];
     for (json, want) in cases {
