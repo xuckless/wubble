@@ -1,0 +1,188 @@
+// Ported from the design: xuckless/the-wallpaper-project, branch pixl-playroom, commit d0dada2,
+// src/wubble/browser/command.tsx. Part of wubble, GPL-3.0-only.
+//
+// Changed: the bar lives in TOP (chrome://wubble/overlay.html), over the page, and its life is the host's overlay
+// state machine (the store's surface phases, driven by ../overlay.tsx): it leaves when the host says closing (Escape and
+// Ctrl K are the host's; the scrim and a pick ask with overlay.close). Rows: the Space's other rows, then Chrome's
+// suggestions for what you typed where the design has its sites (the host's omnibox: history, bookmarks, shortcuts,
+// built-in pages, searches; one already open here is offered as its row), then "Open beside…" and the store's commands
+// (a new Space, pin, essentials, a new folder, the sidebar's modes), each a store action. A pick opens through the
+// store in the bar's mode (here, a new row, beside: OPEN). Until Chrome's answer for the text arrives, the text itself
+// is the row (an address or a search, as Chrome reads it).
+// The split rows are the design's: the next tab beside, "Open beside…", and (focused in a split) out of it, which the
+// store runs at once (the design's carries the pane shut on its seam: that spring is BOTTOM's).
+// The design's wubble:// page rows are wubble's pages (model.ts PAGES: the start page, Settings); the bar starts with
+// the text it was opened with (`q`: typing on the start page).
+// Left out until their pieces land: reopen, view source, the microphone and voice glow, the show-code button and the
+// thinking beam (WebGL).
+/**
+ * The command bar: Thick glass that grows out of whatever opened it (the address bar, New tab) and shrinks back
+ * into it on exit, 20% faster. Rows stagger 30 ms.
+ */
+import type { ComponentChildren, RefObject } from 'preact';
+import { signal } from '@preact/signals';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { on, request } from '../bridge';
+import { motion } from '../core/tokens';
+import { K, Loop, Stretch, spring, squashOf, step } from '../core/physics';
+import { act, address, addressOf, current, OPEN, PAGE_TITLES, PAGE_URLS, splitShown, type Command, type PageId, type SidebarMode, type State, type Store } from './model';
+import { Favicon, Icon, faviconOf } from './icons';
+import { titleOf } from './tabs';
+
+/** `stay`: the bar stays open after it runs. */
+interface Item { key: string; label: string; hint: string; icon: ComponentChildren; run(): unknown; stay?: boolean }
+
+// @source command-bar
+export const CMD = { in: motion.dropdown.in, out: motion.dropdown.out, from: motion.dropdown.from, stagger: motion.overlap.stagger, rows: 7 } as const;
+
+/** The command bar's own rows: [label, icon, what it does]. */
+const COMMANDS: [string, string, (s: State) => unknown][] = [
+  ['New space', 'space', act.newSpace],
+  ['Pin or unpin tab', 'pin', act.pin],
+  ['Add tab to essentials', 'pin', act.essential],
+  ['New folder', 'folder', act.newFolder],
+  ...([['Sidebar: icons only', 'rail', 'rail'], ['Sidebar: hide', 'sidebar', 'hidden'], ['Sidebar: full', 'sidebar', 'extended']] as const)
+    .map(([label, icon, mode]): [string, string, (s: State) => unknown] => [label, icon, () => act.sidebar(mode as SidebarMode)]),
+];
+
+/** Chrome's suggestions (the host's `suggestions` event): list `id`, for `text`. Kept here, across bars: a list is the
+ *  current bar's only while its text is the bar's. */
+interface Match { type: string; contents: string; description: string; url: string; engine: string }
+const suggestions = signal<{ id: number; text: string; matches: Match[] }>({ id: 0, text: '', matches: [] });
+on<typeof suggestions.value>('suggestions', list => { suggestions.value = list; });
+
+/** Chrome's match types (components/omnibox AutocompleteMatchType) as the design's rows: a search (the search glyph,
+ *  the query, the engine) or, any other type, a site (its favicon, its title, its address as the hint). */
+const SEARCHES = new Set(['search-what-you-typed', 'search-history', 'search-suggest', 'search-suggest-entity',
+  'search-suggest-infinite', 'search-suggest-personalized', 'search-suggest-profile', 'search-other-engine']);
+const ROWS = {
+  search: (m: Match) => ({ label: m.contents, hint: m.engine ? `Search ${m.engine}` : 'Search', icon: <Icon name="search" /> }),
+  site: (m: Match) => {
+    const a = address(m.url), at = a.host + a.path;
+    return { label: m.description || at, hint: at, icon: <Favicon tab={{ favicon: faviconOf(m.url) }} /> };
+  },
+};
+
+/** `leaving`: the host is closing the overlay. `onDone`: an entrance or exit animation finished. */
+export function CommandBar({ store, command, leaving, bar, onDone }: {
+  store: Store; command: Partial<Command>; leaving: boolean; bar: RefObject<HTMLDivElement>; onDone(): void;
+}) {
+  const s = store.state.value;
+  const input = useRef<HTMLInputElement>(null);
+  const [q, setQ] = useState(command.q ?? '');
+  const [sel, setSel] = useState(0);
+  // "Open beside…" turns this bar's picks to the split; otherwise the mode is what opened it (a key may change it)
+  const [beside, setBeside] = useState(false);
+  const mode: Command['mode'] = beside ? 'split' : command.mode ?? 'here';
+  const found = suggestions.value;
+
+  const close = () => request('overlay.close');
+  const items = useMemo<Item[]>(() => {
+    const t = q.trim().toLowerCase();
+    const sp = s.spaces[s.space];
+    const out: Item[] = [], offered = new Set<string>();
+    // a site that is already open here is offered once, as its row
+    sp.items.forEach(item => {
+      if (item.kind !== 'row') return;
+      const tab = item.tab, label = titleOf(tab);
+      if (tab.id !== sp.active && (!t || label.toLowerCase().includes(t) || tab.url.toLowerCase().includes(t))) {
+        out.push({ key: `t${tab.id}`, label, hint: 'Switch to tab', icon: <Favicon tab={tab} />, run: () => act.pick(s, tab.id) });
+        offered.add(tab.url);
+      }
+    });
+    if (t && found.text === q) {
+      found.matches.forEach((m, index) => {
+        if (offered.has(m.url)) return;
+        const row = ROWS[SEARCHES.has(m.type) ? 'search' : 'site'](m);
+        out.push({ key: `s:${m.url}`, ...row, run: () => request('omnibox.open', { id: found.id, index, mode: OPEN[mode] }) });
+      });
+    } else if (t) {
+      out.push({ key: 'go', label: q.trim(), hint: 'Search or go to address', icon: <Icon name="globe" />, run: () => act.open(q.trim(), mode) });
+    }
+    (Object.keys(PAGE_TITLES) as PageId[]).forEach(p => {
+      if (!t || PAGE_TITLES[p].toLowerCase().includes(t) || p.includes(t)) out.push({ key: p, label: PAGE_TITLES[p], hint: `wubble://${p}`, icon: <Favicon tab={{ favicon: '', url: PAGE_URLS[p] }} />, run: () => act.open(PAGE_URLS[p], mode) });
+    });
+    if (!beside) {
+      const focused = sp.active, split: Item[] = [
+        { key: 'next', label: 'Split view with the next tab', hint: '', icon: <Icon name="split" />, run: () => act.splitNext(s) },
+        { key: 'beside', label: 'Open beside…', hint: 'Pick a page to show next to this one', icon: <Icon name="split" />, run: () => { setBeside(true); setQ(''); input.current?.focus(); }, stay: true },
+        ...(splitShown(sp) && focused !== null ? [{ key: 'unsplit', label: 'Take this page out of the split', hint: 'Or drag its seam to the edge', icon: <Icon name="close" />, run: () => act.unsplit(s, focused) }] : []),
+      ];
+      out.push(...split.filter(it => !t || it.label.toLowerCase().includes(t)));
+    }
+    COMMANDS.forEach(([label, icon, run]) => { if (!t || label.toLowerCase().includes(t)) out.push({ key: label, label, hint: '', icon: <Icon name={icon} />, run: () => run(s) }); });
+    return out.slice(0, CMD.rows);
+  }, [q, s, found, mode, beside]);
+  const run = (it: Item) => { it.run(); if (!it.stay) close(); };
+
+  // Chrome's suggestions for the text, as it changes (one query a keystroke, as in Chrome's omnibox)
+  useEffect(() => { request('omnibox.query', { text: q, mode: OPEN[mode] }); }, [q, mode]);
+
+  // the keys the start page took while the bar was opening arrive with what opened it (pages/start.tsx), later than the
+  // keys the host held for the field (typed after them): the new seed takes the old one's place before what follows it
+  const seed = useRef(command.q ?? '');
+  useEffect(() => {
+    const was = seed.current, next = command.q ?? '';
+    seed.current = next;
+    setQ(t => t.startsWith(was) ? next + t.slice(was.length) : t);
+  }, [command.q]);
+  useEffect(() => { setSel(0); }, [q]);
+  // the field has the focus: the keys typed since the bar was asked for follow (the host held them)
+  useEffect(() => { const i = input.current; if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); request('overlay.focused'); } }, []);
+
+  // @source command-select
+  // the selection is one body: it rides the follow spring between rows and stretches along its travel
+  const selEl = useRef<HTMLSpanElement>(null);
+  const selY = useRef(spring(0)), selSt = useRef(new Stretch()), selWant = useRef(0);
+  const selLoop = useMemo(() => new Loop(dt => {
+    let m = step(selY.current, selWant.current, K.follow[0], 24, dt);
+    m = selSt.current.update(selY.current.x, dt, 0.19) || m;
+    const st = selSt.current.x;
+    if (selEl.current) selEl.current.style.transform = `translateY(${selY.current.x.toFixed(2)}px) scale(${squashOf(st).toFixed(4)}, ${st.toFixed(4)})`;
+    return m;
+  }), []);
+  useEffect(() => { selWant.current = sel * 44; selLoop.kick(); }, [sel]);
+  useEffect(() => () => selLoop.stop(), []);
+  const mark = (label: string) => {
+    const t = q.trim().toLowerCase(), i = t ? label.toLowerCase().indexOf(t) : -1;
+    return i < 0 ? label : <>{label.slice(0, i)}<mark>{label.slice(i, i + t.length)}</mark>{label.slice(i + t.length)}</>;
+  };
+
+  // Escape is the host's (it closes the overlay)
+  const key = (e: KeyboardEvent) => {
+    if (e.key === 'ArrowDown') { e.preventDefault(); setSel(i => Math.min(items.length - 1, i + 1)); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); setSel(i => Math.max(0, i - 1)); }
+    else if (e.key === 'Enter') { e.preventDefault(); const it = items[sel]; if (it) run(it); }
+  };
+
+  // enter from the trigger: transform-origin at the point that opened it
+  const [origin, setOrigin] = useState('50% 0%');
+  useEffect(() => {
+    const from = command.from, r = bar.current?.getBoundingClientRect();
+    if (from && r) setOrigin(`${from.x - r.left}px ${from.y - r.top}px`);
+  }, []);
+
+  const addr = addressOf(s);
+  const web = current(s).tab?.url.startsWith('http');
+  return <div class="wb-cmd-layer">
+    <div class={`wb-scrim${leaving ? ' wb-scrim-out' : ''}`} onClick={close} />
+    <div ref={bar} class={`wb-cmd wb-thick wb-glass${leaving ? ' wb-cmd-out' : ''}`} role="dialog" aria-label="Command bar"
+      style={{ transformOrigin: origin, ['--wb-accent' as string]: s.spaces[s.space].accent }} onKeyDown={key}
+      onAnimationEnd={e => { if (e.target === e.currentTarget) onDone(); }}>
+      <div class="wb-cmd-head">
+        <Icon name="search" size={18} />
+        <input ref={input} class="wb-cmd-in" value={q} onInput={e => setQ(e.currentTarget.value)}
+          placeholder={mode === 'split' ? 'Open beside this page' : mode === 'here' && web ? `${addr.host}` : 'Search or type an address'}
+          aria-label="Search or type an address" aria-controls="wb-cmd-list" aria-activedescendant={items[sel] ? `wb-cmd-${items[sel].key}` : undefined} />
+      </div>
+      <div class="wb-cmd-list" id="wb-cmd-list" role="listbox">
+        <span class="wb-cmd-sel" ref={selEl} aria-hidden="true" style={{ opacity: items.length ? 1 : 0 }} />
+        {items.map((it, i) => <button key={it.key} id={`wb-cmd-${it.key}`} role="option" aria-selected={i === sel} class="wb-cmd-row" data-squeeze="" style={{ animationDelay: `${60 + i * CMD.stagger}ms` }}
+          onPointerEnter={() => setSel(i)} onClick={() => run(it)}>
+          <span class="wb-cmd-icon">{it.icon}</span><span class="wb-cmd-label">{mark(it.label)}</span><span class="wb-cmd-hint">{it.hint}</span>
+        </button>)}
+        {!items.length && <p class="wb-cmd-empty">Nothing here by that name.</p>}
+      </div>
+    </div>
+  </div>;
+}
