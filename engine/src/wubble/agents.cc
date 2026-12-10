@@ -1,16 +1,8 @@
 // Copyright 2026 The wubble Authors. Licensed under GPL-3.0-only.
 //
-// The socket factory is modelled on Chromium's Android DevTools server (chrome/browser/android/devtools_server.cc,
-// UnixDomainServerSocketFactory: a UnixDomainServerSocket with a peer-credential check), BSD-3-Clause, with a path in
-// the user-data directory instead of the abstract namespace, so the file's mode and its directory keep other users
-// out before the check runs.
+// The socket itself is the platform seam, agents_socket.h.
 
 #include "wubble/agents.h"
-
-#include <sys/socket.h>
-#include <sys/stat.h>
-#include <sys/un.h>
-#include <unistd.h>
 
 #include <algorithm>
 #include <map>
@@ -72,13 +64,13 @@
 #include "content/public/common/content_switches.h"
 #include "net/base/net_errors.h"
 #include "net/base/url_util.h"
-#include "net/socket/unix_domain_server_socket_posix.h"
 #include "third_party/inspector_protocol/crdtp/dispatch.h"
 #include "third_party/inspector_protocol/crdtp/json.h"
 #include "third_party/inspector_protocol/crdtp/span.h"
 #include "url/gurl.h"
 #include "url/url_constants.h"
 #include "wubble/agent_apps.h"
+#include "wubble/agents_socket.h"
 #include "wubble/busy.h"
 #include "wubble/host_view.h"
 #include "wubble/hooks.h"
@@ -88,8 +80,6 @@
 namespace wubble::agents {
 
 namespace {
-
-constexpr int kBacklog = 5;
 
 // wubble's DevTools domain (engine/patches/agent-secrets.patch) and its commands: the relay's fill_secret and
 // request_more.
@@ -195,48 +185,6 @@ std::string ClientOf(const std::string& path) {
   return NameOf(std::move(client));
 }
 
-// A peer of this browser's own user only (the Android server's check, by uid).
-bool SameUser(const net::UnixDomainServerSocket::Credentials& peer) {
-  return peer.user_id == geteuid();
-}
-
-// The server's socket: bound at `path` (a file left by a crash goes first), made 0600, and removed with the server
-// unless a later server bound the path since. Every call runs on DevTools' handler thread, which may block.
-class SocketFactory : public content::DevToolsSocketFactory {
- public:
-  explicit SocketFactory(base::FilePath path) : path_(std::move(path)) {}
-  SocketFactory(const SocketFactory&) = delete;
-  SocketFactory& operator=(const SocketFactory&) = delete;
-  ~SocketFactory() override {
-    struct stat now;
-    if (bound_ && lstat(path_.value().c_str(), &now) == 0 && now.st_dev == bound_->st_dev &&
-        now.st_ino == bound_->st_ino) {
-      unlink(path_.value().c_str());
-    }
-  }
-
- private:
-  // content::DevToolsSocketFactory:
-  std::unique_ptr<net::ServerSocket> CreateForHttpServer() override {
-    unlink(path_.value().c_str());
-    auto socket = std::make_unique<net::UnixDomainServerSocket>(base::BindRepeating(&SameUser),
-                                                                 /*use_abstract_namespace=*/false);
-    struct stat made;
-    if (socket->BindAndListen(path_.value(), kBacklog) != net::OK || chmod(path_.value().c_str(), 0600) != 0 ||
-        lstat(path_.value().c_str(), &made) != 0) {
-      PLOG(ERROR) << "wubble: agent sessions cannot listen at " << path_;
-      return nullptr;
-    }
-    bound_ = made;
-    return socket;
-  }
-  // No tethering (Android's reverse port forwarding).
-  std::unique_ptr<net::ServerSocket> CreateForTethering(std::string*) override { return nullptr; }
-
-  const base::FilePath path_;
-  std::optional<struct stat> bound_;
-};
-
 // The saved logins of a fill's site from the profile's password store: one request per fill (Fetched).
 class Logins : public password_manager::PasswordStoreConsumer {
  public:
@@ -331,10 +279,7 @@ const char* Refusal(const base::FilePath& path) {
       !content::DevToolsAgentHost::GetRemoteDebuggingServerAddress().empty()) {
     return "Chrome's own remote debugging server runs";
   }
-  if (path.value().size() >= sizeof(sockaddr_un::sun_path)) {
-    return "the user-data directory's path is too long for a socket";
-  }
-  return nullptr;
+  return SocketPathRefusal(path);
 }
 
 void Apply() {
@@ -353,13 +298,13 @@ void Apply() {
   if (!base::PathService::Get(chrome::DIR_USER_DATA, &dir)) {
     return;
   }
-  const base::FilePath path = dir.Append(kSocketName);
+  const base::FilePath path = dir.AppendASCII(kSocketName);
   if (const char* why = Refusal(path)) {
     LOG(WARNING) << "wubble: not hosting agent sessions: " << why;
     return;
   }
   content::DevToolsAgentHost::StartRemoteDebuggingServer(
-      std::make_unique<SocketFactory>(path), /*active_port_output_directory=*/base::FilePath(),
+      MakeSocketFactory(path), /*active_port_output_directory=*/base::FilePath(),
       /*debug_frontend_dir=*/base::FilePath(),
       content::DevToolsAgentHost::RemoteDebuggingServerMode::kWithApprovalOnly);
   hosting.running = true;
@@ -813,7 +758,7 @@ base::CallbackListSubscription Look(base::RepeatingClosure changed) {
 base::Value Info(bool on, const base::DictValue* mcp_apps) {
   base::FilePath dir;
   base::PathService::Get(chrome::DIR_USER_DATA, &dir);
-  const char* refused = on ? Refusal(dir.Append(kSocketName)) : nullptr;
+  const char* refused = on ? Refusal(dir.AppendASCII(kSocketName)) : nullptr;
   base::DictValue info;
   info.Set("status", !on       ? std::string("Off: nothing is hosted, no agent can reach Wubble.")
                      : refused ? base::StrCat({"Could not start: ", refused, "."})
@@ -842,7 +787,7 @@ base::Value Info(bool on, const base::DictValue* mcp_apps) {
       apps.Append(base::DictValue()
                       .Set("id", app.id)
                       .Set("name", app.name)
-                      .Set("file", base::StrCat({"~/", shown.value()}))
+                      .Set("file", base::StrCat({"~/", shown.NormalizePathSeparatorsTo('/').AsUTF8Unsafe()}))
                       .Set("writable", app.writable)
                       .Set("added", mine)
                       .Set("foreign", app.entry.has_value() && !mine)
