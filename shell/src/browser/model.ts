@@ -283,7 +283,7 @@ export const PAGE_LINKS: { id: PageId; note: string; find: string }[] = [
   { id: 'passwords', note: 'Saved sign-ins', find: 'logins sign-ins accounts credentials' },
   { id: 'archive', note: 'Tabs put away after a while unvisited', find: 'archived old tabs closed tabs' },
   { id: 'tasks', note: 'Tabs and processes, their memory and CPU', find: 'tasks tabs memory cpu processes' },
-  { id: 'agent', note: 'What agent sessions did in wubble', find: 'agents mcp sessions log ai' },
+  { id: 'agent', note: 'What agent sessions did in Wubble', find: 'agents mcp sessions log ai' },
 ];
 const PAGE_ORIGINS: Record<string, PageId> = {
   'chrome://newtab': 'start', 'chrome://wubble-start': 'start',
