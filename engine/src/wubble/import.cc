@@ -15,12 +15,14 @@
 #include <tuple>
 #include <utility>
 
+#include "base/base_paths.h"
 #include "base/containers/span.h"
 #include "base/environment.h"
 #include "base/files/file_enumerator.h"
 #include "base/files/file_util.h"
 #include "base/functional/bind.h"
 #include "base/json/json_reader.h"
+#include "base/path_service.h"
 #include "base/strings/strcat.h"
 #include "base/strings/string_split.h"
 #include "base/strings/string_util.h"
@@ -134,6 +136,7 @@ constexpr Place kPlaces[] = {
     {"HOME", "Library/Application Support/Arc", "Arc"},
     {"LOCALAPPDATA", "Packages/TheBrowserCompany.Arc_*/LocalCache/Local/Arc", "Arc"},
     {"HOME", ".config/net.imput.helium", "Helium"},
+    {"LOCALAPPDATA", "imput/Helium/User Data", "Helium"},
 };
 
 // Chrome's file chooser, as Settings opens it: a file (Arc's StorableSidebar.json, a bookmarks .html file) or a folder
@@ -513,9 +516,7 @@ scoped_refptr<ui::SelectFileDialog> ChooseFile(ui::SelectFileDialog::Listener* l
     types.extensions = {std::move(extensions)};
   }
   base::FilePath home;
-  if (const std::optional<std::string> dir = base::Environment::Create()->GetVar("HOME")) {
-    home = base::FilePath(*dir);
-  }
+  base::PathService::Get(base::DIR_HOME, &home);
   dialog->SelectFile(type, std::u16string(title), home, &types, 0, base::FilePath::StringType(),
                      contents->GetTopLevelNativeWindow());
   return dialog;
@@ -548,10 +549,11 @@ ProfileImport::~ProfileImport() {
 
 base::Value ProfileImport::Status() const {
   // A path as the page shows it: under the home folder from `~`.
-  const std::optional<std::string> home = base::Environment::Create()->GetVar("HOME");
-  const auto shown = [&home](const base::FilePath& path) {
-    base::FilePath under("~");
-    return home && base::FilePath(*home).AppendRelativePath(path, &under) ? under.value() : path.value();
+  base::FilePath home;
+  const bool has_home = base::PathService::Get(base::DIR_HOME, &home);
+  const auto shown = [&](const base::FilePath& path) {
+    base::FilePath under(FILE_PATH_LITERAL("~"));
+    return (has_home && home.AppendRelativePath(path, &under) ? under : path).AsUTF8Unsafe();
   };
   // When the store last recorded an import from each source.
   const base::DictValue* store = Store::Of(profile_).state().GetIfDict();

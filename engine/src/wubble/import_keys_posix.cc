@@ -14,6 +14,7 @@
 #include <utility>
 
 #include "base/strings/string_util.h"
+#include "base/strings/string_view_util.h"
 #include "base/strings/utf_string_conversions.h"
 #include "crypto/aes_cbc.h"
 #include "crypto/secure_util.h"
