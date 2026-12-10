@@ -61,7 +61,10 @@ The Preact shell, the store (`wubble-core`), the agent relay (`wubble-mcp`, alre
 
 - [ ] **[L]** Signing script: Developer ID, hardened runtime, entitlements (JIT for V8, the helpers' own), then
   `notarytool` and `stapler`; a `.dmg`. The signing identity is in the owner's keychain: the owner unlocks it.
+  Written, unrun: `engine/sign-macos.py` (`--dry-run` prints the plan; `engine/test_sign_macos.py` checks it).
 - [ ] **[L]** Updates from wubble's signed release manifest (`updates_mac`), never a third-party updater feed.
+  The manifest fetch is `updates.cc`'s `Fetch` (no platform code); manifest platform `macos-aarch64`/`macos-x86_64` names
+  the `.dmg` sign-macos.py writes; the bundle check is mac-seams' `updates_mac`.
 - [ ] **[D]** DRM, the owner's choice: the `WKWebView` FairPlay tab already decided (decisions: DRM), and/or Widevine
   with castLabs EVS VMP signing, which is how Phi ships it on macOS (`Phi Framework.sig` in its release;
   `.local/research/phi-report.md` section 4).
