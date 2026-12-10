@@ -29,4 +29,5 @@ media-hook.patch
 native-dark.patch
 native-colors.patch
 native-shape.patch
+native-shadows.patch
 hosted-anchors.patch

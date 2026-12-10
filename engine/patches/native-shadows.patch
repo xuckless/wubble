@@ -1,0 +1,29 @@
+wubble 0.6.6's depth in Chrome's own UI (owner, 2026-12-09): every bubble, menu and dialog with a standard elevation
+casts the thick glass tier's shadow, `0 20px 50px rgba(0,0,0,.35)` (0.6.6 drew menus and popovers as thick glass),
+instead of Material's per-elevation key and ambient pair. One gfx::ShadowValue, no spread, as the tier has none; the
+window grows by its insets as it did for Chrome's. The value lives in //wubble's skin.h.
+--- a/ui/views/bubble/bubble_border.cc
++++ b/ui/views/bubble/bubble_border.cc
+@@ -38,6 +38,7 @@
+ #include "ui/views/view.h"
+ #include "ui/views/widget/widget.h"
+ #include "ui/wm/core/decoration_controller.h"
++#include "wubble/skin.h"  // nogncheck
+ 
+ namespace views {
+ 
+@@ -157,7 +158,13 @@
+   }
+ 
+   gfx::ShadowValues shadows;
+-  if (elevation.has_value()) {
++  if (elevation.has_value() &&
++      shadow_type == BubbleBorder::Shadow::STANDARD_SHADOW) {
++    // wubble: every raised panel casts 0.6.6's thick-glass shadow
++    // (native-shadows.patch). CSS blur is the outside part only: doubled.
++    shadows = {{wubble::skin::kShadowOffset, 2 * wubble::skin::kShadowBlur,
++                wubble::skin::kShadow}};
++  } else if (elevation.has_value()) {
+     CHECK_GE(elevation.value(), 0, base::NotFatalUntil::M163);
+     auto shadow_colors_map =
+         ShadowElevationToColorsMap(shadow_type, color_provider);
