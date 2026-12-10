@@ -19,12 +19,12 @@ import { on, request, watch } from '../bridge';
 import { mountLiving, type Living } from '../core/living';
 import { appearance } from '../core/physics';
 import { spaces } from '../core/tokens';
-import { address, type Appearance } from '../browser/model';
+import { address, type Appearance, type Theme } from '../browser/model';
 import { Icon, faviconOf } from '../browser/icons';
 import './start.css';
 
 /** The page's slice of the store (//wubble/pages.cc StartState). */
-interface StartState { space?: { name: string; theme: { accent: string; dye: string[] } }; appearance?: Appearance; bar?: boolean }
+interface StartState { space?: { name: string; theme: Theme }; appearance?: Appearance; bar?: boolean }
 interface Site { url: string; title: string }
 
 const state = signal<StartState>({});
@@ -45,8 +45,10 @@ export function StartPage() {
     } catch { /* no WebGL2: the page still works without the bubble */ }
     return () => live.current?.dispose();
   }, []);
-  // the liquid takes the Space's colours
+  // the liquid takes the Space's colours, strength and grain
   useEffect(() => { live.current?.setPalette([...dye]); }, [dye.join()]);
+  const { strength = 1, grain = 0 } = st.space?.theme ?? {};
+  useEffect(() => { live.current?.setTint(strength, grain); }, [strength, grain]);
   // breathing starts (or stops) at once
   useEffect(() => { live.current?.wake(); }, [st.appearance?.breathe]);
 

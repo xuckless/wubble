@@ -57,9 +57,10 @@ export function Desktop({ store }: { store: Store }) {
     if (!layer) return;
     const { sp } = current(s);
     layer.scene.setPalette([...sp.dye]);
+    layer.scene.setTint(sp.theme.strength, sp.theme.grain);
     glass.tint = hex(sp.accent);
     layer.wake();
-  }, [layer, current(s).sp.id, current(s).sp.accent]);
+  }, [layer, current(s).sp.id, current(s).sp.accent, current(s).sp.theme.strength, current(s).sp.theme.grain]);
 
   return <DesktopLayer.Provider value={layer}>
     <div class="wb-desk" ref={root}>
