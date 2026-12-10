@@ -1237,6 +1237,18 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
         | Action::SponsorFound { .. }
         | Action::SponsorSkipped { .. }
         | Action::SponsorUndo { .. } => boosting::apply(state, action, fx)?,
+        action @ (Action::UpdateOpened { .. }
+        | Action::SetUpdates { .. }
+        | Action::CheckUpdates
+        | Action::UpdateManifest { .. }
+        | Action::UpdateInstalled { .. }
+        | Action::GetUpdate
+        | Action::RestartToUpdate) => {
+            // "Get it" opens the release page as any page is opened
+            if let Some(then) = crate::update::apply(state, action, fx) {
+                apply(state, then, fx)?;
+            }
+        }
         Action::SetRoutes { mut routes } => {
             // What could never match stays out: a blank pattern, a space that is gone.
             let saved = &state.saved;

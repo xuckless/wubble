@@ -32,13 +32,18 @@ touch "$stamp"
 
 if [[ $mode == --check ]]; then
   { diff -rq -x shell -x core "$here/src/wubble" "$src/wubble" && diff -rq "$shell" "$src/wubble/shell" &&
-    diff -rq -x target "$core" "$src/wubble/core"; } >/dev/null 2>&1 \
+    diff -rq -x target -x VERSION "$core" "$src/wubble/core"; } >/dev/null 2>&1 \
     && echo "same:    //wubble" || echo "differs: //wubble (apply copies it)"
 else
   # rsync keeps each file's time, so only what changed here recompiles
   rsync -a --delete --exclude=/shell/ --exclude=/core/ "$here/src/wubble/" "$src/wubble/"
   rsync -a --delete "$shell/" "$src/wubble/shell/"
-  rsync -a --delete --exclude=/target/ "$core/" "$src/wubble/core/"
+  rsync -a --delete --exclude=/target/ --exclude=/VERSION "$core/" "$src/wubble/core/"
+  # wubble's version, [workspace.package]'s in Cargo.toml, for GN to give the store as Cargo does (BUILD.gn rustenv);
+  # written only when it changed, so gn gen does not run again for nothing
+  version=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version *= *"\(.*\)"/\1/p' "$core/../../Cargo.toml")
+  [[ -n $version ]] || { echo "error: no [workspace.package] version in Cargo.toml" >&2; exit 1; }
+  [[ $(cat "$src/wubble/core/VERSION" 2>/dev/null) == "$version" ]] || echo "$version" >"$src/wubble/core/VERSION"
   echo "copied:  //wubble"
 fi
 

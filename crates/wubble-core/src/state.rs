@@ -248,6 +248,8 @@ pub struct Saved {
     pub media: MediaPrefs,
     /// Peek, full URLs, tabs kept awake, history kept, video controls, pages' motion and contrast (`prefs.rs`).
     pub browse: crate::prefs::BrowsePrefs,
+    /// Settings > Updates: checks off until the user turns them on (`update.rs`).
+    pub update: crate::update::UpdatePrefs,
 }
 
 /// The design's spaces (`tokens.ts` `spaces`): name, icon id, accent, dyes.
@@ -312,6 +314,7 @@ impl Default for Saved {
             page_themes: ThemeTable::new(),
             media: MediaPrefs::default(),
             browse: crate::prefs::BrowsePrefs::default(),
+            update: crate::update::UpdatePrefs::default(),
         }
     }
 }
@@ -430,6 +433,9 @@ pub struct Session {
     /// Each window's middle-click autoscroll while it runs (`Surface::Autoscroll`).
     #[serde(default)]
     pub autoscroll: BTreeMap<WindowId, Pointer>,
+    /// The updater in this run (`update.rs`): Settings > Updates reads it.
+    #[serde(default)]
+    pub update: crate::update::Status,
 }
 
 /// A tab's video controls, and the site its page is on (for the site's speed and hiding).

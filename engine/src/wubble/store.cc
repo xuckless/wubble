@@ -59,6 +59,7 @@
 #include "wubble/motion.h"
 #include "wubble/sites.h"
 #include "wubble/sponsor.h"
+#include "wubble/updates.h"
 #include "wubble/page_tools.h"
 #include "wubble/media.h"
 #include "wubble/video.h"
@@ -618,6 +619,15 @@ const Store::EffectRow Store::kEffects[] = {
      }},
     // {source, report}: the import waiting for its Action::Import hears what the store added.
     {"Imported", [](Store& store, const base::DictValue& effect) { ProfileImport::Of(store.profile_).Imported(effect); }},
+    // {url}: the update manifest, while Settings' switch is on; it answers with UpdateManifest (//wubble/updates.h).
+    {"FetchUpdates",
+     [](Store& store, const base::DictValue& effect) {
+       if (const std::string* url = effect.FindString("url")) {
+         updates::Fetch(store.profile_, GURL(*url));
+       }
+     }},
+    // Restart into the program on disk (Settings' or the toast's Restart, once it was replaced).
+    {"Relaunch", [](Store&, const base::DictValue&) { updates::Relaunch(); }},
 };
 
 // static

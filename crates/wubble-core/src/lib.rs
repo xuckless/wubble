@@ -39,6 +39,7 @@ pub mod tabmarks;
 pub mod tabmenu;
 pub mod tidy;
 pub mod touch;
+pub mod update;
 pub mod url;
 pub mod video;
 

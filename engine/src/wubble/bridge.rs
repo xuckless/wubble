@@ -34,6 +34,8 @@ mod ffi {
         fn video_rates_json() -> String;
         /// The attribution SponsorBlock's data licence asks for, beside its setting (`sponsor::ATTRIBUTION`).
         fn sponsor_attribution() -> String;
+        /// Wubble's version (`update::current`), for Settings > Updates.
+        fn wubble_version() -> String;
         /// Replaces the state with a saved document (`State::load`); false leaves it as it was.
         fn load(self: &mut Store, saved: &[u8]) -> bool;
         /// Runs one action; the effects as a JSON list, or `null` when the action does not parse.
@@ -122,6 +124,10 @@ fn video_rates_json() -> String {
 
 fn sponsor_attribution() -> String {
     wubble_core::sponsor::ATTRIBUTION.to_owned()
+}
+
+fn wubble_version() -> String {
+    wubble_core::update::current().to_string()
 }
 
 fn arc_profiles(sidebar: &[u8]) -> String {
