@@ -1,2 +1,0 @@
-# The surface lock's recorded violations (tests/surface_lock.rs): file, rule, token, count.
-# Counts only go down: a step that moves a surface into the store lowers them here.
