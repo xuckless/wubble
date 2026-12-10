@@ -22,6 +22,7 @@ use crate::action::{Action, Effect, Host, ImportReport, OpenMode, Shortcut, Tran
 use crate::arc::{Bookmark, ImportedSpace};
 use crate::archive::{Archived, MAX_ARCHIVED};
 use crate::boosting;
+use crate::media::downloader;
 use crate::notices;
 use crate::routing::Route;
 use crate::sitesound::MuteEvent;
@@ -33,7 +34,9 @@ use crate::state::{
     SIDEBAR_MIN, SidebarMode, Space, SpaceId, State, Tab, TabId, WindowId, default_space,
 };
 use crate::surface::{LAYERS, Phase, Surface, SurfaceEvent, transition};
-use crate::video::{self, Fold, Slot, VideoEffect, VideoInput, VideoState};
+use crate::video::{
+    self, Fold, Over, Slot, StripMenu, Ui, VideoCmd, VideoEffect, VideoInput, VideoState,
+};
 
 /// Applies `action` and returns what Chrome must do, in order: the action's effects, then what
 /// `boosting::follow` keeps in line (editors, page scripts, SponsorBlock), then
@@ -93,6 +96,7 @@ pub fn reduce(state: &mut State, action: Action) -> Vec<Effect> {
     if std::mem::replace(&mut state.session.hosting, on) != on {
         fx.push(Effect::Hosting { on });
     }
+    state.session.media.view = downloader::view(state);
     if state.saved != saved {
         fx.push(Effect::Persist);
     }
@@ -220,12 +224,14 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
                     Holder::Row(add_row(state, space, index, page.clone())?)
                 }
             };
+            let url = page.url.clone();
             let t = Tab {
                 hidden_since: (!active).then_some(now),
                 agent: agent_tab,
                 ..Tab::new(holder, window, page, container)
             };
             bind(state, tab, t, fx);
+            downloader::page(state, tab, None, &url, fx);
         }
         Action::TabRestored {
             tab,
@@ -330,13 +336,13 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
         }
         Action::TabUpdated { tab, page } => {
             let t = state.session.tabs.get_mut(&tab)?;
-            let moved = t.page.url != page.url;
-            t.page = page.clone();
+            let before = std::mem::replace(&mut t.page, page.clone());
             let holder = t.holder;
             // a new page: its site's mute applies (sitesound.rs)
-            if moved {
+            if before.url != page.url {
                 tabs::site_mute(state, tab, fx);
             }
+            downloader::page(state, tab, Some(&before.url), &page.url, fx);
             let Holder::Row(row) = holder else {
                 return None;
             };
@@ -350,6 +356,7 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
             if let Some(window) = state.session.tabs.get(&tab).map(|t| t.window) {
                 notices::unlink(state, window, |t| t == tab, fx);
             }
+            downloader::tab_closed(state, tab);
             match state.session.tabs.remove(&tab)?.holder {
                 Holder::Row(row) => close_row(state, row, None, fx)?,
                 Holder::Peek => {
@@ -979,6 +986,54 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
             notices::toast(state, window, notice.text(), None, false, now, fx);
         }
         Action::SetPageTools { pagetools } => crate::pagetools::set_prefs(state, pagetools, fx)?,
+        Action::MediaSeen { tab, candidate } => downloader::seen(state, tab, candidate, fx),
+        Action::MediaResolved { tab, id, result } => {
+            downloader::resolved(state, tab, id, result, fx)
+        }
+        Action::MediaJob { job, input } => downloader::input(state, job, input, fx),
+        Action::MediaJoiner { can_join } => state.session.media.can_join = can_join,
+        Action::MediaPress { window, tab, now } => {
+            state
+                .session
+                .tabs
+                .get(&tab)
+                .filter(|t| t.window == window)?;
+            if downloader::press(state, tab, fx) {
+                save_menu(state, tab, now, fx)?;
+            }
+        }
+        Action::MediaSave {
+            window,
+            tab,
+            item,
+            choice,
+            now,
+        } => {
+            state
+                .session
+                .tabs
+                .get(&tab)
+                .filter(|t| t.window == window)?;
+            downloader::save(state, tab, item, choice, fx);
+            close_save_menu(state, tab, now, fx);
+        }
+        Action::MediaSaveSubtitle {
+            window,
+            tab,
+            item,
+            index,
+            now,
+        } => {
+            state
+                .session
+                .tabs
+                .get(&tab)
+                .filter(|t| t.window == window)?;
+            downloader::save_subtitle(state, tab, item, index, fx);
+            close_save_menu(state, tab, now, fx);
+        }
+        Action::MediaCommand { job, cmd } => downloader::command(state, job, cmd, fx),
+        Action::SetMedia { media } => downloader::set_prefs(state, media, fx),
 
         Action::Surface {
             window,
@@ -1651,6 +1706,25 @@ fn show_strip(state: &mut State, window: WindowId, slot: Option<Slot>, fx: &mut 
     let left = before.filter(|b| slot.is_none_or(|s| s.tab != b.tab));
     if let Some(entry) = left.and_then(|b| state.session.videos.get_mut(&b.tab)) {
         entry.overlay = video::transition(std::mem::take(&mut entry.overlay), VideoInput::Hidden).0;
+    }
+}
+
+/// Opens or closes the save menu of `tab`'s video controls (the media downloader's).
+fn save_menu(state: &mut State, tab: TabId, now: u64, fx: &mut Vec<Effect>) -> Option<()> {
+    let input = VideoInput::Command {
+        cmd: VideoCmd::SaveMenu,
+        over: Over::Strip,
+    };
+    video_input(state, tab, input, now, fx)
+}
+
+/// A save started from the menu closes it.
+fn close_save_menu(state: &mut State, tab: TabId, now: u64, fx: &mut Vec<Effect>) {
+    let open = Some(Ui::Strip {
+        menu: Some(StripMenu::Save),
+    });
+    if state.session.videos.get(&tab).and_then(|v| v.overlay.ui()) == open {
+        save_menu(state, tab, now, fx);
     }
 }
 

@@ -17,6 +17,8 @@
 //! answered it from a fetch of its own (or its cache). [`worker_tab`] credits such a response
 //! to a tab of the worker's container showing a page of the worker's origin.
 
+use serde::{Deserialize, Serialize};
+
 use super::{Container, Refusal, Resolution, Source, Track, Variant};
 use crate::state::{ContainerId, TabId};
 
@@ -40,7 +42,7 @@ pub struct Response<'a> {
 }
 
 /// What kind of stream a candidate is.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Kind {
     /// A whole file.
     File,
@@ -53,7 +55,7 @@ pub enum Kind {
 }
 
 /// A response worth listing.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Candidate {
     pub url: String,
     pub kind: Kind,

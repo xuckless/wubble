@@ -11,6 +11,9 @@ use crate::arc::Imported;
 use crate::archive::ArchiveAfter;
 use crate::boosting::{Edit, JumpRow};
 use crate::hints::{HintEvent, HintKey};
+use crate::media::detect::Candidate;
+use crate::media::downloader::{JobCmd, JobId, JobInput, MediaFx, MediaPrefs};
+use crate::media::{Refusal, Resolution};
 use crate::notices::{Hovered, ToastButton};
 use crate::pagetools::{HintCall, Notice, PageToolPrefs, ReaderCall, Tool};
 use crate::reader::ReaderEvent;
@@ -588,6 +591,59 @@ pub enum Action {
         pagetools: PageToolPrefs,
     },
 
+    // ----- the media downloader (media/downloader.rs)
+    /// The response hook saw a stream in `tab`'s page (`media::detect::classify`).
+    MediaSeen {
+        tab: TabId,
+        candidate: Candidate,
+    },
+    /// The answer to `MediaFx::Resolve`: stream `id` of `tab`'s list, read (or not).
+    MediaResolved {
+        tab: TabId,
+        id: u32,
+        result: Result<Resolution, Refusal>,
+    },
+    /// What the host did of download `job`.
+    MediaJob {
+        job: JobId,
+        input: JobInput,
+    },
+    /// Whether the host has an ffmpeg to join tracks with (told as the store starts).
+    MediaJoiner {
+        can_join: bool,
+    },
+    /// The video controls' save button, over `tab`'s video in `window`.
+    MediaPress {
+        window: WindowId,
+        tab: TabId,
+        now: u64,
+    },
+    /// A save menu row: choice `choice` of stream `item` of `tab`'s page.
+    MediaSave {
+        window: WindowId,
+        tab: TabId,
+        item: u32,
+        choice: usize,
+        now: u64,
+    },
+    /// A save menu row: the subtitles of variant `index` of stream `item`.
+    MediaSaveSubtitle {
+        window: WindowId,
+        tab: TabId,
+        item: u32,
+        index: usize,
+        now: u64,
+    },
+    /// A download row's button.
+    MediaCommand {
+        job: JobId,
+        cmd: JobCmd,
+    },
+    /// Settings, Downloads: the media downloader's settings.
+    SetMedia {
+        media: MediaPrefs,
+    },
+
     // ----- shell surfaces, sidebar, routing, import
     Surface {
         window: WindowId,
@@ -835,6 +891,10 @@ pub enum Effect {
     /// computes their web preferences anew.
     PageTheme {
         tabs: Vec<TabId>,
+    },
+    /// The media downloader's fetches, files and joins (`media::downloader::MediaFx`).
+    Media {
+        media: MediaFx,
     },
     /// The saved document changed: write `State::save` (atomically, debounced: the host's call).
     Persist,

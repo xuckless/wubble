@@ -9,6 +9,7 @@
 
 pub mod dash;
 pub mod detect;
+pub mod downloader;
 pub mod hls;
 pub mod job;
 pub mod name;
@@ -16,8 +17,10 @@ pub mod select;
 pub mod subtitle;
 pub mod youtube;
 
+use serde::{Deserialize, Serialize};
+
 /// The file format of a variant's bytes, which names the saved file.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Container {
     Mp4,
     Webm,
@@ -122,7 +125,7 @@ pub(crate) fn join(resolve: Resolve, base: &str, relative: &str) -> String {
 }
 
 /// The parts of an http(s) URL the detectors read: its lower-case host (no user info or port),
-/// path and query (no `?`).
+/// path and query (no `?`). Read by the one URL reader, [`crate::url::split_url`].
 pub(crate) struct UrlParts<'a> {
     pub host: String,
     pub path: &'a str,
@@ -130,21 +133,12 @@ pub(crate) struct UrlParts<'a> {
 }
 
 pub(crate) fn url_parts(url: &str) -> Option<UrlParts<'_>> {
-    let (scheme, rest) = url.split_once("://")?;
-    if !["http", "https"]
-        .iter()
-        .any(|s| scheme.eq_ignore_ascii_case(s))
-    {
+    let (scheme, authority, rest) = crate::url::split_url(url)?;
+    if scheme != "http" && scheme != "https" {
         return None;
     }
-    let (rest, _fragment) = rest.split_once('#').unwrap_or((rest, ""));
-    let (rest, query) = rest.split_once('?').unwrap_or((rest, ""));
-    let (authority, path) = rest.find('/').map_or((rest, ""), |i| rest.split_at(i));
-    let host = authority.rsplit('@').next().unwrap_or_default();
-    let host = match host.rsplit_once(':') {
-        Some((h, port)) if port.bytes().all(|b| b.is_ascii_digit()) => h,
-        _ => host,
-    };
+    let host = crate::url::without_port(authority);
+    let (path, query) = rest.split_once('?').unwrap_or((rest, ""));
     (!host.is_empty()).then(|| UrlParts {
         host: host.to_ascii_lowercase(),
         path,
@@ -217,7 +211,7 @@ pub(crate) fn test_resolve(base: &str, reference: &str) -> Option<String> {
 }
 
 /// What a variant carries.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Track {
     /// Video and sound in one stream.
     Muxed,
@@ -228,7 +222,7 @@ pub enum Track {
 }
 
 /// Part of a resource: `len` bytes from `start`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ByteRange {
     pub start: u64,
     pub len: u64,
@@ -242,14 +236,14 @@ impl ByteRange {
 }
 
 /// An HLS `METHOD=AES-128` key: fetched from `uri`, applied with `iv`.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AesKey {
     pub uri: String,
     pub iv: [u8; 16],
 }
 
 /// One fetch of a download, in file order.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Segment {
     pub url: String,
     pub range: Option<ByteRange>,
@@ -267,7 +261,7 @@ impl Segment {
 }
 
 /// The segments of one track and what they join into.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Plan {
     pub segments: Vec<Segment>,
     pub container: Container,
@@ -281,7 +275,7 @@ pub struct Plan {
 pub const FILE_CHUNK: u64 = 8 << 20;
 
 /// How a variant's bytes are fetched.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Source {
     /// One file: fetched in [`FILE_CHUNK`] ranges when its size is known and the server takes
     /// ranges (so a download resumes and runs in parallel), else in one piece.
@@ -345,7 +339,7 @@ pub fn looks_encrypted(init: &[u8]) -> bool {
 }
 
 /// One way to save a detected stream.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Variant {
     pub track: Track,
     pub container: Container,
@@ -394,7 +388,7 @@ impl Variant {
 }
 
 /// Why a stream offers nothing to save.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Refusal {
     /// Needs a DRM system: never fetched, never decrypted.
     Protected,
@@ -426,7 +420,7 @@ impl Refusal {
 }
 
 /// What resolving a manifest gave.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Resolution {
     pub variants: Vec<Variant>,
     /// The stream's own title (a site's player data), over the page title.

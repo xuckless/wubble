@@ -130,21 +130,46 @@ pub enum Fold {
 /// [`Slot`], which this machine feeds with [`VideoEffect::Hold`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Ui {
-    /// The strip; `speeds`: its speed menu is open.
-    Strip { speeds: bool },
+    /// The strip, with one of its menus open or none.
+    Strip { menu: Option<StripMenu> },
     /// Tucked into a tab at the page's right edge; only a click on it opens the strip.
     Tab,
     /// Closed by the user: hidden until the next navigation.
     Dismissed,
 }
 
+/// A menu under the strip: the speeds, or the media downloader's save menu
+/// (`media::downloader`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum StripMenu {
+    Speeds,
+    Save,
+}
+
 impl Ui {
+    /// The strip with no menu open.
+    const STRIP: Ui = Ui::Strip { menu: None };
+
     fn of(fold: Fold) -> Ui {
         match fold {
-            Fold::Open => Ui::Strip { speeds: false },
+            Fold::Open => Ui::STRIP,
             Fold::Tucked => Ui::Tab,
             Fold::Hidden => Ui::Dismissed,
         }
+    }
+
+    /// `menu` opened, or closed when it is the one open; a tucked or dismissed strip has none.
+    fn toggle(self, menu: StripMenu) -> Ui {
+        match self {
+            Ui::Strip { menu: open } if open == Some(menu) => Ui::STRIP,
+            Ui::Strip { .. } => Ui::Strip { menu: Some(menu) },
+            ui => ui,
+        }
+    }
+
+    /// A menu of the strip is open (it holds the strip).
+    pub fn has_menu(self) -> bool {
+        matches!(self, Ui::Strip { menu: Some(_) })
     }
 }
 
@@ -158,8 +183,8 @@ pub enum Cue {
     Dismiss,
 }
 
-/// How the strip's slot holds, by where the pointer is (`[over]`) and the menu open or not
-/// (`[speeds]`): on the strip, its tab or with the menu open it is held; after a move over the
+/// How the strip's slot holds, by where the pointer is (`[over]`) and a menu open or not
+/// (`[menu]`): on the strip, its tab or with the menu open it is held; after a move over the
 /// video it goes [`STILL_MS`] later; the pointer gone, [`LEAVE_MS`] later.
 const HOLD: [[Cue; 2]; 3] = [
     [Cue::Leave, Cue::Show],
@@ -167,9 +192,9 @@ const HOLD: [[Cue; 2]; 3] = [
     [Cue::Show, Cue::Show],
 ];
 
-/// The slot's cue for the pointer `over`, the menu `speeds` open or not.
-pub fn hold(over: Over, speeds: bool) -> Cue {
-    HOLD[over as usize][usize::from(speeds)]
+/// The slot's cue for the pointer `over`, a menu open or not.
+pub fn hold(over: Over, menu: bool) -> Cue {
+    HOLD[over as usize][usize::from(menu)]
 }
 
 /// A window's video controls while they show: for `tab`'s video, until `until` (ms; `None`:
@@ -250,6 +275,8 @@ pub enum VideoCmd {
     PlayPause,
     /// Opens or closes the speed menu.
     Speeds,
+    /// Opens or closes the save menu (the media downloader's: `media::downloader`).
+    SaveMenu,
     Rate(f64),
     Loop,
     Mute,
@@ -392,10 +419,9 @@ pub fn transition(state: Overlay, input: VideoInput) -> (Overlay, Vec<VideoEffec
         }
         (state @ Overlay::Video { ui, .. }, VideoInput::Pointer { over }) => {
             // a hover shows the controls as they were left: collapsed stays collapsed
-            let speeds = ui == Ui::Strip { speeds: true };
             let fx = match ui {
                 Ui::Dismissed => vec![],
-                _ => vec![Hold(hold(over, speeds))],
+                _ => vec![Hold(hold(over, ui.has_menu()))],
             };
             (state, fx)
         }
@@ -410,7 +436,7 @@ pub fn transition(state: Overlay, input: VideoInput) -> (Overlay, Vec<VideoEffec
             Overlay::Video {
                 video,
                 rate_set,
-                ui: Ui::Strip { speeds: false },
+                ui: Ui::STRIP,
             },
             vec![],
         ),
@@ -433,11 +459,8 @@ pub fn transition(state: Overlay, input: VideoInput) -> (Overlay, Vec<VideoEffec
                     }));
                     video.paused = !video.paused;
                 }
-                VideoCmd::Speeds => {
-                    if let Ui::Strip { speeds } = &mut ui {
-                        *speeds = !*speeds;
-                    }
-                }
+                VideoCmd::Speeds => ui = ui.toggle(StripMenu::Speeds),
+                VideoCmd::SaveMenu => ui = ui.toggle(StripMenu::Save),
                 VideoCmd::Collapse => {
                     if let Ui::Strip { .. } = ui {
                         ui = Ui::Tab;
@@ -446,7 +469,7 @@ pub fn transition(state: Overlay, input: VideoInput) -> (Overlay, Vec<VideoEffec
                 }
                 VideoCmd::Expand => {
                     if ui == Ui::Tab {
-                        ui = Ui::Strip { speeds: false };
+                        ui = Ui::STRIP;
                         effects.push(VideoEffect::RememberCollapsed(false));
                     }
                 }
@@ -458,8 +481,8 @@ pub fn transition(state: Overlay, input: VideoInput) -> (Overlay, Vec<VideoEffec
                 VideoCmd::Rate(rate) => {
                     let rate = clamp_rate(rate);
                     video.rate = rate;
-                    if let Ui::Strip { speeds } = &mut ui {
-                        *speeds = false;
+                    if let Ui::Strip { .. } = ui {
+                        ui = Ui::STRIP;
                     }
                     effects.push(VideoEffect::Page(PageCmd::SetRate(rate)));
                     effects.push(VideoEffect::RememberRate(rate));
@@ -487,8 +510,7 @@ pub fn transition(state: Overlay, input: VideoInput) -> (Overlay, Vec<VideoEffec
             }
             // A control used shows the controls for a while (a key, with nothing shown); the
             // menu opening holds them, closing it starts the clock again; a dismissal ends them.
-            let speeds = ui == Ui::Strip { speeds: true };
-            effects.push(Hold(match (ui, hold(over, speeds)) {
+            effects.push(Hold(match (ui, hold(over, ui.has_menu())) {
                 (Ui::Dismissed, _) => Cue::Dismiss,
                 (_, Cue::Leave) => Cue::ShowFor(LEAVE_MS),
                 (_, cue) => cue,
@@ -551,7 +573,11 @@ mod tests {
             self.up() && self.s.ui() == Some(Ui::Tab)
         }
         fn speeds_open(&self) -> bool {
-            self.up() && self.s.ui() == Some(Ui::Strip { speeds: true })
+            self.up()
+                && self.s.ui()
+                    == Some(Ui::Strip {
+                        menu: Some(StripMenu::Speeds),
+                    })
         }
     }
 
@@ -729,6 +755,84 @@ mod tests {
     }
 
     #[test]
+    fn one_menu_of_the_strip_opens_at_a_time() {
+        use StripMenu::{Save, Speeds};
+        let strip = |menu| Ui::Strip { menu };
+        let rows = [
+            (
+                "speeds open",
+                strip(None),
+                VideoCmd::Speeds,
+                strip(Some(Speeds)),
+            ),
+            (
+                "speeds close",
+                strip(Some(Speeds)),
+                VideoCmd::Speeds,
+                strip(None),
+            ),
+            (
+                "save open",
+                strip(None),
+                VideoCmd::SaveMenu,
+                strip(Some(Save)),
+            ),
+            (
+                "save close",
+                strip(Some(Save)),
+                VideoCmd::SaveMenu,
+                strip(None),
+            ),
+            (
+                "save replaces speeds",
+                strip(Some(Speeds)),
+                VideoCmd::SaveMenu,
+                strip(Some(Save)),
+            ),
+            (
+                "speeds replace save",
+                strip(Some(Save)),
+                VideoCmd::Speeds,
+                strip(Some(Speeds)),
+            ),
+            (
+                "a rate closes save too",
+                strip(Some(Save)),
+                VideoCmd::Rate(2.0),
+                strip(None),
+            ),
+            ("tucked has no menu", Ui::Tab, VideoCmd::SaveMenu, Ui::Tab),
+            (
+                "dismissed has no menu",
+                Ui::Dismissed,
+                VideoCmd::SaveMenu,
+                Ui::Dismissed,
+            ),
+        ];
+        for (name, ui, c, want) in rows {
+            let s = Overlay::Video {
+                video: video(),
+                rate_set: true,
+                ui,
+            };
+            let input = VideoInput::Command {
+                cmd: c,
+                over: Over::Strip,
+            };
+            assert_eq!(transition(s, input).0.ui(), Some(want), "{name}");
+        }
+        // an open save menu holds the strip with the pointer gone, and hiding shuts it
+        let s = Overlay::Video {
+            video: video(),
+            rate_set: true,
+            ui: strip(Some(Save)),
+        };
+        let (s, e) = transition(s, VideoInput::Pointer { over: Over::Away });
+        assert_eq!(e, vec![VideoEffect::Hold(Cue::Show)]);
+        assert_eq!(transition(s, VideoInput::Hidden).0.ui(), Some(Ui::STRIP));
+    }
+
+    #[test]
     fn the_menu_closes_when_the_controls_hide() {
         let (s, _) = point(hovered(), Over::Strip, 1_100);
         let (s, _) = cmd(s, VideoCmd::Speeds, 1_200);
@@ -739,14 +843,14 @@ mod tests {
         assert!(s.speeds_open());
         let (s, _) = cmd(s, VideoCmd::Rate(2.0), 1_600);
         let s = tick(s, 1_600 + LEAVE_MS);
-        assert!(!s.up() && s.s.ui() == Some(Ui::Strip { speeds: false }));
+        assert!(!s.up() && s.s.ui() == Some(Ui::STRIP));
         // shown again, the menu is shut
         let (s, _) = point(s, Over::Video, 3_000);
         assert!(s.shown() && !s.speeds_open());
         // the slot hiding the strip shuts an open menu
         let (s, _) = cmd(s, VideoCmd::Speeds, 3_100);
         let s = settle(s, None);
-        assert_eq!(s.s.ui(), Some(Ui::Strip { speeds: false }));
+        assert_eq!(s.s.ui(), Some(Ui::STRIP));
     }
 
     #[test]
@@ -999,7 +1103,7 @@ mod tests {
             s: Overlay::Video {
                 video: live,
                 rate_set: true,
-                ui: Ui::Strip { speeds: false },
+                ui: Ui::STRIP,
             },
             ..start()
         };

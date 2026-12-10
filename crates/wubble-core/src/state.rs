@@ -21,6 +21,7 @@ use crate::arc::Bookmark;
 use crate::archive::{Archive, Archived};
 use crate::boost::Boost;
 use crate::boosting::{Editor, SiteRows, SponsorTab};
+use crate::media::downloader::{Downloader, MediaPrefs};
 use crate::notices::Notices;
 use crate::pagetheme::ThemeTable;
 use crate::pagetools::{PageToolPrefs, Tools};
@@ -237,6 +238,8 @@ pub struct Saved {
     pub pagetools: PageToolPrefs,
     /// Each site's page theme where it is not the default (`pagetheme.rs`).
     pub page_themes: ThemeTable,
+    /// The media downloader's settings (`media::downloader`).
+    pub media: MediaPrefs,
 }
 
 /// The design's spaces (`tokens.ts` `spaces`): name, icon id, accent, dyes.
@@ -299,6 +302,7 @@ impl Default for Saved {
             sponsor: sponsor::Config::default(),
             pagetools: PageToolPrefs::default(),
             page_themes: ThemeTable::new(),
+            media: MediaPrefs::default(),
         }
     }
 }
@@ -412,6 +416,8 @@ pub struct Session {
     pub scripted: bool,
     /// Reader mode, link hints, screenshots and toasts (`pagetools.rs`).
     pub pagetools: Tools,
+    /// The media downloader: each tab's streams, the downloads, what the controls show.
+    pub media: Downloader,
 }
 
 /// A tab's video controls, and the site its page is on (for the site's speed and hiding).
