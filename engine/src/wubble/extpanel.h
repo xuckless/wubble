@@ -60,8 +60,9 @@ class ExtPanes {
 
   // g_wubble_devtools: Chrome docked, closed or undocked `inspected`'s DevTools: Action::DevTools.
   void Docked(content::WebContents* inspected);
-  // Shows `devtools`, the docked DevTools of the page the window shows (none: null), in `pane`.
-  void Dock(content::WebContents* devtools, const Pane& pane);
+  // Shows `devtools`, the docked DevTools of the page the window shows (none: null), in `pane`; whether a DevTools
+  // shown went.
+  bool Dock(content::WebContents* devtools, const Pane& pane);
   // Whether the focus is in one of the panes (a side panel or the docked DevTools).
   bool HasFocus() const;
   // Effect::LeaveDevTools: Chrome closes `inspected`'s docked DevTools, or moves it to a window of its own.

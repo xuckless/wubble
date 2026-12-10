@@ -137,19 +137,21 @@ void ExtPanes::Docked(content::WebContents* inspected) {
                                    .Set("docked", DevToolsWindow::GetInTabWebContents(inspected, nullptr) != nullptr));
 }
 
-void ExtPanes::Dock(content::WebContents* devtools, const Pane& pane) {
+bool ExtPanes::Dock(content::WebContents* devtools, const Pane& pane) {
   if (!devtools_.view) {
     if (!devtools) {
-      return;
+      return false;
     }
     devtools_.view = Keep(std::make_unique<views::WebView>());
   }
+  const bool went = !devtools && devtools_.view->GetVisible();
   // A WebContents is in one view at a time: Chrome's own DevTools window takes it once undocked.
   auto* web = static_cast<views::WebView*>(devtools_.view.get());
   if (web->web_contents() != devtools) {
     web->SetWebContents(devtools);
   }
   Show(devtools_, devtools ? pane : Pane());
+  return went;
 }
 
 // static
