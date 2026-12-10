@@ -32,6 +32,7 @@ pub mod notices;
 pub mod offers;
 pub mod pagetheme;
 pub mod pagetools;
+pub mod palette;
 pub mod prefs;
 pub mod private;
 pub mod prompts;

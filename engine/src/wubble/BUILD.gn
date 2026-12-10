@@ -46,6 +46,7 @@ rust_static_library("wubble_core") {
     "core/src/offers.rs",
     "core/src/pagetheme.rs",
     "core/src/pagetools.rs",
+    "core/src/palette.rs",
     "core/src/prefs.rs",
     "core/src/private.rs",
     "core/src/prompts.rs",
