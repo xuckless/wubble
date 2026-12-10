@@ -37,6 +37,8 @@ import { request, watch } from '../bridge';
 import { K, Stretch, appearance, clamp, reducedMotion, spring, squashOf } from '../core/physics';
 import { motion, size, space, spaces } from '../core/tokens';
 import { Icon, Mark, PAGE_ICON } from '../browser/icons';
+import { SpaceEdit, type Editable, type SpaceOps } from '../browser/space-edit';
+import { SpaceGlyph } from '../browser/tabs';
 import { PAGE_LINKS, PAGE_TITLES, PAGE_URLS, type Appearance, type PageToolPrefs } from '../browser/model';
 import { ScrollCtx } from '../browser/scroller';
 import { RM, Segmented, Swap, Toggle, pageVars, spr, stretchOf, useLoop } from './touch-kit';
@@ -67,6 +69,8 @@ interface SettingsState extends Partial<Saved> {
   sponsorAttribution?: string;
   /** media.quality's choices (media/select.rs QUALITY_WORDS) */
   qualities?: string[];
+  /** every Space, for Settings > Spaces (//wubble/pages.cc SettingsState) */
+  spaces?: Editable[];
 }
 /** The installed extensions (//wubble/extensions.cc InstalledExtensions::Status): `permissions` are Chrome's warnings,
  *  `locked` a policy keeps it as it is; `notice` how the last install from here went. */
@@ -170,11 +174,12 @@ type Key = keyof typeof SETTINGS;
 /** The sizes offered for media.min_bytes (0.6.6: 64 KB by default). */
 const MIN_BYTES = [{ id: '0', label: 'Off' }, { id: '65536', label: '64 KB' }, { id: '1048576', label: '1 MB' }, { id: '10485760', label: '10 MB' }];
 
-type SecId = 'general' | 'import' | 'appearance' | 'tabs' | 'extensions' | 'privacy' | 'agents' | 'downloads' | 'shortcuts' | 'about';
+type SecId = 'general' | 'import' | 'appearance' | 'spaces' | 'tabs' | 'extensions' | 'privacy' | 'agents' | 'downloads' | 'shortcuts' | 'about';
 const SECTIONS: { id: SecId; title: string; icon: string }[] = [
   { id: 'general', title: 'General', icon: 'globe' },
   { id: 'import', title: 'Import', icon: 'import' },
   { id: 'appearance', title: 'Appearance', icon: 'palette' },
+  { id: 'spaces', title: 'Spaces', icon: 'space' },
   { id: 'tabs', title: 'Tabs and split view', icon: 'split' },
   { id: 'extensions', title: 'Extensions', icon: 'puzzle' },
   { id: 'privacy', title: 'Privacy', icon: 'shield' },
@@ -198,6 +203,8 @@ interface RowDef {
   group?: string;
 }
 const ROWS: RowDef[] = [
+  // the Spaces' own rows are SpacesCard's; this one is the section's line and what the search finds it by
+  { id: 'spaces-list', sec: 'spaces', title: 'Your Spaces', note: 'Pick a Space to rename it, change its icon and colour (the colour tints the window’s glass and the backdrop) or delete it with its tabs. New Spaces are made from the Spaces button in the sidebar.', find: 'space workspace rename icon colour color tint delete remove agent' },
   { id: 'startup', sec: 'general', title: 'When Wubble opens', note: 'Wubble continues where you left off, unless you choose otherwise.', href: 'chrome://settings/onStartup', find: 'startup launch restore session' },
   { id: 'engine', sec: 'general', title: 'Search engine', note: 'Used by the command bar and the start page.', href: 'chrome://settings/search', find: 'google duckduckgo kagi bing ecosia suggestions' },
   { id: 'default', sec: 'general', title: 'Default browser', href: 'chrome://settings/defaultBrowser', find: 'make default' },
@@ -487,6 +494,36 @@ function ExtensionsCard({ installed, q }: { installed: Installed; q: string }) {
   </div>;
 }
 
+/* ───────────────────────────── spaces ───────────────────────────── */
+
+/** 0.6.6's Spaces group: a row for each Space (its icon, its name; the agent's says so), the picked one open under it
+ *  with the editor (browser/space-edit.tsx). The store's actions go through the settings page's own channel. */
+function SpacesCard({ list, q }: { list: Editable[]; q: string }) {
+  const [picked, setPicked] = useState<number | null>(null);
+  const ops = (id: number): SpaceOps => {
+    const send = (action: object) => request('settings.dispatch', { action }).catch(() => {});
+    return {
+      rename: name => send({ type: 'RenameSpace', space: id, name }),
+      icon: icon => send({ type: 'SetSpaceIcon', space: id, icon }),
+      tint: (accent, dye) => send({ type: 'SetSpaceTheme', space: id, theme: { accent, dye } }),
+      remove: () => send({ type: 'DeleteSpace', space: id }),
+    };
+  };
+  return <div class="st-card">
+    {list.map(sp => {
+      const def: RowDef = { id: `space-${sp.id}`, sec: 'spaces', title: sp.name, find: 'space' };
+      const shown = picked === sp.id;
+      return <div key={sp.id} data-space={sp.name} style={{ '--tp-accent': sp.accent }}>
+        <Row def={def} q={q} on={shown} onFlip={() => setPicked(shown ? null : sp.id)} lead={<span class="st-space-glyph"><SpaceGlyph icon={sp.icon} /></span>}
+          note={sp.agent ? 'Made by an agent session' : undefined}>
+          <button class="tp-btn wb-press" aria-expanded={shown} onClick={() => setPicked(shown ? null : sp.id)}><span class="tp-btn-body ghost">{shown ? 'Close' : 'Edit'}</span></button>
+        </Row>
+        <Fold open={shown}><SpaceEdit sp={sp} ops={ops(sp.id)} last={list.length < 2} /></Fold>
+      </div>;
+    })}
+  </div>;
+}
+
 /* ───────────────────────────── page ───────────────────────────── */
 
 // @source settings-page
@@ -707,6 +744,7 @@ export function SettingsPage() {
                   </div>
                 </Fold>)}
                 {sec.id === 'import' && st.import && (st.import.sources.length > 0 || st.import.job.phase !== 'idle') && <ImportCard status={st.import} />}
+                {sec.id === 'spaces' && st.spaces && st.spaces.length > 0 && <SpacesCard list={st.spaces} q={q} />}
                 {sec.id === 'extensions' && st.extensions && st.extensions.list.length > 0 && <ExtensionsCard installed={st.extensions} q={q} />}
               </div>
             </Fold>
