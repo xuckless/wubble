@@ -348,7 +348,9 @@ constexpr Op kSettingsOps[] = {
                                                                 // Settings > Updates (update.rs)
                                                                 "SetUpdates",  "CheckUpdates",  "GetUpdate",    "RestartToUpdate",
                                                                 "SetWarnQuit",
-                                                                "AgentAppAdd", "AgentAppRemove"};
+                                                                "AgentAppAdd", "AgentAppRemove",
+                                                                // Settings > Spaces' list editor: "+" (no window enters it)
+                                                                "AddSpace"};
        ASSIGN_OR_RETURN(base::DictValue action, ActionOf(args, kSettingsActions));
        Store::Of(page.profile()).Dispatch(std::move(action));
        return base::Value();

@@ -324,6 +324,7 @@ mod tests {
                 window: W1,
                 container: Default::default(),
             },
+            Action::AddSpace,
             Action::DeleteSpace { space: first },
             Action::MoveSpace {
                 space: second,

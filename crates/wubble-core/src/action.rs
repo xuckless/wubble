@@ -236,6 +236,9 @@ pub enum Action {
         #[serde(default)]
         container: ContainerId,
     },
+    /// A new Space no window shows (Settings > Spaces' "+"): "Space n" in the default looks in
+    /// turn, as `CreateSpace` makes it.
+    AddSpace,
     /// Closes its tabs, forgets its rows and the routes to it. The last space stays.
     DeleteSpace {
         space: SpaceId,
