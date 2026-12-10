@@ -105,6 +105,9 @@ pub struct Tools {
     /// A window's find bar while it shows (`find.rs`).
     #[serde(default)]
     pub finds: BTreeMap<WindowId, Finding>,
+    /// What each page was last searched for, to open the bar on again.
+    #[serde(default)]
+    pub find_last: BTreeMap<TabId, String>,
 }
 
 /// A reader script the host runs in a tab's page (`engine/src/wubble/scripts/reader.js`).

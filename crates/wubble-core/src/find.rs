@@ -8,7 +8,8 @@
 //! Ported from wubble 0.6.6 (tag v0.6.6, crates/wubble-engine/src/find.rs and crates/wubble-ui/ui/components/
 //! find-bar.slint, the owner's own): the same keys (Enter steps on, Shift+Enter back, Escape closes), the count as
 //! "n of m", a query that finds nothing. Chromium's own bar (find_bar_view.cc) loses the highlights as the page
-//! navigates, and so does this one: the bar leaves with the document it searched.
+//! navigates, and so does this one: the bar leaves with the document it searched. A shut bar opens on the page's last
+//! search (Ctrl+F, or the next match key), which `Tools::find_last` keeps.
 
 use serde::{Deserialize, Serialize};
 
@@ -69,23 +70,34 @@ pub(crate) fn ask(
     // a page of the web: Chrome's own pages and the start page have no find either way, but a search of a tab with no
     // document is no use
     state.session.tabs.get(&tab)?;
-    if !shown(state, window) {
-        let finds = &mut state.session.pagetools.finds;
-        finds.insert(
-            window,
-            Finding {
-                tab,
-                ..Finding::default()
-            },
-        );
-        step(state, window, Surface::Find, SurfaceEvent::Open, fx);
-    } else if ask == Ask::Open {
-        let find = state.session.pagetools.finds.get_mut(&window)?;
-        find.asked += 1;
-        fx.push(Effect::FindFocus { window });
+    if shown(state, window) {
+        match ask {
+            Ask::Open => {
+                let find = state.session.pagetools.finds.get_mut(&window)?;
+                find.asked += 1;
+                fx.push(Effect::FindFocus { window });
+            }
+            Ask::Step { forward } => stepped(state, window, forward, fx)?,
+        }
+        return Some(());
     }
-    if let Ask::Step { forward } = ask {
-        stepped(state, window, forward, fx);
+    // a shut bar opens on the page's last search (the next match key with none does nothing)
+    let last = state.session.pagetools.find_last.get(&tab).cloned();
+    if last.is_none() && ask != Ask::Open {
+        return None;
+    }
+    let query = last.unwrap_or_default();
+    let forward = ask != Ask::Step { forward: false };
+    let text = query.clone();
+    let finding = Finding {
+        tab,
+        query,
+        ..Finding::default()
+    };
+    state.session.pagetools.finds.insert(window, finding);
+    step(state, window, Surface::Find, SurfaceEvent::Open, fx);
+    if !text.is_empty() {
+        fx.push(Effect::FindStart { tab, text, forward });
     }
     Some(())
 }
@@ -102,6 +114,9 @@ pub(crate) fn query(
     (find.query != query).then_some(())?;
     find.query.clone_from(&query);
     (find.count, find.active, find.done) = (0, 0, false);
+    if !query.is_empty() {
+        state.session.pagetools.find_last.insert(tab, query.clone());
+    }
     fx.push(if query.is_empty() {
         Effect::FindStop { tab, clear: true }
     } else {
@@ -183,6 +198,13 @@ pub(crate) fn settle(state: &mut State, fx: &mut Vec<Effect>) {
             step(state, window, Surface::Find, SurfaceEvent::Close, fx);
         }
     }
+    // what a gone page searched for goes with it
+    let tabs = &state.session.tabs;
+    state
+        .session
+        .pagetools
+        .find_last
+        .retain(|t, _| tabs.contains_key(t));
     // a window gone with its bar
     let windows = &state.session.windows;
     state
@@ -273,6 +295,27 @@ mod tests {
     }
 
     #[test]
+    fn a_shut_bar_opens_on_the_last_search() {
+        let mut s = world();
+        assert!(reduce(&mut s, tool(Tool::FindNext)).is_empty());
+        assert!(
+            s.session.pagetools.finds.is_empty(),
+            "no search to go on with"
+        );
+        reduce(&mut s, tool(Tool::Find));
+        reduce(&mut s, typed("cat"));
+        reduce(&mut s, A::FindClose { window: W });
+        assert_eq!(
+            reduce(&mut s, tool(Tool::Find)),
+            [overlay(Step::Show), start("cat", true)]
+        );
+        assert_eq!(found(&s).query, "cat");
+        reduce(&mut s, A::FindClose { window: W });
+        let fx = reduce(&mut s, tool(Tool::FindPrevious));
+        assert_eq!(fx, [overlay(Step::Show), start("cat", false)]);
+    }
+
+    #[test]
     fn typing_searches_from_the_top_and_an_empty_field_stops() {
         let mut s = world();
         reduce(&mut s, tool(Tool::Find));
@@ -310,9 +353,9 @@ mod tests {
     }
 
     #[test]
-    fn steps_go_through_chromium_and_a_shut_bar_opens_first() {
+    fn steps_go_through_chromium() {
         let mut s = world();
-        assert_eq!(reduce(&mut s, tool(Tool::FindNext)), [overlay(Step::Show)]);
+        reduce(&mut s, tool(Tool::Find));
         reduce(&mut s, typed("cat"));
         let back = A::FindStep {
             window: W,
