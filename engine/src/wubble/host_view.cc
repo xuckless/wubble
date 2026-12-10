@@ -876,6 +876,8 @@ Result WubbleHostView::Call(std::string_view op, const base::DictValue& args) {
              "PageTool",       "SetPageTools",
              // the video controls' save button and menu (media/downloader.rs)
              "MediaPress",     "MediaSave",     "MediaSaveSubtitle", "MediaCommand",
+             // the command bar's recently closed rows and "Stop all agents" (hosting off)
+             "ReopenClosed",   "SetAgents",
          };
          ASSIGN_OR_RETURN(base::DictValue action, ActionOf(args, kShellActions));
          // the time is the store's clock, whatever the page says (the video controls' hold)
