@@ -21,16 +21,20 @@ Rust state store (`wubble-core`).
   Two adversarial reviews per feature area; every finding fixed. The gate held after each lane.
 - **Phase 3:** profile import (Arc sidebar, Chrome-family bookmarks/history/passwords, Firefox, bookmarks HTML) done
   and reviewed.
+- **Round 3 (2026-12-09, night):** the 0.6.6 inventory's 20 lanes and round 2's four (context menus, folders by drop,
+  password autofill, extension side panels) merged on `integ/round3` with their duplicates folded; cargo, fmt, clippy
+  and tsc green. Not built yet: the engine build and the lanes' hand checks are phase B.
 - **Not committed yet.** Open owner questions are listed in the last report.
 
 ## Next, in this order
-1. **Phase 3, the rest:** `wubble-mcp` agent sessions (external binary over CDP); containers (Helium's Brave
-   containers are behind a flag: `SetPartition` only logs); DRM deferred by the owner.
-2. **Phase 2 leftovers:** busy reasons not yet wired (downloads, WebRTC, unsaved input, beforeunload, DevTools), state
+1. **Round 3, phase B:** build `integ/round3`, run each lane's `scripts/shot.py` plan (fixtures in `scripts/fixtures/`),
+   fix what fails, then fast-forward `chromium`.
+2. **Phase 3, the rest:** DRM deferred by the owner (agent sessions and containers are done).
+3. **Phase 2 leftovers:** busy reasons not yet wired (downloads, WebRTC, unsaved input, beforeunload, DevTools), state
    diffs to the shell (whole state today), the store's reduce off the UI thread if it shows in profiles, the start
    page's voice/code buttons, Helium marks left (vector icons, onboarding logo, `helium://`).
-3. **Phase 0 hand checks:** security key, phone passkey, Web Store install, gestures on the real desktop.
-4. **Phase 4 — Ship v1 & cadence:** Chrome built-ins smoke checklist, one Linux package, updates, and the Chromium
+4. **Phase 0 hand checks:** security key, phone passkey, Web Store install, gestures on the real desktop.
+5. **Phase 4 — Ship v1 & cadence:** Chrome built-ins smoke checklist, one Linux package, updates (the check is done), and the Chromium
    rebase/security build routine (Chrome ships a milestone about every 2 weeks). macOS later.
 
 ## Archived (pre-reset CEF/Slint)
