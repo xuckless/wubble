@@ -247,7 +247,7 @@ function Overlay() {
     </div>}
     </div>}
     <Tooltip s={s} phase={s.surfaces.Tooltip} />
-    <Toast s={s} phase={s.surfaces.Toast} />
+    <Toast s={s} phase={s.surfaces.Toast} page={o.content} />
     <PermissionPrompt s={s} phase={s.surfaces.Permission} icon={o.siteIcon ?? null} page={o.content} />
     <AutoscrollCursor s={s} />
     <TabDragGhost s={s} content={o.content} />

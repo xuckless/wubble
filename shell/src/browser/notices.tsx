@@ -209,8 +209,8 @@ export function Tooltip({ s, phase }: { s: State; phase: Phase }) {
   </div>;
 }
 
-/** A brief notice. With a button it takes the pointer over itself; a sticky one has a close button too. */
-export function Toast({ s, phase }: { s: State; phase: Phase }) {
+/** A brief notice, centred on the page (`page`: its box), or the window. With a button it takes the pointer over itself; a sticky one has a close button too. */
+export function Toast({ s, phase, page }: { s: State; phase: Phase; page?: { x: number; y: number; width: number; height: number } | null }) {
   const el = useRef<HTMLDivElement>(null);
   const t = s.notices?.toast.of;
   const shown = phase === 'Opening' || phase === 'Open';
@@ -218,7 +218,8 @@ export function Toast({ s, phase }: { s: State; phase: Phase }) {
   useGone(el, phase === 'Closing', closed('Toast'));
   if (!phase || !t) return null;
   const answer = (acted: boolean) => () => dispatch({ type: 'ToastAnswered', toast: t.id, acted });
-  return <div ref={el} class={cls('wb-note wb-toast wb-glass wb-thick', shown && 'shown', t.button && 'wb-toast-act')} role="status">
+  return <div ref={el} class={cls('wb-note wb-toast wb-glass wb-thick', shown && 'shown', t.button && 'wb-toast-act')} role="status"
+    style={page && page.width > 0 ? { left: page.x + page.width / 2, bottom: `calc(100vh - ${page.y + page.height}px + var(--wb-s-7))` } : undefined}>
     <span key={t.id} class="wb-in">{t.text}</span>
     {t.button && <button class="wb-toast-btn wb-press" disabled={!shown} onClick={answer(true)}>{t.button.label}</button>}
     {t.button && t.sticky && <button class="wb-ib wb-press" aria-label="Close" disabled={!shown} onClick={answer(false)}><Icon name="close" /></button>}
