@@ -27,6 +27,7 @@
 #include "chrome/browser/resource_coordinator/tab_lifecycle_unit_external.h"
 #include "chrome/browser/sessions/session_service.h"
 #include "chrome/browser/sessions/session_service_factory.h"
+#include "chrome/browser/ui/browser_commands.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
 #include "chrome/browser/ui/navigator/browser_navigator.h"
 #include "chrome/browser/ui/navigator/browser_navigator_params.h"
@@ -569,6 +570,20 @@ const Store::EffectRow Store::kEffects[] = {
      }},
     // {source, report}: the import waiting for its Action::Import hears what the store added.
     {"Imported", [](Store& store, const base::DictValue& effect) { ProfileImport::Of(store.profile_).Imported(effect); }},
+    // {tab}: a row dragged out of the window, or the tab menu's Move to New Window: Chrome moves the row's tab into a
+    // new window (its tab strip's own Move Tab to New Window), which shows the Space the store put the row in
+    // (WindowOpened, then TabMoved). {tab: null}, a row without a tab: a new window, whose start page gives way to the
+    // row (StartPage).
+    {"NewWindow",
+     [](Store& store, const base::DictValue& effect) {
+       tabs::TabInterface* tab = TabOf(store.profile_, effect);
+       TabStripModel* strip = StripOf(tab);
+       if (!strip) {
+         chrome::NewEmptyWindow(store.profile_, /*should_trigger_session_restore=*/false);
+         return;
+       }
+       chrome::MoveTabsToNewWindow(tab->GetBrowserWindowInterface(), {strip->GetIndexOfTab(tab)});
+     }},
 };
 
 // static

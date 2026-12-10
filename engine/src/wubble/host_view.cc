@@ -186,15 +186,16 @@ constexpr float kLittleShare = 2.f / 3;
 constexpr std::string_view kSurfaceNames[] = {
     "CommandBar",   "Peek",  "AgentSheet",    "Spaces",      "Extensions", "Menu",      "SiteMenu",
     "ShotPicker",   "VideoStrip", "TabCard",  "Tooltip",     "StatusBubble", "Toast",   "SidebarButton",
-    "SidebarPeek",  "Boost", "ReaderDock",    "Autoscroll"};
+    "SidebarPeek",  "Boost", "ReaderDock",    "Autoscroll", "TabDrag"};
 constexpr size_t kFirstOverPage = 8;
 static_assert(kSurfaceNames[kFirstOverPage] == "VideoStrip");
 constexpr auto kTakeAll = base::span(kSurfaceNames).first<kFirstOverPage>();
 constexpr auto kOverPage = base::span(kSurfaceNames).subspan<kFirstOverPage>();
 // The surfaces only the store closes: the sheet with its answer, the notices by their own timing (notices.rs), the
-// page tools' surfaces with their tools (PageTool), the autoscroll's pointer with its autoscroll.
+// page tools' surfaces with their tools (PageTool), the autoscroll's pointer with its autoscroll, a dragged row's ghost
+// with its drag (tabdrag.rs).
 constexpr std::string_view kStoreCloses[] = {"AgentSheet", "TabCard",    "Tooltip",   "StatusBubble",
-                                             "Toast",      "ReaderDock", "ShotPicker", "Autoscroll"};
+                                             "Toast",      "ReaderDock", "ShotPicker", "Autoscroll", "TabDrag"};
 // The page tools' keys (wubble 0.6.6's keymap, crates/wubble-core/src/keymap.rs: Mod+Alt+R reader mode, Mod+Shift+S a
 // region's screenshot; Alt+F, link hints, is Chrome's app menu key: Command takes it), each with its tool
 // (pagetools.rs Tool, as serde writes it). A window registers them as it is made.
@@ -957,6 +958,22 @@ Result WubbleHostView::Call(std::string_view op, const base::DictValue& args) {
          }
          return base::Value();
        }},
+      // {input, anchor?}: a sidebar row dragged out of the tab list (BOTTOM, browser/tab-drag.tsx), or the open Spaces
+      // popup's line under it (TOP): Action::TabDrag. With the Spaces switcher's box while the row is over it, where a
+      // rest opens the popup (as overlay.open {surface: Spaces, anchor} does).
+      {"tabs.drag",
+       [](WubbleHostView& host, const base::DictValue& args) -> Result {
+         const base::Value* input = args.Find("input");
+         if (!input) {
+           return base::unexpected("no input");
+         }
+         if (const base::DictValue* anchor = args.FindDict("anchor")) {
+           host.popup_anchor_ = anchor->Clone();
+         }
+         host.Report(
+             Action("TabDrag").Set("window", host.window_).Set("input", input->Clone()).Set("now", NowMs()));
+         return base::Value();
+       }},
       // {rect}: the button a popup or the menu hangs from moved (the sidebar moved, the window resized).
       {"extensions.anchor",
        [](WubbleHostView& host, const base::DictValue& args) -> Result {
@@ -1570,6 +1587,9 @@ void WubbleHostView::Overlay(std::string_view surface, std::string_view step) {
       // The autoscroll's pointer: drawn only, it takes no pointer or focus.
       {"Autoscroll", "Show", kShowTop},
       {"Autoscroll", "Hide", kHideOver},
+      // So is a dragged row's ghost.
+      {"TabDrag", "Show", kShowTop},
+      {"TabDrag", "Hide", kHideOver},
       // Show it and focus it.
       {{}, "Show",
        [](WubbleHostView& host) {
