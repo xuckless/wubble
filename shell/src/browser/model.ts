@@ -44,6 +44,8 @@ interface CoreState {
     surfaces: Record<string, Surfaces>;
     /** each window's middle-click autoscroll while it runs (autoscroll.rs Pointer) */
     autoscroll?: Record<string, Pointer>;
+    /** each window's extension side panel while Chrome shows one (extpanel.rs ExtPanel) */
+    panels?: Record<string, { id: string; name: string }>;
     /** each window's open tab menu (tabmenu.rs Menu) and the folder it renames */
     menus: Record<string, Menu>; renaming: Record<string, number>;
     notices?: Record<string, { [K in keyof Notices]: { of: Notices[K] } }>;
@@ -151,6 +153,8 @@ export interface State {
   surfaces: Surfaces;
   /** this window's middle-click autoscroll while it runs (Surface::Autoscroll), else null */
   autoscroll: Pointer | null;
+  /** this window's extension side panel while Chrome shows one (extpanel.rs), else null */
+  panel: { id: string; name: string } | null;
   /** this window's video in picture in picture, else null */
   pip: PipTab | null;
   /** this window's tab menu while the store has it open, and the folder whose name is being edited */
@@ -172,7 +176,7 @@ export interface State {
 const EMPTY: Space = { id: 0, name: SPACES[0].name, icon: SPACES[0].id, accent: SPACES[0].accent, dye: SPACES[0].dye, container: '', items: [], essentials: [], active: null, selected: null, split: null };
 
 function view(window: number, core: CoreState | null, chrome: ChromeTab[]): State {
-  if (!core) return { window, little: null, spaces: [EMPTY], space: 0, sidebar: 'extended', width: 252, appearance: { ...appearance, touch: 'Auto' }, surfaces: {}, autoscroll: null, pip: null, menu: null, renaming: null, notices: null, touch: false, editor: null, site: null, reader: 'none' };
+  if (!core) return { window, little: null, spaces: [EMPTY], space: 0, sidebar: 'extended', width: 252, appearance: { ...appearance, touch: 'Auto' }, surfaces: {}, autoscroll: null, panel: null, pip: null, menu: null, renaming: null, notices: null, touch: false, editor: null, site: null, reader: 'none' };
   const { saved, session } = core;
   const tabOf = new Map<number, string>();
   for (const [id, t] of Object.entries(session.tabs)) if (typeof t.holder === 'object') tabOf.set(t.holder.Row, id);
@@ -216,7 +220,7 @@ function view(window: number, core: CoreState | null, chrome: ChromeTab[]): Stat
   return {
     window, spaces, little: little ? tabView(Number(little[0]), little[0], little[1].page) : null, space: Math.max(0, spaces.findIndex(s => s.id === shown)),
     sidebar: saved.sidebar.mode.toLowerCase() as SidebarMode, width: saved.sidebar.width, appearance: saved.appearance,
-    surfaces: session.surfaces[window] ?? {}, autoscroll: session.autoscroll?.[window] ?? null, pip, menu: session.menus?.[window] ?? null, renaming: session.renaming?.[window] ?? null,
+    surfaces: session.surfaces[window] ?? {}, autoscroll: session.autoscroll?.[window] ?? null, panel: session.panels?.[window] ?? null, pip, menu: session.menus?.[window] ?? null, renaming: session.renaming?.[window] ?? null,
     notices: session.notices?.[window] ?? null, touch: !!session.touch, ...boosts(window, core), reader,
   };
 }
@@ -352,6 +356,8 @@ export const act = {
   splitNext: (s: State) => dispatch({ type: 'SplitNext', window: s.window }),
   unsplit: (s: State, row: number) => dispatch({ type: 'Unsplit', window: s.window, row }),
   stops: (s: State, stops: number[]) => dispatch({ type: 'SetSplitStops', window: s.window, stops }),
+  /* the extension panel's close button: the store drops the row and Chrome closes its side panel */
+  closePanel: (s: State) => dispatch({ type: 'CloseExtPanel', window: s.window }),
   /* the peek over this window: into a row, or a row beside the page it was opened over */
   expandPeek: (s: State, beside: boolean) => dispatch({ type: 'ExpandPeek', window: s.window, beside }),
   /** A little window's page into the window last active (the design's "open in wubble"). */
