@@ -10,6 +10,7 @@ import { signal } from '@preact/signals';
 import { box, on, request, watch } from '../bridge';
 import type { Status } from '../pages/downloads-acts';
 import { Icon } from './icons';
+import { tipOf } from './notices';
 
 /** One download as the host sends it (DownloadsStrip::List): `progress` 0 to 1, below 0 when the size is unknown,
  *  `detail` Chrome's own status line or warning, `keep` Chrome's label for keeping a file it holds back (else empty). */
@@ -36,7 +37,7 @@ export function followDownloads() {
 export function Downloads({ open }: { open: boolean }) {
   if (!downloads.value.length) return null;
   return <button ref={el => { anchor = el; }} key={pulses.value} class={`wb-ib wb-press${open ? ' wb-ib-on' : ''}${pulses.value ? ' wb-pulse' : ''}`}
-    aria-label="Downloads" title="Downloads" aria-expanded={open}
+    aria-label="Downloads" {...tipOf(7)} aria-expanded={open}
     onClick={e => open ? request('overlay.close', { surface: 'Downloads' }) : request('overlay.open', { surface: 'Downloads', anchor: box(e.currentTarget).rect })}>
     <Icon name="download" /></button>;
 }

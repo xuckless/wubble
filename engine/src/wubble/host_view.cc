@@ -1489,19 +1489,43 @@ void WubbleHostView::Place() {
 }
 
 void WubbleHostView::DownloadsBubble(bool complete) {
-  if (!complete) {
-    Emit("downloads.pulse", base::Value());
+  // from the button; without one on screen (the sidebar hidden) from the page's top right corner
+  const auto anchor = [this] {
+    return downloads_anchor_.empty() ? base::DictValue()
+                                           .Set("x", content_.rect.right() - 1)
+                                           .Set("y", content_.rect.y())
+                                           .Set("width", 1)
+                                           .Set("height", 1)
+                                     : downloads_anchor_.Clone();
+  };
+  if (complete) {
+    popup_anchor_ = anchor();
+    SurfaceEvent("Downloads", "Open");
     return;
   }
-  // from the button; without one on screen (the sidebar hidden) from the page's top right corner
-  popup_anchor_ = downloads_anchor_.empty()
-                      ? base::DictValue()
-                            .Set("x", content_.rect.right() - 1)
-                            .Set("y", content_.rect.y())
-                            .Set("width", 1)
-                            .Set("height", 1)
-                      : downloads_anchor_.Clone();
-  SurfaceEvent("Downloads", "Open");
+  Emit("downloads.pulse", base::Value());
+  // A hidden sidebar has no button to pulse: the window's toast says it, and its Show button opens the popover at the
+  // anchor set here (which only another popover opening meanwhile moves).
+  const base::Value& state = Store::Of(profile_).state();
+  const std::string* mode = state.is_dict() ? state.GetDict().FindStringByDottedPath("saved.sidebar.mode") : nullptr;
+  if (!mode || *mode != "Hidden" || !downloads_) {
+    return;
+  }
+  const base::Value rows = downloads_->List();
+  const base::DictValue* newest = rows.GetList().empty() ? nullptr : rows.GetList().front().GetIfDict();
+  if (!newest) {
+    return;
+  }
+  popup_anchor_ = anchor();
+  const std::string* name = newest->FindString("name");
+  const std::string* status = newest->FindString("status");
+  const std::string file = name ? *name : "";
+  Report(Action("ShowToast")
+             .Set("window", window_)
+             .Set("text", status && *status == "complete" ? base::StrCat({file, " downloaded"}) : base::StrCat({"Downloading ", file}))
+             .Set("button", base::DictValue().Set("label", "Show").Set(
+                                "then", Action("Surface").Set("window", window_).Set("surface", "Downloads").Set("event", "Open")))
+             .Set("now", NowMs()));
 }
 
 void WubbleHostView::DevToolsDocked(content::WebContents* inspected) {

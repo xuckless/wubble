@@ -37,6 +37,8 @@ export const TIPS = [
   { label: 'Search or type an address', keys: 'Ctrl+L' },
   { label: 'Settings', keys: '' },
   { label: 'Stop loading', keys: 'Esc' },
+  { label: 'Downloads', keys: 'Ctrl+J' },
+  { label: 'Developer tools', keys: 'F12' },
 ] as const;
 export type Tip = number;
 
