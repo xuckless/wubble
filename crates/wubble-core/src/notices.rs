@@ -49,6 +49,8 @@ pub struct Toast {
     pub sticky: bool,
     /// What its close button asks for (a sticky toast with a button has one).
     pub close: Option<Box<Action>>,
+    /// A second button beside the first (a two-button infobar's Cancel).
+    pub alt: Option<ToastButton>,
 }
 
 /// The hovered link of `tab`'s page: its address as Chrome formats it, cut after the host.
@@ -220,12 +222,15 @@ pub(crate) fn apply(
             window,
             toast,
             acted,
+            alt,
         } => {
             let n = state.session.notices.get_mut(&window)?;
             if hovercard::shown(n.toast.hover) != Some(toast) || n.toast.of.id != toast {
                 return None;
             }
-            let then = if acted {
+            let then = if alt {
+                n.toast.of.alt.as_ref().map(|b| *b.then.clone())
+            } else if acted {
                 n.toast.of.button.as_ref().map(|b| *b.then.clone())
             } else {
                 n.toast.of.close.as_deref().cloned()
@@ -277,6 +282,7 @@ pub fn toast(
         button,
         sticky,
         close: None,
+        alt: None,
     };
     let event = match ms {
         Some(ms) => Event::ShowFor { key: id, now, ms },

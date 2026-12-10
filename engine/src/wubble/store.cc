@@ -634,13 +634,14 @@ const Store::EffectRow Store::kEffects[] = {
      }},
     // {}: the quit key, past the warning (quit.rs): Chrome's Exit.
     {"Quit", [](Store&, const base::DictValue&) { chrome::AttemptUserExit(); }},
-    // {origin, id, accept}: the user's answer to a question of Chrome's in the toast (//wubble/offers.h): the crash
+    // {origin, id, pick}: the user's answer to a question of Chrome's in the toast (//wubble/offers.h): the crash
     // bubble's restore, an infobar's button, else its dismissal.
     {"AnswerOffer",
      [](Store&, const base::DictValue& effect) {
        const std::string* origin = effect.FindString("origin");
-       if (origin) {
-         offers::Answer(*origin, effect.FindInt("id").value_or(0), effect.FindBool("accept").value_or(false));
+       const std::string* pick = effect.FindString("pick");
+       if (origin && pick) {
+         offers::Answer(*origin, effect.FindInt("id").value_or(0), *pick);
        }
      }},
     // {text}: the tab menu's Copy Link.

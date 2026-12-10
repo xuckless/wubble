@@ -1,7 +1,7 @@
 //! Chrome's questions that wait for an answer and hang from views wubble hides: the "Restore pages?"
 //! bubble after a crash and the infobars (automation, unsupported flags, default browser, ...).
 //! Each is an [`Offer`] in the window's queue, said in the window's one toast, sticky and with a
-//! button and a close, as wubble 0.6.6 said "Restore pages? wubble did not quit properly" with
+//! button and a close, as wubble 0.6.6 said "Restore pages? Wubble did not quit properly" with
 //! "Restore" (tag v0.6.6, `crates/wubble-core/src/startup.rs` `RESTORE_NOTICE`, `host/videos.rs`
 //! `toast_restore_pages`), the owner's own. A short toast (zoom, a copied link) may take the
 //! toast's place for its moment; the queue's head comes back after it. The host executes the
@@ -23,6 +23,14 @@ pub enum Origin {
     InfoBar,
 }
 
+/// How a question was answered: its button, its second button, or the close.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Pick {
+    Accept,
+    Alt,
+    Dismiss,
+}
+
 /// A question waiting in `window`'s queue.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Offer {
@@ -32,6 +40,8 @@ pub struct Offer {
     pub text: String,
     /// The button's label (the accepting action's).
     pub label: String,
+    /// The second button's label, if it has one.
+    pub alt: Option<String>,
 }
 
 impl Offer {
@@ -50,7 +60,7 @@ pub(crate) fn ask(state: &mut State, offer: Offer, now: u64, fx: &mut Vec<Effect
             fx.push(Effect::AnswerOffer {
                 origin: offer.origin,
                 id: offer.id,
-                accept: false,
+                pick: Pick::Dismiss,
             });
         }
         return;
@@ -90,13 +100,13 @@ pub(crate) fn answered(
     window: WindowId,
     origin: Origin,
     id: u64,
-    accept: bool,
+    pick: Pick,
     fx: &mut Vec<Effect>,
 ) {
     let before = state.session.offers.len();
     state.session.offers.retain(|o| !o.is(window, origin, id));
     if state.session.offers.len() != before {
-        fx.push(Effect::AnswerOffer { origin, id, accept });
+        fx.push(Effect::AnswerOffer { origin, id, pick });
     }
     show(state, window, true, 0, fx);
 }
@@ -107,7 +117,7 @@ pub(crate) fn window_closed(state: &mut State, window: WindowId, fx: &mut Vec<Ef
         fx.push(Effect::AnswerOffer {
             origin: o.origin,
             id: o.id,
-            accept: false,
+            pick: Pick::Dismiss,
         });
     }
     state.session.offers.retain(|o| o.window != window);
@@ -137,21 +147,25 @@ fn show(state: &mut State, window: WindowId, force: bool, now: u64, fx: &mut Vec
     if busy && !force {
         return;
     }
-    let answer = |accept| {
+    let answer = |pick| {
         Box::new(Action::OfferAnswered {
             window,
             origin: offer.origin,
             id: offer.id,
-            accept,
+            pick,
         })
     };
     let button = ToastButton {
         label: offer.label.clone(),
-        then: answer(true),
+        then: answer(Pick::Accept),
     };
     notices::toast(state, window, offer.text, Some(button), true, now, fx);
     if let Some(n) = state.session.notices.get_mut(&window) {
-        n.toast.of.close = Some(answer(false));
+        n.toast.of.close = Some(answer(Pick::Dismiss));
+        n.toast.of.alt = offer.alt.map(|label| ToastButton {
+            label,
+            then: answer(Pick::Alt),
+        });
     }
 }
 
@@ -168,6 +182,7 @@ mod tests {
             id,
             text: text.into(),
             label: "OK".into(),
+            alt: None,
             now: 10,
         }
     }
@@ -195,12 +210,13 @@ mod tests {
                 window: WindowId(1),
                 toast: toast.id,
                 acted: true,
+                alt: false,
             },
         );
         assert!(fx.contains(&Effect::AnswerOffer {
             origin: Origin::Restore,
             id: 0,
-            accept: true
+            pick: Pick::Accept
         }));
         assert_eq!(toast_text(&s), "Automated");
         // the close dismisses it
@@ -211,14 +227,49 @@ mod tests {
                 window: WindowId(1),
                 toast: toast.id,
                 acted: false,
+                alt: false,
             },
         );
         assert!(fx.contains(&Effect::AnswerOffer {
             origin: Origin::InfoBar,
             id: 7,
-            accept: false
+            pick: Pick::Dismiss
         }));
         assert!(s.session.offers.is_empty());
+    }
+
+    #[test]
+    fn a_second_button_answers_alt() {
+        let mut s = State::default();
+        s.session.windows.insert(WindowId(1), SpaceId(1));
+        reduce(
+            &mut s,
+            Action::Offered {
+                window: WindowId(1),
+                origin: Origin::InfoBar,
+                id: 5,
+                text: "Default?".into(),
+                label: "Set as default".into(),
+                alt: Some("Do not ask".into()),
+                now: 10,
+            },
+        );
+        let toast = s.session.notices[&WindowId(1)].toast.of.clone();
+        assert_eq!(toast.alt.as_ref().unwrap().label, "Do not ask");
+        let fx = reduce(
+            &mut s,
+            Action::ToastAnswered {
+                window: WindowId(1),
+                toast: toast.id,
+                acted: false,
+                alt: true,
+            },
+        );
+        assert!(fx.contains(&Effect::AnswerOffer {
+            origin: Origin::InfoBar,
+            id: 5,
+            pick: Pick::Alt
+        }));
     }
 
     #[test]
@@ -275,7 +326,7 @@ mod tests {
             [Effect::AnswerOffer {
                 origin: Origin::Restore,
                 id: 0,
-                accept: false
+                pick: Pick::Dismiss
             }]
         );
         s.session.windows.insert(WindowId(1), SpaceId(1));
@@ -289,7 +340,7 @@ mod tests {
         assert!(fx.contains(&Effect::AnswerOffer {
             origin: Origin::Restore,
             id: 0,
-            accept: false
+            pick: Pick::Dismiss
         }));
     }
 }

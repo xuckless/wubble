@@ -1318,6 +1318,7 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
             id,
             text,
             label,
+            alt,
             now,
         } => offers::ask(
             state,
@@ -1327,6 +1328,7 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
                 id,
                 text,
                 label,
+                alt,
             },
             now,
             fx,
@@ -1336,8 +1338,8 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
             window,
             origin,
             id,
-            accept,
-        } => offers::answered(state, window, origin, id, accept, fx),
+            pick,
+        } => offers::answered(state, window, origin, id, pick, fx),
         Action::SetSidebarWidth { width } => {
             state.saved.sidebar.width = width.clamp(SIDEBAR_MIN, SIDEBAR_MAX)
         }

@@ -30,7 +30,7 @@ void Start();
 
 // The store's answer to the question `origin` ("Restore", "InfoBar") `id`: `accept` presses its button, else Chrome's
 // dismissal (Effect::AnswerOffer).
-void Answer(const std::string& origin, int id, bool accept);
+void Answer(const std::string& origin, int id, const std::string& pick);
 
 // Watches the infobars of one tab (its window `window` in the store), offering each. Owned by the tab's watch.
 class InfoBarWatch : public infobars::InfoBarManager::Observer {

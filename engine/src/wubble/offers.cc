@@ -39,8 +39,8 @@
 namespace wubble::offers {
 namespace {
 
-// "Restore pages? wubble did not quit properly" with "Restore": 0.6.6's notice (startup.rs RESTORE_NOTICE).
-constexpr char kRestoreText[] = "Restore pages? wubble did not quit properly";
+// "Restore pages? Wubble did not quit properly" with "Restore": 0.6.6's notice (startup.rs RESTORE_NOTICE).
+constexpr char kRestoreText[] = "Restore pages? Wubble did not quit properly";
 constexpr char kRestoreLabel[] = "Restore";
 // How often and how long the crash notice waits for its window to be the store's (the bubble is asked as the window
 // opens, before the host attaches).
@@ -77,13 +77,15 @@ bool Skipped(infobars::InfoBarDelegate::InfoBarIdentifier id) {
   return id == infobars::InfoBarDelegate::DEV_TOOLS_REMOTE_DEBUGGING_INFOBAR_DELEGATE;
 }
 
-void Offered(Store& store, int window, const char* origin, int id, const std::string& text, const std::string& label) {
+void Offered(Store& store, int window, const char* origin, int id, const std::string& text, const std::string& label,
+             const std::string& alt = std::string()) {
   store.Dispatch(Action("Offered")
                      .Set("window", window)
                      .Set("origin", origin)
                      .Set("id", id)
                      .Set("text", text)
                      .Set("label", label)
+                     .Set("alt", alt.empty() ? base::Value() : base::Value(alt))
                      .Set("now", NowMs()));
 }
 
@@ -122,7 +124,8 @@ void Start() {
   };
 }
 
-void Answer(const std::string& origin, int id, bool accept) {
+void Answer(const std::string& origin, int id, const std::string& pick) {
+  const bool accept = pick == "Accept";
   if (origin == "Restore") {
     auto it = Crashes().find(id);
     if (it == Crashes().end()) {
@@ -144,7 +147,13 @@ void Answer(const std::string& origin, int id, bool accept) {
   infobars::InfoBarDelegate* delegate = bar->delegate();
   infobars::ConfirmInfoBarDelegate* confirm = delegate ? delegate->AsConfirmInfoBarDelegate() : nullptr;
   const int buttons = confirm ? confirm->GetButtons() : 0;
-  if (accept && confirm && (buttons & infobars::ConfirmInfoBarDelegate::BUTTON_OK)) {
+  // The button with an OK takes Accept; the second, Cancel (Helium's "Do not ask" on the default browser prompt is
+  // its Cancel). An infobar with only a Cancel has that as its one button.
+  if (pick == "Alt" && confirm && (buttons & infobars::ConfirmInfoBarDelegate::BUTTON_CANCEL)) {
+    if (confirm->Cancel()) {
+      bar->RemoveSelf();
+    }
+  } else if (accept && confirm && (buttons & infobars::ConfirmInfoBarDelegate::BUTTON_OK)) {
     if (confirm->Accept()) {
       bar->RemoveSelf();
     }
@@ -199,10 +208,13 @@ void InfoBarWatch::OnInfoBarAdded(infobars::InfoBar* infobar) {
   const auto label = [&](auto button) { return base::UTF16ToUTF8(confirm->GetButtonLabel(button)); };
   const int id = ++g_next_bar;
   Bars()[id] = {infobar, this, window_, text};
+  const bool ok = buttons & infobars::ConfirmInfoBarDelegate::BUTTON_OK;
+  const bool cancel = buttons & infobars::ConfirmInfoBarDelegate::BUTTON_CANCEL;
   Offered(*store_, window_, "InfoBar", id, text,
-          buttons & infobars::ConfirmInfoBarDelegate::BUTTON_OK       ? label(infobars::ConfirmInfoBarDelegate::BUTTON_OK)
-          : buttons & infobars::ConfirmInfoBarDelegate::BUTTON_CANCEL ? label(infobars::ConfirmInfoBarDelegate::BUTTON_CANCEL)
-                                                                      : "OK");
+          ok       ? label(infobars::ConfirmInfoBarDelegate::BUTTON_OK)
+          : cancel ? label(infobars::ConfirmInfoBarDelegate::BUTTON_CANCEL)
+                   : "OK",
+          ok && cancel ? label(infobars::ConfirmInfoBarDelegate::BUTTON_CANCEL) : std::string());
 }
 
 void InfoBarWatch::OnInfoBarRemoved(infobars::InfoBar* infobar, bool) {

@@ -217,10 +217,11 @@ export function Toast({ s, phase }: { s: State; phase: Phase }) {
   usePresent('Toast', phase === 'Opening' || phase === 'Open', () => t?.button && el.current ? [el.current] : [], [t?.id]);
   useGone(el, phase === 'Closing', closed('Toast'));
   if (!phase || !t) return null;
-  const answer = (acted: boolean) => () => dispatch({ type: 'ToastAnswered', toast: t.id, acted });
+  const answer = (acted: boolean, alt = false) => () => dispatch({ type: 'ToastAnswered', toast: t.id, acted, alt });
   return <div ref={el} class={cls('wb-note wb-toast wb-glass wb-thick', shown && 'shown', t.button && 'wb-toast-act')} role="status">
     <span key={t.id} class="wb-in">{t.text}</span>
     {t.button && <button class="wb-toast-btn wb-press" disabled={!shown} onClick={answer(true)}>{t.button.label}</button>}
+    {t.button && t.alt && <button class="wb-toast-btn wb-press" disabled={!shown} onClick={answer(false, true)}>{t.alt.label}</button>}
     {t.button && t.sticky && <button class="wb-ib wb-press" aria-label="Close" disabled={!shown} onClick={answer(false)}><Icon name="close" /></button>}
   </div>;
 }

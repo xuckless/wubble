@@ -19,7 +19,7 @@ use crate::media::detect::Candidate;
 use crate::media::downloader::{JobCmd, JobId, JobInput, MediaFx, MediaPrefs};
 use crate::media::{Refusal, Resolution};
 use crate::notices::{Hovered, ToastButton};
-use crate::offers::Origin;
+use crate::offers::{Origin, Pick};
 use crate::pagetools::{HintCall, Notice, PageToolPrefs, ReaderCall, Tool};
 use crate::prompts::{Asked, Indicator, PermissionCall, SiteAct};
 use crate::reader::ReaderEvent;
@@ -646,6 +646,9 @@ pub enum Action {
         window: WindowId,
         toast: u64,
         acted: bool,
+        /// The second button (`Toast::alt`) was pressed.
+        #[serde(default)]
+        alt: bool,
     },
     /// A scroll over `window`'s sidebar (px, web sign): a two-finger sideways swipe switches the
     /// window's Space (`touch::SpaceSwipe`).
@@ -1003,6 +1006,9 @@ pub enum Action {
         id: u64,
         text: String,
         label: String,
+        /// A second button's label (a two-button infobar's Cancel).
+        #[serde(default)]
+        alt: Option<String>,
         now: u64,
     },
     /// The question went by itself (its infobar was removed): nothing to answer.
@@ -1016,7 +1022,7 @@ pub enum Action {
         window: WindowId,
         origin: Origin,
         id: u64,
-        accept: bool,
+        pick: Pick,
     },
     /// Settings: warn before quitting, or quit at once.
     SetWarnQuit {
@@ -1328,7 +1334,7 @@ pub enum Effect {
     AnswerOffer {
         origin: Origin,
         id: u64,
-        accept: bool,
+        pick: Pick,
     },
     /// A new window, for a row the store put in the Space the next window shows (`WindowOpened`):
     /// Chrome moves `tab` into it (`TabMoved`), or, for a row without one, opens it with its start
