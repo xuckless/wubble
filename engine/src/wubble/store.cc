@@ -21,12 +21,16 @@
 #include "base/task/sequenced_task_runner.h"
 #include "base/task/thread_pool.h"
 #include "base/time/time.h"
+#include "brave/browser/containers/container_specifier_utils.h"
+#include "brave/components/containers/content/browser/storage_partition_utils.h"
+#include "brave/components/containers/core/browser/container_specifier.h"
 #include "chrome/browser/media/webrtc/media_capture_devices_dispatcher.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/resource_coordinator/lifecycle_unit_state.mojom.h"
 #include "chrome/browser/resource_coordinator/tab_lifecycle_unit_external.h"
 #include "chrome/browser/sessions/session_service.h"
 #include "chrome/browser/sessions/session_service_factory.h"
+#include "chrome/browser/tab_contents/tab_util.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
 #include "chrome/browser/ui/navigator/browser_navigator.h"
 #include "chrome/browser/ui/navigator/browser_navigator_params.h"
@@ -36,8 +40,10 @@
 #include "components/tabs/public/tab_interface.h"
 #include "content/public/browser/navigation_controller.h"
 #include "content/public/browser/reload_type.h"
+#include "content/public/browser/storage_partition_config.h"
 #include "content/public/browser/visibility.h"
 #include "content/public/browser/web_contents.h"
+#include "content/public/common/referrer.h"
 #include "ui/base/base_window.h"
 #include "ui/base/clipboard/clipboard_buffer.h"
 #include "ui/base/clipboard/scoped_clipboard_writer.h"
@@ -199,6 +205,20 @@ std::optional<std::pair<GURL, ui::PageTransition>> UrlOf(const base::DictValue& 
   return std::pair(gurl, transition);
 }
 
+// The partition of the store's container `id` (a Space's: Brave's containers, behind Helium's flag
+// "helium-containers"): none for the default partition (the empty id), nor while the flag is off or the container is
+// gone, when the tab stays in the default one.
+std::optional<content::StoragePartitionConfig> PartitionOf(Profile* profile, const std::string& id) {
+  if (id.empty()) {
+    return std::nullopt;
+  }
+  std::optional<content::StoragePartitionConfig> partition =
+      containers::GetStoragePartitionConfigForContainerSpecifier(profile, containers::ContainerId(id));
+  LOG_IF(WARNING, !partition) << "wubble: no container " << id.substr(0, 64) << " (Helium's containers flag is off, or "
+                              << "it is gone): the default partition";
+  return partition;
+}
+
 }  // namespace
 
 double NowMs() {
@@ -230,12 +250,10 @@ const Store::EffectRow Store::kEffects[] = {
        const auto* row = where ? std::ranges::find(kHosts, *where, &HostRow::name) : std::end(kHosts);
        const std::string* container = effect.FindString("container");
        const std::optional<double> request = effect.FindDouble("request");
-       if (container && !container->empty()) {
-         LOG(WARNING) << "wubble: containers are off; container " << *container << " opens in the default partition";
-       }
        content::WebContents* opened = nullptr;
        if (host && host->kind() == WubbleHostView::Kind::kWindow && url && row != std::end(kHosts)) {
          NavigateParams params(row->browser(*host), url->first, url->second);
+         params.storage_partition_config = PartitionOf(store.profile_, container ? *container : std::string());
          params.disposition = effect.FindBool("active").value_or(true) ? WindowOpenDisposition::kNewForegroundTab
                                                                         : WindowOpenDisposition::kNewBackgroundTab;
          if (row->show) {
@@ -413,8 +431,30 @@ const Store::EffectRow Store::kEffects[] = {
          session->SetSelectedTabInWindow(host->browser()->GetSessionID(), strip->active_index());
        }
      }},
+    // {tab, container}: the tab's page loads again in the container's partition. A page cannot change partition, so new
+    // contents take the tab's place as Chrome's discard does (tab_lifecycle_unit.cc DiscardTab: the tab, its handle and
+    // the row's stamp stay, the host watches the new contents); the page's back and forward history stays behind.
     {"SetPartition",
-     [](Store&, const base::DictValue&) { LOG(WARNING) << "wubble: containers are off; the tab stays in its partition"; }},
+     [](Store& store, const base::DictValue& effect) {
+       tabs::TabInterface* tab = TabOf(store.profile_, effect);
+       TabStripModel* strip = StripOf(tab);
+       const std::string* id = effect.FindString("container");
+       if (!strip || !id || containers::GetContainerIdForWebContents(tab->GetContents()) == *id) {
+         return;
+       }
+       std::optional<content::StoragePartitionConfig> partition = PartitionOf(store.profile_, *id);
+       if (!id->empty() && !partition) {
+         return;
+       }
+       content::WebContents* old = tab->GetContents();
+       const GURL url = old->GetVisibleURL();
+       content::WebContents::CreateParams params(store.profile_,
+                                                 tab_util::GetSiteInstanceForNewTab(store.profile_, url, partition));
+       params.initially_hidden = old->GetVisibility() == content::Visibility::HIDDEN;
+       std::unique_ptr<content::WebContents> fresh = content::WebContents::Create(params);
+       fresh->GetController().LoadURL(url, content::Referrer(), ui::PAGE_TRANSITION_AUTO_TOPLEVEL, std::string());
+       strip->DiscardWebContents(old, std::move(fresh));
+     }},
     {"Freeze",
      [](Store& store, const base::DictValue& effect) {
        tabs::TabInterface* tab = TabOf(store.profile_, effect);
