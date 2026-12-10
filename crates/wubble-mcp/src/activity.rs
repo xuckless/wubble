@@ -90,7 +90,12 @@ impl Entry {
 /// The last `KEEP` lines of `text`, when it has more; none when it needs no trimming.
 pub fn trimmed(text: &str) -> Option<String> {
     let lines: Vec<&str> = text.lines().collect();
-    (lines.len() > KEEP).then(|| lines[lines.len() - KEEP..].iter().map(|l| format!("{l}\n")).collect())
+    (lines.len() > KEEP).then(|| {
+        lines[lines.len() - KEEP..]
+            .iter()
+            .map(|l| format!("{l}\n"))
+            .collect()
+    })
 }
 
 #[cfg(test)]
@@ -115,7 +120,10 @@ mod tests {
             &ToolResult::text("ok"),
         );
         assert_eq!(e.target, "https://example.com:8443");
-        assert_eq!((e.tool.as_str(), e.client.as_str(), e.failed), ("navigate", "Claude Code", false));
+        assert_eq!(
+            (e.tool.as_str(), e.client.as_str(), e.failed),
+            ("navigate", "Claude Code", false)
+        );
         let line = e.line();
         assert!(!line.contains("secret") && !line.contains("pw"), "{line}");
         assert_eq!(Entry::parse(&line), Some(e));

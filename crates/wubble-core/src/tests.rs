@@ -4,14 +4,14 @@
 use crate::action::{Action as A, Effect as E, Host, ImportReport, OpenMode, Shortcut, Transition};
 use crate::arc::{Bookmark, Imported, ImportedRoute, ImportedSpace};
 use crate::harness::Moment;
-use serde_json::json;
-use std::collections::BTreeMap;
 use crate::reduce;
 use crate::routing::{Match, Route};
 use crate::sleep::{Busy, Liveness, SleepPolicy};
 use crate::split::{Split, even};
 use crate::state::*;
 use crate::surface::{LAYERS, Phase, Step, Surface, SurfaceEvent};
+use serde_json::json;
+use std::collections::BTreeMap;
 
 const S1: SpaceId = SpaceId(1);
 const S2: SpaceId = SpaceId(2);
@@ -1086,11 +1086,7 @@ fn hosting_follows_the_setting() {
     let mut s = State::default();
     assert_eq!(
         reduce(&mut s, host(true)),
-        [
-            apps(Moment::TurnOn),
-            E::Hosting { on: true },
-            E::Persist
-        ]
+        [apps(Moment::TurnOn), E::Hosting { on: true }, E::Persist]
     );
     assert_eq!(reduce(&mut s, host(true)), [], "already hosting");
     assert_eq!(reduce(&mut s, A::WindowOpened { window: W }), []);
@@ -1103,11 +1099,7 @@ fn hosting_follows_the_setting() {
     );
     assert_eq!(
         reduce(&mut s, host(false)),
-        [
-            apps(Moment::TurnOff),
-            E::Hosting { on: false },
-            E::Persist
-        ]
+        [apps(Moment::TurnOff), E::Hosting { on: false }, E::Persist]
     );
     // Off by default: a new store tells the host nothing.
     assert_eq!(
@@ -1151,7 +1143,10 @@ fn an_agent_app_is_added_and_removed_from_settings() {
     );
     assert_eq!(
         reduce(&mut s, A::AgentAppRemove { id: "zed".into() }),
-        [only(Moment::TurnOff, "zed", &[("zed", 1)], &["zed"]), E::Persist]
+        [
+            only(Moment::TurnOff, "zed", &[("zed", 1)], &["zed"]),
+            E::Persist
+        ]
     );
     reduce(
         &mut s,

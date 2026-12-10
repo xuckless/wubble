@@ -21,7 +21,10 @@ impl Log {
     pub fn open(socket: Option<&Path>) -> Log {
         let path = socket.and_then(Path::parent).map(|d| d.join(FILE));
         if let Some(path) = &path
-            && let Some(kept) = std::fs::read_to_string(path).ok().as_deref().and_then(trimmed)
+            && let Some(kept) = std::fs::read_to_string(path)
+                .ok()
+                .as_deref()
+                .and_then(trimmed)
         {
             // replaced whole: another relay appending meanwhile loses at most its last line
             let tmp = path.with_extension("jsonl.tmp");

@@ -1105,7 +1105,11 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
                 state.session.connections.clear();
             }
             if agents.host != state.saved.agents.host {
-                let moment = if agents.host { Moment::TurnOn } else { Moment::TurnOff };
+                let moment = if agents.host {
+                    Moment::TurnOn
+                } else {
+                    Moment::TurnOff
+                };
                 mcp_apps(state, moment, None, fx);
             }
             state.saved.agents = agents;

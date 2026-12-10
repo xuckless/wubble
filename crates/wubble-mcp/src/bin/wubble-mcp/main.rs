@@ -17,8 +17,8 @@ use std::process::ExitCode;
 use std::sync::{Arc, Mutex, mpsc};
 
 use serde_json::Value;
-use wubble_mcp::session::socket_path;
 use wubble_mcp::activity::Entry;
+use wubble_mcp::session::socket_path;
 use wubble_mcp::{AgentCall, CallId, Incoming, LineFramer, Peer, encode_line, tool_response};
 
 const USAGE: &str = "wubble-mcp: Wubble's agent sessions, for an agent app (MCP on stdio).
@@ -79,7 +79,12 @@ fn main() -> ExitCode {
             for (id, call, client) in queue {
                 exec.client = client;
                 let result = exec.run(&id, call.clone());
-                log.append(&Entry::of(&call, exec.client.as_deref(), log::now_ms(), &result));
+                log.append(&Entry::of(
+                    &call,
+                    exec.client.as_deref(),
+                    log::now_ms(),
+                    &result,
+                ));
                 out.send(&tool_response(&id, &result));
             }
             exec.close();

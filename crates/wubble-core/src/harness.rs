@@ -454,7 +454,6 @@ pub fn targets(found: &[&'static Harness], opted_out: &[String]) -> Vec<&'static
         .collect()
 }
 
-
 /// What one app's file needs at `moment`, and the text it becomes.
 #[derive(Debug, PartialEq, Serialize)]
 pub struct Step {
