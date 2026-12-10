@@ -1,0 +1,118 @@
+Geist Plus in Chrome's own UI (decisions "Fonts" and "Native Chrome UI numbers", 2026-12-09). fontconfig adds the
+fonts the build writes beside the binary (//wubble:fonts decompresses the shell's WOFF2 files to TrueType, which
+fontconfig reads), in the global config, as ChromeOS adds Google Sans; renderers reach them through the browser's
+font service. The default UI font is Geist Plus at the toolkit's size, so ResourceBundle's base font and WebUI's
+font-family follow. 0.6.6's type roles: dialog titles 15/600, dialog body 14/400, dialog buttons 14/600 in Geist Plus
+Rounded (the rounded voice for what you press), menu rows 13 in the rounded voice (0.6.6: 13.5). Weights between
+Chrome's (450, 650) are not used here. Values from //wubble's skin.h.
+--- a/ui/gfx/linux/fontconfig_util.cc
++++ b/ui/gfx/linux/fontconfig_util.cc
+@@ -11,6 +11,7 @@
+ #include "base/feature_list.h"
+ #include "base/memory/raw_ptr.h"
+ #include "base/no_destructor.h"
++#include "base/path_service.h"
+ #include "base/task/thread_pool.h"
+ #include "base/task/thread_pool/thread_pool_instance.h"
+ #include "ui/gfx/font_render_params.h"
+@@ -81,6 +82,16 @@
+       CHECK(FcConfigAppFontAddDir(fc_config_, kStaticFontPath));
+     }
+ #endif  // BUILDFLAG(IS_CHROMEOS)
++#if BUILDFLAG(IS_LINUX)
++    // wubble: its UI fonts (Geist Plus), which the build writes to fonts/
++    // beside the binary (//wubble:fonts), as ChromeOS adds Google Sans above
++    // (native-font.patch). A process that cannot see its binary goes without.
++    base::FilePath exe_dir;
++    if (base::PathService::Get(base::DIR_EXE, &exe_dir)) {
++      FcConfigAppFontAddDir(fc_config_, reinterpret_cast<const FcChar8*>(
++                                            exe_dir.Append("fonts").value().c_str()));
++    }
++#endif  // BUILDFLAG(IS_LINUX)
+ 
+     // Set rescan interval to 0 to disable re-scan. Re-scanning in the
+     // background is a source of thread safety issues.
+--- a/ui/gfx/platform_font_skia.cc
++++ b/ui/gfx/platform_font_skia.cc
+@@ -31,6 +31,7 @@
+ 
+ #if BUILDFLAG(IS_LINUX)
+ #include "ui/linux/linux_ui.h"
++#include "wubble/skin.h"  // nogncheck
+ #endif
+ 
+ namespace gfx {
+@@ -175,7 +176,9 @@
+   // GTK) for the default UI font.
+   if (auto* linux_ui = ui::LinuxUi::instance()) {
+     const auto& font_settings = linux_ui->GetDefaultFontDescription();
+-    family = font_settings.family;
++    // wubble: its UI font, at the toolkit's size (native-font.patch); WebUI's
++    // font-family follows (webui::GetFontFamily).
++    family = wubble::skin::kFontUi;
+     size_pixels = font_settings.size_pixels;
+     style = font_settings.style;
+     weight = static_cast<Font::Weight>(font_settings.weight);
+--- a/chrome/browser/ui/views/chrome_typography_provider.cc
++++ b/chrome/browser/ui/views/chrome_typography_provider.cc
+@@ -4,6 +4,7 @@
+ 
+ #include "chrome/browser/ui/views/chrome_typography_provider.h"
+ 
++#include "base/containers/fixed_flat_map.h"
+ #include "build/build_config.h"
+ #include "chrome/browser/ui/color/chrome_color_id.h"
+ #include "chrome/browser/ui/views/chrome_typography.h"
+@@ -15,6 +16,7 @@
+ #include "ui/gfx/color_utils.h"
+ #include "ui/gfx/platform_font.h"
+ #include "ui/views/style/typography.h"
++#include "wubble/skin.h"  // nogncheck
+ 
+ #if BUILDFLAG(IS_WIN)
+ #include "base/win/windows_version.h"
+@@ -105,6 +107,20 @@
+       break;
+   }
+ 
++  // wubble: 0.6.6's type roles, the rounded voice for buttons
++  // (native-font.patch). Styles below (emphasis, monospace) still apply.
++  static constexpr auto kWubbleRoles =
++      base::MakeFixedFlatMap<int, const wubble::skin::TypeRole*>({
++          {views::style::CONTEXT_BUTTON_MD, &wubble::skin::kButton},
++          {views::style::CONTEXT_DIALOG_TITLE, &wubble::skin::kHeading},
++          {views::style::CONTEXT_DIALOG_BODY_TEXT, &wubble::skin::kBody},
++      });
++  if (const auto it = kWubbleRoles.find(context); it != kWubbleRoles.end()) {
++    details.typeface = it->second->family;
++    details.size_delta = gfx::PlatformFont::GetFontSizeDelta(it->second->size);
++    details.weight = it->second->weight;
++  }
++
+   if (context == CONTEXT_TAB_HOVER_CARD_TITLE) {
+     details.weight = gfx::Font::Weight::SEMIBOLD;
+   }
+--- a/ui/views/controls/menu/menu_config.cc
++++ b/ui/views/controls/menu/menu_config.cc
+@@ -10,8 +10,6 @@
+ #include "ui/views/controls/menu/menu_controller.h"
+ #include "ui/views/controls/menu/menu_item_view.h"
+ #include "ui/views/layout/layout_provider.h"
+-#include "ui/views/style/typography.h"
+-#include "ui/views/style/typography_provider.h"
+ #include "wubble/skin.h"  // nogncheck
+ 
+ #if BUILDFLAG(IS_OZONE)
+@@ -83,8 +81,10 @@
+ }
+ 
+ void MenuConfig::InitCommon() {
+-  context_menu_font_list = font_list = TypographyProvider::Get().GetFont(
+-      style::CONTEXT_MENU, style::STYLE_BODY_3);
++  // wubble: menu rows in the rounded voice, 0.6.6's row size (native-font.patch).
++  context_menu_font_list = font_list =
++      gfx::FontList({wubble::skin::kMenu.family}, gfx::Font::NORMAL,
++                    wubble::skin::kMenu.size, wubble::skin::kMenu.weight);
+   reserve_dedicated_arrow_column = false;
+   menu_horizontal_border_size = 0;
+   submenu_horizontal_overlap = 0;

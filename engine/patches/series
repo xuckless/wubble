@@ -30,4 +30,5 @@ native-dark.patch
 native-colors.patch
 native-shape.patch
 native-shadows.patch
+native-font.patch
 hosted-anchors.patch
