@@ -14,6 +14,7 @@ rust_static_library("wubble_core") {
   crate_root = "core/src/lib.rs"
   sources = [
     "core/src/action.rs",
+    "core/src/answer.rs",
     "core/src/arc.rs",
     "core/src/archive.rs",
     "core/src/autoscroll.rs",

@@ -9,6 +9,7 @@
 //! saved JSON document; writing it is the host's.
 
 pub mod action;
+pub mod answer;
 pub mod arc;
 pub mod archive;
 pub mod autoscroll;

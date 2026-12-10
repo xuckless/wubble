@@ -31,7 +31,17 @@ mod ffi {
         /// The default saved document (`saved_json` of a new store): what Settings resets to.
         fn defaults_json() -> String;
         /// The speeds the video controls offer, slowest first (`video::RATES`), as a JSON list.
-        fn video_rates_json() -> String;
+        fn answer_json(query: &[u8]) -> String {
+    std::str::from_utf8(query)
+        .ok()
+        .and_then(wubble_core::answer::answer)
+        .map(|a| {
+            serde_json::json!({ "kind": format!("{:?}", a.kind), "title": a.title, "copy": a.copy }).to_string()
+        })
+        .unwrap_or_default()
+}
+
+fn video_rates_json() -> String;
         /// The attribution SponsorBlock's data licence asks for, beside its setting (`sponsor::ATTRIBUTION`).
         fn sponsor_attribution() -> String;
         /// Replaces the state with a saved document (`State::load`); false leaves it as it was.
@@ -103,6 +113,9 @@ mod ffi {
         fn media_merge_webvtt(text: &[u8]) -> String;
         /// The qualities Settings offers for `media.quality` (`select::QUALITY_WORDS`), as a JSON list.
         fn media_qualities_json() -> String;
+        /// `answer::answer` for the command bar's text: `{kind: "Math" | "Unit", title, copy}` as JSON, or empty
+        /// when the text asks for no answer (no request: it is computed here).
+        fn answer_json(query: &[u8]) -> String;
     }
 }
 
