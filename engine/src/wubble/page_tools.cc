@@ -386,13 +386,9 @@ bool WritePng(const SkBitmap& bitmap, base::FilePath dir, std::string name) {
 }  // namespace
 
 PageTools::PageTools(content::WebContents* contents, int tab, Store& store)
-    : content::WebContentsObserver(contents), tab_(tab), store_(store) {
-  Observe(contents->GetPrimaryMainFrame()->GetRenderWidgetHost());
-}
+    : content::WebContentsObserver(contents), tab_(tab), store_(store), input_(contents, *this) {}
 
-PageTools::~PageTools() {
-  Observe(nullptr);
-}
+PageTools::~PageTools() = default;
 
 // static
 void PageTools::Script(std::string_view effect, content::WebContents* contents, int tab, const base::Value& call) {
@@ -653,16 +649,6 @@ void PageTools::Hook() {
   };
 }
 
-void PageTools::Observe(content::RenderWidgetHost* widget) {
-  if (widget_) {
-    widget_->RemoveInputEventObserver(this);
-  }
-  widget_ = widget;
-  if (widget_) {
-    widget_->AddInputEventObserver(this);
-  }
-}
-
 bool PageTools::Hinting() const {
   const base::DictValue* state = store_->state().GetIfDict();
   const base::DictValue* hints = state ? state->FindDictByDottedPath("session.pagetools.hints") : nullptr;
@@ -681,18 +667,6 @@ void PageTools::PrimaryPageChanged(content::Page&) {
 
 void PageTools::DocumentOnLoadCompletedInPrimaryMainFrame() {
   store_->Dispatch(Action("PageLoaded").Set("tab", tab_));
-}
-
-void PageTools::RenderFrameHostChanged(content::RenderFrameHost* old_host, content::RenderFrameHost* new_host) {
-  if (new_host && new_host->IsInPrimaryMainFrame()) {
-    Observe(new_host->GetRenderWidgetHost());
-  }
-}
-
-void PageTools::RenderFrameDeleted(content::RenderFrameHost* host) {
-  if (widget_ && host->GetRenderWidgetHost() == widget_) {
-    Observe(nullptr);
-  }
 }
 
 void PageTools::OnInputEvent(const content::RenderWidgetHost&,

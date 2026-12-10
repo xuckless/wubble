@@ -160,13 +160,9 @@ constexpr Command kCommands[] = {
 }  // namespace
 
 PageVideo::PageVideo(content::WebContents* contents, int tab, int window, Store& store)
-    : content::WebContentsObserver(contents), tab_(tab), window_(window), store_(store) {
-  Observe(contents->GetPrimaryMainFrame()->GetRenderWidgetHost());
-}
+    : content::WebContentsObserver(contents), tab_(tab), window_(window), store_(store), input_(contents, *this) {}
 
-PageVideo::~PageVideo() {
-  Observe(nullptr);
-}
+PageVideo::~PageVideo() = default;
 
 // static
 void PageVideo::Command(content::WebContents* contents, const base::Value& cmd) {
@@ -259,16 +255,6 @@ bool PageVideo::Shown() const {
   return strip && strip->FindInt("tab") == tab_;
 }
 
-void PageVideo::Observe(content::RenderWidgetHost* widget) {
-  if (widget_) {
-    widget_->RemoveInputEventObserver(this);
-  }
-  widget_ = widget;
-  if (widget_) {
-    widget_->AddInputEventObserver(this);
-  }
-}
-
 void PageVideo::MediaStartedPlaying(const MediaPlayerInfo& info, const content::MediaPlayerId& id) {
   MediaMetadataChanged(info, id);
 }
@@ -299,19 +285,12 @@ void PageVideo::MediaDestroyed(const content::MediaPlayerId& id) {
 void PageVideo::PrimaryPageChanged(content::Page&) {
   poll_.Stop();
   pointer_.reset();
+  // A question to the document gone may never be answered (its frame goes with it, as 0.6.6's poll found): it holds up
+  // no question to the new one, and a late answer is dropped.
+  weak_factory_.InvalidateWeakPtrs();
+  asking_ = false;
+  again_ = false;
   store_->Dispatch(Action("VideoNavigated").Set("tab", tab_));
-}
-
-void PageVideo::RenderFrameHostChanged(content::RenderFrameHost* old_host, content::RenderFrameHost* new_host) {
-  if (new_host && new_host->IsInPrimaryMainFrame()) {
-    Observe(new_host->GetRenderWidgetHost());
-  }
-}
-
-void PageVideo::RenderFrameDeleted(content::RenderFrameHost* host) {
-  if (widget_ && host->GetRenderWidgetHost() == widget_) {
-    Observe(nullptr);
-  }
 }
 
 void PageVideo::OnInputEvent(const content::RenderWidgetHost&,

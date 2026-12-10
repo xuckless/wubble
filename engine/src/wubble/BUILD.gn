@@ -221,6 +221,8 @@ source_set("wubble") {
     "import_keys.h",
     "input.h",
     "install_hooks.h",
+    "main_frame_input.cc",
+    "main_frame_input.h",
     "media.cc",
     "media.h",
     "media_folder.cc",
