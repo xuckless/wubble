@@ -54,7 +54,6 @@ class Event;
 }  // namespace ui
 
 namespace views {
-class Textfield;
 class View;
 class WebView;
 }  // namespace views
@@ -174,11 +173,6 @@ extern bool (*g_wubble_cursor)(content::WebContents* contents, const ui::Cursor&
 extern std::unique_ptr<RenderViewContextMenuBase> (*g_wubble_context_menu)(
     content::WebContents* contents,
     std::unique_ptr<RenderViewContextMenuBase> menu);
-
-// The find bar's field (engine/patches/find-field.patch), as the find bar makes it: //wubble gives it its right-click
-// menu (wubble's field menu in a window it draws, the field's own elsewhere). Defined in
-// chrome/browser/ui/views/find_bar_view.cc.
-extern void (*g_wubble_find_field)(views::Textfield* field);
 // Zoom and fullscreen as the toast (engine/patches/notice-toasts.patch). A page in `browser` was zoomed by the user:
 // //wubble says its percent in the window's toast, where Chrome's bubble would hang. Defined in
 // chrome/browser/ui/views/zoom/zoom_view_controller.cc.

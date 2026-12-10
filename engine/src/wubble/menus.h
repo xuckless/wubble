@@ -11,9 +11,9 @@
 // editable field there has the menu with Cut, Copy, Paste and Select All (0.6.6's field menu), with their keys, and
 // anywhere else a right-click shows nothing (the tab rows and folders have their own menus, which the shell opens).
 //
-// The same path shows Chrome's other menus there (ShowMenu: an extension's, from its row in the extensions popover; the
-// find bar field's, as the field menu, engine/patches/find-field.patch) and wubble's own menus of its UI (the sidebar's,
-// the reload button's: ShowOwnMenu).
+// The same path shows Chrome's other menus there (ShowMenu: an extension's, from its row in the extensions popover) and
+// wubble's own menus of its UI (the sidebar's, the reload button's: ShowOwnMenu). The find bar is TOP's (find.h), so its
+// field has TOP's field menu.
 
 #ifndef WUBBLE_MENUS_H_
 #define WUBBLE_MENUS_H_
