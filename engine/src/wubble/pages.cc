@@ -40,6 +40,7 @@
 #include "wubble/extensions.h"
 #include "wubble/host_view.h"
 #include "wubble/import.h"
+#include "wubble/media_folder.h"
 #include "wubble/page.h"
 #include "wubble/store.h"
 
@@ -326,6 +327,12 @@ constexpr Op kSettingsOps[] = {
      [](PageHandler& page, const base::DictValue& args) -> Result {
        const std::string* picker = args.FindString("picker");
        RETURN_IF_ERROR(InstalledExtensions::Of(page.profile()).Install(picker ? *picker : "", page.contents()));
+       return base::Value();
+     }},
+    // Settings > Downloads: Chrome's folder chooser for where saved media goes (media_folder.h); the pick is SetMedia.
+    {"media.folder",
+     [](PageHandler& page, const base::DictValue&) -> Result {
+       MediaFolder::Of(page.profile()).Choose(page.contents());
        return base::Value();
      }},
     // {on}: picture in picture on switching away from a playing video, for every site (Chrome's default of its
