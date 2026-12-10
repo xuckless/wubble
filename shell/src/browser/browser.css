@@ -314,10 +314,11 @@
 /* reader-controls.tsx: the strip is a row of the kit's controls; the integrator places it (the store's surface row). */
 .wb-rdock { display: flex; align-items: center; gap: var(--wb-s-4); padding: var(--wb-s-2) var(--wb-s-4); }
 /* wubble: where TOP places it (no design: the video controls' strip, at the page's foot, centred) */
-.wb-rdock-at { position: fixed; translate: -50% 0; border-radius: var(--wb-r-lg); background: rgb(26 29 38 / .86);
+/* centred by its transform: the minifier drops a `translate` beside a `transform` */
+.wb-rdock-at { position: fixed; border-radius: var(--wb-r-lg); background: rgb(26 29 38 / .86);
   box-shadow: inset 0 0 0 1px rgb(255 255 255 / .06), var(--wb-shadow-2, 0 6px 24px rgb(0 0 0 / .3));
-  opacity: 0; transform: translateY(4px) scale(.98); transition: opacity .12s, transform .12s; }
-.wb-rdock-at.shown { opacity: 1; transform: none; transition: opacity .2s var(--wb-ease-out), transform .2s var(--wb-ease-out); }
+  opacity: 0; transform: translate(-50%, 4px) scale(.98); transition: opacity .12s, transform .12s; }
+.wb-rdock-at.shown { opacity: 1; transform: translateX(-50%); transition: opacity .2s var(--wb-ease-out), transform .2s var(--wb-ease-out); }
 
 /* The screenshot picker (shot-overlay.tsx): the scrim cut round a dragged region, its rim the held split line, its size
    in the slider's value bubble (an ink pill, mono 12.5 / 600 abyss), the dock at the pane's foot (thin glass, 18). */
