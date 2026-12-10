@@ -1,0 +1,30 @@
+The location bar's content setting icons (camera or microphone in use, pop-ups or downloads blocked, ...) in the windows
+wubble draws: Chrome refreshes them through UpdateLocationBarUiForWebContents, on a location bar wubble's host hides.
+g_wubble_location_bar_ui (//wubble/hooks.h) hears each refresh first, and //wubble reads Chrome's own models
+(ContentSettingImageModel) for the store, whose shell draws them as badges in its address field (//wubble/prompts.h).
+Chrome's refresh goes on as before. Unset (--wubble-stock) is stock.
+--- a/chrome/browser/content_settings/chrome_content_settings_utils.cc
++++ b/chrome/browser/content_settings/chrome_content_settings_utils.cc
+@@ -18,6 +18,9 @@
+ #include "chrome/browser/ui/views/frame/picture_in_picture_browser_frame_view.h"
+ #include "chrome/browser/ui/views/picture_in_picture/document_pip_host.h"
+ #include "content/public/browser/web_contents.h"
++#include "wubble/hooks.h"  // nogncheck
++
++void (*g_wubble_location_bar_ui)(content::WebContents* web_contents) = nullptr;
+ #endif
+ 
+ namespace content_settings {
+@@ -33,6 +36,12 @@
+     return;
+   }
+ 
++  // wubble: the shell's address field shows the icons of a window wubble
++  // draws (its location bar is hidden under the host).
++  if (g_wubble_location_bar_ui) {
++    g_wubble_location_bar_ui(web_contents);
++  }
++
+   // Secondary UI surfaces (e.g. the Contextual Tasks side panel) host a
+   // `WebContents` that is not backed by a tab, so the browser/tab-strip lookup
+   // below would not find them. They register their own `LocationBar` via
