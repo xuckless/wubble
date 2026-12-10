@@ -23,6 +23,7 @@ use crate::arc::{Bookmark, ImportedSpace};
 use crate::archive::{Archived, MAX_ARCHIVED};
 use crate::autoscroll;
 use crate::boosting;
+use crate::harness::Moment;
 use crate::media::downloader;
 use crate::notices;
 use crate::routing::Route;
@@ -96,12 +97,28 @@ pub fn reduce(state: &mut State, action: Action) -> Vec<Effect> {
     hidden_sidebar(state, &mut fx);
     if std::mem::replace(&mut state.session.hosting, on) != on {
         fx.push(Effect::Hosting { on });
+        // a start with hosting already on (the setting changing asked above): wubble's own entries
+        // kept current
+        if on && !fx.iter().any(|e| matches!(e, Effect::McpApps { .. })) {
+            mcp_apps(state, Moment::Resume, None, &mut fx);
+        }
     }
     state.session.media.view = downloader::view(state);
     if state.saved != saved {
         fx.push(Effect::Persist);
     }
     fx
+}
+
+/// One `Effect::McpApps`: the agent apps' files brought to `moment` (all of them, or `only` one).
+fn mcp_apps(state: &State, moment: Moment, only: Option<String>, fx: &mut Vec<Effect>) {
+    let apps = &state.saved.mcp_apps;
+    fx.push(Effect::McpApps {
+        moment,
+        only,
+        added: apps.added.clone(),
+        left_out: apps.left_out.clone(),
+    });
 }
 
 /// The hidden sidebar's surfaces live only while it is hidden: its button shows in every window
@@ -1087,8 +1104,30 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
             if !agents.host {
                 state.session.connections.clear();
             }
+            if agents.host != state.saved.agents.host {
+                let moment = if agents.host { Moment::TurnOn } else { Moment::TurnOff };
+                mcp_apps(state, moment, None, fx);
+            }
             state.saved.agents = agents;
         }
+        Action::AgentAppAdd { id } => {
+            state.saved.mcp_apps.left_out.remove(&id);
+            if state.saved.agents.host {
+                mcp_apps(state, Moment::TurnOn, Some(id), fx);
+            }
+        }
+        Action::AgentAppRemove { id } => {
+            state.saved.mcp_apps.left_out.insert(id.clone());
+            mcp_apps(state, Moment::TurnOff, Some(id), fx);
+        }
+        Action::AgentAppRecorded { id, entry } => match entry {
+            Some(entry) => {
+                state.saved.mcp_apps.added.insert(id, entry);
+            }
+            None => {
+                state.saved.mcp_apps.added.remove(&id);
+            }
+        },
         Action::AgentAsked {
             ask,
             client,

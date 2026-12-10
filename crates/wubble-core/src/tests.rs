@@ -3,6 +3,9 @@
 
 use crate::action::{Action as A, Effect as E, Host, ImportReport, OpenMode, Shortcut, Transition};
 use crate::arc::{Bookmark, Imported, ImportedRoute, ImportedSpace};
+use crate::harness::Moment;
+use serde_json::json;
+use std::collections::BTreeMap;
 use crate::reduce;
 use crate::routing::{Match, Route};
 use crate::sleep::{Busy, Liveness, SleepPolicy};
@@ -1074,27 +1077,94 @@ fn hosting_follows_the_setting() {
     let host = |on| A::SetAgents {
         agents: Agents { host: on },
     };
+    let apps = |moment| E::McpApps {
+        moment,
+        only: None,
+        added: BTreeMap::new(),
+        left_out: Default::default(),
+    };
     let mut s = State::default();
     assert_eq!(
         reduce(&mut s, host(true)),
-        [E::Hosting { on: true }, E::Persist]
+        [
+            apps(Moment::TurnOn),
+            E::Hosting { on: true },
+            E::Persist
+        ]
     );
     assert_eq!(reduce(&mut s, host(true)), [], "already hosting");
     assert_eq!(reduce(&mut s, A::WindowOpened { window: W }), []);
-    // A store that loads with hosting on tells the host with its first action.
+    // A store that loads with hosting on tells the host with its first action: its entries are
+    // kept current, none added.
     let mut loaded = State::load(s.save().as_bytes()).unwrap();
     assert_eq!(
         reduce(&mut loaded, A::WindowOpened { window: W }),
-        [E::Hosting { on: true }]
+        [E::Hosting { on: true }, apps(Moment::Resume)]
     );
     assert_eq!(
         reduce(&mut s, host(false)),
-        [E::Hosting { on: false }, E::Persist]
+        [
+            apps(Moment::TurnOff),
+            E::Hosting { on: false },
+            E::Persist
+        ]
     );
     // Off by default: a new store tells the host nothing.
     assert_eq!(
         reduce(&mut State::default(), A::WindowOpened { window: W }),
         []
+    );
+}
+
+#[test]
+fn an_agent_app_is_added_and_removed_from_settings() {
+    let only = |moment, id: &str, added: &[(&str, i32)], left_out: &[&str]| E::McpApps {
+        moment,
+        only: Some(id.into()),
+        added: added.iter().map(|(k, v)| ((*k).into(), json!(v))).collect(),
+        left_out: left_out.iter().map(|k| (*k).into()).collect(),
+    };
+    let mut s = State::default();
+    // not hosting: Add only lifts the opt-out, nothing is written
+    reduce(&mut s, A::AgentAppRemove { id: "zed".into() });
+    assert!(s.saved.mcp_apps.left_out.contains("zed"));
+    assert_eq!(
+        reduce(&mut s, A::AgentAppAdd { id: "zed".into() }),
+        [E::Persist]
+    );
+    reduce(
+        &mut s,
+        A::SetAgents {
+            agents: Agents { host: true },
+        },
+    );
+    // the host answers with what wubble owns
+    assert_eq!(
+        reduce(
+            &mut s,
+            A::AgentAppRecorded {
+                id: "zed".into(),
+                entry: Some(json!(1))
+            }
+        ),
+        [E::Persist]
+    );
+    assert_eq!(
+        reduce(&mut s, A::AgentAppRemove { id: "zed".into() }),
+        [only(Moment::TurnOff, "zed", &[("zed", 1)], &["zed"]), E::Persist]
+    );
+    reduce(
+        &mut s,
+        A::AgentAppRecorded {
+            id: "zed".into(),
+            entry: None,
+        },
+    );
+    assert!(s.saved.mcp_apps.added.is_empty());
+    // hosting: Add writes it again
+    assert_eq!(
+        reduce(&mut s, A::AgentAppAdd { id: "zed".into() }),
+        [only(Moment::TurnOn, "zed", &[], &[]), E::Persist]
     );
 }
 
@@ -1172,7 +1242,7 @@ fn agent_apps_wait_for_the_user() {
         },
     );
     assert_eq!(
-        fx[..2],
+        fx[1..3],
         [answered(6, false), overlay(Surface::AgentSheet, Step::Hide)]
     );
     assert!(s.session.asks.is_empty());

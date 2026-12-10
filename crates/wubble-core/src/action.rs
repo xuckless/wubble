@@ -685,6 +685,22 @@ pub enum Action {
     SetAgents {
         agents: Agents,
     },
+    /// Settings, Agents (MCP): "Add" on an app wubble was taken out of: in again, and into its
+    /// file now while hosting (`Effect::McpApps`).
+    AgentAppAdd {
+        id: String,
+    },
+    /// Settings, Agents (MCP): "Remove" on an app: wubble's own entry out of its file now, and
+    /// the app left out from now on.
+    AgentAppRemove {
+        id: String,
+    },
+    /// The host wrote (or removed) an app's file: `entry` is what wubble owns there now, `None`
+    /// when it owns nothing.
+    AgentAppRecorded {
+        id: String,
+        entry: Option<serde_json::Value>,
+    },
     /// An agent app asks (`ask`, the host's id for it; `client`, the name it gave) for what
     /// `asking` says: the user allows or denies it in `window`'s `Surface::AgentSheet`. Denied at
     /// once while not hosting.
@@ -813,6 +829,16 @@ pub enum Effect {
     /// changes, and with the first action after the store loads.
     Hosting {
         on: bool,
+    },
+    /// Bring wubble's entry in the agent apps' MCP files to `moment` (`harness::step` for each,
+    /// the host reading and writing the files): `only` that app, else every app found here that
+    /// wubble writes and is not left out (`TurnOff`: those it owns). `added` and `left_out` are
+    /// the store's records at this moment. The host answers with `AgentAppRecorded` per app.
+    McpApps {
+        moment: crate::harness::Moment,
+        only: Option<String>,
+        added: BTreeMap<String, serde_json::Value>,
+        left_out: std::collections::BTreeSet<String>,
     },
     /// Let an agent app have what it asked for (`allow`) or refuse it (`Action::AgentAsked`);
     /// `login`, the saved login a fill may use (allowed fills only).
