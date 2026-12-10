@@ -38,7 +38,7 @@
 .wb-toast .wb-in { min-width: 0; overflow-wrap: anywhere; } /* a copied address has no spaces to break at */
 .wb-toast-act { padding-right: var(--wb-s-4); }
 .wb-toast.shown.wb-toast-act { pointer-events: auto; }
-.wb-toast-btn { height: var(--wb-control); padding: 0 var(--wb-s-4); border: 0; border-radius: var(--wb-r-md); background: transparent; color: var(--wb-ink); font: inherit; font-size: var(--wb-t-body); cursor: pointer; }
+.wb-toast-btn { flex: none; white-space: nowrap; height: var(--wb-control); padding: 0 var(--wb-s-4); border: 0; border-radius: var(--wb-r-md); background: transparent; color: var(--wb-ink); font: inherit; font-size: var(--wb-t-body); cursor: pointer; }
 .wb-toast-btn:hover:not(:disabled) { background: rgb(255 255 255 / .1); }
 
 /* status bubble: in its page's box; 21 high, 8 side padding, 5 from the page's edges, a third of the page wide at most */
