@@ -3909,7 +3909,7 @@ fn the_strip_s_frame_is_a_screenshot_of_the_video_s_box() {
     assert!(fx.contains(&E::Capture {
         window: W,
         tab: ta,
-        capture: Capture::Region(box_)
+        capture: Capture::Frame(box_)
     }));
 }
 

@@ -48,6 +48,8 @@ pub enum Capture {
     FullPage,
     /// A part of the view.
     Region(RectF),
+    /// A part of the page in CSS px (a video's box): the host scales it by the page's zoom into the view's DIPs.
+    Frame(RectF),
 }
 
 /// Where a screenshot goes (the screenshot-output setting).
@@ -117,7 +119,7 @@ pub enum ShotRequest {
     FullPage,
     /// Drag a region on the overlay.
     Region,
-    /// This region of the view at once (a video's frame: the video's box).
+    /// This part of the page, CSS px, at once (a video's frame: the video's box).
     Rect(RectF),
 }
 
@@ -179,7 +181,7 @@ pub fn transition(state: Shot, event: ShotEvent) -> (Shot, Vec<ShotEffect>) {
         }
         (Shot::Idle, Request(ShotRequest::Region)) => (Shot::Picking, vec![E::ShowOverlay]),
         (Shot::Idle, Request(ShotRequest::Rect(rect))) => {
-            (Shot::Idle, vec![E::Capture(Capture::Region(rect))])
+            (Shot::Idle, vec![E::Capture(Capture::Frame(rect))])
         }
         // The overlay's own buttons.
         (Shot::Picking, Request(ShotRequest::Visible)) => (
@@ -318,7 +320,7 @@ mod tests {
             (ShotRequest::FullPage, Capture::FullPage),
             (
                 ShotRequest::Rect(r(1.0, 2.0, 30.0, 20.0)),
-                Capture::Region(r(1.0, 2.0, 30.0, 20.0)),
+                Capture::Frame(r(1.0, 2.0, 30.0, 20.0)),
             ),
         ] {
             let (s, e) = transition(Shot::Idle, Request(request));
