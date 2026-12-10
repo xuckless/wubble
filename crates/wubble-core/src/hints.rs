@@ -1,6 +1,6 @@
 //! Keyboard link hints: short labels on the page's clickable elements; typing one clicks it.
 //!
-//! All hint logic is here; the page script (`assets/hints.js`) only measures the
+//! All hint logic is here; the page script (`engine/src/wubble/scripts/hints.js`) only measures the
 //! targets and draws the labels it is given. [`Hints`] is the one state, [`transition`] its pure
 //! machine, and its effects are what the host does to the page.
 //!
@@ -8,6 +8,7 @@
 //! `AlphabetHints.hintStrings`, MIT, Phil Crosby and Ilya Sukhar): breadth-first strings, sorted,
 //! reversed, so no label is a prefix of another and a full label is always a unique match.
 
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 /// The home row (the default) and Vimium's own `linkHintCharacters`.
@@ -44,7 +45,7 @@ pub fn labels(count: usize, alphabet: &str) -> Vec<String> {
 }
 
 /// One clickable element, as the page script measured it: its box in viewport CSS pixels.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Target {
     pub x: f64,
     pub y: f64,
@@ -108,7 +109,7 @@ pub fn key_event(key: HintKey, ctrl_alt_or_super: bool, shift: bool) -> Option<H
 }
 
 /// The keys [`key_event`] knows.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum HintKey {
     Escape,
     Backspace,
@@ -116,7 +117,7 @@ pub enum HintKey {
 }
 
 /// Hint mode of the visible page.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub enum Hints {
     #[default]
     Off,
@@ -131,7 +132,7 @@ pub enum Hints {
     },
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum HintEvent {
     /// The action: start, or stop if already on.
     Toggle,

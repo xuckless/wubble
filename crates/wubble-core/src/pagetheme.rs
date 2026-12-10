@@ -1,13 +1,15 @@
 //! Dark mode for pages: Chromium's own forced dark (Blink's auto dark mode)
-//! and the `prefers-color-scheme` the page sees, per site, switched over the
-//! DevTools protocol per tab so it applies live. The same media call carries the
-//! accessibility preferences pages see ([`MediaPrefs`]: `prefers-reduced-motion`,
-//! `prefers-contrast`, `forced-colors`), since `Emulation.setEmulatedMedia` replaces the whole
-//! feature list each time.
+//! and the `prefers-color-scheme` the page sees, per site.
+//!
+//! In the Chromium host both are the page's web preferences (`WebPreferences`
+//! `preferred_color_scheme` and `force_dark_mode_enabled`): Chrome asks the store for a page's
+//! theme ([`crate::pagetools::theme_of`]) as it computes them, after every navigation, and
+//! `Effect::PageTheme` has it compute them again for the pages a change touches. [`calls`] and
+//! [`sync`] are 0.6.6's DevTools path (CEF had no other), kept for the accessibility media
+//! features ([`MediaPrefs`]), which no Chromium preference carries per page.
 //!
 //! The per-site table: host (as [`crate::url::host_of`] keys it) to a theme, hosts at the
-//! default absent; the default is a setting. [`calls`] is the one place that decides what each
-//! theme asks of Chromium; [`sync`] is the one explicit state: what the view was last told.
+//! default absent; the default is a setting.
 //!
 //! Called, not copied: `Emulation.setAutoDarkModeOverride` flips Blink's `ForceDarkModeEnabled`
 //! setting (Chromium `third_party/blink/renderer/core/inspector/dev_tools_emulator.cc`,
@@ -17,14 +19,17 @@
 
 use std::collections::BTreeMap;
 
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::url::host_of;
 
-/// What a page is shown as.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+/// What a page is shown as; saved as its word ([`THEME_WORDS`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum PageTheme {
     /// The page as it is: no override.
+    #[default]
     Auto,
     /// Chromium's forced dark, and `prefers-color-scheme: dark`.
     Dark,

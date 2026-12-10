@@ -48,6 +48,7 @@ pub fn reduce(state: &mut State, action: Action) -> Vec<Effect> {
     let mut fx = Vec::new();
     apply(state, action, &mut fx);
     boosting::follow(state, &saved, &mut fx);
+    crate::pagetools::settle(state, &mut fx);
     // A tab's new title alone is not worth a write (a page may tick it every second): the next
     // write takes it, and the host writes once more as the profile goes.
     if updated {
@@ -929,6 +930,55 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
             step(state, window, Surface::Menu, SurfaceEvent::Close, fx);
             tabs::run_menu(state, window, run, fx)?;
         }
+        // ----- page tools: their machines are pagetools.rs'
+        Action::PageTool { window, tool, now } => {
+            crate::pagetools::use_tool(state, window, tool, now, fx)?
+        }
+        Action::PageStarted { tab } => crate::pagetools::page_started(state, tab, fx),
+        Action::PageLoaded { tab } => crate::pagetools::page_loaded(state, tab, fx),
+        Action::Reader { tab, event, now } => {
+            crate::pagetools::reader_event(state, tab, event, now, fx)?
+        }
+        Action::Hints { tab, event, now } => {
+            let window = crate::pagetools::hint_window(state, tab)?;
+            crate::pagetools::hint_event(state, window, event, now, fx)?
+        }
+        Action::HintTargets {
+            tab,
+            id,
+            targets,
+            now,
+        } => crate::pagetools::hint_targets(state, tab, id, &targets, now, fx)?,
+        Action::HintKey {
+            window,
+            key,
+            shift,
+            now,
+        } => crate::pagetools::hint_key(state, window, key, shift, now, fx)?,
+        Action::ShotPicked {
+            window,
+            a,
+            b,
+            size,
+            now,
+        } => crate::pagetools::shot_picked(state, window, (a, b, size), now, fx)?,
+        Action::Shot {
+            window,
+            tab,
+            event,
+            now,
+        } => {
+            // the window's shot of that page answers, or a capture went out from idle
+            state.session.tabs.get(&tab)?;
+            let shooting = state.session.pagetools.shots.get(&window);
+            (shooting.is_none_or(|s| s.tab == tab)).then_some(())?;
+            crate::pagetools::shot_event(state, window, tab, event, now, fx)
+        }
+        Action::PageNotice { tab, notice, now } => {
+            let window = crate::pagetools::window_of(state, tab)?;
+            notices::toast(state, window, notice.text(), None, false, now, fx);
+        }
+        Action::SetPageTools { pagetools } => crate::pagetools::set_prefs(state, pagetools, fx)?,
 
         Action::Surface {
             window,

@@ -1,6 +1,6 @@
 //! Reader mode: the page's article, extracted by Mozilla's Readability in the page and shown in
 //! the tab as a clean document styled with wubble's tokens. The extraction and the document are
-//! the page script's (`assets/reader.js`, Readability beside it); this is the lifecycle ([`Reader`],
+//! the page script's (`reader.js`, Readability beside it); this is the lifecycle ([`Reader`],
 //! [`transition`]) and the typography ([`ReaderPrefs`], [`css_vars`]).
 //!
 //! Why a document in the tab and not a native view: the article has headings, images, block
@@ -11,18 +11,21 @@
 //! opens; leaving, a script turns off Chromium's own restore for the reload (it would take the
 //! reader's offset, the two sharing one history entry), its answer starts the reload, and once
 //! the page has loaded it is scrolled back there.
+//!
+//! The typography is saved with the store ([`ReaderPrefs`], serde): its words are the variants'
+//! names, lowercase. The page script is `engine/src/wubble/scripts/reader.js`.
 
-use std::collections::HashMap;
+use serde::{Deserialize, Serialize};
 
 /// Where a page was scrolled, CSS px.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ScrollAt {
     pub x: i32,
     pub y: i32,
 }
 
 /// Reader mode of one tab.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Reader {
     /// The page as it is; `readerable` when the probe found an article (the pill's glyph).
     Off { readerable: bool },
@@ -56,7 +59,7 @@ impl Reader {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ReaderEvent {
     /// A new page started loading in the tab (a link out of the reader included).
     PageStarted,
@@ -145,31 +148,13 @@ pub fn transition(state: Reader, event: ReaderEvent) -> (Reader, Vec<ReaderEffec
     }
 }
 
-/// A setting with a fixed set of words: its stored id is the word at its index in [`ALL`](Self::ALL).
-pub trait Choice: Copy + PartialEq + 'static {
-    const ALL: &'static [Self];
-    const WORDS: &'static [&'static str];
-
-    fn id(self) -> &'static str {
-        Self::WORDS[Self::ALL.iter().position(|c| *c == self).expect("in ALL")]
-    }
-
-    fn from_id(id: &str) -> Option<Self> {
-        Self::ALL.iter().copied().find(|c| c.id() == id)
-    }
-}
-
 /// The reader's column width.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum ReaderWidth {
     Narrow,
     Medium,
     Wide,
-}
-
-impl Choice for ReaderWidth {
-    const ALL: &'static [Self] = &[Self::Narrow, Self::Medium, Self::Wide];
-    const WORDS: &'static [&'static str] = &["narrow", "medium", "wide"];
 }
 
 impl ReaderWidth {
@@ -183,15 +168,11 @@ impl ReaderWidth {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum ReaderFont {
     Serif,
     Sans,
-}
-
-impl Choice for ReaderFont {
-    const ALL: &'static [Self] = &[Self::Serif, Self::Sans];
-    const WORDS: &'static [&'static str] = &["serif", "sans"];
 }
 
 impl ReaderFont {
@@ -205,17 +186,13 @@ impl ReaderFont {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum ReaderTheme {
-    /// wubble's own dark tokens, read from the shell at run time.
+    /// wubble's own dark tokens (`pagetools::DARK`).
     Dark,
     Light,
     Sepia,
-}
-
-impl Choice for ReaderTheme {
-    const ALL: &'static [Self] = &[Self::Dark, Self::Light, Self::Sepia];
-    const WORDS: &'static [&'static str] = &["dark", "light", "sepia"];
 }
 
 /// The reader's colours, `#rrggbb`.
@@ -229,7 +206,8 @@ pub struct ReaderColors {
 }
 
 impl ReaderColors {
-    fn of(c: [&str; 5]) -> Self {
+    /// Background, ink, muted, rule, link.
+    pub fn of(c: [&str; 5]) -> Self {
         let [background, ink, muted, rule, link] = c.map(str::to_owned);
         Self {
             background,
@@ -251,11 +229,12 @@ impl ReaderColors {
     }
 }
 
-/// The range of the reader's text size, CSS px; a stored size outside it is not one.
+/// The range of the reader's text size, CSS px: the store refuses a size outside it.
 pub const SIZE_RANGE: std::ops::RangeInclusive<u32> = 14..=28;
 
-/// Typography of the reader, stored under the `reader.*` keys.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// Typography of the reader (saved; missing fields are the defaults).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct ReaderPrefs {
     /// Body text, CSS px, within [`SIZE_RANGE`].
     pub size: u32,
@@ -278,35 +257,13 @@ impl Default for ReaderPrefs {
     }
 }
 
-impl ReaderPrefs {
-    /// The stored `reader.*` values; each one that is missing or does not parse is the default.
-    pub fn from_stored(stored: &HashMap<String, String>) -> Self {
-        let d = Self::default();
-        let get = |k: &str| stored.get(k).map(String::as_str);
-        Self {
-            size: get("reader.size")
-                .and_then(|s| s.parse().ok())
-                .filter(|s| SIZE_RANGE.contains(s))
-                .unwrap_or(d.size),
-            width: get("reader.width")
-                .and_then(ReaderWidth::from_id)
-                .unwrap_or(d.width),
-            font: get("reader.font")
-                .and_then(ReaderFont::from_id)
-                .unwrap_or(d.font),
-            theme: get("reader.theme")
-                .and_then(ReaderTheme::from_id)
-                .unwrap_or(d.theme),
-            detect: get("reader.detect").map_or(d.detect, |v| v == "1"),
-        }
-    }
-}
-
 /// The CSS custom properties the reader's stylesheet reads, set on the document element.
+/// A size outside [`SIZE_RANGE`] (a hand-edited file) is drawn at its nearest bound.
 pub fn css_vars(prefs: &ReaderPrefs, dark: &ReaderColors) -> Vec<(&'static str, String)> {
     let c = ReaderColors::of_theme(prefs.theme, dark);
+    let size = prefs.size.clamp(*SIZE_RANGE.start(), *SIZE_RANGE.end());
     vec![
-        ("--wb-size", format!("{}px", prefs.size)),
+        ("--wb-size", format!("{size}px")),
         ("--wb-width", format!("{}px", prefs.width.px())),
         ("--wb-font", prefs.font.stack().to_owned()),
         ("--wb-bg", c.background),
@@ -433,22 +390,7 @@ mod tests {
     }
 
     #[test]
-    fn words_round_trip() {
-        for w in ReaderWidth::ALL {
-            assert_eq!(ReaderWidth::from_id(w.id()), Some(*w));
-        }
-        for f in ReaderFont::ALL {
-            assert_eq!(ReaderFont::from_id(f.id()), Some(*f));
-        }
-        for t in ReaderTheme::ALL {
-            assert_eq!(ReaderTheme::from_id(t.id()), Some(*t));
-        }
-        assert_eq!(ReaderTheme::Sepia.id(), "sepia");
-        assert_eq!(ReaderTheme::from_id("blue"), None);
-    }
-
-    #[test]
-    fn prefs_come_from_the_stored_values() {
+    fn prefs_are_saved_as_words() {
         let p = ReaderPrefs::default();
         assert_eq!(
             p,
@@ -460,33 +402,28 @@ mod tests {
                 detect: true,
             }
         );
-        let stored: HashMap<String, String> = [
-            ("reader.size", "22"),
-            ("reader.width", "wide"),
-            ("reader.font", "sans"),
-            ("reader.theme", "sepia"),
-            ("reader.detect", "0"),
-        ]
-        .into_iter()
-        .map(|(k, v)| (k.to_owned(), v.to_owned()))
-        .collect();
-        let p = ReaderPrefs::from_stored(&stored);
-        assert_eq!(p.size, 22);
-        assert_eq!(p.width, ReaderWidth::Wide);
-        assert_eq!(p.font, ReaderFont::Sans);
-        assert_eq!(p.theme, ReaderTheme::Sepia);
-        assert!(!p.detect);
-        // A corrupt stored value falls back to the declared default.
-        let bad: HashMap<String, String> = [("reader.size", "big"), ("reader.font", "comic")]
-            .into_iter()
-            .map(|(k, v)| (k.to_owned(), v.to_owned()))
-            .collect();
-        let p = ReaderPrefs::from_stored(&bad);
-        assert_eq!((p.size, p.font), (18, ReaderFont::Serif));
-        // A size outside the range is not one.
-        for size in ["13", "29", "-1"] {
-            let out: HashMap<String, String> = [("reader.size".to_owned(), size.to_owned())].into();
-            assert_eq!(ReaderPrefs::from_stored(&out).size, 18, "{size}");
+        let json = r#"{"size":22,"width":"wide","font":"sans","theme":"sepia","detect":false}"#;
+        let read: ReaderPrefs = serde_json::from_str(json).unwrap();
+        let want = ReaderPrefs {
+            size: 22,
+            width: ReaderWidth::Wide,
+            font: ReaderFont::Sans,
+            theme: ReaderTheme::Sepia,
+            detect: false,
+        };
+        assert_eq!(read, want);
+        assert_eq!(serde_json::to_string(&want).unwrap(), json);
+        // missing fields are the defaults
+        let partial: ReaderPrefs = serde_json::from_str(r#"{"font":"sans"}"#).unwrap();
+        assert_eq!(
+            partial,
+            ReaderPrefs {
+                font: ReaderFont::Sans,
+                ..p
+            }
+        );
+        for bad in [r#"{"theme":"blue"}"#, r#"{"size":"big"}"#] {
+            assert!(serde_json::from_str::<ReaderPrefs>(bad).is_err(), "{bad}");
         }
     }
 
@@ -508,5 +445,10 @@ mod tests {
         );
         assert!(sepia.contains(&("--wb-bg", "#f4ecd8".into())));
         assert_eq!(vars.len(), 8);
+        // a size outside the range is drawn at its nearest bound
+        for (size, px) in [(13, "14px"), (29, "28px"), (0, "14px")] {
+            let vars = css_vars(&ReaderPrefs { size, ..p }, &dark());
+            assert!(vars.contains(&("--wb-size", px.into())), "{size}");
+        }
     }
 }

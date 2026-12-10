@@ -10,8 +10,12 @@ use std::collections::BTreeMap;
 use crate::arc::Imported;
 use crate::archive::ArchiveAfter;
 use crate::boosting::{Edit, JumpRow};
+use crate::hints::{HintEvent, HintKey};
 use crate::notices::{Hovered, ToastButton};
+use crate::pagetools::{HintCall, Notice, PageToolPrefs, ReaderCall, Tool};
+use crate::reader::ReaderEvent;
 use crate::routing::Route;
+use crate::shot::{Capture, ShotEvent, ShotOutput};
 use crate::sleep::{Busy, SleepPolicy};
 use crate::state::{
     Agents, Appearance, Asking, ContainerId, ItemId, Node, Page, Place, RequestId, SidebarMode,
@@ -514,6 +518,76 @@ pub enum Action {
         now: u64,
     },
 
+    // ----- page tools (pagetools.rs)
+    /// A page tool on `window`'s selected page: a key, the command bar, the address bar, the
+    /// screenshot picker's buttons.
+    PageTool {
+        window: WindowId,
+        tool: Tool,
+        now: u64,
+    },
+    /// A new document started loading in `tab`'s main frame.
+    PageStarted {
+        tab: TabId,
+    },
+    /// `tab`'s main frame finished loading.
+    PageLoaded {
+        tab: TabId,
+    },
+    /// A reader script went out in `tab` (`ProbeSent`, `ExtractSent`, `LeaveSent`), or its
+    /// answer (`Probed`, `Extracted`, `Left`).
+    Reader {
+        tab: TabId,
+        event: ReaderEvent,
+        now: u64,
+    },
+    /// The link hints' measuring script went out in `tab` (`Sent`).
+    Hints {
+        tab: TabId,
+        event: HintEvent,
+        now: u64,
+    },
+    /// Its answer: the page's targets, as the page wrote them (checked here).
+    HintTargets {
+        tab: TabId,
+        id: u64,
+        targets: serde_json::Value,
+        now: u64,
+    },
+    /// A key while `window`'s link hints show: the host takes it from the page.
+    HintKey {
+        window: WindowId,
+        key: HintKey,
+        shift: bool,
+        now: u64,
+    },
+    /// The screenshot picker's drag in `window`: its corners and the page view's size, the
+    /// view's logical px.
+    ShotPicked {
+        window: WindowId,
+        a: (f64, f64),
+        b: (f64, f64),
+        size: (f64, f64),
+        now: u64,
+    },
+    /// `window`'s screenshot of `tab`: a capture went out or answered, the image was saved.
+    Shot {
+        window: WindowId,
+        tab: TabId,
+        event: ShotEvent,
+        now: u64,
+    },
+    /// The click guard held a pop-up or refused a download in `tab`'s page: a toast says so.
+    PageNotice {
+        tab: TabId,
+        notice: Notice,
+        now: u64,
+    },
+    /// Settings (and the reader's dock): the page tools' settings.
+    SetPageTools {
+        pagetools: PageToolPrefs,
+    },
+
     // ----- shell surfaces, sidebar, routing, import
     Surface {
         window: WindowId,
@@ -723,6 +797,44 @@ pub enum Effect {
     Jumps {
         tab: TabId,
         jumps: Vec<JumpRow>,
+    },
+    /// Run a reader script in `tab`'s page, and report it (`Action::Reader`).
+    ReaderScript {
+        tab: TabId,
+        call: ReaderCall,
+    },
+    /// Run a link hints script in `tab`'s page, and report it (`Action::Hints`, `HintTargets`).
+    HintScript {
+        tab: TabId,
+        call: HintCall,
+    },
+    /// A real click at this point of `tab`'s page, viewport CSS px.
+    HintClick {
+        tab: TabId,
+        x: f64,
+        y: f64,
+    },
+    /// `url`, a link of `tab`'s page, in a new tab, as the page's own link would open it.
+    OpenLink {
+        tab: TabId,
+        url: String,
+    },
+    /// Take `window`'s screenshot of `tab`, and report it (`Action::Shot`).
+    Capture {
+        window: WindowId,
+        tab: TabId,
+        capture: Capture,
+    },
+    /// Write and copy the screenshot the host holds for `window`, as `output` says.
+    SaveShot {
+        window: WindowId,
+        tab: TabId,
+        output: ShotOutput,
+    },
+    /// These tabs' pages are shown in their themes again (`pagetools::theme_of`): Chromium
+    /// computes their web preferences anew.
+    PageTheme {
+        tabs: Vec<TabId>,
     },
     /// The saved document changed: write `State::save` (atomically, debounced: the host's call).
     Persist,

@@ -18,15 +18,17 @@
 //! on <site>?" (a per-site choice, asked on a site's first download), Chromium's automatic
 //! downloads setting (`DownloadRequestLimiter`: a download without a gesture asks).
 
+use serde::{Deserialize, Serialize};
+
 /// A site's remembered download choice (Chromium's automatic-downloads content setting).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Decision {
     Allow,
     Block,
 }
 
 /// The element a click went down on, as the page drew it.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Click {
     /// Its own opacity times its ancestors' (0 to 1).
     pub opacity: f32,
@@ -61,7 +63,7 @@ impl Click {
 }
 
 /// Why a window a click opened is held.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Held {
     /// The click landed on something not visibly drawn: an invisible overlay.
     Unseen,
@@ -122,7 +124,7 @@ pub fn aimed(click: Option<&Click>, age_ms: u64) -> bool {
 }
 
 /// What a download gets.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Start {
     /// It starts.
     Go,

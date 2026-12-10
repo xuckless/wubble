@@ -22,6 +22,8 @@ use crate::archive::{Archive, Archived};
 use crate::boost::Boost;
 use crate::boosting::{Editor, SiteRows, SponsorTab};
 use crate::notices::Notices;
+use crate::pagetheme::ThemeTable;
+use crate::pagetools::{PageToolPrefs, Tools};
 use crate::routing::Route;
 use crate::sitesound::Mute;
 use crate::sleep::{Busy, Liveness, SleepPolicy};
@@ -231,6 +233,10 @@ pub struct Saved {
     pub boosting: bool,
     /// Settings: SponsorBlock, off until the user turns it on (`sponsor.rs`).
     pub sponsor: sponsor::Config,
+    /// Reader, link hints, screenshots and the pages' default theme (`pagetools.rs`).
+    pub pagetools: PageToolPrefs,
+    /// Each site's page theme where it is not the default (`pagetheme.rs`).
+    pub page_themes: ThemeTable,
 }
 
 /// The design's spaces (`tokens.ts` `spaces`): name, icon id, accent, dyes.
@@ -291,6 +297,8 @@ impl Default for Saved {
             boosts: Vec::new(),
             boosting: true,
             sponsor: sponsor::Config::default(),
+            pagetools: PageToolPrefs::default(),
+            page_themes: ThemeTable::new(),
         }
     }
 }
@@ -402,6 +410,8 @@ pub struct Session {
     pub sponsor: BTreeMap<TabId, SponsorTab>,
     /// The host has the page scripts (`Effect::PageScripts`) since the store loaded.
     pub scripted: bool,
+    /// Reader mode, link hints, screenshots and toasts (`pagetools.rs`).
+    pub pagetools: Tools,
 }
 
 /// A tab's video controls, and the site its page is on (for the site's speed and hiding).

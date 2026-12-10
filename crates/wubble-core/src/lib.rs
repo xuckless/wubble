@@ -1,6 +1,6 @@
 //! wubble's store: the state wubble adds on top of Chromium's (spaces and their containers, the
 //! sidebar tree, split view, peek and little windows, shell surfaces, tab sleep, URL routing, Arc
-//! import, video controls).
+//! import, video controls, page tools).
 //! Chrome owns tabs, navigation, history, downloads, passwords and storage; this crate
 //! refers to its tabs by [`state::TabId`] and asks for changes as [`Effect`]s.
 //!
@@ -20,6 +20,7 @@ pub mod hovercard;
 pub mod media;
 pub mod notices;
 pub mod pagetheme;
+pub mod pagetools;
 pub mod reader;
 mod reduce;
 pub mod routing;

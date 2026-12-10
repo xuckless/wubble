@@ -40,6 +40,10 @@ pub enum Surface {
     Boost,
     /// The site menu over the address: the page's Boosts (`Session::site`).
     SiteMenu,
+    /// The reader's typography controls, while the selected page's reader is on.
+    ReaderDock,
+    /// The screenshot's region picker over the page (`shot::Shot::Picking`).
+    ShotPicker,
 }
 
 /// Surfaces of one layer show one at a time.
@@ -62,6 +66,10 @@ pub enum Layer {
     Edge,
     /// A panel beside the page that stays while the page is used (the Boost editor).
     Panel,
+    /// The reader's controls: as the video controls, beside them.
+    Dock,
+    /// The whole page's pointer and the keys, until the user picks or cancels.
+    Picker,
 }
 
 impl Layer {
@@ -72,7 +80,7 @@ impl Layer {
 }
 
 /// Each surface's layer. Add a surface as a row; a new layer is a new [`Layer`].
-pub const LAYERS: [(Surface, Layer); 15] = [
+pub const LAYERS: [(Surface, Layer); 17] = [
     (Surface::CommandBar, Layer::Transient),
     (Surface::Menu, Layer::Transient),
     (Surface::Spaces, Layer::Transient),
@@ -88,6 +96,8 @@ pub const LAYERS: [(Surface, Layer); 15] = [
     (Surface::SidebarPeek, Layer::Edge),
     (Surface::SiteMenu, Layer::Transient),
     (Surface::Boost, Layer::Panel),
+    (Surface::ReaderDock, Layer::Dock),
+    (Surface::ShotPicker, Layer::Picker),
 ];
 
 impl Surface {

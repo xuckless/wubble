@@ -2903,16 +2903,14 @@ fn surfaces_of_a_layer_show_one_at_a_time() {
     };
     open(&mut s, Surface::Peek);
     open(&mut s, Surface::CommandBar);
-    // LAYERS' order: CommandBar, Menu, Spaces, Extensions, Peek, AgentSheet, VideoStrip, the
-    // notices (TabCard, Tooltip, StatusBubble, Toast), SidebarButton, SidebarPeek, SiteMenu, Boost
-    let n = [Closed; 8];
+    // LAYERS' order: CommandBar, Menu, Spaces, Extensions, Peek, AgentSheet, VideoStrip, then
+    // TabCard, Tooltip, StatusBubble, Toast, SidebarButton, SidebarPeek, SiteMenu, Boost,
+    // ReaderDock, ShotPicker
+    let rest = [Closed; 10];
+    let with = |first: [Phase; 7]| [first.as_slice(), &rest].concat();
     assert_eq!(
-        phases(&s, W).as_slice(),
-        [
-            [Open, Closed, Closed, Closed, Open, Closed, Closed].as_slice(),
-            &n
-        ]
-        .concat(),
+        phases(&s, W).to_vec(),
+        with([Open, Closed, Closed, Closed, Open, Closed, Closed]),
         "the command bar opens over a peek"
     );
     let fx = reduce(&mut s, surface(Surface::Menu, SurfaceEvent::Open));
@@ -2922,12 +2920,8 @@ fn surfaces_of_a_layer_show_one_at_a_time() {
     ];
     assert_eq!(fx, want, "a menu closes the command bar, not the peek");
     assert_eq!(
-        phases(&s, W).as_slice(),
-        [
-            [Closing, Opening, Closed, Closed, Open, Closed, Closed].as_slice(),
-            &n
-        ]
-        .concat()
+        phases(&s, W).to_vec(),
+        with([Closing, Opening, Closed, Closed, Open, Closed, Closed])
     );
     let fx = reduce(&mut s, surface(Surface::Spaces, SurfaceEvent::Open));
     let want = [
@@ -2936,12 +2930,8 @@ fn surfaces_of_a_layer_show_one_at_a_time() {
     ];
     assert_eq!(fx, want, "the Spaces popup closes a menu, not the peek");
     assert_eq!(
-        phases(&s, W).as_slice(),
-        [
-            [Closing, Closed, Opening, Closed, Open, Closed, Closed].as_slice(),
-            &n
-        ]
-        .concat()
+        phases(&s, W).to_vec(),
+        with([Closing, Closed, Opening, Closed, Open, Closed, Closed])
     );
     reduce(&mut s, surface(Surface::CommandBar, SurfaceEvent::Closed));
     reduce(&mut s, surface(Surface::Spaces, SurfaceEvent::Close));
