@@ -39,6 +39,8 @@
 // (overlay.close {done: true}); only the store closes them.
 // The autoscroll's pointer (Autoscroll; browser/autoscroll.tsx) is drawn where the page's middle-click autoscroll runs, in
 // place of the system pointer the host hides: it takes no pointer at all, reports no panels, and says it is in and out.
+// A row dragged out of BOTTOM's tab list (TabDrag; browser/tab-drag.tsx) draws its ghost and the split's drop zone the
+// same way.
 // Every state comes from the host (an `overlay` event, or a reply), with what opened the bar, the page's rect (the bar
 // lies over the page, as the design's lies in its web view) and whether GPU glass is there; the bar is translucent
 // only while the host blurs under it.
@@ -67,6 +69,7 @@ import { ReaderControls } from './browser/reader-controls';
 import { ShotOverlay } from './browser/shot-overlay';
 import { AutoscrollCursor } from './browser/autoscroll';
 import { FindBar } from './browser/find-bar';
+import { TabDragGhost } from './browser/tab-drag';
 import { useEntered } from './browser/notices';
 import type { PageToolPrefs } from './browser/model';
 
@@ -234,6 +237,7 @@ function Overlay() {
     <Tooltip s={s} phase={s.surfaces.Tooltip} />
     <Toast s={s} phase={s.surfaces.Toast} />
     <AutoscrollCursor s={s} />
+    <TabDragGhost s={s} content={o.content} />
   </>;
 }
 

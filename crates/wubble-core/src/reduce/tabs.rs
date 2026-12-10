@@ -400,6 +400,14 @@ pub(super) fn open_menu(
                     .filter(|s| !essential && s.id != home.id)
                     .map(|s| (s.id, s.name.clone()))
                     .collect(),
+                // a row of a Space (an essential is the container's), to the other windows' Spaces
+                movable: space.is_some(),
+                windows: session
+                    .windows
+                    .iter()
+                    .filter(|(_, s)| **s != home.id)
+                    .filter_map(|(w, s)| Some((*w, saved.space(*s)?.name.clone())))
+                    .collect(),
                 below: at.map_or_else(Vec::new, |i| loose[i + 1..].to_vec()),
                 has_others: !essential && loose.iter().any(|r| *r != row),
                 split: (in_split || beside).then_some(in_split),
@@ -648,6 +656,7 @@ pub(super) fn run_menu(
             };
             apply(state, mv(Node::Row(tab), to.0, to.1), fx)?;
         }
+        Run::MoveToWindow { tab, to } => super::drag::to_window(state, tab, to, fx)?,
         Run::ToggleMute(row) => apply(state, Action::ToggleMute { row }, fx)?,
         Run::ToggleMuteSite(row) => toggle_site(state, row, fx)?,
         Run::SplitWith(row) => apply(state, Action::SplitWith { window, row }, fx)?,

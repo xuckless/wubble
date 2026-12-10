@@ -48,6 +48,9 @@ pub enum Surface {
     Autoscroll,
     /// The find bar at the selected page's top right corner (`find.rs`, `Tools::finds`).
     Find,
+    /// A sidebar row dragged out of the tab list: its ghost at the pointer and the split drop zone
+    /// (`tabdrag.rs`, `Session::drags`): drawn only.
+    TabDrag,
 }
 
 /// Surfaces of one layer show one at a time.
@@ -78,7 +81,8 @@ pub enum Layer {
     Dock,
     /// The whole page's pointer and the keys, until the user picks or cancels.
     Picker,
-    /// The pointer the shell draws in place of the system's: takes no input at all.
+    /// What the shell draws at the pointer (in place of the system's, or a dragged row's ghost):
+    /// takes no input at all.
     Pointer,
     /// The find bar: takes the pointer only over itself and the keys while its field has the focus.
     Find,
@@ -101,7 +105,7 @@ impl Layer {
 }
 
 /// Each surface's layer. Add a surface as a row; a new layer is a new [`Layer`].
-pub const LAYERS: [(Surface, Layer); 19] = [
+pub const LAYERS: [(Surface, Layer); 20] = [
     (Surface::CommandBar, Layer::Transient),
     (Surface::Menu, Layer::Context),
     (Surface::Spaces, Layer::Transient),
@@ -121,6 +125,7 @@ pub const LAYERS: [(Surface, Layer); 19] = [
     (Surface::ShotPicker, Layer::Picker),
     (Surface::Autoscroll, Layer::Pointer),
     (Surface::Find, Layer::Find),
+    (Surface::TabDrag, Layer::Pointer),
 ];
 
 impl Surface {

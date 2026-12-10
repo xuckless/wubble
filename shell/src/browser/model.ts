@@ -22,6 +22,7 @@ import { spaces as SPACES } from '../core/tokens';
 import type { Pointer } from './autoscroll';
 import type { Finding } from './find-bar';
 import type { BoostDraft } from './boost-panel';
+import type { Drag } from './tab-drag';
 
 /* wubble-core's state as serde writes it (crates/wubble-core/src/state.rs), the parts the shell reads. */
 export type Node = { Row: number } | { Folder: number };
@@ -56,6 +57,8 @@ interface CoreState {
     site: Record<string, { boosts: number[]; boostable: boolean }>;
     /** each tab's reader mode (reader.rs Reader, as serde writes it: {Off: {readerable}}, {On: {back}}, ...) */
     pagetools?: { readers: Record<string, Record<string, unknown>>; finds?: Record<string, Finding> };
+    /** each window's drag of a row out of its tab list (tabdrag.rs Drag) */
+    drags?: Record<string, Drag>;
   };
   /** each row's marks (//wubble/bridge.rs state_json, tabmarks.rs): an agent drives it; its sound badge and what a
    *  press on it does */
@@ -182,13 +185,15 @@ export interface State {
   closed: { row: number; page: Page }[];
   /** this window's find bar while the store has it (Surface::Find), else null */
   find: Finding | null;
+  /** this window's drag of a row out of its tab list (tab-drag.tsx), else null */
+  drag: Drag | null;
 }
 
 /** Before the store's first state: the design's first Space, empty. */
 const EMPTY: Space = { id: 0, name: SPACES[0].name, icon: SPACES[0].id, accent: SPACES[0].accent, dye: SPACES[0].dye, container: '', agent: false, items: [], essentials: [], active: null, selected: null, split: null };
 
 function view(window: number, core: CoreState | null, chrome: ChromeTab[]): State {
-  if (!core) return { window, little: null, spaces: [EMPTY], space: 0, sidebar: 'extended', width: 252, appearance: { ...appearance, touch: 'Auto' }, fullUrls: false, surfaces: {}, autoscroll: null, pip: null, menu: null, renaming: null, notices: null, touch: false, editor: null, site: null, reader: 'none', closed: [], find: null };
+  if (!core) return { window, little: null, spaces: [EMPTY], space: 0, sidebar: 'extended', width: 252, appearance: { ...appearance, touch: 'Auto' }, fullUrls: false, surfaces: {}, autoscroll: null, pip: null, menu: null, renaming: null, notices: null, touch: false, editor: null, site: null, reader: 'none', closed: [], find: null, drag: null };
   const { saved, session } = core;
   const tabOf = new Map<number, string>();
   for (const [id, t] of Object.entries(session.tabs)) if (typeof t.holder === 'object') tabOf.set(t.holder.Row, id);
@@ -237,6 +242,7 @@ function view(window: number, core: CoreState | null, chrome: ChromeTab[]): Stat
     notices: session.notices?.[window] ?? null, touch: !!session.touch, ...boosts(window, core), reader,
     closed: (saved.closed ?? []).flatMap(c => c.row === null ? [] : [{ row: c.row, page: c.page }]).reverse(),
     find: session.pagetools?.finds?.[window] ?? null,
+    drag: session.drags?.[window] ?? null,
   };
 }
 
@@ -357,8 +363,10 @@ export const act = {
    *  in a folder (DropOnto). */
   dropOnto: (s: State, item: Item, target: Item) => dispatch({ type: 'DropOnto', window: s.window, node: nodeOf(item), onto: nodeOf(target) }),
   space: (s: State, i: number) => dispatch({ type: 'ActivateSpace', window: s.window, space: s.spaces[i].id }),
-  /** A new Space, tinted as the design's Spaces in turn (the store's, as the sidebar's menu makes one). */
-  newSpace: (s: State) => dispatch({ type: 'Shortcut', window: s.window, shortcut: 'NewSpace' }),
+  /** A new Space, entered; the store names and dresses it. */
+  newSpace(s: State) {
+    return dispatch({ type: 'CreateSpace', window: s.window });
+  },
   /** A Space's menu: rename, icon, colour (the store derives the dyes), delete with its tabs (the store keeps the last). */
   spaceOps: (id: number) => ({
     rename: (name: string) => dispatch({ type: 'RenameSpace', space: id, name }),

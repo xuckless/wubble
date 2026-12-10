@@ -14,6 +14,8 @@
 // folders (wubble, owner 2026-12-09): an open folder's lines sit in a tinted rounded strip; on the rail a closed folder
 // is a tile of its first four favicons, an open one its glyph; on the extended sidebar a closed folder's row lists its
 // tabs' favicons, as many as fit, then +N.
+// A row dragged out of the list (`out`, BOTTOM's: tab-drag.tsx) goes on to the store, which decides what its release
+// means (a Space, a split, a new window); a release it takes leaves the list as it was.
 /**
  * The tab list. Every row sits on its own spring at slot·pitch, so closing, opening and reordering
  * all settle the same way. The active indicator follows on the follow spring and stretches along
@@ -24,6 +26,7 @@ import { K, LIST_CALM, Loop, Stretch, clamp, spring, squashOf, step, type Spring
 import { chrome, size, space } from '../core/tokens';
 import { Favicon, Icon, SPACE_ICONS } from './icons';
 import { PAGE_TITLES, pageOf, type Item, type Space, type Tab } from './model';
+import type { DragOut } from './tab-drag';
 import '../pages/touch.css';
 import './tab-marks.css';
 import './folders.css';
@@ -83,7 +86,7 @@ function FolderFaces({ tabs }: { tabs: Tab[] }) {
   </span>;
 }
 
-export function TabList({ items, active, rail, touch, onPick, onClose, onDrop, onDropOnto, onToggle, onMenu, onMute, onStopAgents, onRename, onHover, renaming, accent, split }: {
+export function TabList({ items, active, rail, touch, onPick, onClose, onDrop, onDropOnto, onToggle, onMenu, onMute, onStopAgents, onRename, onHover, renaming, accent, split, out }: {
   /** the rows of the Space's split, marked */
   split?: number[]; items: Item[]; active: number | null; rail: boolean; touch: boolean; accent: string;
   /** the folder whose name is being edited */
@@ -93,6 +96,8 @@ export function TabList({ items, active, rail, touch, onPick, onClose, onDrop, o
   onMenu(target: { Row: number } | { Folder: number }, at: { x: number; y: number }): void; onMute(tab: Tab): void; onStopAgents(): void; onRename(folder: number, name: string): void;
   /** the pointer is on row `id` (`el`), on none, or pressed (`'press'`: a drag, a pick, a menu take the peek away) */
   onHover?(t: { id: number; el: Element } | null | 'press'): void;
+  /** where a row dragged out of the list goes on (BOTTOM's sidebar only) */
+  out?: DragOut;
 }) {
   // the loop is created once: it reads the pitch through the ref
   const pitchRef = useRef<number>(TABS.pitch);
@@ -192,6 +197,8 @@ export function TabList({ items, active, rail, touch, onPick, onClose, onDrop, o
     const dy = e.clientY - d.start;
     if (!d.moved && Math.abs(dy) > TABS.dragStart) { d.moved = true; (e.currentTarget as HTMLElement).setPointerCapture(d.pointer); setDragKey(d.key); }
     if (!d.moved) return;
+    const dragged = visible[d.from];
+    if (dragged.kind === 'row') out?.move(dragged.tab.id, e.clientX, e.clientY);
     // 1:1 inside the list, rubber-banded past its ends
     const raw = d.from * pitchRef.current + dy, max = (visible.length - 1) * pitchRef.current;
     d.y0 = raw < 0 ? -18 * (1 - 1 / (-raw / 18 + 1)) : raw > max ? max + 18 * (1 - 1 / ((raw - max) / 18 + 1)) : raw;
@@ -214,9 +221,11 @@ export function TabList({ items, active, rail, touch, onPick, onClose, onDrop, o
     setDragKey(null); setOntoKey(null);
     if (!d) return;
     const target = d.onto && visible.find(t => keyOf(t) === d.onto);
+    // a release the store takes (off the list: tab-drag.tsx) leaves the list as it was
+    const mine = d.moved && !out?.drop();
     if (!d.moved) press(item);
-    else if (target) onDropOnto(visible[d.from], target);
-    else if (d.to !== d.from) onDrop(visible[d.from], visible[d.to], d.to > d.from);
+    else if (mine && target) onDropOnto(visible[d.from], target);
+    else if (mine && d.to !== d.from) onDrop(visible[d.from], visible[d.to], d.to > d.from);
     loop.current!.kick();
   };
 
@@ -238,7 +247,7 @@ export function TabList({ items, active, rail, touch, onPick, onClose, onDrop, o
         class={`wb-tab${on ? ' wb-tab-on' : ''}${isClosing(item) ? ' wb-tab-closing' : ''}${dragKey === key ? ' wb-tab-drag' : ''}${item.pinned ? ' wb-tab-pinned' : ''}${item.kind === 'folder' ? ' wb-tab-folder' : ''}${ontoKey === key ? ' wb-tab-onto' : ''}`}
         style={indent} role="tab" aria-selected={on} aria-expanded={item.kind === 'folder' ? !item.collapsed : undefined} aria-label={rail ? title : undefined} tabIndex={on ? 0 : -1} data-squeeze=""
         onContextMenu={e => { e.preventDefault(); onHover?.('press'); onMenu(item.kind === 'row' ? { Row: item.tab.id } : { Folder: item.id }, { x: e.clientX, y: e.clientY }); }}
-        onPointerDown={e => down(e, visible.indexOf(item), item)} onPointerMove={move} onPointerUp={() => up(item)} onPointerCancel={() => { drag.current = null; setDragKey(null); setOntoKey(null); }}
+        onPointerDown={e => down(e, visible.indexOf(item), item)} onPointerMove={move} onPointerUp={() => up(item)} onPointerCancel={() => { drag.current = null; setDragKey(null); setOntoKey(null); out?.cancel(); }}
         onPointerEnter={e => { if (e.pointerType !== 'touch' && !drag.current) onHover?.(item.kind === 'row' ? { id: item.tab.id, el: e.currentTarget } : null); }}
         onKeyDown={e => {
           if ((e.target as HTMLElement).closest('.wb-tab-rename')) return;

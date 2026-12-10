@@ -43,7 +43,9 @@ pub enum OpenMode {
 
 /// How Chrome's history counts a page the store opens (`ui::PageTransition`): an address typed
 /// or picked in the command bar (`Typed`), a search made there (`Generated`), or a page Chrome
-/// opens by itself, such as a row's own page when it opens lazily (`Auto`). Chrome's omnibox
+/// opens by itself, such as a row's own page when it opens lazily (`Auto`), or a link or a file
+/// dropped on the window's shell (`Dropped`: a link to Chrome's history, as its tab strip opens
+/// drops; the host lets drops open fewer schemes, kOpenable in store.cc). Chrome's omnibox
 /// learns from the first two (typed counts, shortcuts).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum Transition {
@@ -51,6 +53,7 @@ pub enum Transition {
     Typed,
     Generated,
     Auto,
+    Dropped,
 }
 
 /// A keyboard shortcut of Chrome's on the window's rows: the host takes Chrome's tab commands
@@ -222,11 +225,10 @@ pub enum Action {
         window: WindowId,
         space: SpaceId,
     },
+    /// A new Space, entered: "Space n" in the default looks in turn (the store names it).
     CreateSpace {
         window: WindowId,
-        name: String,
-        icon: String,
-        theme: Theme,
+        #[serde(default)]
         container: ContainerId,
     },
     /// Closes its tabs, forgets its rows and the routes to it. The last space stays.
@@ -895,6 +897,14 @@ pub enum Action {
     SetWarnQuit {
         on: bool,
     },
+    /// A sidebar row dragged out of `window`'s tab list (BOTTOM), or the open Spaces popup's part
+    /// under it (TOP), at `now` (ms): `tabdrag::transition`.
+    TabDrag {
+        window: WindowId,
+        input: crate::tabdrag::Input,
+        #[serde(default)]
+        now: u64,
+    },
 }
 
 /// What an `Action::Import` added from Arc's sidebar, for the import's report.
@@ -1150,4 +1160,10 @@ pub enum Effect {
     Relaunch,
     /// Quit the browser as Chrome's Exit does (`quit.rs`).
     Quit,
+    /// A new window, for a row the store put in the Space the next window shows (`WindowOpened`):
+    /// Chrome moves `tab` into it (`TabMoved`), or, for a row without one, opens it with its start
+    /// page, which gives way to the row (`StartPage`).
+    NewWindow {
+        tab: Option<TabId>,
+    },
 }

@@ -494,6 +494,9 @@ pub struct Session {
     /// What the last tidy changed, to undo it (`tidy.rs`): not published.
     #[serde(skip)]
     pub tidied: Option<Tidied>,
+    /// Each window's drag of a sidebar row out of its tab list (`tabdrag.rs`, `Surface::TabDrag`).
+    #[serde(default)]
+    pub drags: BTreeMap<WindowId, crate::tabdrag::Drag>,
 }
 
 /// A tab's video controls, and the site its page is on (for the site's speed and hiding).
@@ -607,9 +610,11 @@ impl State {
         });
         let strips = self.session.strips.values().filter_map(|s| s.until);
         let notices = self.session.notices.values().flat_map(Notices::deadlines);
+        let drags = self.session.drags.values().filter_map(|d| d.deadline());
         sleep
             .chain(strips)
             .chain(notices)
+            .chain(drags)
             .chain(self.archive_deadline())
             .min()
     }

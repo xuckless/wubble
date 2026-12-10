@@ -1,0 +1,11 @@
+/* A row dragged out of the tab list (wubble 0.6.6 kit/chrome/drag-ghost.slint and drop-mark.slint; the design has none).
+   Drawn only: it takes no pointer. */
+.wb-drag-ghost, .wb-drop-zone { position: fixed; pointer-events: none; }
+/* the row's title on the shell's fill beside the pointer: a row high, radius sm, at most 280 wide (0.6.6's
+   Shell.drag-ghost-max), the dragged row's shadow (.wb-tab-drag) */
+.wb-drag-ghost { max-width: 280px; height: var(--wb-row); display: flex; align-items: center; padding: 0 var(--wb-s-3); border-radius: var(--wb-r-sm);
+  background: var(--wb-shell); box-shadow: var(--wb-shadow-2); color: var(--wb-ink); font-size: var(--wb-t-body); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* the page's edge a split would put the row at: ink at .12 inside a 2 px rim of ink at .35, radius md (0.6.6's
+   Shell.drop-fill, drop-rim, drag-zone-border) */
+.wb-drop-zone { box-sizing: border-box; border: 2px solid color-mix(in srgb, var(--wb-ink) 35%, transparent); border-radius: var(--wb-r-md);
+  background: color-mix(in srgb, var(--wb-ink) 12%, transparent); }

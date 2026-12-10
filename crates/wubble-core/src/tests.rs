@@ -377,9 +377,6 @@ fn create_space_enters_it() {
     let (mut s, _) = world();
     let action = A::CreateSpace {
         window: W,
-        name: "Side".into(),
-        icon: "🧪".into(),
-        theme: Theme::default(),
         container: work(),
     };
     let fx = reduce(&mut s, action);
@@ -393,10 +390,13 @@ fn create_space_enters_it() {
         ]
     );
     assert_eq!(shown(&s).0, id);
+    let made = &s.saved.spaces[3];
     assert_eq!(
-        (s.saved.spaces.len(), s.saved.spaces[3].name.as_str()),
-        (4, "Side")
+        (s.saved.spaces.len(), made.name.as_str(), made.icon.as_str()),
+        (4, "Space 4", "personal"),
+        "named and dressed by the store, the default looks in turn"
     );
+    assert_eq!(made.container, work());
 }
 
 #[test]
@@ -4433,6 +4433,7 @@ fn video_controls_follow_the_pointer_through_the_window_s_slot() {
     assert!(s.session.videos.is_empty() && s.session.strips.is_empty());
 }
 
+mod drag;
 mod tabs;
 // ----- notices (notices.rs)
 

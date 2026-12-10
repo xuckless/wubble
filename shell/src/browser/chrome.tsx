@@ -38,6 +38,7 @@ import { act, addressOf, current, dispatch, splitShown, type Command, type State
 import { hoverOn, tipOf } from './notices';
 import { Favicon, Icon } from './icons';
 import { SpaceSwitcher, TabList } from './tabs';
+import { dragOut, type DragOut } from './tab-drag';
 import { Seam, SEAM } from './seam';
 import { SPLIT, Split, paneEdges, stringLine, stringRect, type Bow, type PaneRect } from './split';
 import { edgeAt } from './bow';
@@ -167,8 +168,8 @@ export const sideMenu = (e: MouseEvent) => {
 };
 
 /** The sidebar's sections, each riding the bowed string ([data-ride]): in BOTTOM's sidebar, and in TOP's peek of a
- *  hidden one (sidebar-float.tsx). */
-export function SideBody({ store, compact }: { store: Store; compact: boolean }) {
+ *  hidden one (sidebar-float.tsx). A row dragged out of BOTTOM's list goes on to the store (`out`). */
+export function SideBody({ store, compact, out }: { store: Store; compact: boolean; out?: DragOut }) {
   const s = store.state.value;
   const sp = s.spaces[s.space];
   const hidden = s.sidebar === 'hidden';
@@ -210,7 +211,7 @@ export function SideBody({ store, compact }: { store: Store; compact: boolean })
       <TabList key={sp.id} items={sp.items} active={sp.active} rail={compact} touch={s.touch} accent={sp.accent} split={sp.split?.ids}
         onPick={row => act.pick(store.get(), row)} onClose={act.close} onDrop={act.drop} onDropOnto={(item, target) => act.dropOnto(store.get(), item, target)} onToggle={act.toggle}
         onMenu={(target, at) => act.menu(store.get(), target, at)} onMute={act.mute} onStopAgents={act.stopAgents} onRename={act.rename} renaming={s.renaming}
-        onHover={t => t === 'press' ? hoverOn.dismiss() : t ? hoverOn.row(t.id, t.el) : hoverOn.none()} />
+        onHover={t => t === 'press' ? hoverOn.dismiss() : t ? hoverOn.row(t.id, t.el) : hoverOn.none()} out={out} />
       <button class={`wb-newtab wb-press${compact ? ' wb-newtab-rail' : ''}`} onClick={e => { const r = e.currentTarget.getBoundingClientRect(); openCommand('new')({ x: r.left + 20, y: r.top + r.height / 2 }); }}>
         <span class="wb-tab-icon"><Icon name="plus" /></span>{!compact && <span>New tab</span>}
       </button>
@@ -367,6 +368,7 @@ export function Chrome({ store }: { store: Store }) {
   }, []);
 
   const drag = useWindowDrag();
+  const out = useMemo(() => dragOut(store), []);
   // @source seam-grab
   // the seam: grab anywhere along it; the release settles the store's mode and width (the springs are this gesture's)
   const local = (e: PointerEvent) => { const q = root.current!.getBoundingClientRect(); return { x: e.clientX - q.left, y: e.clientY - q.top }; };
@@ -410,7 +412,7 @@ export function Chrome({ store }: { store: Store }) {
     <aside ref={side} class={`wb-side ${compact ? 'wb-side-rail' : ''}`} aria-label="Sidebar" inert={hidden}
       // a sideways two-finger scroll switches the Space (the store's touch::SpaceSwipe)
       onWheel={e => { if (e.deltaX) swipe.add(e.deltaX, e.deltaY); }} onContextMenu={sideMenu}>
-      <SideBody store={store} compact={compact} />
+      <SideBody store={store} compact={compact} out={out} />
     </aside>
 
     <div class="wb-main" ref={main}>
