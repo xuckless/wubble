@@ -28,6 +28,7 @@
 #include "chrome/browser/ui/passwords/bubble_controllers/save_update_bubble_controller.h"
 #include "chrome/browser/ui/passwords/passwords_model_delegate.h"
 #include "components/autofill/content/browser/content_autofill_driver.h"
+#include "components/autofill/core/browser/filling/filling_product.h"
 #include "components/autofill/core/browser/metrics/autofill_metrics.h"
 #include "components/autofill/core/browser/suggestions/suggestion.h"
 #include "components/autofill/core/browser/suggestions/suggestion_hiding_reason.h"
@@ -84,10 +85,8 @@ struct IconGlyph {
   std::string_view glyph;
 };
 constexpr IconGlyph kIconGlyphs[] = {
-    {Icon::kKey, "key"},       {Icon::kGlobe, "globe"},       {Icon::kSettings, "settings"}, {Icon::kAccount, "user"},
-    {Icon::kEmail, "mail"},    {Icon::kLocation, "place"},    {Icon::kHome, "home"},         {Icon::kWork, "briefcase"},
-    {Icon::kMagic, "wand"},    {Icon::kUndo, "undo"},         {Icon::kClose, "close"},       {Icon::kDelete, "trash"},
-    {Icon::kEdit, "edit"},     {Icon::kOpenInNew, "open"},    {Icon::kCardGeneric, "card"},  {Icon::kCardGenericVector, "card"},
+    {Icon::kKey, "key"},     {Icon::kGlobe, "globe"},  {Icon::kSettings, "settings"},
+    {Icon::kAccount, "user"}, {Icon::kMagic, "wand"},   {Icon::kOpenInNew, "open"},
 };
 
 std::string_view GlyphOf(const Suggestion& suggestion) {
@@ -374,7 +373,11 @@ void Follow(base::WeakPtr<content::WebContents> contents) {
 void StartAutofill() {
   g_wubble_autofill_popup =
       [](base::WeakPtr<AutofillPopupController> controller) -> base::WeakPtr<autofill::AutofillPopupView> {
-    WubbleHostView* host = controller ? DrawnHost(controller->GetWebContents()) : nullptr;
+    // passwords only: Chrome's addresses, cards and the rest keep its own popup (their sub-popups, their own rules)
+    WubbleHostView* host =
+        controller && controller->GetMainFillingProduct() == autofill::FillingProduct::kPassword
+            ? DrawnHost(controller->GetWebContents())
+            : nullptr;
     if (!host || !host->browser()) {
       return nullptr;
     }

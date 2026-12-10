@@ -170,7 +170,8 @@ extern void (*g_wubble_media_factory)(content::BrowserContext* browser_context,
 extern bool (*g_wubble_cursor)(content::WebContents* contents, const ui::Cursor& cursor);
 
 // Password autofill (engine/patches/autofill-popup.patch). Chrome is about to make the view of `controller`'s popup, a
-// plain one (no search bar, no tabs): //wubble's, which draws its suggestions in TOP, or null for Chrome's own. Defined
+// plain one (no search bar, no tabs): //wubble's, which draws its suggestions in TOP (a password popup in a window it
+// draws), or null for Chrome's own. Defined
 // in chrome/browser/ui/views/autofill/popup/popup_view_views.cc.
 extern base::WeakPtr<autofill::AutofillPopupView> (*g_wubble_autofill_popup)(
     base::WeakPtr<autofill::AutofillPopupController> controller);
