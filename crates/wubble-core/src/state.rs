@@ -123,12 +123,53 @@ impl Page {
     }
 }
 
-/// A space's tint: its accent and the three dyes of its backdrop, `#rrggbb`.
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+/// A space's tint: its accent and the three dyes of its backdrop on wubble's dark shell (`#rrggbb`), the same for the
+/// light appearance, how strongly the tint shows and its grain, and the colour editor's record once the Space has
+/// colours of its own (`palette`, else its accent is a Space colour's or Arc's). The store derives `dye` (from the
+/// accent or the palette), `light` and `handles` (theme.rs `Theme::edited`, `Theme::shaded`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Theme {
     pub accent: String,
     pub dye: [String; 3],
+    pub light: Shade,
+    /// How strongly the tint shows, 0..1 (`palette::alpha`): 0.5 is the design's.
+    pub intensity: f64,
+    /// The grain over the tint, 0..1: none by default.
+    pub grain: f64,
+    pub palette: Option<crate::palette::Palette>,
+    /// Where the editor's field shows the colours (its handles, the palette's or the accent's), dark.
+    pub handles: Vec<Handle>,
+}
+
+impl Default for Theme {
+    fn default() -> Self {
+        Theme {
+            accent: String::new(),
+            dye: Default::default(),
+            light: Shade::default(),
+            intensity: 0.5,
+            grain: 0.0,
+            palette: None,
+            handles: Vec::new(),
+        }
+    }
+}
+
+/// An appearance's accent and dyes, `#rrggbb`.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Shade {
+    pub accent: String,
+    pub dye: [String; 3],
+}
+
+/// A handle of the colour editor's field: where it sits (0..1, y down) and its colour.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct Handle {
+    pub x: f64,
+    pub y: f64,
+    pub colour: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
@@ -239,7 +280,7 @@ pub struct McpApps {
 }
 
 /// A closed tab, for undo: the row it was, where it was and what it showed.
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Closed {
     /// `None` in a document saved before rows came back as themselves.
@@ -253,7 +294,7 @@ pub struct Closed {
 
 /// What a closed folder or Space keeps of itself, to come back as a whole (Chromium's
 /// `TabRestoreService` group entries; 0.6.6's `closed::Entry::Folder` and `Space`).
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Group {
     pub kind: GroupKind,
@@ -352,7 +393,9 @@ pub fn default_space(n: usize, id: SpaceId) -> Space {
         theme: Theme {
             accent: colour.accent.clone(),
             dye: colour.dye.clone().unwrap_or_default(),
-        },
+            ..Theme::default()
+        }
+        .shaded(),
         ..Space::default()
     }
 }
@@ -672,6 +715,10 @@ impl State {
         let mut saved: Saved = serde_json::from_slice(json)?;
         if saved.spaces.is_empty() {
             saved.spaces = Saved::default().spaces;
+        }
+        // what the store derives of a theme, as this version derives it
+        for space in &mut saved.spaces {
+            space.theme = std::mem::take(&mut space.theme).shaded();
         }
         if saved.space(saved.last_space).is_none() {
             saved.last_space = saved.spaces[0].id;

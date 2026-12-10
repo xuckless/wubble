@@ -256,6 +256,12 @@ pub enum Action {
         space: SpaceId,
         theme: Theme,
     },
+    /// A change of the space's colours from its editor (theme.rs `Edit`): a Space colour, the field's handles, the
+    /// harmony, the intensity or the grain.
+    EditSpaceTheme {
+        space: SpaceId,
+        edit: crate::theme::Edit,
+    },
     /// Moves the space's live tabs into the partition.
     SetSpaceContainer {
         space: SpaceId,

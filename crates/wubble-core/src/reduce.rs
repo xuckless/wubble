@@ -620,7 +620,11 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
             if let Some(dye) = crate::dye::dye(&theme.accent) {
                 theme.dye = dye;
             }
-            state.saved.space_mut(space)?.theme = theme;
+            state.saved.space_mut(space)?.theme = theme.shaded();
+        }
+        Action::EditSpaceTheme { space, edit } => {
+            let theme = &mut state.saved.space_mut(space)?.theme;
+            *theme = theme.clone().edited(edit)?;
         }
         Action::SetSpaceContainer { space, container } => {
             let s = state.saved.space_mut(space)?;
@@ -1636,6 +1640,7 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
                                 dye.clone_from(c);
                             }
                         }
+                        s.theme = s.theme.shaded();
                         s.pinned = saved.plant(space.pinned);
                         s.tabs = space
                             .open

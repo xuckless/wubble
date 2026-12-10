@@ -460,7 +460,7 @@ fn setters_change_one_field_and_persist() {
     let never = Some(SleepPolicy::NEVER);
     let theme = Theme {
         accent: "#fff".into(),
-        dye: Default::default(),
+        ..Theme::default()
     };
     let routes = vec![Route {
         pattern: "a".into(),
@@ -494,10 +494,18 @@ fn setters_change_one_field_and_persist() {
                 space: S1,
                 theme: Theme {
                     accent: "#B8A6FF".into(),
-                    dye: Default::default(),
+                    ..Theme::default()
                 },
             },
             |s| s.spaces[0].theme.dye[0] == "#6A4FD0",
+        ),
+        (
+            "theme edit",
+            A::EditSpaceTheme {
+                space: S1,
+                edit: crate::theme::Edit::Intensity(0.25),
+            },
+            |s| s.spaces[0].theme.intensity == 0.25,
         ),
         (
             "space sleep",
@@ -576,6 +584,17 @@ fn setters_change_one_field_and_persist() {
         name: "N".into(),
     };
     assert_eq!(reduce(&mut s, rename), [], "a missing space");
+    for (space, accent) in [(SpaceId(9), "#7CC8FF"), (S1, "sky")] {
+        let edit = A::EditSpaceTheme {
+            space,
+            edit: crate::theme::Edit::Colour(accent.into()),
+        };
+        assert_eq!(
+            reduce(&mut s, edit),
+            [],
+            "{accent}: a missing space or no colour"
+        );
+    }
     for name in ["", "  "] {
         let blank = A::RenameSpace {
             space: S1,
@@ -4284,7 +4303,8 @@ fn import_takes_a_spaces_colours_where_arc_kept_them() {
             Theme {
                 accent: "#112233".into(),
                 ..fallback.clone()
-            },
+            }
+            .shaded(),
         ),
         (
             "one dye fills all three",
@@ -4292,7 +4312,8 @@ fn import_takes_a_spaces_colours_where_arc_kept_them() {
             Theme {
                 dye: ["#AAAAAA", "#AAAAAA", "#AAAAAA"].map(String::from),
                 ..fallback.clone()
-            },
+            }
+            .shaded(),
         ),
         (
             "two dyes take turns",
@@ -4300,7 +4321,9 @@ fn import_takes_a_spaces_colours_where_arc_kept_them() {
             Theme {
                 accent: "#010203".into(),
                 dye: ["#AAAAAA", "#BBBBBB", "#AAAAAA"].map(String::from),
-            },
+                ..Theme::default()
+            }
+            .shaded(),
         ),
     ];
     for (name, imported, want) in cases {

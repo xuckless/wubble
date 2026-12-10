@@ -301,6 +301,10 @@ base::Value SettingsState(PageHandler& page) {
     if (const std::string* accent = dict->FindStringByDottedPath("theme.accent")) {
       row.Set("accent", *accent);
     }
+    // the colour editor's (theme.rs): intensity, grain, the palette's harmony and the field's handles
+    if (const base::DictValue* theme = dict->FindDict("theme")) {
+      row.Set("theme", theme->Clone());
+    }
     spaces.Append(std::move(row));
   }
   out.Set("spaces", std::move(spaces));
@@ -345,6 +349,8 @@ constexpr Op kSettingsOps[] = {
                                                                 "SetMedia",    "DeleteSpace",   "RenameSpace",  "SetSpaceIcon",
                                                                 "SetSpaceTheme", "SetBrowse",   "ShowVideoSite", "SetRoutes",
                                                                 "SetSpaceContainer",
+                                                                // the Space colour editor (theme.rs Edit)
+                                                                "EditSpaceTheme",
                                                                 // Settings > Updates (update.rs)
                                                                 "SetUpdates",  "CheckUpdates",  "GetUpdate",    "RestartToUpdate",
                                                                 "SetWarnQuit",

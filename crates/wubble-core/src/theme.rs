@@ -12,7 +12,11 @@
 
 use std::sync::LazyLock;
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
+
+use crate::dye::{dye, hex, rgb};
+use crate::palette::{Harmony, Palette};
+use crate::state::{Handle, Shade, Theme};
 
 /// A Space colour: a swatch of the editor.
 #[derive(Debug, Deserialize)]
@@ -65,6 +69,93 @@ impl Table {
     }
 }
 
+/// A change of a Space's colours (the editor's intents, `Action::EditSpaceTheme`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub enum Edit {
+    /// A Space colour's accent, or any `#rrggbb`: the Space's own colours go.
+    Colour(String),
+    /// Handle `index` of the field dragged to `x`, `y` (0..1, y down); `snap` (a pointer) centres it near the middle.
+    Handle {
+        index: usize,
+        x: f64,
+        y: f64,
+        #[serde(default)]
+        snap: bool,
+    },
+    Harmony(Harmony),
+    Intensity(f64),
+    Grain(f64),
+}
+
+impl Theme {
+    /// The theme after `edit`, with what the store derives made again; `None` for a colour that is no `#rrggbb`.
+    pub fn edited(mut self, edit: Edit) -> Option<Theme> {
+        match edit {
+            Edit::Colour(accent) => {
+                self.dye = dye(&accent)?;
+                self.accent = accent;
+                self.palette = None;
+            }
+            Edit::Handle { index, x, y, snap } => {
+                self.palette = Some(self.editing().moving(index, [x, y], snap))
+            }
+            Edit::Harmony(harmony) => {
+                self.palette = Some(Palette {
+                    harmony,
+                    ..self.editing()
+                })
+            }
+            // JSON has no NaN: a number clamps
+            Edit::Intensity(v) => self.intensity = v.clamp(0.0, 1.0),
+            Edit::Grain(v) => self.grain = v.clamp(0.0, 1.0),
+        }
+        // a palette's dark colours are its accent and dyes (a harmony of fewer than three fills them in turn)
+        if let Some(p) = self.palette {
+            self.accent = hex(p.accent(true));
+            self.dye = [0, 1, 2].map(|i| hex(p.colour(i % p.count(), true)));
+        }
+        Some(self.shaded())
+    }
+
+    /// The theme with its light shade and the editor's handles derived from what it has: its palette, else its accent
+    /// (the table's light accent, or the palette maths') and its dyes (each placed in the dark range and shown in the
+    /// light one, Phi's one record for both appearances).
+    pub fn shaded(mut self) -> Theme {
+        let p = self.editing();
+        self.handles = (0..p.count())
+            .map(|i| {
+                let [x, y] = p.handle(i);
+                Handle {
+                    x,
+                    y,
+                    colour: hex(p.colour(i, true)),
+                }
+            })
+            .collect();
+        let placed = |c: &str| Palette::from_colour(rgb(c).unwrap_or_default(), true);
+        self.light = match self.palette {
+            Some(p) => Shade {
+                accent: hex(p.accent(false)),
+                dye: [0, 1, 2].map(|i| hex(p.colour(i % p.count(), false))),
+            },
+            None => Shade {
+                accent: TABLE
+                    .of_accent(&self.accent)
+                    .and_then(|c| c.light.clone())
+                    .unwrap_or_else(|| hex(placed(&self.accent).accent(false))),
+                dye: self.dye.each_ref().map(|d| hex(placed(d).colour(0, false))),
+            },
+        };
+        self
+    }
+
+    /// The palette the editor starts from: the Space's own, else its first dye placed in the dark range.
+    fn editing(&self) -> Palette {
+        self.palette
+            .unwrap_or_else(|| Palette::from_colour(rgb(&self.dye[0]).unwrap_or_default(), true))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -101,5 +192,154 @@ mod tests {
         assert_eq!(t.colour("nope").id, "sky", "an unknown id: the first");
         assert_eq!(t.of_accent("#b8a6ff").map(|c| c.id.as_str()), Some("lilac"));
         assert!(t.of_accent("#123456").is_none());
+    }
+
+    fn lightness(c: &str) -> f64 {
+        crate::palette::hsl_of(rgb(c).unwrap()).2
+    }
+
+    fn sky() -> Theme {
+        crate::state::default_space(0, crate::state::SpaceId(1)).theme
+    }
+
+    #[test]
+    fn edits_change_the_colours_and_keep_the_rest() {
+        type Check = fn(&Theme) -> bool;
+        let drag = |x, y| Edit::Handle {
+            index: 0,
+            x,
+            y,
+            snap: true,
+        };
+        let cases: [(&str, Theme, Edit, Check); 9] = [
+            (
+                "a swatch: the table's dyes",
+                sky(),
+                Edit::Colour("#B8A6FF".into()),
+                |t| {
+                    t.accent == "#B8A6FF"
+                        && t.dye[0] == "#6A4FD0"
+                        && t.palette.is_none()
+                        && t.light.accent != t.accent
+                },
+            ),
+            (
+                "a swatch with a light accent",
+                sky(),
+                Edit::Colour("#FFD98A".into()),
+                |t| t.light.accent == "#D9B857",
+            ),
+            (
+                "any colour: derived dyes",
+                sky(),
+                Edit::Colour("#123456".into()),
+                |t| t.dye.iter().all(|d| (0.37..0.46).contains(&lightness(d))),
+            ),
+            (
+                "a drag: the Space's own colours",
+                sky(),
+                drag(0.9, 0.5),
+                |t| {
+                    let p = t.palette.unwrap();
+                    p.hue == 0.0
+                        && t.dye[0] == t.dye[1]
+                        && t.dye[1] == t.dye[2]
+                        && t.handles.len() == 1
+                        && t.accent == hex(p.accent(true))
+                },
+            ),
+            (
+                "a drag to the middle: grey, the default accent",
+                sky(),
+                drag(0.5, 0.51),
+                |t| {
+                    t.palette.unwrap().radius == 0.0
+                        && t.accent == "#1E7099"
+                        && t.light.accent == "#3AA4D5"
+                },
+            ),
+            (
+                "three colours: three dyes, three handles",
+                sky(),
+                Edit::Harmony(Harmony::Three),
+                |t| {
+                    t.dye[0] != t.dye[1]
+                        && t.dye[1] != t.dye[2]
+                        && t.handles.len() == 3
+                        && t.light.dye[0] != t.dye[0]
+                },
+            ),
+            (
+                "intensity, clamped; the colours stay",
+                sky(),
+                Edit::Intensity(1.5),
+                |t| t.intensity == 1.0 && t.dye == sky().dye && t.palette.is_none(),
+            ),
+            ("grain, clamped", sky(), Edit::Grain(-1.0), |t| {
+                t.grain == 0.0
+            }),
+            (
+                "a swatch after a drag: the palette goes, intensity stays",
+                Theme {
+                    intensity: 0.2,
+                    ..sky()
+                }
+                .edited(drag(0.1, 0.1))
+                .unwrap(),
+                Edit::Colour("#7CC8FF".into()),
+                |t| t.palette.is_none() && t.intensity == 0.2 && t.dye == sky().dye,
+            ),
+        ];
+        for (name, theme, edit, check) in cases {
+            let edited = theme.edited(edit).unwrap();
+            assert!(check(&edited), "{name}: {edited:?}");
+        }
+        assert_eq!(
+            sky().edited(Edit::Colour("blue".into())),
+            None,
+            "no #rrggbb"
+        );
+    }
+
+    #[test]
+    fn a_theme_s_light_shade_is_light_and_follows_its_dark_one() {
+        for c in &TABLE.colours {
+            let t = sky().edited(Edit::Colour(c.accent.clone())).unwrap();
+            assert!(
+                t.light.dye.iter().all(|d| lightness(d) >= 0.574),
+                "{}: {:?}",
+                c.id,
+                t.light.dye
+            );
+            assert_eq!(
+                t.light.accent,
+                c.light.clone().unwrap_or_else(|| t.light.accent.clone()),
+                "{}",
+                c.id
+            );
+            assert_eq!(t.handles.len(), 1, "{}", c.id);
+        }
+        // an imported theme keeps its dyes; only what derives from them is made
+        let arc = Theme {
+            accent: "#010203".into(),
+            dye: ["#AAAAAA", "#BBBBBB", "#AAAAAA"].map(String::from),
+            ..Theme::default()
+        };
+        let shaded = arc.clone().shaded();
+        assert_eq!(
+            (shaded.accent.as_str(), &shaded.dye),
+            (arc.accent.as_str(), &arc.dye)
+        );
+        assert_eq!(shaded.clone().shaded(), shaded, "the same twice");
+    }
+
+    #[test]
+    fn a_document_from_before_gets_its_shades_and_keeps_its_colours() {
+        let old = r##"{"spaces":[{"id":1,"name":"S","theme":{"accent":"#B8A6FF","dye":["#111111","#222222","#333333"]}}]}"##;
+        let s = crate::State::load(old.as_bytes()).unwrap();
+        let t = &s.saved.spaces[0].theme;
+        assert_eq!(t.dye[2], "#333333");
+        assert_eq!((t.intensity, t.grain, t.palette), (0.5, 0.0, None));
+        assert!(!t.light.accent.is_empty() && t.handles.len() == 1);
     }
 }
