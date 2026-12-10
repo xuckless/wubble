@@ -18,13 +18,13 @@ pub const LEGACY_VERSIONS: &[&str] = &["2025-11-25", "2025-06-18", "2025-03-26"]
 
 /// What the server tells a client how to use it (`InitializeResult.instructions`; the tool
 /// descriptions say the same).
-pub const INSTRUCTIONS: &str = "wubble is a web browser on this computer. Call start_session first: \
-    it asks the browser's owner to approve the session on screen, so it may block for minutes \
-    until they answer (progress notifications are sent meanwhile if you pass a progressToken). \
-    It returns a session handle and the handle of a first tab; every other tool takes the \
-    session handle (and a tab handle where it acts on a page). The session's tabs stay on the \
-    sites it was granted; ask for more with request_more (the owner approves again). End with \
-    stop_session (keep_tabs to leave the tabs to the owner).";
+pub const INSTRUCTIONS: &str = "Wubble is a web browser on this computer. Call start_session first: \
+    the first one asks the browser's owner to allow the connection on screen, so it may block \
+    for minutes until they answer (progress notifications are sent meanwhile if you pass a \
+    progressToken). It returns a session handle and the handle of a first tab, in the browser's \
+    Agent space; every other tool takes the session handle (and a tab handle where it acts on a \
+    page). A session sees only its own tabs. End with stop_session (keep_tabs to leave the tabs \
+    to the owner).";
 
 /// The protocol a connection is served by.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -40,6 +40,7 @@ pub enum Era {
 #[derive(Clone, Debug, Default)]
 pub struct Peer {
     era: Option<Era>,
+    client: Option<String>,
 }
 
 /// A `tools/call` as the host answers it: its id, the era the answer is shaped for, and the
@@ -275,6 +276,11 @@ impl Peer {
         self.era.clone().unwrap_or_default()
     }
 
+    /// The agent app's name, as its `initialize` gave it (a claim: nothing checks it).
+    pub fn client(&self) -> Option<&str> {
+        self.client.as_deref()
+    }
+
     /// Parses one line and answers what needs no host: the handshake of either era, the tool
     /// list, protocol errors.
     pub fn handle(&mut self, line: &str) -> Incoming {
@@ -292,6 +298,12 @@ impl Peer {
                 .and_then(Value::as_str);
             let (version, result) = initialized(asked);
             self.era = Some(Era::Legacy(version));
+            // Its display title, else its name (MCP `Implementation`).
+            let info = v.as_ref().and_then(|v| v.pointer("/params/clientInfo"));
+            self.client = ["title", "name"]
+                .iter()
+                .find_map(|k| info?.get(k)?.as_str())
+                .map(str::to_owned);
             return ok(&id, result);
         }
         if self.era.is_none() && method.is_some_and(|m| !m.starts_with("notifications/")) {
@@ -434,6 +446,7 @@ mod tests {
                 .contains("start_session")
         );
         assert_eq!(peer.era(), Era::Legacy("2025-06-18".into()));
+        assert_eq!(peer.client(), Some("t"));
         assert_eq!(
             peer.handle(&line(
                 json!({"jsonrpc": "2.0", "method": "notifications/initialized"})

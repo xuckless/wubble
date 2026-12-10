@@ -1,6 +1,6 @@
 [package]
 name = "wubble-mcp"
-description = "The MCP protocol for wubble's agent sessions (revision 2026-07-28): framing, discovery, the tool table, parsed calls. Pure: no I/O, no CEF."
+description = "wubble's agent sessions: the MCP protocol (revision 2026-07-28), the tool table and the pure parts of the relay (the library, no I/O), and the relay `wubble-mcp` (MCP on stdio, Chrome's DevTools protocol on the browser's private socket)."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -9,3 +9,7 @@ license.workspace = true
 
 [dependencies]
 serde_json.workspace = true
+# The relay's (src/bin/wubble-mcp): its WebSocket client to Chrome's DevTools server on a Unix socket, without TLS or
+# URL handling; and geteuid, for the socket's owner.
+libc = "0.2"
+tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }

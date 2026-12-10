@@ -115,11 +115,12 @@ fn button(a: &Args) -> ButtonKind {
 pub static TOOLS: &[Tool] = &[
     Tool {
         name: "start_session",
-        description: "Start here. Asks the browser's owner to approve an agent session in its own \
-            Space: a sheet on their screen, so this call blocks until they answer, often for \
-            minutes (allow a long tool timeout; progress notifications come every few seconds \
-            if you pass a progressToken). Returns the session handle and the first tab's handle, \
-            which every other tool takes.",
+        description: "Start here. Opens a tab in the browser's Agent space and returns the session \
+            handle and that tab's handle, which every other tool takes. The first call connects to \
+            the browser, which asks its owner on screen to allow it, so it may block until they \
+            answer, often for minutes (allow a long tool timeout; progress notifications come \
+            every few seconds if you pass a progressToken). Fails when the browser does not host \
+            agent sessions (its setting is off) or the owner refuses.",
         args: &[
             arg(
                 "purpose",
@@ -131,17 +132,22 @@ pub static TOOLS: &[Tool] = &[
                 "sites",
                 Ty::StrList,
                 false,
-                "Sites the session's tabs may be on (host patterns; empty: any http(s) site). \
-                Every top-level navigation is held to them (links, scripts, forms, redirects, \
-                pop-ups, history); what a page fetches (images, scripts, XHR) is not.",
+                "Sites navigate and open_tab may load (hosts, with their subdomains; *.host only \
+                them; empty: any http(s) site). Only those two calls are held to them: a link, \
+                script, form or redirect may still go elsewhere.",
             ),
             arg(
                 "secrets",
                 Ty::StrList,
                 false,
-                "Names of secrets to fill (never their values).",
+                "Not available yet: secrets are not supported in this Wubble.",
             ),
-            arg("headless", Ty::Bool, false, "Run without a visible window."),
+            arg(
+                "headless",
+                Ty::Bool,
+                false,
+                "Ignored: the session's tabs are background tabs of the user's window.",
+            ),
         ],
         annotations: UI,
         one_of: &[],
@@ -157,8 +163,8 @@ pub static TOOLS: &[Tool] = &[
     Tool {
         name: "stop_session",
         description: "End a session. Its tabs close, unless keep_tabs leaves them to the user as \
-            ordinary tabs of the session's Space. Closing the connection ends the session as \
-            without keep_tabs: to hand work over, call this with keep_tabs first.",
+            ordinary tabs of the Agent space. Closing the connection ends the session as without \
+            keep_tabs: to hand work over, call this with keep_tabs first.",
         args: &[
             SESSION,
             arg(
@@ -184,9 +190,8 @@ pub static TOOLS: &[Tool] = &[
     },
     Tool {
         name: "request_more",
-        description: "Ask the user for more sites or secret names mid-session. The approval \
-            sheet lists only what the session does not have yet; blocks until the user answers. \
-            Nothing is granted unless the user presses Allow; on Deny the session runs on as it was.",
+        description: "Not available yet: a session's sites are fixed by start_session (start \
+            another session for others). Always fails, saying so.",
         args: &[
             SESSION,
             arg(
@@ -215,9 +220,7 @@ pub static TOOLS: &[Tool] = &[
     Tool {
         name: "navigate",
         description: "Load a URL in a tab, or go back, forward or reload; returns once the new \
-            page has loaded. The tab stays on the session's sites: a navigation elsewhere (this \
-            one, a redirect, or one a click, key or script starts) is refused, the tab stays, and \
-            the call that started it fails naming the site (ask with request_more).",
+            page has loaded. A URL off the session's sites is refused.",
         args: &[
             SESSION,
             TAB,
@@ -273,9 +276,8 @@ pub static TOOLS: &[Tool] = &[
     },
     Tool {
         name: "read_text",
-        description: "The page's readable text: the article (title, byline, body, by Mozilla's \
-            Readability), else the whole page's text; or one element's text by ref. Capped, with \
-            a note when cut.",
+        description: "The page's text as it is rendered (innerText), or one element's text by \
+            ref. Capped, with a note when cut.",
         args: &[
             SESSION,
             TAB,
@@ -493,8 +495,9 @@ pub static TOOLS: &[Tool] = &[
     Tool {
         name: "press_key",
         description: "Send a named key (Enter, Escape, ArrowDown, Control+A) to the page. \
-            wubble's back, forward and reload chords act on this tab; its other shortcuts \
-            (tabs, the address bar, closed tabs) never act for an agent, and the reply says so.",
+            Alt+ArrowLeft, Alt+ArrowRight, F5 and Control+R go back, forward and reload this \
+            tab; the browser's other shortcuts (tabs, the address bar) never act for an agent: \
+            the key goes to the page only.",
         args: &[
             SESSION,
             TAB,
@@ -546,8 +549,8 @@ pub static TOOLS: &[Tool] = &[
     },
     Tool {
         name: "list_tabs",
-        description: "The session's tabs: handle, title, URL, loading, whether it is its \
-            Space's selected tab (active) and whether the window shows it now (shown).",
+        description: "The session's tabs (only those): handle, title, URL and whether it is \
+            loading.",
         args: &[SESSION],
         annotations: READ,
         one_of: &[],
@@ -559,7 +562,7 @@ pub static TOOLS: &[Tool] = &[
     },
     Tool {
         name: "focus_tab",
-        description: "Bring a session tab forward: the window shows its Space and selects it.",
+        description: "Bring a session tab forward: the window shows the Agent space and selects it.",
         args: &[SESSION, TAB],
         annotations: UI,
         one_of: &[],
@@ -572,7 +575,9 @@ pub static TOOLS: &[Tool] = &[
     },
     Tool {
         name: "open_tab",
-        description: "Open a tab in the session's Space; with a URL, returns once it has loaded.",
+        description: "Open a background tab in the browser's Agent space; with a URL (on the \
+            session's sites), returns once it has loaded. A tab a session tab's page opens (a \
+            pop-up, target=_blank) joins the session too.",
         args: &[
             SESSION,
             arg("url", Ty::Str, false, "http(s) URL; blank when omitted."),
@@ -705,7 +710,8 @@ pub static TOOLS: &[Tool] = &[
     },
     Tool {
         name: "fill_secret",
-        description: "Fill a field with a secret the user approved, by name. The value never reaches the agent.",
+        description: "Not available yet: secrets are not supported in this Wubble. Always fails, \
+            saying so.",
         args: &[
             SESSION,
             TAB,
@@ -725,10 +731,9 @@ pub static TOOLS: &[Tool] = &[
     },
     Tool {
         name: "upload_file",
-        description: "Attach local files by ref: a file input (hidden ones too) takes them \
-            directly, firing input and change; any other element (an upload button, a label) is \
-            clicked and the file chooser it opens is answered without an OS dialog, when its page \
-            is on the session's sites. One path, or paths for an <input multiple>; absolute paths.",
+        description: "Attach local files to a file input by ref (hidden ones too), firing input \
+            and change. One path, or paths for an <input multiple>; absolute paths. For an upload \
+            button that is not a file input, read_page for the input it uses.",
         args: &[
             SESSION,
             TAB,
