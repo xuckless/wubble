@@ -114,6 +114,10 @@ In flight:
 - [x] **Round 4, phase B** (built and checked 2026-12-10, Wayland and X11): every round-4 check passes with real input after the fixes it needed: the build (105017f, 23d050a, 93e5700), the downloads popover's anchor (c66a9fb), the bookmark sheet's folders (88ff8c5), the `<select>` list (e6bbf84, f75148b), DevTools' close leaving the keys nowhere (64a3bed), a toast's glass (6166a15), Ctrl+Q quitting nothing on Linux (d73b099), the list editor's rename (a89794a). Lanes raillights, macplan, listeditor and reader merged with it (bc17c84, b8390e9, 6634918, a88c065).
 - [x] **Lane startbar** (merged fb9c97f): the start page's field drives the bar, as 0.6.6's start page held the address field inside the page (`Placement::InPage`, [port-from-066.md](../docs/port-from-066.md)).
 - [x] **Lane persist** (merged 23cd2e9): an audit of what wubble remembers across a restart, against 0.6.6's.
+- [ ] **Round 5, phase A** (2026-12-10): the macOS lanes merged, written and unbuilt ([macos-roadmap.md](macos-roadmap.md)):
+  mac-build (2b782ab), mac-seams (0281aec), mac-frame (bcf0fb9), mac-input (224d33f), mac-release (f0fbb3f). Linux gets
+  mac-input's fixes, unchecked until the Linux build: Save page as (command bar, menus) no longer toggles the sidebar,
+  Ctrl+Shift+E inspects instead of copying the address; `import_keys_posix` split and `scheme.cc` compile on Linux first.
 
 Open bugs from the round-3 checks (the tester's, most serious first; each needs a build with logging unless it says otherwise):
 - [ ] **Full-page screenshot does nothing**, from the command and the picker: `FullPage::Take` (`engine/src/wubble/page_tools.cc`) gets no reply to its DevTools call, or fails quietly. Medium.

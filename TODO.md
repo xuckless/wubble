@@ -13,6 +13,8 @@ state store (`wubble-core`). This page summarises; the items are in the plans.
   but the orbs and the print sheet. Rounds 3 and 4 of lanes merged; round 3 is built and was hand-checked.
 - **Windows:** the code is written and merged (the build, the platform seams, frame, agents, fonts, imports, updates),
   unbuilt: the owner's reviewer builds it.
+- **macOS:** the M0 to M2 code is written and merged in round 5 (build, seams, frame, keys and menu bar, signing),
+  unbuilt; the host's input layer (Aura only) is the next lane, mac-inputlayer ([todo/macos-roadmap.md](todo/macos-roadmap.md)).
 
 ## Next, in this order
 1. **The open bugs** from the round-3 and round-4 checks and polish's leftovers ([roadmap: Now](todo/chromium-roadmap.md#now-in-flight-and-open-bugs-2026-12-10));

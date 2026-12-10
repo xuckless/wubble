@@ -29,9 +29,10 @@ The Preact shell, the store (`wubble-core`), the agent relay (`wubble-mcp`, alre
   `engine/helium-macos/`, as win-build vendored helium-windows; credit it; add the `mac` value to the `series` target
   column and to `engine/apply.py`. Helium began on macOS, so its Mac patches are its most exercised `[u]`.
   Done 2026-12-10, written and unbuilt: tag 0.23.0.1 (pins helium 1d1ed34, Chromium 159.0.8154.58, the same as
-  `engine/helium-linux`); `apply.py --target mac` (prefers Homebrew's `gpatch`).
+  `engine/helium-linux`); `apply.py --target mac` (prefers Homebrew's `gpatch`). Merged 2b782ab.
 - [x] **[L]** `engine/build-macos.py`: fetch, apply, `gn gen`, build, as `build-linux.sh` / `build-windows.py`; arm64
-  first (x86_64 and universal [D]). Done 2026-12-10, written and unbuilt (`--arch x86_64` is there, untried).
+  first (x86_64 and universal [D]). Done 2026-12-10, written and unbuilt (`--arch x86_64` is there, untried). Merged 2b782ab; it puts `wubble-mcp` and
+  `wubble-ffmpeg` (if built) in `Wubble.app/Contents/MacOS` and keeps Sparkle off (`enable_sparkle=false`).
 - [ ] **[L]** `//wubble` `BUILD.gn`: an `is_mac` block beside `is_linux` and `is_win`; the `_mac` seam files:
   - `frame_mac.mm`: a borderless full-size-content window, macOS's own traffic lights moved to where wubble draws them
     (native hover, full screen and tiling for free), the sidebar drag through `performWindowDragWithEvent:`, native
@@ -46,12 +47,13 @@ The Preact shell, the store (`wubble-core`), the agent relay (`wubble-mcp`, alre
   shares (`import_keys_posix.cc`); `updates_mac.cc` (`proc_pidinfo` of the main image against `FILE_EXE`); Homebrew's
   folder for ffmpeg; the relay's default profile is Chrome's default user-data directory everywhere; the agent apps'
   macOS homes were already in `harness.rs` (now tested); the relay (`socket_path`) and the npm finder
-  (`Wubble.app/Contents/MacOS`) know macOS. `frame_mac.mm` is mac-frame's.
+  (`Wubble.app/Contents/MacOS`) know macOS. `frame_mac.mm` is mac-frame's. Merged 0281aec (mac-seams) and bcf0fb9
+  (mac-frame), one `is_mac` block.
 - [ ] **[L]** Branding: bundle id, Info.plist, helper apps (Renderer/GPU/Plugin), `.icns` from `scripts/make-icons.py`.
   **2026-12-10 (mac-seams):** written, unbuilt: `mac-branding.patch` (`mac` target: the data folder `Wubble`, the
   Keychain item `Wubble Safe Storage`, no Helium `Assets.car`); bundle id and helper names come from BRANDING
   (`branding.patch`); `brand-resources.txt` lays `macos/mac/wubble.icns` over `app.icns`. Left: a wubble `Assets.car`
-  (Xcode `actool`, on the Mac).
+  (Xcode `actool`, on the Mac). Merged 0281aec.
 - [ ] **[M]** Build stock helium-macos first (toolchain smoke, ~2 h `[g]`), then wubble (~2 h), then 2–4 compile-fix
   passes (10–30 min each; round 3 needed eight fix commits on Linux `[m]`). Gate: the setup page draws in the composed
   window, `wubble-core` linked, `cargo test` green on the Mac.
@@ -61,7 +63,7 @@ The Preact shell, the store (`wubble-core`), the agent relay (`wubble-mcp`, alre
 - [ ] **[L]** Keys: Cmd for Ctrl through the existing accelerator table (one table, a platform column), and macOS's app
   menu bar (Chrome's `MainMenuBuilder`, its commands routed to the store as the host routes keys).
   Written, unbuilt (lane mac-input): `kToolKeys`' `Modifiers {ctrl, command}` with 0.6.6's Mac rows, `mac-keys.patch`,
-  `mac-main-menu.patch`; the menu's commands already reach `g_wubble_command` (`BrowserNativeWidgetMac::ExecuteCommand`).
+  `mac-main-menu.patch`; the menu's commands already reach `g_wubble_command` (`BrowserNativeWidgetMac::ExecuteCommand`). Merged 224d33f.
   Check first: Command+Option+arrows switch Spaces (not tabs), Control+1-9 Spaces (macOS's Mission Control may bind
   Control+digits to Desktops: System Settings > Keyboard > Shortcuts), Option+F hints off a field and `ƒ` in one,
   Command+Z undoes in a field, Command+Q gives the store's warning (and only it), the menu's Settings opens wubble's,
@@ -107,7 +109,8 @@ The Preact shell, the store (`wubble-core`), the agent relay (`wubble-mcp`, alre
 
 - [ ] **[L]** Signing script: Developer ID, hardened runtime, entitlements (JIT for V8, the helpers' own), then
   `notarytool` and `stapler`; a `.dmg`. The signing identity is in the owner's keychain: the owner unlocks it.
-  Written, unrun: `engine/sign-macos.py` (`--dry-run` prints the plan; `engine/test_sign_macos.py` checks it).
+  Written, unrun: `engine/sign-macos.py` (`--dry-run` prints the plan; `engine/test_sign_macos.py` checks it). Merged
+  f0fbb3f; its roles are Chromium 159's helpers and plists (no Plugin helper since 159).
 - [ ] **[L]** Updates from wubble's signed release manifest (`updates_mac`), never a third-party updater feed.
   The manifest fetch is `updates.cc`'s `Fetch` (no platform code); manifest platform `macos-aarch64`/`macos-x86_64` names
   the `.dmg` sign-macos.py writes; the bundle check is mac-seams' `updates_mac`.
