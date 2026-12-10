@@ -242,7 +242,6 @@ export function SideBody({ store, compact, out }: { store: Store; compact: boole
         onToggle={el => spacesOpen ? request('overlay.close', { surface: 'Spaces' }) : request('overlay.open', { surface: 'Spaces', anchor: box(el).rect })} />}
       <Extensions open={opened('Extensions')} />
       <Downloads open={opened('Downloads')} />
-      <button class={`wb-ib wb-press${s.panel?.kind === 'devtools' ? ' wb-ib-on' : ''}`} aria-label="Developer tools" {...tipOf(...TIPS.devtools)} aria-pressed={s.panel?.kind === 'devtools'} onClick={() => request('cmd.devtools')}><Icon name="code" /></button>
       <button class="wb-ib wb-press" aria-label="Settings" {...tipOf('Settings')} onClick={() => act.openSettings(store.get())}><Icon name="settings" /></button>
     </div>
   </>;
