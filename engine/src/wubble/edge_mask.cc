@@ -31,4 +31,16 @@ SkPath Outline(const gfx::Size& size, const gfx::RoundedCornersF& r, const Edge&
   return path.detach();
 }
 
+EdgeMask::~EdgeMask() {
+  layer_.set_delegate(nullptr);
+}
+
+void EdgeMask::OnPaintLayer(const ui::PaintContext& context) {
+  cc::PaintFlags flags;
+  flags.setAntiAlias(true);
+  flags.setStyle(cc::PaintFlags::kFill_Style);
+  ui::PaintRecorder recorder(context, layer_.size());
+  recorder.canvas()->DrawPath(path_, flags);
+}
+
 }  // namespace wubble

@@ -35,7 +35,7 @@ class EdgeMask : public ui::LayerDelegate {
     layer_.SetFillsBoundsOpaquely(false);
     layer_.SetName("WubbleEdgeMask");
   }
-  ~EdgeMask() override { layer_.set_delegate(nullptr); }
+  ~EdgeMask() override;
 
   ui::LayerTextured* layer() { return &layer_; }
   void Set(SkPath path, const gfx::Size& size) {
@@ -46,13 +46,7 @@ class EdgeMask : public ui::LayerDelegate {
 
  private:
   // ui::LayerDelegate:
-  void OnPaintLayer(const ui::PaintContext& context) override {
-    cc::PaintFlags flags;
-    flags.setAntiAlias(true);
-    flags.setStyle(cc::PaintFlags::kFill_Style);
-    ui::PaintRecorder recorder(context, layer_.size());
-    recorder.canvas()->DrawPath(path_, flags);
-  }
+  void OnPaintLayer(const ui::PaintContext& context) override;
   void OnDeviceScaleFactorChanged(float old_device_scale_factor, float new_device_scale_factor) override {}
 
   SkPath path_;
