@@ -2,13 +2,14 @@
 //
 // The agents socket's one platform seam (agents.h): the DevTools server's socket at a path in the user-data directory,
 // reachable by this user only. agents_socket_posix.cc: a Unix domain socket, mode 0600, every peer of another uid
-// dropped at accept. agents_socket_win.cc: a Windows AF_UNIX socket, every peer of another user dropped at accept; the
+// dropped at accept. agents_socket_win.cc: a Windows AF_UNIX socket, every peer of another user, or one that cannot be checked, dropped at accept; the
 // folder's ACL (the user's alone under %LOCALAPPDATA%) stands where the mode does.
 
 #ifndef WUBBLE_AGENTS_SOCKET_H_
 #define WUBBLE_AGENTS_SOCKET_H_
 
 #include <memory>
+#include <string>
 
 #include "base/files/file_path.h"
 #include "content/public/browser/devtools_socket_factory.h"
@@ -21,6 +22,10 @@ std::unique_ptr<content::DevToolsSocketFactory> MakeSocketFactory(base::FilePath
 
 // Why `path` cannot be a socket's address here (too long, characters the socket API cannot carry), or null.
 const char* SocketPathRefusal(const base::FilePath& path);
+
+// Why the last connection was dropped at accept (a peer of another user, or one that could not be checked), or empty:
+// Settings' status shows it, so a relay that cannot connect says why. Always empty where the kernel's check cannot fail.
+std::string SocketDropReason();
 
 }  // namespace wubble::agents
 

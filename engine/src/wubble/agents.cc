@@ -764,6 +764,9 @@ base::Value Info(bool on, const base::DictValue* mcp_apps) {
                      : refused ? base::StrCat({"Could not start: ", refused, "."})
                                : std::string("Hosting: agents on this computer can ask for a session; each needs "
                                              "your approval."));
+  if (const std::string dropped = on && !refused ? SocketDropReason() : std::string(); !dropped.empty()) {
+    info.Set("status", base::StrCat({"Hosting, but the last connection was dropped: ", dropped, "."}));
+  }
   if (const std::optional<Found>& found = Current().found) {
     base::ListValue command;
     for (const std::string& arg : found->command) {

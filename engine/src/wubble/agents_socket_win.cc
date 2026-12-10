@@ -5,8 +5,8 @@
 // net::ServerSocket of its own: accepting as net/socket/tcp_socket_win.cc does (WSAEventSelect + ObjectWatcher on the
 // handler thread's IO loop), the accepted socket adopted by net::TCPSocket and wrapped as net::TCPServerSocket does
 // (a TCPClientSocket with a placeholder peer address: nothing reads it, AF_UNIX has no IP address). A peer of another
-// user is dropped at accept (SIO_AF_UNIX_GETPEERPID, then its process token's user against ours); the folder's ACL
-// (the user's alone under %LOCALAPPDATA%) stands where mode 0600 does elsewhere.
+// user is dropped at accept (SIO_AF_UNIX_GETPEERPID, then its process token's user against ours), and so is one that
+// cannot be checked: failing closed, the folder's ACL (the user's alone under %LOCALAPPDATA%) is only a second wall.
 //
 // Nothing here has been compiled or run on Windows (the lane that wrote it had no Windows toolchain).
 
@@ -27,7 +27,10 @@
 #include "base/functional/callback.h"
 #include "base/logging.h"
 #include "base/memory/raw_ptr.h"
+#include "base/no_destructor.h"
+#include "base/strings/string_number_conversions.h"
 #include "base/strings/string_util.h"
+#include "base/synchronization/lock.h"
 #include "base/time/time.h"
 #include "base/win/access_token.h"
 #include "base/win/object_watcher.h"
@@ -53,24 +56,37 @@ namespace {
 
 constexpr int kBacklog = 5;
 
-// Whether the process on the other end of `connection` is this user's. A Windows without the ioctl cannot tell: the
-// folder's ACL is then all that keeps another user out (the sheet still asks the owner before anything is served).
-bool SameUser(SOCKET connection) {
+// The last reason a connection was dropped, for Settings' status (written on the handler thread, read on the UI's).
+base::Lock& DropLock() {
+  static base::NoDestructor<base::Lock> lock;
+  return *lock;
+}
+std::string& Drop() {
+  static base::NoDestructor<std::string> reason;
+  return *reason;
+}
+
+// Why the process on the other end of `connection` is not known to be this user's, or empty when it is. Fails closed:
+// the socket serves DevTools over the whole browser, so a peer that cannot be named is dropped, never accepted on the
+// folder's ACL alone.
+std::string WhyNotSameUser(SOCKET connection) {
   ULONG pid = 0;
   DWORD returned = 0;
   if (WSAIoctl(connection, SIO_AF_UNIX_GETPEERPID, nullptr, 0, &pid, sizeof(pid), &returned, nullptr, nullptr) ==
       SOCKET_ERROR) {
-    LOG(WARNING) << "wubble: the agents socket cannot name a peer's process (error " << WSAGetLastError()
-                 << "): relying on the folder's ACL";
-    return true;
+    return "Windows cannot name the connecting process (SIO_AF_UNIX_GETPEERPID, error " +
+           base::NumberToString(WSAGetLastError()) + ")";
   }
   base::win::ScopedHandle process(::OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid));
   if (!process.is_valid()) {
-    return false;
+    return "the connecting process cannot be opened (error " + base::NumberToString(::GetLastError()) + ")";
   }
   const std::optional<base::win::AccessToken> theirs = base::win::AccessToken::FromProcess(process.get());
   const std::optional<base::win::AccessToken> mine = base::win::AccessToken::FromCurrentProcess();
-  return theirs && mine && theirs->User() == mine->User();
+  if (!theirs || !mine) {
+    return "the connecting process's user cannot be read";
+  }
+  return theirs->User() == mine->User() ? std::string() : "the connecting process is another user's";
 }
 
 // A listening AF_UNIX socket on the DevTools handler thread (which runs an IO message loop).
@@ -129,7 +145,12 @@ class UnixServerSocket : public net::ServerSocket, public base::win::ObjectWatch
         const int error = WSAGetLastError();
         return error == WSAEWOULDBLOCK ? net::ERR_IO_PENDING : net::MapSystemError(error);
       }
-      if (!SameUser(connection)) {
+      if (const std::string why = WhyNotSameUser(connection); !why.empty()) {
+        LOG(WARNING) << "wubble: agent connection dropped: " << why;
+        {
+          base::AutoLock lock(DropLock());
+          Drop() = why;
+        }
         closesocket(connection);
         continue;
       }
@@ -210,6 +231,11 @@ class SocketFactory : public content::DevToolsSocketFactory {
 
 std::unique_ptr<content::DevToolsSocketFactory> MakeSocketFactory(base::FilePath path) {
   return std::make_unique<SocketFactory>(std::move(path));
+}
+
+std::string SocketDropReason() {
+  base::AutoLock lock(DropLock());
+  return Drop();
 }
 
 const char* SocketPathRefusal(const base::FilePath& path) {

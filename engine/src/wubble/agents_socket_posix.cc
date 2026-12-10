@@ -74,6 +74,10 @@ std::unique_ptr<content::DevToolsSocketFactory> MakeSocketFactory(base::FilePath
   return std::make_unique<SocketFactory>(std::move(path));
 }
 
+std::string SocketDropReason() {
+  return std::string();
+}
+
 const char* SocketPathRefusal(const base::FilePath& path) {
   return path.value().size() >= sizeof(sockaddr_un::sun_path) ? "the user-data directory's path is too long for a socket"
                                                               : nullptr;
