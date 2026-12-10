@@ -253,7 +253,7 @@ base::Value SettingsState(PageHandler& page) {
                          CONTENT_SETTING_ALLOW);
   // Agents (MCP): the status of the store's switch, the relay's command and the agent apps here (agents::Info).
   const std::optional<bool> host = saved ? saved->FindBoolByDottedPath("agents.host") : std::nullopt;
-  out.Set("mcp", agents::Info(host.value_or(false)));
+  out.Set("mcp", agents::Info(host.value_or(false), saved ? saved->FindDict("mcp_apps") : nullptr));
   return base::Value(std::move(out));
 }
 
@@ -264,6 +264,7 @@ constexpr Op kSettingsOps[] = {
      [](PageHandler& page, const base::DictValue& args) -> Result {
        static constexpr std::string_view kSettingsActions[] = {"SetAgents",   "SetAppearance", "SetPageTools", "SetSidebarMode",
                                                                "SetSleep",    "SetArchive",    "SetBoosting",  "SetSponsor",
+                                                               "AgentAppAdd", "AgentAppRemove",
                                                                "SetMedia"};
        ASSIGN_OR_RETURN(base::DictValue action, ActionOf(args, kSettingsActions));
        Store::Of(page.profile()).Dispatch(std::move(action));

@@ -44,6 +44,7 @@
 #include "ui/base/page_transition_types.h"
 #include "ui/base/window_open_disposition.h"
 #include "url/gurl.h"
+#include "wubble/agent_apps.h"
 #include "wubble/agents.h"
 #include "wubble/boost.h"
 #include "wubble/hooks.h"
@@ -453,6 +454,8 @@ const Store::EffectRow Store::kEffects[] = {
      [](Store& store, const base::DictValue& effect) {
        agents::SetHosting(store.profile_, effect.FindBool("on").value_or(false));
      }},
+    // {moment, only, added, left_out}: wubble's entry in the agent apps' MCP files (//wubble/agent_apps.h).
+    {"McpApps", [](Store& store, const base::DictValue& effect) { agent_apps::Apply(store.profile_, effect); }},
     // {ask, allow, login}: the user's answer to an agent app's connection or fill (login: the saved login it may use).
     {"AnswerAgent",
      [](Store&, const base::DictValue& effect) {

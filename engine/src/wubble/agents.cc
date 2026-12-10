@@ -78,6 +78,7 @@
 #include "third_party/inspector_protocol/crdtp/span.h"
 #include "url/gurl.h"
 #include "url/url_constants.h"
+#include "wubble/agent_apps.h"
 #include "wubble/busy.h"
 #include "wubble/host_view.h"
 #include "wubble/hooks.h"
@@ -89,30 +90,6 @@ namespace wubble::agents {
 namespace {
 
 constexpr int kBacklog = 5;
-
-// The agent apps Settings lists when their folder is here: id, name, their MCP file and the folder that shows they are
-// installed, under the home directory (Linux). Ported from wubble 0.6.6's table (crates/wubble-core/src/agent/
-// harness.rs HARNESSES, its sources in docs/research/mcp-server.md "Being findable"); wubble writes none of the files.
-struct App {
-  std::string_view id, name, file, folder;
-};
-constexpr App kApps[] = {
-    {"claude-code", "Claude Code", ".claude.json", ".claude.json"},
-    {"claude-desktop", "Claude (desktop app)", ".config/Claude/claude_desktop_config.json", ".config/Claude"},
-    {"codex", "Codex", ".codex/config.toml", ".codex"},
-    {"gemini-cli", "Gemini CLI", ".gemini/settings.json", ".gemini/settings.json"},
-    {"antigravity", "Antigravity", ".gemini/config/mcp_config.json", ".gemini/config"},
-    {"cursor", "Cursor", ".cursor/mcp.json", ".cursor"},
-    {"opencode", "opencode", ".config/opencode/opencode.json", ".config/opencode"},
-    {"zed", "Zed", ".config/zed/settings.json", ".config/zed"},
-    {"windsurf", "Windsurf (Devin Local)", ".config/devin/mcp_config.json", ".config/devin"},
-    {"kiro", "Kiro", ".kiro/settings/mcp.json", ".kiro"},
-    {"amp", "Amp", ".config/amp/settings.json", ".config/amp"},
-    {"cline", "Cline (CLI)", ".cline/data/settings/cline_mcp_settings.json", ".cline"},
-    {"vscode", "VS Code", ".config/Code/User/mcp.json", ".config/Code/User"},
-    {"copilot-cli", "Copilot CLI", ".copilot/mcp-config.json", ".copilot"},
-    {"goose", "Goose", ".config/goose/config.yaml", ".config/goose"},
-};
 
 // wubble's DevTools domain (engine/patches/agent-secrets.patch) and its commands: the relay's fill_secret and
 // request_more.
@@ -188,30 +165,14 @@ constexpr Blind kBlind[] = {
     {"Target.setDiscoverTargets"},
 };
 
-// What Settings reads from the disk, found off the UI thread: which kApps are here (by index) and the relay's command.
+// What Settings reads from the disk, found off the UI thread: the agent apps here (agent_apps.h) and the relay's command.
 struct Found {
-  std::vector<bool> apps;
+  std::vector<agent_apps::App> apps;
   std::vector<std::string> command;
 };
 
 Found Find() {
-  Found found;
-  const base::FilePath home = base::GetHomeDir();
-  for (const App& app : kApps) {
-    found.apps.push_back(base::PathExists(home.Append(app.folder)));
-  }
-  // The relay installed beside the browser, else the npm launcher, which finds it (packages/wubble-mcp).
-  base::FilePath exe;
-  base::PathService::Get(base::DIR_EXE, &exe);
-  const base::FilePath relay = exe.Append("wubble-mcp");
-  found.command = base::PathExists(relay) ? std::vector<std::string>{relay.value()}
-                                          : std::vector<std::string>{"npx", "-y", "wubble-mcp"};
-  // The relay looks in ~/.config/wubble unless told.
-  base::FilePath dir;
-  if (base::PathService::Get(chrome::DIR_USER_DATA, &dir) && dir != home.Append(".config/wubble")) {
-    found.command.insert(found.command.end(), {"--profile", dir.value()});
-  }
-  return found;
+  return {agent_apps::Scan(), agent_apps::Command()};
 }
 
 // A client's text as a sheet shows it: printable, at most `bytes` long.
@@ -834,18 +795,22 @@ void Answer(int64_t ask, bool allow, std::optional<size_t> login) {
   FillNow(ask, *login);
 }
 
-base::CallbackListSubscription Look(base::RepeatingClosure changed) {
-  base::CallbackListSubscription subscription = Current().found_changed.Add(std::move(changed));
+void Rescan() {
   base::ThreadPool::PostTaskAndReplyWithResult(
       FROM_HERE, {base::MayBlock(), base::TaskPriority::USER_VISIBLE}, base::BindOnce(&Find),
       base::BindOnce([](Found found) {
         Current().found = std::move(found);
         Current().found_changed.Notify();
       }));
+}
+
+base::CallbackListSubscription Look(base::RepeatingClosure changed) {
+  base::CallbackListSubscription subscription = Current().found_changed.Add(std::move(changed));
+  Rescan();
   return subscription;
 }
 
-base::Value Info(bool on) {
+base::Value Info(bool on, const base::DictValue* mcp_apps) {
   base::FilePath dir;
   base::PathService::Get(chrome::DIR_USER_DATA, &dir);
   const char* refused = on ? Refusal(dir.Append(kSocketName)) : nullptr;
@@ -859,14 +824,30 @@ base::Value Info(bool on) {
     for (const std::string& arg : found->command) {
       command.Append(arg);
     }
+    // What the store says wubble wrote, and the apps it was taken out of (Saved::mcp_apps).
+    const base::DictValue* added = mcp_apps ? mcp_apps->FindDict("added") : nullptr;
+    const base::ListValue* left_out = mcp_apps ? mcp_apps->FindList("left_out") : nullptr;
+    const base::FilePath home = base::GetHomeDir();
     base::ListValue apps;
-    size_t i = 0;
-    for (const App& app : kApps) {
+    for (const agent_apps::App& app : found->apps) {
+      // added: the entry is what wubble wrote; foreign: one wubble did not write, left as it is
+      const base::Value* recorded = added ? added->Find(app.id) : nullptr;
+      const bool mine = app.entry && recorded && *app.entry == *recorded;
+      const bool out = left_out && std::ranges::any_of(*left_out, [&](const base::Value& id) {
+                         return id.is_string() && id.GetString() == app.id;
+                       });
+      base::FilePath shown;
+      home.AppendRelativePath(app.file, &shown);
+      const std::string note = agent_apps::Note(app.id);
       apps.Append(base::DictValue()
                       .Set("id", app.id)
                       .Set("name", app.name)
-                      .Set("file", base::StrCat({"~/", app.file}))
-                      .Set("found", static_cast<bool>(found->apps.at(i++))));
+                      .Set("file", base::StrCat({"~/", shown.value()}))
+                      .Set("writable", app.writable)
+                      .Set("added", mine)
+                      .Set("foreign", app.entry.has_value() && !mine)
+                      .Set("out", out)
+                      .Set("error", note.empty() ? app.error : note));
     }
     info.Set("command", std::move(command));
     info.Set("apps", std::move(apps));

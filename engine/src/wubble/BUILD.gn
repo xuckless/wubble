@@ -147,6 +147,8 @@ compiled_action_foreach("fonts") {
 
 source_set("wubble") {
   sources = [
+    "agent_apps.cc",
+    "agent_apps.h",
     "agents.cc",
     "agents.h",
     "autoscroll.cc",
