@@ -1306,7 +1306,9 @@ pub enum Effect {
     /// Quit the browser as Chrome's Exit does (`quit.rs`).
     Quit,
     /// Pulse `window`'s downloads button once (the host's `downloads.pulse` event).
-    DownloadsPulse { window: WindowId },
+    DownloadsPulse {
+        window: WindowId,
+    },
     /// A new window, for a row the store put in the Space the next window shows (`WindowOpened`):
     /// Chrome moves `tab` into it (`TabMoved`), or, for a row without one, opens it with its start
     /// page, which gives way to the row (`StartPage`).
