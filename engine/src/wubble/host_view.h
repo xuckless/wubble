@@ -144,6 +144,8 @@ class WubbleHostView : public views::View,
   void StateChanged();
   // Chrome is about to run command `id` (g_wubble_command): true when the host ran its own instead.
   bool Command(int id);
+  // TOP takes the keyboard focus (the find bar asked for again while the page has it).
+  void FocusOverlay();
   // Where the active page is, in the widget, clear of its scrollbar: Chrome's UI over the page lies in it (the find
   // bar).
   gfx::Rect PageBox() const;

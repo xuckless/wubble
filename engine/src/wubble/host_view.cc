@@ -180,13 +180,13 @@ constexpr float kLittleShare = 2.f / 3;
 
 // The surfaces of TOP the shell may name (overlay.open, overlay.close): surface.rs Surface, as serde writes it. Those
 // over the page come last, from the video controls on (kOverPage: the video controls, the notices, the hidden
-// sidebar's button and peek, the Boost editor, the reader's dock take TOP's pointer only over their panels, the
+// sidebar's button and peek, the Boost editor, the reader's dock, the find bar take TOP's pointer only over their panels, the
 // autoscroll's pointer none: it has no panel); the others
 // take all of it (kTakeAll).
 constexpr std::string_view kSurfaceNames[] = {
     "CommandBar",   "Peek",  "AgentSheet",    "Spaces",      "Extensions", "Menu",      "SiteMenu",
     "ShotPicker",   "VideoStrip", "TabCard",  "Tooltip",     "StatusBubble", "Toast",   "SidebarButton",
-    "SidebarPeek",  "Boost", "ReaderDock",    "Autoscroll"};
+    "SidebarPeek",  "Boost", "ReaderDock",    "Autoscroll",  "Find"};
 constexpr size_t kFirstOverPage = 8;
 static_assert(kSurfaceNames[kFirstOverPage] == "VideoStrip");
 constexpr auto kTakeAll = base::span(kSurfaceNames).first<kFirstOverPage>();
@@ -194,7 +194,7 @@ constexpr auto kOverPage = base::span(kSurfaceNames).subspan<kFirstOverPage>();
 // The surfaces only the store closes: the sheet with its answer, the notices by their own timing (notices.rs), the
 // page tools' surfaces with their tools (PageTool), the autoscroll's pointer with its autoscroll.
 constexpr std::string_view kStoreCloses[] = {"AgentSheet", "TabCard",    "Tooltip",   "StatusBubble",
-                                             "Toast",      "ReaderDock", "ShotPicker", "Autoscroll"};
+                                             "Toast",      "ReaderDock", "ShotPicker", "Autoscroll", "Find"};
 // The page tools' keys (wubble 0.6.6's keymap, crates/wubble-core/src/keymap.rs: Mod+Alt+R reader mode, Mod+Shift+S a
 // region's screenshot; Alt+F, link hints, is Chrome's app menu key: Command takes it), each with its tool
 // (pagetools.rs Tool, as serde writes it). A window registers them as it is made.
@@ -700,7 +700,8 @@ Result WubbleHostView::Call(std::string_view op, const base::DictValue& args) {
            dialogs->NotifyPositionRequiresUpdate();
          }
          // TOP lays the command bar, the peek and the Boost editor over the page: they follow its rect while shown
-         if (host.Phase() != "closed" || host.Phase("Peek") != "closed" || host.Phase("Boost") != "closed") {
+         if (host.Phase() != "closed" || host.Phase("Peek") != "closed" || host.Phase("Boost") != "closed" ||
+             host.Phase("Find") != "closed") {
            host.Emit("overlay", host.OverlayState());
          }
          // the shown pages' background colours (Place), for the bulge of a bowing string
@@ -852,6 +853,8 @@ Result WubbleHostView::Call(std::string_view op, const base::DictValue& args) {
              // the page tools (pagetools.rs): the command bar's rows, the address bar's reader glyph, the reader's dock
              // and the screenshot picker's buttons
              "PageTool",       "SetPageTools",
+             // find in page (find.rs): the bar's field, its steps and its close button
+             "FindQuery",      "FindStep",      "FindClose",
              // the video controls' save button and menu (media/downloader.rs)
              "MediaPress",     "MediaSave",     "MediaSaveSubtitle", "MediaCommand",
          };
@@ -1446,7 +1449,17 @@ void WubbleHostView::Escape() {
   // then the topmost surface open: a transient one (the command bar, the Spaces popup), else the peek
   const auto* open =
       std::ranges::find_if(kTransient, [this](std::string_view surface) { return Phase(surface) != "closed"; });
+  if (open == std::end(kTransient) && Phase("Peek") == "closed" && Phase("Find") != "closed") {
+    Report(Action("FindClose").Set("window", window_));
+    return;
+  }
   SurfaceEvent(open != std::end(kTransient) ? *open : std::string_view("Peek"), "Close");
+}
+
+void WubbleHostView::FocusOverlay() {
+  if (surfaces_[kTop]) {
+    surfaces_[kTop]->RequestFocus();
+  }
 }
 
 bool WubbleHostView::AnyOpen(base::span<const std::string_view> surfaces) const {
@@ -1565,6 +1578,13 @@ void WubbleHostView::Overlay(std::string_view surface, std::string_view step) {
       // So does the reader's dock.
       {"ReaderDock", "Show", kShowTop},
       {"ReaderDock", "Hide", kHideOver},
+      // The find bar over the page's corner: shown with the focus, in its field; it leaves the focus with the page.
+      {"Find", "Show",
+       [](WubbleHostView& host) {
+         kShowTop(host);
+         host.surfaces_[kTop]->RequestFocus();
+       }},
+      {"Find", "Hide", kHideOver},
       // The autoscroll's pointer: drawn only, it takes no pointer or focus.
       {"Autoscroll", "Show", kShowTop},
       {"Autoscroll", "Hide", kHideOver},
@@ -1702,6 +1722,7 @@ base::Value WubbleHostView::OverlayState() const {
                          .Set("sidebarPeek", Phase("SidebarPeek"))
                          .Set("site", Phase("SiteMenu"))
                          .Set("boost", Phase("Boost"))
+                         .Set("find", Phase("Find"))
                          .Set("video", StripVideo())
                          .Set("tools", PageToolsState())
                          .Set("anchor", popup_anchor_.Clone())
@@ -1938,7 +1959,7 @@ bool WubbleHostView::Command(int id) {
   // (`shortcut`, as serde writes it). `fullscreen`: taken while the window is fullscreen too. In fullscreen (F11, a
   // page's) Chrome hands the page every key first and disables the location bar, so the command bar stays shut and
   // Chrome runs those commands as stock does; the tab keys still go through the store, as Chrome's run there. A command
-  // not here stays Chrome's (Ctrl+N, Ctrl+Shift+N, Ctrl+F, F12, ...); take another as a row.
+  // not here stays Chrome's (Ctrl+N, Ctrl+Shift+N, F12, ...); take another as a row.
   struct Taken {
     int command;
     bool fullscreen;
@@ -1970,6 +1991,10 @@ bool WubbleHostView::Command(int id) {
       {IDC_SAVE_PAGE, false, {}, R"("Sidebar")"},
       // Alt+F (and Alt+E): link hints, 0.6.6's key; a hosted window shows no app menu
       {IDC_SHOW_APP_MENU, false, {}, {}, R"("Hints")"},
+      // find in page: the find bar is TOP's (Chrome's would hang from the page's box), its keys the page tools'
+      {IDC_FIND, false, {}, {}, R"("Find")"},
+      {IDC_FIND_NEXT, false, {}, {}, R"("FindNext")"},
+      {IDC_FIND_PREVIOUS, false, {}, {}, R"("FindPrevious")"},
   };
   const auto* row = std::ranges::find(kTaken, id, &Taken::command);
   const bool fullscreen = GetWidget() && GetWidget()->IsFullscreen();
@@ -1978,6 +2003,10 @@ bool WubbleHostView::Command(int id) {
     return false;
   }
   if (!row->tool.empty()) {
+    // keys typed before the find bar's field has the focus wait for it, as for the command bar's
+    if (row->tool == R"("Find")" && Phase("Find") == "closed") {
+      Hold();
+    }
     UseTool(row->tool);
     return true;
   }
