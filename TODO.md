@@ -18,12 +18,18 @@ state store (`wubble-core`). This page summarises; the items are in the plans.
 - **macOS:** the M0 to M2 code is written and merged in round 5 (build, seams, frame, keys and menu bar, signing),
   unbuilt; the host's input layer (Aura only) is the next lane, mac-inputlayer ([todo/macos-roadmap.md](todo/macos-roadmap.md)).
 
-## Next, in this order
-1. **The open bugs** from the round-3 and round-4 checks and polish's leftovers ([roadmap: Now](todo/chromium-roadmap.md#now-in-flight-and-open-bugs-2026-12-10));
-   round 4 is built and checked on Linux (Wayland and X11), with lanes startbar (fb9c97f) and persist (23cd2e9) merged.
-2. **Windows W0:** the reviewer's first build and first run.
-3. **Phase 2 leftovers:** state diffs to the shell, a default Space for links no route claims, cross-window `OrderTabs` (unverified).
-4. **Phase 0 hand checks:** security key, phone passkey, Web Store install, gestures on the real desktop.
-5. **Phase 4:** the Chrome built-ins checklist, one Linux package, installing updates, the rebase routine. DRM: Widevine
-   from Helium 0.23.1.1 (rebased 2026-12-10), waiting on the lead's build and check.
-6. **Later: Chrome's and Helium's UI in wubble's design** (owner, 2026-12-10: not now): [todo/ui-port-inventory.md](todo/ui-port-inventory.md), starting with one Settings.
+## Next, in this order (owner, 2026-12-10)
+1. **The open bugs** ([roadmap: Now](todo/chromium-roadmap.md#now-in-flight-and-open-bugs-2026-12-10)), the ones met
+   every day first: no "Save password?" offer, restored rows titled by their URL, print preview over the sidebar, the
+   extension popup's white frame, the full-page screenshot, the Space swipe; on the Mac, the Cmd+T frame drop.
+2. **Ad blocking:** first a run with uBlock Origin not started (a pref, off by default; its code kept) against shipped
+   0.7.0, to measure the memory and CPU it costs (estimated ~200 MB, unmeasured); then, if worth it, port 0.6.6's Rust
+   blocker (`wubble-blocker`, Brave's `adblock` crate, its bundled lists) into `//wubble`, network and cosmetic
+   filtering and scriptlets after Brave's `brave_shields`. Checks: YouTube ads, ad-block test pages, cookie banners,
+   with the owner's Mullvad off for the run.
+3. **Low priority: Chrome's and Helium's UI in wubble's design**: [todo/ui-port-inventory.md](todo/ui-port-inventory.md), starting with one Settings.
+
+Ongoing, as needed: DRM on the Mac (castLabs EVS, the owner's account), passkeys (Apple's browser passkey entitlement
+for Touch ID; a security key and a phone on Linux, unchecked), 0.7.x installing its own updates (before 0.7.1), the
+4-week Chromium security rebase, Windows W0 (the reviewer's first build), Phase 2 leftovers (state diffs, a default
+Space for unclaimed links, cross-window `OrderTabs`), the Phase 0 hand checks and the Chrome built-ins checklist.
