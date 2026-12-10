@@ -19,10 +19,10 @@ wubble is an open-source web browser, Linux first. It is a Chromium fork, so sit
 
 ## How it works
 
-- **Base:** [Helium](https://github.com/imputnet/helium)'s Chromium 159 (ungoogled-chromium's patches and Helium's), vendored unmodified in `engine/helium-linux/`. wubble is branded the way Helium brands Chromium (Helium's own tools, wubble's names: the `wubble` binary, `~/.config/wubble`); the About page credits Helium and Chromium, and `chrome://credits` lists both.
+- **Base:** [Helium](https://github.com/imputnet/helium)'s Chromium 159 (ungoogled-chromium's patches and Helium's), vendored unmodified in `engine/helium-linux/` (and `engine/helium-windows/` for the Windows port). wubble is branded the way Helium brands Chromium (Helium's own tools, wubble's names: the `wubble` binary, `~/.config/wubble`); the About page credits Helium and Chromium, and `chrome://credits` lists both.
 - **`//wubble`** (`engine/src/wubble/`, C++): the window host and the WebUI that serves the shell. Our hook patches on top of Helium's are in `engine/patches/`.
-- **`wubble-core`** (Rust, coming): a minimal store for Spaces, tabs, layout and sleep policy, built into `//wubble`.
-- **Status (Phase 0):** the Helium base is built and the window host passes the zero-overhead gate: the browser process costs what stock Chrome's does, in every state measured ([docs/measurements.md](docs/measurements.md)). Next: the Rust store and the shell ([todo/chromium-roadmap.md](todo/chromium-roadmap.md)).
+- **`wubble-core`** (Rust): a minimal store for Spaces, tabs, layout, sleep policy and every surface the shell draws, built into `//wubble`.
+- **Status:** on Linux it is daily-drivable: Spaces, pins and folders, split view, peeks, little windows, the command bar, extensions with uBlock Origin, agent sessions over MCP, and most of what 0.6.6 had. The window host passes the zero-overhead gate: the browser process costs what stock Chrome's does, in every state measured ([docs/measurements.md](docs/measurements.md)). The Windows port is written and waiting for its first build. What is next: [TODO.md](TODO.md).
 
 ## Build
 
@@ -32,6 +32,8 @@ engine/build-linux.sh                  # Docker; the first build takes about 2 h
 cargo test --workspace                 # crates/wubble-core and crates/wubble-mcp
 cargo build --release -p wubble-mcp    # the agent relay alone (the build puts it beside the browser; npx -y wubble-mcp runs it)
 ```
+
+On Windows, `py engine\build-windows.py` builds it natively ([todo/windows-roadmap.md](todo/windows-roadmap.md) has the toolchain).
 
 Working rules are in [AGENTS.md](AGENTS.md), decisions in [docs/decisions.md](docs/decisions.md).
 

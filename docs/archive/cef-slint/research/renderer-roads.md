@@ -1,7 +1,7 @@
 # Shell renderer: three roads (2026-11-18, spike/skia)
 
 Question: Keep Slint on femtovg with our fork, move Slint to its Skia renderer, or draw the UI ourselves?
-Status: Done 2026-11-18: Slint's Skia renderer on the shared wgpu device (road B); the femtovg fork is gone.
+Status (2026-12-10): superseded: Slint only; the shell is WebUI (Preact).
 
 Question: keep Slint + femtovg with our fork (A), keep Slint and switch its renderer to
 Skia (B), or drop Slint and draw the UI ourselves (C)? The owner preferred B with A as

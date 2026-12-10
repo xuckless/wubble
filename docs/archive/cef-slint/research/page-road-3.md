@@ -1,5 +1,7 @@
 # Road 3: the GPU process presents the page itself
 
+Status (2026-12-10): superseded: CEF windowless only; in the Chromium fork the page is Chrome's own view.
+
 Research, 2026-11-27. I read the sources only; nothing was built or run. The Chromium and CEF checkout is
 `.local/engine/cef-build/chromium_git/chromium/src` (CEF 156). [v] means checked in that checkout, [u] means it still
 has to be tested on a machine, and [g] marks an estimate. This goes with [page-layer.md](page-layer.md) (Layer:

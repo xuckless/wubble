@@ -1,5 +1,7 @@
 # Read aloud: tiny-voca as an on-device voice (shelved)
 
+Status (2026-12-10): shelved; the answer holds on the Chromium tree, where screen readers read Chromium's own accessibility tree (the `wubble-ax` it names was the CEF stack's).
+
 Researched 2026-11-21 at the owner's request ("see if it solves our screen reader problem"). Status: shelved.
 Facts are from the project's GitHub README and Hugging Face card as fetched that day; nothing was run here.
 

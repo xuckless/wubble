@@ -1,7 +1,7 @@
 # Page translation: options research
 
 Question: How could wubble translate pages without phoning home?
-Status: Shelved: Bergamot (Firefox Translations) in a helper process with per-pair models the user downloads; Chromium Translate does not fit.
+Status (2026-12-10): current, shelved: Bergamot in a helper process still fits; the Chromium fork has Chrome's Translate UI, but it still needs Google's servers.
 
 Date: 2026-11-18. Research only, no code. Tags: **[V]** verified from a cited source, **[I]** inferred or from my own background knowledge (check before relying), **[?]** not found. Sources are numbered at the end. Constraint throughout: nothing phones home by default; any network translation is an opt-in, off-by-default backend.
 

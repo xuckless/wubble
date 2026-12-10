@@ -1,7 +1,7 @@
 # CI runners for automated CEF builds (research, 2026-11-19)
 
 Question: Where could monthly CEF/Chromium builds for Linux, macOS and Windows run, at what cost, and what do codec patents mean?
-Status: Not adopted: builds stay local for now (docs/decisions.md "Build and release"); the options and prices here date from 2026-11-19.
+Status (2026-12-10): current for Phase 4's build cadence: builds stay local (this Linux box; Windows on the owner's reviewer's machine, [todo/windows-roadmap.md](../../todo/windows-roadmap.md)); its CEF build numbers stand in for a Chromium build's; prices date from 2026-11-19.
 
 Scope: where to run roughly monthly CEF/Chromium builds (`proprietary_codecs=true ffmpeg_branding=Chrome`) for Linux x64, macOS arm64 (later x64/universal) and Windows x64, driven from GitHub Actions on a public GPL-3.0 repo, without tying up personal machines.
 

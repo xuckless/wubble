@@ -1,12 +1,10 @@
 # UX source
 
-**Source of truth:** the owner's design repo `xuckless/the-wallpaper-project`, directory
-`src/wubble` (private). Clone it beside this repo (the tools find it through `$WUBBLE_DESIGN`, see
-[tools/fidelity/README.md](../tools/fidelity/README.md)). Read its
-`README.md` (philosophy, motion tokens, shaders, structure) and `slint/README.md` (the
-Slint/Rust/WGSL port and what is 1:1). wubble's UX is built to match it; copy from its
-`slint/` port rather than re-deriving. It is the owner's own code (as is Ultra Reactivate,
-which it draws on), so there is no licence obstacle to copying.
+**Source of truth:** the owner's design repo `xuckless/the-wallpaper-project`, branch `pixl-playroom`,
+directory `src/wubble` (private). Read its `README.md` (philosophy, motion tokens, shaders, structure). Its Preact
+TSX is ported 1:1 into `shell/` rather than re-derived; where it is silent, wubble 0.6.6 is followed
+([docs/port-from-066.md](../docs/port-from-066.md)). It is the owner's own code (as is Ultra Reactivate, which it draws
+on), so there is no licence obstacle to copying.
 
 Ignore its marketing copy. It does not contain every wubble feature: build the missing
 ones in the same style.
@@ -31,4 +29,4 @@ set, so layout and feature placement are decided in wubble itself.
 | `Icons.dc.html` | App icons per platform |
 
 The spring/seam maths lives in each board's `<script type="text/x-dc">` block and
-is the reference when porting motion to Rust.
+is the reference when porting motion.

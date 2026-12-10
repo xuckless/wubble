@@ -1,7 +1,7 @@
 # CEF 156 with proprietary codecs: Linux x64 build (2026-11-19)
 
 Question: How do we build CEF 156.0.30 with proprietary codecs (H.264, AAC, HLS) and point wubble at it?
-Status: Linux x64 built and smoked (`scripts/build-cef.sh`, `CEF_PATH`; ~38 GB, ~2.5 h); macOS arm64 not started; shipping a codec build is an open owner decision.
+Status (2026-12-10): superseded: CEF only; the Chromium fork's codecs come from Helium's build (`engine/build-linux.sh`, `scripts/base-check.py`).
 
 Result: `cef_binary_156.0.30+g6028375+chromium-156.0.8078.96_linux64_minimal`, built on this
 box (Fedora 44, 28 cores, 31 GB RAM, NVIDIA RTX 5060), no root, no host packages installed.

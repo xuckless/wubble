@@ -11,7 +11,7 @@ never starts the browser and never edits any app's configuration.
 ## Before you start
 
 1. Install wubble and start it.
-2. In wubble, open **Settings > Agents (MCP)** and turn on **Host wubble's MCP server**. It is off by default;
+2. In wubble, open **Settings > Agents (MCP)** and turn on **Host Wubble's MCP server**. It is off by default;
    while it is off, nothing listens and no agent can reach wubble.
 
 ## Add it to your agent app
@@ -43,11 +43,11 @@ runs that relay instead of looking for one.
 
 ## You allow each connection
 
-When an agent first starts a session, wubble asks you on screen: **Let an agent use wubble?**, naming the agent
+When an agent first starts a session, wubble asks you on screen: **Let an agent use Wubble?**, naming the agent
 app as it named itself. Nothing happens
 until you press Allow, so the agent's first call (`start_session`) can wait for minutes. Give the server a long
-tool timeout (the table shows how where the default is short). While an agent is connected, a bar across the
-window says so; turning the setting off ends every connection.
+tool timeout (the table shows how where the default is short). While an agent is connected, its tabs carry
+the agent mark (pressing it stops every agent); turning the setting off ends every connection.
 
 Allowing is real access: a connection you allow can do what DevTools can, in every tab and profile of that
 wubble (its cookies and logins too). The relay shows an agent only the tabs it opened, in the **Agent** space of

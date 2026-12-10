@@ -1,7 +1,9 @@
 # Measured
 
-Status: moved from TODO.md on 2026-11-19 as it stood; numbers are hand runs on the owner's Linux box and Mac, never asserted in tests. Newer runs add rows here.
+Status: moved from TODO.md on 2026-11-19 as it stood; numbers are hand runs on the owner's Linux box and Mac, never asserted in tests. Newer runs add rows here. Sections marked CEF-era measured the CEF/Slint browser (tag `v0.6.6`); the Chromium fork's start at "Chromium base against wubble 0.6.6".
 Decisions drawn from these numbers are in [decisions.md](decisions.md).
+
+## Frame path, idle, start-up and input (2026-11-18 to 2026-11-19; CEF-era)
 
 2026-11-18, RTX 5060 / NVIDIA 615.71.09 / Wayland (GNOME), display 300 Hz (CEF capped at 240), window 1280x800 @1, debug build, 10 s per run; other builds running (load average 2.6 to 6.6). Full tables: lane notes (not kept in the repo). Milliseconds, p50 / p95 / p99. The paint interval is between the paints of frames the host took; a coalesced paint is skipped, so its interval reads double.
 
@@ -70,7 +72,7 @@ Still: no scene frame and no idle timer in 20 s; the 8 Slint renders in the wind
 
 (p50 / p95 / p99 ms; 25 keys and 25 clicks; Mac scroll: 26 missed vsyncs in 10 s, browser process 81 % of a core while scrolling.)
 
-## Page load (b9)
+## Page load (b9; CEF-era)
 
 2026-11-19, Linux, RTX 5060 / Wayland, release, CEF 156 against Chromium 157.0.8103.78 headless (Fedora build), load average 2 to 4 (other lanes building and measuring; compare only alternated runs). `scripts/measure-load.sh`, 7 processes (7 cold, 35 warm per cell), p50 / p95 ms, in-page times from navigation start. Chromium is `--headless=new` on a fresh profile after a warm-up page, so its frame clock is 60 Hz and wubble's window is 240 Hz: compare DOMContentLoaded and load end, not first paint.
 
@@ -87,7 +89,7 @@ Still: no scene frame and no idle timer in 20 s; the 8 Slint renders in the wind
 
 Host frame is wubble's request to the first Slint render of a frame taken after the commit; Chromium has no counterpart. Per-request and per-script numbers, the bfcache and cache findings: the Decided rows named under "Performance pass, Page load".
 
-## Memory (b9, 2026-11-18)
+## Memory (b9, 2026-11-18; CEF-era)
 
 `--measure memory`, one static article per tab, each on its own site; MiB. Linux: RTX 5060 / NVIDIA 615.71.09 / Wayland, window 1280x800@1, sum of PSS over the process tree (debug: opt-level 1). macOS: M2 Pro, macOS 27.3, 2560x1600@2, through the owner's job runner, sum of `phys_footprint`. The two quantities are not comparable across OSes. Run to run the Linux totals move by about 30 MiB (mostly file-backed pages shared with other processes); the rows are single runs, raw logs in lane notes (not kept in the repo).
 
@@ -126,7 +128,7 @@ Against other browsers on Linux (`scripts/mem-compare.sh`, same article on `t<n>
 
 At 10 tabs Chromium splits as browser 189, GPU 142, renderers 255, utilities 46, zygotes 20, broker 22: the renderers match wubble's (221 to 247), the difference is the browser process (wubble 324 to 373: the shell's GPU side, the larger mapped code of libcef and wubble, and the scene's buffers) and wubble's growth per tab in the browser process (see the open item). Chrome and Zen: not installed on Linux; installed on the Mac but not startable over ssh.
 
-## Video (b9)
+## Video (b9; CEF-era)
 
 2026-11-18, video (b9): i7-14700F (28 threads), RTX 5060 / NVIDIA 615.71.09, Fedora 44, GNOME Wayland, CEF 156.0.30, release, windowless probe with a 1280x720 view unless noted, loopback test clips (ffmpeg, 8-bit unless noted), 8 to 10 s windows. Other lanes were building (load average 8 to 35): ratios held across repeats, absolute numbers are noisy. Raw outputs: lane notes (not kept in the repo).
 
@@ -169,7 +171,7 @@ Under load, 4K60 VP9 in software, 28 `yes` burners at nice 0 (video frames/s fro
 Frame path under video (`wubble --measure video --seconds 12`, 240 Hz CEF cap): one copy in the paint callback, one blit into the ring, one composite per page frame, `cpu_fallback` 0. Scene renders before b9: `scene_cpu` n 3462 = `slint_render` n 3462 (the scene stepped on every page frame, fullscreen too). After (`scene_due`, dev profile (opt-level 1), other builds running): `scene_cpu` n 572 against `slint_render` n 3411 (2881 page frames delivered, 2776 presented); scene p50 0.42 ms per render it does. Fullscreen: no scene render and no scene layer.
 
 
-## Browser benchmarks against Chromium and Firefox (2026-11-20)
+## Browser benchmarks against Chromium and Firefox (2026-11-20; CEF-era)
 
 2026-11-20, Linux: i7-14700F (28 threads), RTX 5060 / NVIDIA 615.71.09, Fedora 44, GNOME Wayland. wubble 0.1.0-preview.1 (the published tarball, own CEF 156 build) against Chromium 157.0.8103.78 (Fedora build; Google Chrome is not installed) and Firefox 160.0, each on a fresh profile, one browser at a time, load average under 3. Speedometer 3.1 (`release/3.1`) and MotionMark 1.3 served from loopback inside a same-origin frame of 1000x680 CSS px in every browser; the wrapper page starts the suite and posts the score. CPU seconds are user + system over the browser's whole process tree from launch to the score; memory is the tree's peak PSS (`smaps_rollup`, sampled every 5 s). Speedometer: 3 runs each, interleaved; MotionMark: 1 run each (it chose a 144 fps target in all three; why not 300 was not checked). The harness was a scratch script, not kept in the repo.
 
@@ -197,7 +199,7 @@ The same suites on the headless display (`scripts/headless.sh`, one 60 Hz virtua
 
 wubble is about 16 % behind Chromium on Speedometer and within one run's noise on MotionMark (4 % behind), for 17 % (MotionMark) to 28 % (Speedometer) more CPU. From 60 Hz to 300 Hz wubble's Speedometer CPU rose 36 to 41.5 s, Chromium's 30 to 32 s. The Speedometer gap's cause is not isolated: the engine version (156 against 157), the own CEF build's flags, or the shell's compositing competing with the page.
 
-## Main-process flame graph (2026-11-20)
+## Main-process flame graph (2026-11-20; CEF-era)
 
 2026-11-20, same machine, visible window on the 300 Hz display (CEF at 240). A 1080p60 VP9 clip (software decode) looping in a still page, shown at 854x480. `perf record -e cycles:u -F 999 --call-graph lbr` on the whole process tree for 20 s, 10 s after start; user space only (`perf_event_paranoid` 2, no root), so kernel time is not in it. The binary is a local `--profile dist` build of the same source with symbols kept (DWARF unwinding of the wubble binary failed in perf 7.3, hence LBR: 32 frames, deeper stacks completed from the most common caller chain). One recording. Tree CPU 42 % of a core, main process 14 % (user + system). The flame graphs and the scripts were kept outside the repo.
 
@@ -223,7 +225,7 @@ wubble is about 16 % behind Chromium on Speedometer and within one run's noise o
 
 Inclusive: the NVIDIA driver 23.2 %, `wubble_gfx::scene::render::Renderer::frame` 1.3 %, `import_vulkan` 3.5 %. The whole window is redrawn for every page frame; the scene is not the cost.
 
-## Pixel questions and the glass governor (pf/perf, 2026-11-21)
+## Pixel questions and the glass governor (pf/perf, 2026-11-21; CEF-era)
 
 One release build of pf/perf after the merge of main 8ac66cb, partial rendering on and off
 (`SLINT_SKIA_PARTIAL_RENDERING=off`), alternated, load under 3 (0.5 to 1.2) before each run.
@@ -277,7 +279,7 @@ the GPU process at the same point (SIGTRAP to the helper with a `GpuWatchdog` th
 reproduces it on main's build, shot for shot. The in-place path presents whole on any size change (`import.rs` `in_place`, unit
 tested).
 
-## pf/perf against main, quiet machine (2026-11-21, numbers of record)
+## pf/perf against main, quiet machine (2026-11-21, numbers of record; CEF-era)
 
 The release builds of main at f43b5cf ("base") and of pf/perf at cc5a49a ("final": partial rendering, page damage in
 place, the energy fixes), run on the invisible display (60 Hz, 1360x880). The two builds alternated, base then final,
@@ -319,7 +321,7 @@ canvas). CPU s/s and wake-ups/s, the three runs' range:
 The tables below in this file from earlier on 2026-11-21 were taken with a load average of 11 to 40 and stay
 as the record of what was measured then, not as numbers to compare against.
 
-## Shell partial rendering (pf/perf step 1, 2026-11-21)
+## Shell partial rendering (pf/perf step 1, 2026-11-21; CEF-era)
 
 Same machine, release builds (`release` profile, symbols kept) of the commit before and after, on the invisible
 display (`scripts/headless.sh`, 1360x880 at 60 Hz). The machine was **not quiet**: other work kept the load
@@ -358,7 +360,7 @@ smoke shows 4 frames where the pane is drawn empty and filled in the whole redra
 Re-measure on a real display: `scripts/bench/profile.sh` against both builds (README there), and
 `SLINT_SKIA_PARTIAL_RENDERING=off` on the same build for an A/B without a rebuild.
 
-## Energy per scenario, Linux (2026-11-21)
+## Energy per scenario, Linux (2026-11-21; CEF-era)
 
 `scripts/bench/energy.sh` on the release build of 5c12553, invisible display (60 Hz, 1360x880), 10 s per
 scenario after a 9 s warm-up, one run each; load average 19 (other work on the machine). CPU is the whole tree's
@@ -381,7 +383,7 @@ and bubble); a 16 px spinner makes CEF paint the whole page at the display's rat
 with it. Occluded, minimised and another-workspace windows are not measurable on the headless compositor (it
 reports no occlusion); their pages stop by state since 239edd1.
 
-## Page damage in place (pf/perf step 2, 2026-11-21)
+## Page damage in place (pf/perf step 2, 2026-11-21; CEF-era)
 
 `--measure` on the invisible display, the build with step 2 before its page-blur fix (load average 20 to 28,
 so CPU columns are not comparable with the table above; the frame shapes are): the share of the window each
@@ -398,7 +400,7 @@ Slint frame redrew, the items drawn per frame, and the page frames written in pl
 `SLINT_SKIA_PARTIAL_RENDERING=verify` over the spinner and the clip: 0 mismatches. The scene's ambience still
 redraws the whole window at 8 Hz while a page changes (TODO.md).
 
-## One thinking orb (xm/orbs)
+## One thinking orb (xm/orbs; CEF-era)
 
 2026-11-20, Linux release, RTX 5060, headless display (`scripts/headless.sh`, 60 Hz, 1360x880 at 1x), `--measure idle --seconds 8` on the idle page, with `WUBBLE_MEASURE_ORB=<state>` putting one 64 px orb, moving, on the library's stage (`host/gallery_orbs.rs` `measure_one`). Load average 12 to 17 (a build on the box).
 
@@ -410,7 +412,7 @@ redraws the whole window at 8 Hz while a page changes (TODO.md).
 
 A moving orb redraws the whole window every frame (Skia's renderer has no partial redraw here); the orb's own pass is small next to that. An orb at rest or paused costs no frames (`agent-orbs-paused`: 180 shown, 0 moving).
 
-## Browser benchmarks after the optimization pass (2026-11-21)
+## Browser benchmarks after the optimization pass (2026-11-21; CEF-era)
 
 2026-11-21, the machine and method of "Browser benchmarks against Chromium and Firefox" above (`scripts/bench/runner.py`,
 visible windows on the 300 Hz display, fresh profiles, one browser at a time, load average 1.3 to 2.7 before each run).
@@ -430,7 +432,7 @@ build of main before pf/perf was merged. Speedometer 3.1: 3 runs each, interleav
 The pass does not move Speedometer (score and CPU within 2 %): its 17 % gap to Chromium is not the shell's redraw.
 MotionMark: 9 % less CPU than before for the same score within noise; 2 % behind Chromium for 13 % more CPU (was 17 %).
 
-## The owner's Mac, preview.5 (2026-11-21)
+## The owner's Mac, preview.5 (2026-11-21; CEF-era)
 
 Taken by the owner on their Mac (Apple silicon, a 5K external display, 120 Hz) with 0.1.0-preview.5, by hand; the
 method and tools are the owner's and were not recorded here. CPU is a share of one core; "Tabs" is the page processes
@@ -456,7 +458,7 @@ about 10,300 frames, more on tab switches; pausing the videos freed about 2 GB i
 footprint went from about 850 MB at the start to 1.18 GB after everything closed. The main process's 26 % for one video
 was 37 to 40 % on preview.1 by the same hand. What follows from it: todo/upcoming/01-optimization.md, "From the owner's Mac run of preview.5".
 
-## The owner's Mac, preview.5, Low Power Mode, with stack samples (2026-11-21)
+## The owner's Mac, preview.5, Low Power Mode, with stack samples (2026-11-21; CEF-era)
 
 The same workflow (`tools/mcp-bench` on branch `bench/mcp-workflow`, about 9 minutes), run over ssh through the
 owner's MCP bridge, the Mac in Low Power Mode on its adapter (80 to 88 %, charging by the end), one run. Beside the
@@ -505,7 +507,7 @@ What the samples show and do not:
 - Nothing here counts frames, so the paint rate during video (60 or 120) and the lag on a tab switch a tester
   reported are not answered by this run.
 
-## The owner's Mac, preview.5: frame runs in Low Power Mode (2026-11-21)
+## The owner's Mac, preview.5: frame runs in Low Power Mode (2026-11-21; CEF-era)
 
 `--measure` runs of the installed app, started by the owner (`/Users/Shared/wubble-frames.sh`), 10 s each, Low
 Power Mode on, on the adapter, window 2560x1600@2, one run each (scroll twice). The first two runs reported a
@@ -537,7 +539,7 @@ resize: 428 stale frames, longest run 90.)
   holds the main process at 51 % of a core.
 - A still page was redrawn 8.6 times a second (whole window each time); the rule on Linux is 0 to 2 in 4 s.
 
-## Why the pump woke late on the Mac (2026-11-21)
+## Why the pump woke late on the Mac (2026-11-21; CEF-era)
 
 From the owner's frame runs above (the CSVs were in `~/Dev/wubble-wt/notes/mac-bench-3/`, deleted 2026-11-25), the gap from each run of CEF
 work to the next, split by how long the run took (CEF's time slice is 10 ms):
@@ -563,7 +565,7 @@ pump gap 33.05 / 33.14; scroll 59.8 frames /s, 9 missed refreshes, pump gap p50 
 14.6 / 16.8); video 60.0, 0 missed (before: 60.0, 1). The same within this machine's noise: Linux runs seldom spend
 the slice.
 
-## The still page the Mac redrew (2026-11-21)
+## The still page the Mac redrew (2026-11-21; CEF-era)
 
 `idle.txt` of the Mac runs above, from its CSV (in arrival order, so the pump gaps give a clock): all 86 renders came
 in two runs, about 2.5 to 3.5 s and 4.5 to 4.9 s into the 10 s recording, at 30 to 60 a second; nothing after.
@@ -574,7 +576,7 @@ likeliest from the code, not confirmed: the pointer moving over the window (macO
 `CursorMoved` to a window that is not key; the light then catches up for about a second); the headless Linux runs
 never move the pointer.
 
-## Shell pacing against CEF's timer, Linux (2026-11-21)
+## Shell pacing against CEF's timer, Linux (2026-11-21; CEF-era)
 
 Headless 1360x880@1, 60 Hz, RTX 5060, debug build of main (2372843), 10 s each (idle 4 s), one run each, load about 3.
 Linux numbers; why macOS now ships the shell's pacing is the Mac table above.
@@ -592,7 +594,7 @@ At 60 Hz the shell's pacing is as good or a little better on Linux (fewer missed
 at the cost of twice the pump runs in a scroll and a begin frame every 33 ms on a still page; the Linux default stays
 CEF's timer for the owner to decide (it was left off for a worse video render interval at 240 Hz, the first table).
 
-## The start page's damage (Linux, 2026-11-21)
+## The start page's damage (Linux, 2026-11-21; CEF-era)
 
 `--measure idle --seconds 10 --measure-page wubble://start` under `scripts/headless.sh` (1360x880@1, 60 Hz, RTX
 5060), before and after a scene frame marks only the start page's card instead of the whole window. Linux numbers;
@@ -619,7 +621,7 @@ After the settle (owner, 2026-11-21: 2 s without input, then 2 s to a stop), the
 At rest the scene draws nothing; the 2 renders a second left are the search capsule's blinking caret (Slint's
 `TextInput`, the start page's focused field), 17 items in 1.8 % of the window each.
 
-## wubble against Firefox, Linux (harness written 2026-11-25, not run yet)
+## wubble against Firefox, Linux (harness written 2026-11-25, not run yet; CEF-era)
 
 How to: build a release wubble, then from the repo
 

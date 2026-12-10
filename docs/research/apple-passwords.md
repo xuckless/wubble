@@ -1,7 +1,7 @@
 # Apple Passwords (iCloud Keychain) and passkeys in a CEF browser: research
 
 Question: How can wubble use Apple's Passwords app (iCloud Keychain) and passkeys on macOS with prebuilt CEF?
-Status: Shelved ([todo/shelved/ideas.md](../../todo/shelved/ideas.md)): the polished path is Apple's browser-extension native messaging helper, which needs an entitlement request the owner files; passkeys follow the same account.
+Status (2026-12-10): CEF-era, still useful for the macOS port: Apple's iCloud Passwords extension and its native-messaging helper, and the passkey entitlement (the roadmap's macOS row); the CEF parts do not apply to the Chromium fork.
 
 Date: 2026-11-19. Research only; nothing in the repo was changed.
 
