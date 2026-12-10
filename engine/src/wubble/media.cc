@@ -75,7 +75,8 @@ constexpr size_t kMaxKey = 64;
 // Rounds of GURL::Resolve a parse may ask for: a reference resolved against one resolved before (DASH BaseURLs nest
 // MPD > Period > AdaptationSet > Representation) takes a round of its own.
 constexpr int kResolveRounds = 8;
-// The ffmpeg wubble ships beside its binary, then any on PATH and the usual places (0.6.6 save.rs find_ffmpeg).
+// The ffmpeg wubble ships beside its binary (the Mac app's Contents/MacOS), then any on PATH and the usual places
+// (0.6.6 save.rs find_ffmpeg and FFMPEG_DIRS: a Mac app's PATH is short, so Homebrew's folders are named).
 #if BUILDFLAG(IS_WIN)
 constexpr char kBundledFfmpeg[] = "wubble-ffmpeg.exe";
 constexpr char kPathFfmpeg[] = "ffmpeg.exe";
@@ -85,7 +86,7 @@ constexpr std::array<std::string_view, 0> kFfmpegDirs = {};
 constexpr char kBundledFfmpeg[] = "wubble-ffmpeg";
 constexpr char kPathFfmpeg[] = "ffmpeg";
 constexpr char kPathSeparator[] = ":";
-constexpr std::array<std::string_view, 2> kFfmpegDirs = {"/usr/local/bin", "/usr/bin"};
+constexpr std::array<std::string_view, 3> kFfmpegDirs = {"/opt/homebrew/bin", "/usr/local/bin", "/usr/bin"};
 #endif
 constexpr char kProtected[] = "Protected, cannot be saved";
 
