@@ -281,6 +281,10 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
                     Holder::Row(add_row(state, space, index, page.clone())?)
                 }
             };
+            let page = match holder {
+                Holder::Row(row) => page.titled(state.saved.rows.get(&row)),
+                _ => page,
+            };
             let url = page.url.clone();
             let t = Tab {
                 hidden_since: (!active).then_some(now),
@@ -318,6 +322,7 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
                     add_row(state, space, index, page.clone())?
                 }
             };
+            let page = page.titled(state.saved.rows.get(&row));
             // A lazy open in flight would make a second tab.
             let opening = Holder::Row(row);
             state.session.requests.retain(|_, h| *h != opening);
@@ -399,6 +404,7 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
         }
         Action::TabUpdated { tab, page } => {
             let t = state.session.tabs.get_mut(&tab)?;
+            let page = page.titled(Some(&t.page));
             let before = std::mem::replace(&mut t.page, page.clone());
             let holder = t.holder;
             // a new page: its site's mute applies (sitesound.rs)

@@ -2048,6 +2048,61 @@ fn restored_tabs_rebind_their_rows() {
 }
 
 #[test]
+fn a_row_keeps_its_title_where_chrome_has_none() {
+    // Chrome has no title for a restored tab it has not loaded, nor for a page still loading: the
+    // host sends none (not the address Chrome shows instead), and the row keeps the one it had
+    // for that address.
+    const A_URL: &str = "https://a.test/";
+    const OTHER: &str = "https://other.test/";
+    let titled = |url: &str, title: &str| Page {
+        url: url.into(),
+        title: title.into(),
+    };
+    let restored: fn(ItemId, Page) -> A = |row, page| A::TabRestored {
+        tab: tab(row),
+        window: W,
+        row,
+        page,
+        container: ContainerId::default(),
+    };
+    let updated: fn(ItemId, Page) -> A = |row, page| A::TabUpdated {
+        tab: tab(row),
+        page,
+    };
+    let cases = [
+        ("restored, no title yet", true, page(A_URL), "Saved"),
+        ("restored, its own title", true, titled(A_URL, "New"), "New"),
+        ("restored elsewhere, no title", true, page(OTHER), ""),
+        ("loading, no title yet", false, page(A_URL), "Saved"),
+        ("loaded, its own title", false, titled(A_URL, "New"), "New"),
+        ("a new address, no title yet", false, page(OTHER), ""),
+    ];
+    for (name, restore, page, title) in cases {
+        let (mut s, [a, ..]) = world();
+        s.saved.rows.insert(a, titled(A_URL, "Saved"));
+        s.session.tabs.get_mut(&tab(a)).unwrap().page = titled(A_URL, "Saved");
+        if restore {
+            s.session.tabs.clear();
+        }
+        let action = if restore { restored } else { updated };
+        reduce(&mut s, action(a, page));
+        let row = s.saved.rows[&a].title.as_str();
+        assert_eq!(
+            (row, s.session.tabs[&tab(a)].page.title.as_str()),
+            (title, title),
+            "{name}"
+        );
+    }
+    // A row opened again (its tab was gone): its new tab has no title until the page loads.
+    let (mut s, [_, b, ..]) = world();
+    s.saved.rows.insert(b, titled("https://b.test/", "Saved"));
+    s.session.tabs.remove(&tab(b));
+    reduce(&mut s, A::Activate { window: W, row: b });
+    opened(&mut s, Some(0), 99, "https://b.test/", None);
+    assert_eq!(s.session.tabs[&TabId(99)].page.title, "Saved");
+}
+
+#[test]
 fn a_restarted_window_shows_the_space_it_showed() {
     // Chrome restores each window's active tab first and activates it (the host keeps Chrome's
     // saved selection right through OrderTabs): the window shows that row's space, whatever a new

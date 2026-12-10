@@ -8,6 +8,7 @@
 #include "wubble/host_view.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <initializer_list>
 #include <iterator>
@@ -344,9 +345,19 @@ std::optional<int64_t> NoticeOf(const base::Value& state, int window, std::strin
   return key ? std::optional(static_cast<int64_t>(*key)) : std::nullopt;
 }
 
-// A tab's page as the store has it (state::Page).
+// A tab's page as the store has it (state::Page). The title is the page's own: where Chrome has none (a restored tab
+// not loaded yet, a page loading) it shows the address instead (NavigationEntry::GetTitleForDisplay), which the row
+// must not keep as its title; none then, and the store keeps the title it had for the address (Page::titled).
 base::DictValue PageOf(content::WebContents* contents) {
-  return base::DictValue().Set("url", contents->GetVisibleURL().spec()).Set("title", contents->GetTitle());
+  const std::u16string& title = contents->GetTitle();
+  content::NavigationController& history = contents->GetController();
+  const std::array entries{history.GetLastCommittedEntry(), history.GetVisibleEntry()};
+  const bool address = std::ranges::any_of(entries, [&title](const content::NavigationEntry* entry) {
+    return entry && entry->GetTitle().empty() && title == entry->GetTitleForDisplay();
+  });
+  return base::DictValue()
+      .Set("url", contents->GetVisibleURL().spec())
+      .Set("title", address ? std::u16string() : title);
 }
 
 }  // namespace
