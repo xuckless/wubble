@@ -158,6 +158,9 @@ class WubbleHostView : public views::View,
   // Where the active page is, in the widget, clear of its scrollbar: Chrome's UI over the page lies in it (the find
   // bar).
   gfx::Rect PageBox() const;
+  // The shell's maximize light in the widget, as BOTTOM last reported it; empty while it is not on screen
+  // (g_wubble_maximize_button: Windows' frame answers HTMAXBUTTON there, for Snap Layouts).
+  gfx::Rect MaximizeButton() const;
   // The window's extension side panels, kept in panes beside the pages (extpanel.h).
   ExtPanes& ExtensionPanes() { return *extpanes_; }
   // g_wubble_devtools: Chrome docked, closed or undocked the DevTools of `inspected`, a page of this window: the store
@@ -292,6 +295,8 @@ class WubbleHostView : public views::View,
   // (empty without a split).
   Pane content_;
   std::vector<std::pair<int64_t, Pane>> panes_;
+  // The maximize light's box as the shell reports it (layout.content {maximize}): MaximizeButton.
+  gfx::Rect maximize_;
   // The peek's card as TOP reports it.
   Pane card_;
   // Escape is registered while a peek is open.

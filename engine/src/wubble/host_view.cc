@@ -2,8 +2,8 @@
 //
 // Ported from Ardia v0.2.50, engine/ardiacore-linux/src/ardia/linux/ac_linux_host.cc (ViewportView,
 // CreateShellContents, ShellHostView::{ShellHostView, LayoutOverlay, RoundWindowCorners, ApplyWindowCorners,
-// HideCaptionButtons, Trusted, ReattachViewports}) and ac_linux_window_caption.cc (StartCaptionMove), Copyright 2026
-// Mantra Patel, Apache-2.0.
+// HideCaptionButtons, Trusted, ReattachViewports}), Copyright 2026 Mantra Patel, Apache-2.0. The window's move is
+// frame.h's.
 
 #include "wubble/host_view.h"
 
@@ -80,14 +80,12 @@
 #include "third_party/blink/public/common/input/web_input_event.h"
 #include "third_party/blink/public/common/page/page_zoom.h"
 #include "ui/aura/window_targeter.h"
-#include "ui/aura/client/screen_position_client.h"
 #include "ui/aura/env.h"
 #include "ui/aura/window.h"
 #include "ui/aura/window_tree_host.h"
 #include "ui/events/event.h"
 #include "ui/base/accelerators/accelerator.h"
 #include "ui/base/base_window.h"
-#include "ui/base/hit_test.h"
 #include "ui/base/metadata/metadata_impl_macros.h"
 #include "ui/base/models/menu_model.h"
 #include "ui/base/page_transition_types.h"
@@ -115,13 +113,10 @@
 #include "ui/gfx/color_utils.h"
 #include "ui/gfx/image/image.h"
 #include "ui/gfx/scrollbar_size.h"
-#include "ui/platform_window/platform_window.h"
-#include "ui/platform_window/wm/wm_move_resize_handler.h"
 #include "ui/views/bubble/bubble_dialog_delegate_view.h"
 #include "ui/views/controls/native/native_view_host.h"
 #include "ui/views/controls/webview/web_contents_set_background_color.h"
 #include "ui/views/controls/webview/webview.h"
-#include "ui/views/widget/desktop_aura/desktop_window_tree_host_platform.h"
 #include "ui/views/widget/widget.h"
 #include "url/gurl.h"
 #include "url/origin.h"
@@ -130,6 +125,7 @@
 #include "wubble/autoscroll.h"
 #include "wubble/edge_mask.h"
 #include "wubble/extensions.h"
+#include "wubble/frame.h"
 #include "wubble/menus.h"
 #include "wubble/extpanel.h"
 #include "wubble/notices.h"
@@ -757,6 +753,9 @@ Result WubbleHostView::Call(std::string_view op, const base::DictValue& args) {
          host.panel_ = panel ? ParsePane(*panel) : Pane();
          const base::DictValue* devtools = args.FindDict("devtools");
          host.dock_ = devtools ? ParsePane(*devtools) : Pane();
+         // {maximize}: the maximize light's box, for Windows' Snap Layouts (MaximizeButton)
+         const base::DictValue* maximize = args.FindDict("maximize");
+         host.maximize_ = maximize ? ParsePane(*maximize).rect : gfx::Rect();
          host.Place();
          // Chrome's tab-modal dialogs sit over the page (hosted-anchors.patch): they follow it
          content::WebContents* active = host.browser_ ? host.browser_->GetTabStripModel()->GetActiveWebContents() : nullptr;
@@ -1216,25 +1215,14 @@ Result WubbleHostView::Call(std::string_view op, const base::DictValue& args) {
          }
          return base::Value();
        }},
-      // On a pointer press in the shell's drag area: the window manager moves the window while the button is held.
+      // On a pointer press in the shell's drag area: the system moves the window while the button is held (frame.h).
       {"window.drag",
        [](WubbleHostView& host, const base::DictValue&) -> Result {
          views::Widget* widget = host.GetWidget();
-         aura::Window* root = widget ? widget->GetNativeWindow()->GetRootWindow() : nullptr;
-         views::DesktopWindowTreeHostPlatform* desktop =
-             root ? views::DesktopWindowTreeHostPlatform::GetHostForWidget(root->GetHost()->GetAcceleratedWidget())
-                  : nullptr;
-         ui::PlatformWindow* platform = desktop ? desktop->platform_window() : nullptr;
-         ui::WmMoveResizeHandler* mover = platform ? ui::GetWmMoveResizeHandler(*platform) : nullptr;
-         if (!mover || widget->IsFullscreen() || !aura::Env::GetInstance()->IsMouseButtonDown()) {
+         if (!widget || widget->IsFullscreen() || !aura::Env::GetInstance()->IsMouseButtonDown() ||
+             !MoveWithPointer(*widget)) {
            return base::unexpected("the window can't be dragged now");
          }
-         gfx::Point location = aura::Env::GetInstance()->last_mouse_location();
-         if (aura::client::ScreenPositionClient* screen = aura::client::GetScreenPositionClient(root)) {
-           screen->ConvertPointFromScreen(root, &location);
-         }
-         desktop->ConvertDIPToScreenInPixels(&location);
-         mover->DispatchHostWindowDragMovement(HTCAPTION, location);
          return base::Value();
        }},
       // {command: close | minimize | maximize}: the shell's window controls (Chrome's are laid out nowhere:
@@ -1537,6 +1525,10 @@ views::WebView* WubbleHostView::PageViewOf(const content::WebContents* contents)
     }
   }
   return nullptr;
+}
+
+gfx::Rect WubbleHostView::MaximizeButton() const {
+  return ConvertRectToWidget(maximize_);
 }
 
 gfx::Rect WubbleHostView::PageBox() const {
