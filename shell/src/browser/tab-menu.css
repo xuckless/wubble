@@ -8,7 +8,7 @@
 .wb-menu-row { position: relative; z-index: 1; font-weight: 500; animation: wb-in .24s var(--wb-ease-out) backwards; }
 .wb-menu-row > svg, .wb-menu-pic { color: var(--wb-mist); flex: none; width: var(--wb-icon); height: var(--wb-icon); }
 .wb-menu-pic { border-radius: var(--wb-r-xs); }
-.wb-menu-row > span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wb-menu-row > span:not(.wb-menu-pic) { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .wb-menu-row kbd { font-family: inherit; font-size: var(--wb-t-label); font-weight: 500; color: var(--wb-haze); }
 .wb-menu-row > .tp-mrow-sub { color: var(--wb-haze); }
 .wb .wb-menu-row:focus-visible { outline: none; }

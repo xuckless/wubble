@@ -94,7 +94,12 @@ export function TabMenu({ at, items, open = [], list = null, root, panel: el, le
     const rows = [...(panels()[k]?.querySelectorAll<HTMLElement>('.wb-menu-row') ?? [])];
     const at = rows.indexOf(document.activeElement as HTMLElement);
     const row = rows[at], i = row ? Number(row.dataset.i) : -1;
-    const step = (d: 1 | -1) => rows[at < 0 ? (d > 0 ? 0 : rows.length - 1) : (at + d + rows.length) % rows.length]?.focus();
+    // the keys pass over greyed rows (Blink's list, Chrome's menus)
+    const live = rows.filter(r => !r.hasAttribute('aria-disabled'));
+    const step = (d: 1 | -1) => {
+      const n = live.indexOf(document.activeElement as HTMLElement);
+      live[n < 0 ? (d > 0 ? 0 : live.length - 1) : (n + d + live.length) % live.length]?.focus();
+    };
     const KEYS: Record<string, () => unknown> = {
       ArrowDown: () => step(1), ArrowUp: () => step(-1),
       ArrowRight: () => { if (i >= 0 && items[i].run === 'Sub' && !items[i].disabled) { setByKey(true); onSub([...open.slice(0, k), i]); } },
@@ -105,7 +110,7 @@ export function TabMenu({ at, items, open = [], list = null, root, panel: el, le
       },
       Enter: () => i >= 0 && choose(k, i), ' ': () => i >= 0 && choose(k, i), Escape: dismiss, Tab: dismiss,
     };
-    const LIST_KEYS: Record<string, () => unknown> = { Home: () => rows[0]?.focus(), End: () => rows.at(-1)?.focus() };
+    const LIST_KEYS: Record<string, () => unknown> = { Home: () => live[0]?.focus(), End: () => live.at(-1)?.focus() };
     const run = KEYS[e.key] ?? (list ? LIST_KEYS[e.key] : undefined);
     if (run) {
       e.preventDefault();
@@ -199,15 +204,17 @@ function Panel({ outer: el, place, leaving, focus, first, width, role, onKeyDown
 }) {
   const [pos, setPos] = useState<Place | null>(null);
   const [mine] = useState<{ current: HTMLDivElement | null }>({ current: null });
+  useLayoutEffect(() => setPos(place(mine.current!)), []);
+  // focused once placed: hidden until then, it could not take the focus
+  const placed = pos !== null;
   useLayoutEffect(() => {
+    if (!placed || !focus) return;
     const m = mine.current!;
-    setPos(place(m));
-    if (!focus) return;
     const chosen = first === undefined ? null : m.querySelector<HTMLElement>(`[data-i="${first}"]`);
     const top = m.querySelector<HTMLElement>('.wb-menu-row:not([aria-disabled])');
     (chosen ?? (el ? m : top ?? m)).focus({ preventScroll: true });
     chosen?.scrollIntoView({ block: 'nearest' });
-  }, []);
+  }, [placed]);
   return <div ref={m => { mine.current = m; if (el) el.current = m; }} tabIndex={-1} role={role}
     class={`wb-menu wb-thick wb-glass${leaving ? ' wb-menu-out' : ''}`} onKeyDown={onKeyDown} onPointerLeave={onPointerLeave}
     onContextMenu={e => e.preventDefault()} onAnimationEnd={e => { if (e.target === e.currentTarget) (leaving ? onOut?.() : onIn()); }}
