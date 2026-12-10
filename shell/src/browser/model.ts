@@ -19,6 +19,7 @@ import { computed, signal } from '@preact/signals';
 import { request, watch } from '../bridge';
 import { appearance } from '../core/physics';
 import { spaces as SPACES } from '../core/tokens';
+import type { BoostDraft } from './boost-panel';
 
 /* wubble-core's state as serde writes it (crates/wubble-core/src/state.rs), the parts the shell reads. */
 export type Node = { Row: number } | { Folder: number };
@@ -34,6 +35,7 @@ interface CoreState {
     folders: Record<string, { name: string; collapsed: boolean; children: Node[] }>;
     essentials: Record<string, Node[]>; sidebar: { mode: 'Extended' | 'Rail' | 'Hidden'; width: number };
     appearance: Appearance;
+    boosts: CoreBoost[]; boosting: boolean;
   };
   session: {
     windows: Record<string, number>; tabs: Record<string, { holder: 'Peek' | 'LittleWindow' | { Row: number }; window: number; page: Page }>;
@@ -42,6 +44,9 @@ interface CoreState {
     menus: Record<string, Menu>; renaming: Record<string, number>;
     notices?: Record<string, { [K in keyof Notices]: { of: Notices[K] } }>;
     touch?: boolean;
+    /* Boosts (boosting.rs), by window */
+    editors: Record<string, { tab: number; draft: CoreBoost; zapping: boolean; site_ok: boolean }>;
+    site: Record<string, { boosts: number[]; boostable: boolean }>;
   };
   /** each row's marks (//wubble/bridge.rs state_json, tabmarks.rs): an agent drives it; its sound badge and what a
    *  press on it does */
@@ -64,6 +69,11 @@ export interface Notices {
   tip: { key: number; at: Rect4 };
   status: { tab: number; host: string; rest: string };
   toast: { id: number; text: string; button: { label: string } | null; sticky: boolean };
+}
+/** A Boost as the store keeps it (boost.rs Boost). */
+interface CoreBoost {
+  id: number; name: string; site: string; css: string; js: string; js_at: 'start' | 'end';
+  tint: { rgb: number; strength: number } | null; font: string | null; enabled: boolean; order: number;
 }
 
 /** A window's surfaces that are not closed, by name (surface.rs Surface, Phase). */
@@ -132,13 +142,18 @@ export interface State {
   notices: { [K in keyof Notices]: { of: Notices[K] } } | null;
   /** the chrome is touch-sized (rows 44 px: the store's, from Settings and the pointer last used) */
   touch: boolean;
+  /** this window's Boost editor (Surface::Boost), else null */
+  editor: BoostDraft | null;
+  /** what this window's site menu lists while it is not closed (Surface::SiteMenu): the page's Boosts, whether the
+   *  page can have one, and whether Boosts apply at all (Settings) */
+  site: { boosts: { id: number; name: string; enabled: boolean }[]; boostable: boolean; boosting: boolean } | null;
 }
 
 /** Before the store's first state: the design's first Space, empty. */
 const EMPTY: Space = { id: 0, name: SPACES[0].name, icon: SPACES[0].id, accent: SPACES[0].accent, dye: SPACES[0].dye, container: '', items: [], essentials: [], active: null, split: null };
 
 function view(window: number, core: CoreState | null, chrome: ChromeTab[]): State {
-  if (!core) return { window, little: null, spaces: [EMPTY], space: 0, sidebar: 'extended', width: 252, appearance: { ...appearance, touch: 'Auto' }, surfaces: {}, pip: null, menu: null, renaming: null, notices: null, touch: false };
+  if (!core) return { window, little: null, spaces: [EMPTY], space: 0, sidebar: 'extended', width: 252, appearance: { ...appearance, touch: 'Auto' }, surfaces: {}, pip: null, menu: null, renaming: null, notices: null, touch: false, editor: null, site: null };
   const { saved, session } = core;
   const tabOf = new Map<number, string>();
   for (const [id, t] of Object.entries(session.tabs)) if (typeof t.holder === 'object') tabOf.set(t.holder.Row, id);
@@ -177,8 +192,24 @@ function view(window: number, core: CoreState | null, chrome: ChromeTab[]): Stat
     window, spaces, little: little ? tabView(Number(little[0]), little[0], little[1].page) : null, space: Math.max(0, spaces.findIndex(s => s.id === shown)),
     sidebar: saved.sidebar.mode.toLowerCase() as SidebarMode, width: saved.sidebar.width, appearance: saved.appearance,
     surfaces: session.surfaces[window] ?? {}, pip, menu: session.menus?.[window] ?? null, renaming: session.renaming?.[window] ?? null,
-    notices: session.notices?.[window] ?? null, touch: !!session.touch,
+    notices: session.notices?.[window] ?? null, touch: !!session.touch, ...boosts(window, core),
   };
+}
+
+/** The window's Boost editor, site menu and skip notice (boosting.rs Session::editors, site, notices). */
+function boosts(window: number, { saved, session }: CoreState): Pick<State, 'editor' | 'site'> {
+  const e = session.editors?.[window], rows = session.site?.[window];
+  const editor: BoostDraft | null = e ? {
+    isNew: e.draft.id === 0, name: e.draft.name, site: e.draft.site, css: e.draft.css, js: e.draft.js, jsAt: e.draft.js_at,
+    tint: e.draft.tint, font: e.draft.font ?? '', enabled: e.draft.enabled, zapping: e.zapping,
+    error: e.site_ok ? '' : 'Not a site: example.com, *.example.com or https://example.com/docs/*',
+  } : null;
+  const byId = new Map((saved.boosts ?? []).map(b => [b.id, b]));
+  const site = rows ? {
+    boosts: rows.boosts.flatMap(id => { const b = byId.get(id); return b ? [{ id, name: b.name || b.site, enabled: b.enabled }] : []; }),
+    boostable: rows.boostable, boosting: saved.boosting,
+  } : null;
+  return { editor, site };
 }
 
 /** The store's state, joined with Chrome's tabs: now, and again on every `state` and `tabs` event. */
@@ -298,6 +329,12 @@ export const act = {
   /** The window's Space tidied by site (the host reads each address's site: tabs.tidy), its duplicates closed. */
   tidy: () => request('tabs.tidy'),
   dedupe: (s: State) => dispatch({ type: 'CloseDuplicates', window: s.window }),
+  /* Boosts (boosting.rs): the editor on the shown page, a Boost on or off, the editor's changes */
+  newBoost: (s: State) => dispatch({ type: 'NewBoost', window: s.window }),
+  editBoost: (s: State, id: number) => dispatch({ type: 'EditBoost', window: s.window, id }),
+  toggleBoost: (s: State, id: number) => dispatch({ type: 'ToggleBoost', window: s.window, id }),
+  /** an Edit as serde writes it: `{ Css: '…' }`, `{ Tint: null }`, `'Done'` */
+  boostEdit: (s: State, edit: object | string) => dispatch({ type: 'BoostEdit', window: s.window, edit }),
   back: () => request('tab.back'),
   forward: () => request('tab.forward'),
   reload: () => request('tab.reload'),

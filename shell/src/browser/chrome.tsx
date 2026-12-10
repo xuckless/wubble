@@ -43,6 +43,7 @@ import { SPLIT, Split, paneEdges, stringLine, stringRect, type Bow, type PaneRec
 import { edgeAt } from './bow';
 import { Extensions, follow } from './extensions';
 import { PipCard } from './pip-card';
+import { SiteButton } from './boosts';
 import { DesktopLayer, useGlass } from './layer';
 
 // @source address-loading
@@ -158,7 +159,7 @@ export function SideBody({ store, compact }: { store: Store; compact: boolean })
     </div>
     {compact
       ? <button class="wb-ib wb-rail-addr wb-press" data-ride="" aria-label="Search or type an address" {...tipOf(4)} onClick={e => { const r = e.currentTarget.getBoundingClientRect(); openCommand('here')({ x: r.right, y: r.top + r.height / 2 }); }}><Icon name="search" /></button>
-      : <Address s={s} onOpen={openCommand('here')} />}
+      : <div class="wb-address-row"><Address s={s} onOpen={openCommand('here')} /><SiteButton s={s} /></div>}
     {sp.essentials.length > 0 && <div class={`wb-favs${compact ? ' wb-favs-rail' : ''}`} data-ride="" style={{ ['--wb-accent' as string]: sp.accent }}>
       {sp.essentials.map(t => <Fav key={t.id} tab={t} on={t.id === sp.active} onOpen={() => act.pick(store.get(), t.id)} />)}
     </div>}

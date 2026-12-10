@@ -52,10 +52,13 @@ import { VideoStrip, type StripVideo } from './browser/video-strip';
 import { TabMenu } from './browser/tab-menu';
 import { StatusBubble, TabPeek, Toast, Tooltip } from './browser/notices';
 import { SidebarButton, SidebarPeek } from './browser/sidebar-float';
+import { BoostEditor, SiteMenu } from './browser/boosts';
 
 type Phase = 'closed' | 'opening' | 'open' | 'closing';
 interface OverlayState {
   state: Phase; peek: Phase; sheet: Phase; spaces: Phase; extensions: Phase; menu: Phase; strip: Phase; button: Phase; sidebarPeek: Phase; ask: AgentAsk | null; command: Partial<Command>; content: Rect;
+  /** the site menu, the Boost editor (browser/boosts.tsx) */
+  site: Phase; boost: Phase;
   /** the box of the button a popover opened from (the Spaces switcher, the extensions button) */
   anchor: Rect; glass: boolean;
   /** the video under the video controls, while they show */
@@ -67,7 +70,7 @@ interface OverlayState {
 const store = createStore();
 // `n` counts the openings: each one is a fresh bar
 const none: Rect = { x: 0, y: 0, width: 0, height: 0 };
-const overlay = signal<OverlayState & { n: number }>({ state: 'closed', peek: 'closed', sheet: 'closed', spaces: 'closed', extensions: 'closed', menu: 'closed', strip: 'closed', button: 'closed', sidebarPeek: 'closed', ask: null, command: {}, content: none, anchor: none, glass: false, video: null, n: 0 });
+const overlay = signal<OverlayState & { n: number }>({ state: 'closed', peek: 'closed', sheet: 'closed', spaces: 'closed', extensions: 'closed', menu: 'closed', strip: 'closed', button: 'closed', sidebarPeek: 'closed', site: 'closed', boost: 'closed', ask: null, command: {}, content: none, anchor: none, glass: false, video: null, n: 0 });
 const follow = (next: OverlayState) => {
   const was = overlay.value;
   // a leaving sheet keeps the ask it showed, leaving controls the video they showed
@@ -135,6 +138,14 @@ function Overlay() {
   useEffect(() => { if (o.strip === 'closing' && !stripUi) close('VideoStrip'); }, [o.strip, !stripUi]);
   // the hidden sidebar's peek leaves at once, as the design's unmounts
   useEffect(() => { if (o.sidebarPeek === 'closing') close('SidebarPeek'); }, [o.sidebarPeek]);
+  // the Boost editor: the store forgets it as it closes, so it leaves showing what it showed
+  const editor = useRef(s.editor);
+  if (s.editor) editor.current = s.editor;
+  const boost = useRef<HTMLDivElement>(null), site = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (o.boost === 'closing' && !editor.current) close('Boost'); }, [o.boost]);
+  // the editor follows the page's rect (the window resized, the sidebar moved)
+  useEffect(() => { if (o.boost === 'open') present('Boost', boost.current); }, [JSON.stringify(o.content)]);
+  useEffect(() => { if (o.boost === 'closed') editor.current = null; }, [o.boost]);
   const leaving = o.state === 'closing';
   const { x, y, width, height } = o.content;
   return <>
@@ -143,6 +154,10 @@ function Overlay() {
     {o.button !== 'closed' && <SidebarButton leaving={o.button === 'closing'} panel={floatButton}
       onDone={() => o.button === 'closing' ? close('SidebarButton') : present('SidebarButton', floatButton.current)} />}
     {(o.sidebarPeek === 'opening' || o.sidebarPeek === 'open') && <SidebarPeek store={store} panel={sidePeek} onIn={() => present('SidebarPeek', sidePeek.current)} />}
+    {o.boost !== 'closed' && editor.current && <BoostEditor store={store} draft={editor.current} content={o.content} leaving={o.boost === 'closing'} panel={boost}
+      onDone={() => o.boost === 'closing' ? close('Boost') : present('Boost', boost.current)} />}
+    {o.site !== 'closed' && <SiteMenu store={store} anchor={o.anchor} leaving={o.site === 'closing'} panel={site}
+      onDone={() => o.site === 'closing' ? close('SiteMenu') : present('SiteMenu', site.current)} />}
     {o.strip !== 'closed' && v && stripUi && <VideoStrip key={v.tab} v={v} leaving={o.strip === 'closing'} strip={strip} tab={tab} speeds={speeds}
       onDone={() => o.strip === 'closing' ? close('VideoStrip') : present('VideoStrip', strip.current, tab.current, speeds.current)} />}
     {o.extensions !== 'closed' && <div class={extsGlass ? 'wb-native-glass' : ''}>

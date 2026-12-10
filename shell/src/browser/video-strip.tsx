@@ -27,6 +27,8 @@ export interface StripVideo {
   video: { time: number; duration: number | null; paused: boolean; rate: number; looped: boolean; muted: boolean };
   ui: { Strip: { speeds: boolean } } | 'Tab' | 'Dismissed';
   rates: number[];
+  /** SponsorBlock's segments on the seek bar (boosting.rs MarkRow), while its setting is on */
+  marks: { from: number; to: number; colour: string }[];
 }
 
 /** The collapsed strip's tab, and the strip's height (.wb-ib, 30, in 4 of padding). */
@@ -76,6 +78,8 @@ export function VideoStrip({ v, leaving, strip, tab, speeds, onDone }: {
         onPointerDown={e => { if (live) return; e.currentTarget.setPointerCapture(e.pointerId); seek(e, e.currentTarget); }}
         onPointerMove={e => { if (e.currentTarget.hasPointerCapture(e.pointerId)) seek(e, e.currentTarget); }}>
         <span style={{ width: `${progress * 100}%` }} />
+        {!live && video.duration && v.marks.map((m, i) => <i key={i} class="wb-vmark" aria-hidden="true"
+          style={{ left: `${m.from / video.duration! * 100}%`, width: `${(m.to - m.from) / video.duration! * 100}%`, background: m.colour }} />)}
       </div>
       <button class={`wb-vrate wb-press${menu ? ' wb-ib-on' : ''}`} aria-label="Speed" aria-expanded={menu} onClick={() => cmd('Speeds')}>
         <span class="wb-num">{nearest}×</span>
