@@ -1,0 +1,72 @@
+wubble's name on macOS, as Helium names its macOS build: the places helium/macos/change-product-dir-name.patch and
+helium/macos/change-keychain-name.patch change (GPL-3.0, credited in THIRD_PARTY_NOTICES.md) with wubble's values, so
+wubble never shares Helium's or Chromium's identity on the Mac: the user data folder ~/Library/Application Support/Wubble
+(Info.plist's CrProductDirName still overrides it) and the Keychain item its passwords' key lives in ("Wubble Safe
+Storage", account "Wubble"; import_keys_mac.mm reads other browsers' by the same scheme). The bundle id
+(dev.wubble.browser), the app's and helpers' names (Wubble.app, Wubble Helper (Renderer|GPU|Plugin|Alerts).app, Wubble
+Framework.framework) and Info.plist's names come from BRANDING (branding.patch). The icon: app.icns is wubble's
+(engine/brand-resources.txt, from scripts/make-icons.py); the tree's Assets.car is not, and remaking it needs Xcode's
+actool, so the asset catalog becomes an empty group and the app's and the alert helper's Info.plists drop
+CFBundleIconName, which would prefer it. macOS-only (the series' `mac` target); its files exist in the Linux tree and are
+unused there. Written on Linux against the Linux tree (Helium's series and ours applied); not applied to a macOS tree yet.
+--- a/chrome/app/app-Info.plist
++++ b/chrome/app/app-Info.plist
+@@ -149,8 +149,6 @@
+ 	<string>${EXECUTABLE_NAME}</string>
+ 	<key>CFBundleIconFile</key>
+ 	<string>app.icns</string>
+-	<key>CFBundleIconName</key>
+-	<string>AppIcon</string>
+ 	<key>CFBundleIdentifier</key>
+ 	<string>${CHROMIUM_BUNDLE_ID}</string>
+ 	<key>CFBundleInfoDictionaryVersion</key>
+--- a/chrome/app/helper-alerts-Info.plist
++++ b/chrome/app/helper-alerts-Info.plist
+@@ -6,8 +6,6 @@
+ 	<string>${CHROMIUM_BUNDLE_ID}.framework.AlertNotificationService</string>
+ 	<key>CFBundleIconFile</key>
+ 	<string>app.icns</string>
+-	<key>CFBundleIconName</key>
+-	<string>AppIcon</string>
+ 	<key>NSUserNotificationAlertStyle</key>
+ 	<string>alert</string>
+ </dict>
+--- a/chrome/BUILD.gn
++++ b/chrome/BUILD.gn
+@@ -670,9 +670,9 @@
+     outputs = [ "{{bundle_resources_dir}}/{{source_file_part}}" ]
+   }
+ 
+-  bundle_data("chrome_asset_catalog") {
+-    sources = [ "app/theme/$branding_path_component/mac/Assets.car" ]
+-    outputs = [ "{{bundle_resources_dir}}/{{source_file_part}}" ]
++  # wubble: no asset catalog (the tree's Assets.car is not wubble's icon and needs Xcode's actool to remake), so
++  # app.icns is the icon: the Info.plists name no CFBundleIconName.
++  group("chrome_asset_catalog") {
+   }
+ 
+   bundle_data("chrome_resources") {
+--- a/chrome/common/chrome_paths_mac.mm
++++ b/chrome/common/chrome_paths_mac.mm
+@@ -32,7 +32,7 @@
+     product_dir_name = [product_dir_name_ns fileSystemRepresentation];
+ 
+     if (!product_dir_name) {
+-      product_dir_name = "net.imput.helium";
++      product_dir_name = "Wubble";
+     }
+ 
+     // Leaked, but the only caller initializes a static with this result, so it
+--- a/components/os_crypt/common/keychain_password_mac.mm
++++ b/components/os_crypt/common/keychain_password_mac.mm
+@@ -31,8 +31,8 @@
+ // These two strings ARE indeed user facing.  But they are used to access
+ // the encryption keyword.  So as to not lose encrypted data when system
+ // locale changes we DO NOT LOCALIZE.
+-const char kDefaultServiceName[] = "Helium Storage Key";
+-const char kDefaultAccountName[] = "Helium";
++const char kDefaultServiceName[] = "Wubble Safe Storage";
++const char kDefaultAccountName[] = "Wubble";
+ 
+ // These values are persisted to logs. Entries should not be renumbered and
+ // numeric values should never be reused.

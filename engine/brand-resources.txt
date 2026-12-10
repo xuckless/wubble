@@ -55,6 +55,10 @@ windows/wubble.ico chrome/app/theme/chromium/win/chromium_pdf.ico
 # windows/tiles/Logo.png chrome/app/theme/chromium/win/tiles/Logo.png
 # windows/tiles/SmallLogo.png chrome/app/theme/chromium/win/tiles/SmallLogo.png
 
+# macOS: the app's icon (and the alert helper's), the .icns scripts/make-icons.py writes. engine/patches/mac-branding.patch
+# drops the asset catalog (Assets.car), which macOS would prefer to it.
+macos/mac/wubble.icns chrome/app/theme/chromium/mac/app.icns
+
 # Helium's onboarding types in wubble's fonts (engine/patches/onboarding-font.patch), the shell's own files
 ../../shell/src/fonts/GeistPlus-VF.woff2 components/helium_onboarding/public/GeistPlus-VF.woff2
 ../../shell/src/fonts/GeistPlusRounded-VF.woff2 components/helium_onboarding/public/GeistPlusRounded-VF.woff2

@@ -21,7 +21,7 @@ Masters (artwork from the owner's brand kit, the Icons board and the brand sheet
 
 Outputs, all under assets/icons/:
   linux/hicolor/<n>x<n>/apps/wubble.png, linux/hicolor/scalable/apps/wubble.svg
-  macos/mac/wubble.icns   (the layout cef's bundler wants: <resources>/mac/wubble.icns)
+  macos/mac/wubble.icns   the Mac app's icon (engine/brand-resources.txt lays it over Chromium's app.icns)
   windows/wubble.ico      (bitmap members under 256 px, a PNG at 256: what Windows' resource compilers read)
   windows/tiles/Logo.png, SmallLogo.png   the Start menu tile's logos, 600 and 176 px (the bare bubble)
   linux/chromium/         Chromium's own logos, which engine/brand.py lays over Helium's
