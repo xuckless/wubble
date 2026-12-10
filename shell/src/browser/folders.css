@@ -14,3 +14,4 @@
 .wb-tab-folder .wb-tab-title { flex: 0 1 auto; }
 .wb-folder-faces { flex: 1 1 0; min-width: 0; height: 100%; display: flex; align-items: center; justify-content: flex-end; gap: var(--wb-s-2); overflow: hidden; }
 .wb-folder-more { min-width: var(--wb-iconSm); color: var(--wb-haze); font-size: var(--wb-t-tiny); font-weight: 600; text-align: center; }
+.wb-tab-folder[aria-expanded="true"] .wb-tab-icon { color: var(--wb-accent); }
