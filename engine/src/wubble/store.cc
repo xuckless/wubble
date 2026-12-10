@@ -49,6 +49,7 @@
 #include "wubble/hooks.h"
 #include "wubble/host_view.h"
 #include "wubble/import.h"
+#include "wubble/prompts.h"
 #include "wubble/sites.h"
 #include "wubble/sponsor.h"
 #include "wubble/page_tools.h"
@@ -557,6 +558,25 @@ const Store::EffectRow Store::kEffects[] = {
          if (tab) {
            PageTools::Retheme(tab->GetContents());
          }
+       }
+     }},
+    // {tab, prompt, call}: Chrome's call on the tab's permission prompt, while Chrome has it (//wubble/prompts.h).
+    {"Permission",
+     [](Store& store, const base::DictValue& effect) {
+       tabs::TabInterface* tab = TabOf(store.profile_, effect);
+       const std::optional<int> prompt = effect.FindInt("prompt");
+       const std::string* call = effect.FindString("call");
+       if (tab && prompt && call) {
+         CallPermission(tab, *prompt, *call);
+       }
+     }},
+    // {tab, act}: the site menu's act on the tab's page (//wubble/prompts.h).
+    {"SiteAct",
+     [](Store& store, const base::DictValue& effect) {
+       tabs::TabInterface* tab = TabOf(store.profile_, effect);
+       const std::string* act = effect.FindString("act");
+       if (tab && act) {
+         RunSiteAct(tab, *act);
        }
      }},
     {"Persist", [](Store& store, const base::DictValue&) { store.writer_.ScheduleWrite(&store); }},

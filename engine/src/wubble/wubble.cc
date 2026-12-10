@@ -49,6 +49,7 @@
 #include "wubble/host_view.h"
 #include "wubble/page_tools.h"
 #include "wubble/pages.h"
+#include "wubble/prompts.h"
 #include "wubble/store.h"
 #include "wubble/webui.h"
 
@@ -236,6 +237,7 @@ void Start() {
   agents::Start();
   StartNotices();
   StartAutoscroll();
+  StartPrompts();
   busy::Start();
   // the click guard and the pages' themes (page_hooks.h)
   PageTools::Hook();

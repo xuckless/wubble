@@ -121,6 +121,7 @@
 #include "wubble/extensions.h"
 #include "wubble/notices.h"
 #include "wubble/omnibox.h"
+#include "wubble/prompts.h"
 #include "wubble/sites.h"
 #include "wubble/page_tools.h"
 #include "wubble/store.h"
@@ -180,21 +181,22 @@ constexpr float kLittleShare = 2.f / 3;
 
 // The surfaces of TOP the shell may name (overlay.open, overlay.close): surface.rs Surface, as serde writes it. Those
 // over the page come last, from the video controls on (kOverPage: the video controls, the notices, the hidden
-// sidebar's button and peek, the Boost editor, the reader's dock take TOP's pointer only over their panels, the
-// autoscroll's pointer none: it has no panel); the others
+// sidebar's button and peek, the Boost editor, the reader's dock, the permission prompt take TOP's pointer only over
+// their panels, the autoscroll's pointer none: it has no panel); the others
 // take all of it (kTakeAll).
 constexpr std::string_view kSurfaceNames[] = {
     "CommandBar",   "Peek",  "AgentSheet",    "Spaces",      "Extensions", "Menu",      "SiteMenu",
     "ShotPicker",   "VideoStrip", "TabCard",  "Tooltip",     "StatusBubble", "Toast",   "SidebarButton",
-    "SidebarPeek",  "Boost", "ReaderDock",    "Autoscroll"};
+    "SidebarPeek",  "Boost", "ReaderDock",    "Autoscroll",  "Permission"};
 constexpr size_t kFirstOverPage = 8;
 static_assert(kSurfaceNames[kFirstOverPage] == "VideoStrip");
 constexpr auto kTakeAll = base::span(kSurfaceNames).first<kFirstOverPage>();
 constexpr auto kOverPage = base::span(kSurfaceNames).subspan<kFirstOverPage>();
 // The surfaces only the store closes: the sheet with its answer, the notices by their own timing (notices.rs), the
-// page tools' surfaces with their tools (PageTool), the autoscroll's pointer with its autoscroll.
-constexpr std::string_view kStoreCloses[] = {"AgentSheet", "TabCard",    "Tooltip",   "StatusBubble",
-                                             "Toast",      "ReaderDock", "ShotPicker", "Autoscroll"};
+// page tools' surfaces with their tools (PageTool), the autoscroll's pointer with its autoscroll, the permission prompt
+// with its answer or Chrome dropping it.
+constexpr std::string_view kStoreCloses[] = {"AgentSheet", "TabCard",    "Tooltip",    "StatusBubble", "Toast",
+                                             "ReaderDock", "ShotPicker", "Autoscroll", "Permission"};
 // The page tools' keys (wubble 0.6.6's keymap, crates/wubble-core/src/keymap.rs: Mod+Alt+R reader mode, Mod+Shift+S a
 // region's screenshot; Alt+F, link hints, is Chrome's app menu key: Command takes it), each with its tool
 // (pagetools.rs Tool, as serde writes it). A window registers them as it is made.
@@ -362,6 +364,8 @@ class TabWatch : public content::WebContentsObserver {
       media_.Run();
     }
   }
+  // A new page has none of the old one's location bar icons (Chrome refreshes its own location bar by another way).
+  void PrimaryPageChanged(content::Page&) override { ReportIndicators(web_contents()); }
   // A press, not a wheel or a key: scrolling a pane beside the focused one leaves the focus where it is. A button or a
   // key ends the page's autoscroll (Chromium's EventHandler does), which the store hears of too.
   void DidGetUserInteraction(const blink::WebInputEvent& event) override {
@@ -854,6 +858,8 @@ Result WubbleHostView::Call(std::string_view op, const base::DictValue& args) {
              "PageTool",       "SetPageTools",
              // the video controls' save button and menu (media/downloader.rs)
              "MediaPress",     "MediaSave",     "MediaSaveSubtitle", "MediaCommand",
+             // the permission prompt, its quiet badge and the site menu's indicator rows (prompts.rs)
+             "AnswerPermission", "ShowQuietPermission", "SiteAct",
          };
          ASSIGN_OR_RETURN(base::DictValue action, ActionOf(args, kShellActions));
          // the time is the store's clock, whatever the page says (the video controls' hold)
@@ -965,6 +971,10 @@ Result WubbleHostView::Call(std::string_view op, const base::DictValue& args) {
       {"anchor.site",
        [](WubbleHostView& host, const base::DictValue& args) -> Result {
          host.site_->SetBoundsRect(ParsePane(args).rect);
+         // the permission prompt hangs under it
+         if (host.Phase("Permission") != "closed") {
+           host.Emit("overlay", host.OverlayState());
+         }
          return base::Value();
        }},
       // Chrome's page info for the active page (its location icon's bubble), from the site icon or the command bar.
@@ -1568,6 +1578,9 @@ void WubbleHostView::Overlay(std::string_view surface, std::string_view step) {
       // The autoscroll's pointer: drawn only, it takes no pointer or focus.
       {"Autoscroll", "Show", kShowTop},
       {"Autoscroll", "Hide", kHideOver},
+      // The permission prompt: over the page beside the address field, never taking the keys (keyjacking).
+      {"Permission", "Show", kShowTop},
+      {"Permission", "Hide", kHideOver},
       // Show it and focus it.
       {{}, "Show",
        [](WubbleHostView& host) {
@@ -1689,6 +1702,15 @@ base::Value WubbleHostView::StateEvent() const {
 }
 
 base::Value WubbleHostView::OverlayState() const {
+  // the address field's site icon, where the permission prompt hangs (none: it sits at the page's top left)
+  views::BubbleBorder::Arrow arrow;
+  const views::View* icon = SiteAnchor(&arrow);
+  base::Value site_icon = icon ? base::Value(base::DictValue()
+                                                 .Set("x", icon->x())
+                                                 .Set("y", icon->y())
+                                                 .Set("width", icon->width())
+                                                 .Set("height", icon->height()))
+                               : base::Value();
   return base::Value(base::DictValue()
                          .Set("state", Phase())
                          .Set("peek", Phase("Peek"))
@@ -1705,6 +1727,7 @@ base::Value WubbleHostView::OverlayState() const {
                          .Set("video", StripVideo())
                          .Set("tools", PageToolsState())
                          .Set("anchor", popup_anchor_.Clone())
+                         .Set("siteIcon", std::move(site_icon))
                          .Set("ask", Ask() ? base::Value(Ask()->Clone()) : base::Value())
                          .Set("command", command_.Clone())
                          .Set("content", base::DictValue()
