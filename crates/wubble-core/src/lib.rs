@@ -10,6 +10,7 @@
 
 pub mod action;
 pub mod arc;
+pub mod hints;
 pub mod reader;
 mod reduce;
 pub mod routing;
