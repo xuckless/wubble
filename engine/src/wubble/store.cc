@@ -46,6 +46,7 @@
 #include "url/gurl.h"
 #include "wubble/agents.h"
 #include "wubble/boost.h"
+#include "wubble/browse.h"
 #include "wubble/hooks.h"
 #include "wubble/host_view.h"
 #include "wubble/import.h"
@@ -565,6 +566,13 @@ const Store::EffectRow Store::kEffects[] = {
      [](Store& store, const base::DictValue& effect) {
        if (const base::DictValue* media = effect.FindDict("media")) {
          MediaHost::Of(store.profile_).Run(*media);
+       }
+     }},
+    // {days}: history older than that goes (prefs.rs history_days).
+    {"ExpireHistory",
+     [](Store& store, const base::DictValue& effect) {
+       if (const std::optional<int> days = effect.FindInt("days")) {
+         browse::ExpireHistory(store.profile_, *days);
        }
      }},
     // {source, report}: the import waiting for its Action::Import hears what the store added.

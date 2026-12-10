@@ -152,6 +152,8 @@ source_set("wubble") {
     "autoscroll.h",
     "boost.cc",
     "boost.h",
+    "browse.cc",
+    "browse.h",
     "busy.cc",
     "busy.h",
     "glass.cc",
