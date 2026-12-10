@@ -37,9 +37,10 @@
 .wb-light { width: var(--wb-iconSm); height: var(--wb-iconSm); padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; cursor: pointer; color: transparent;
   background: linear-gradient(var(--l-a), var(--l-b)); box-shadow: inset 0 0 0 .5px rgb(0 0 0 / .22), inset 0 1px 1px rgb(0 0 0 / .12);
   transition: color .15s, filter .15s; }
-.wb-light:nth-child(1) { --l-a: #E0625A; --l-b: #E87368; }
-.wb-light:nth-child(2) { --l-a: #F1BE1C; --l-b: #F6CF52; }
-.wb-light:nth-child(3) { --l-a: #5ABB1C; --l-b: #70C24D; }
+/* by the light, not its place: a tab's badges take these colours too (tab-marks.css) */
+[data-light="close"] { --l-a: #E0625A; --l-b: #E87368; }
+[data-light="minimize"] { --l-a: #F1BE1C; --l-b: #F6CF52; }
+[data-light="maximize"] { --l-a: #5ABB1C; --l-b: #70C24D; }
 .wb-lights:hover .wb-light, .wb-light:focus-visible { color: rgb(0 0 0 / .58); }
 .wb-light:active { filter: brightness(.82); }
 /* the rail keeps the lights' own 13 px (they were 8, too small to hit): the gap closes to 2 so the three span exactly

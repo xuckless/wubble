@@ -71,6 +71,20 @@ const takes = (visible: Item[], item: Item, target: Item) => target.kind === 'fo
   ? target !== item && !(item.kind === 'folder' && inside(visible, visible.indexOf(item)).includes(target))
   : item.kind === 'row';
 
+/** The window's light (chrome.tsx Lights, its data-light) each badge takes the colour of under the pointer, 0.6.6's: the
+ *  close light's for close, the middle one's for the sound; the agent's is an indicator, no light. */
+const BADGE_LIGHTS = { close: 'close', sound: 'minimize', agent: undefined } as const;
+
+/** A round badge on a row icon's corner, 0.6.6's RailBadge (tag v0.6.6, crates/wubble-ui/ui/kit/chrome/rail-badge.slint,
+ *  tab-row.slint, the owner's own): close on the rail tile's top-left while the row is hovered, sound on its top-right,
+ *  the agent's on the bottom-right of either layout (tab-marks.css). Without `onPress` it takes no press: the row has it. */
+function Badge({ at, icon, label, onPress }: { at: keyof typeof BADGE_LIGHTS; icon: string; label?: string; onPress?(): void }) {
+  const cls = `wb-tab-badge wb-tab-badge-${at}`;
+  if (!onPress) return <span class={cls} title={label}><Icon name={icon} size="xs" /></span>;
+  return <button class={cls} data-light={BADGE_LIGHTS[at]} tabIndex={-1} aria-label={label} title={label}
+    onClick={e => { e.stopPropagation(); onPress(); }}><Icon name={icon} size="xs" /></button>;
+}
+
 /** A closed folder's favicons on the extended sidebar: as many as the row has room for, the last slot "+N" when some
  *  don't fit. */
 function FolderFaces({ tabs }: { tabs: Tab[] }) {
@@ -206,7 +220,7 @@ export function TabList({ items, active, rail, touch, onPick, onClose, onDrop, o
   const down = (e: PointerEvent, i: number, item: Item) => {
     onHover?.('press');
     if (e.button === 1 && item.kind === 'row') { e.preventDefault(); close(item.tab.id); return; } // middle click closes
-    if (e.button !== 0 || (e.target as HTMLElement).closest('.wb-tab-x, .wb-tab-sound, .wb-tab-badge-sound, .wb-tab-rename')) return;
+    if (e.button !== 0 || (e.target as HTMLElement).closest('.wb-tab-x, .wb-tab-sound, button.wb-tab-badge, .wb-tab-rename')) return;
     // from the press, so the release comes here wherever the pointer goes
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     drag.current = { key: keyOf(item), from: i, to: i, onto: null, y0: i * pitchRef.current, start: e.clientY, moved: false };
@@ -290,9 +304,9 @@ export function TabList({ items, active, rail, touch, onPick, onClose, onDrop, o
         {rail && item.kind === 'folder' && item.collapsed
           ? <span class="wb-folder-tile">{item.tabs.slice(0, TABS.tile).map(t => <Favicon key={t.id} tab={t} size="sm" />)}</span>
           : <span class="wb-tab-icon">{item.kind === 'row' ? <Favicon tab={item.tab} size={rail ? chrome.railIcon : undefined} /> : <Icon name={item.collapsed ? 'folder' : 'folderOpen'} />}
-          {rail && sound && <button class="wb-tab-badge wb-tab-badge-sound" tabIndex={-1} aria-label={marks!.label ?? undefined} title={marks!.label ?? undefined}
-            onClick={e => { e.stopPropagation(); onMute(row!); }}><Icon name={sound} size="xs" /></button>}
-          {marks?.agent && <span class="wb-tab-badge wb-tab-badge-agent" title="An agent is using this tab"><Icon name="sparkle" size="xs" /></span>}
+          {rail && row && (row.live || !item.pinned) && <Badge at="close" icon="close" label={`Close ${title}`} onPress={() => close(row.id)} />}
+          {rail && sound && <Badge at="sound" icon={sound} label={marks!.label ?? undefined} onPress={() => onMute(row!)} />}
+          {marks?.agent && <Badge at="agent" icon="sparkle" label="An agent is using this tab" />}
         </span>}
         {!rail && (item.kind === 'folder' && renaming === item.id
           ? <input class="wb-tab-rename" value={item.name} aria-label="Folder name" ref={el => { if (el && document.activeElement !== el) { el.focus(); el.select(); } }}
