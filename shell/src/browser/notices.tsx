@@ -212,7 +212,9 @@ export function Tooltip({ s, phase }: { s: State; phase: Phase }) {
   useEffect(() => { was.current = phase; }, [phase]);
   // measured once the tooltip is drawn: words the store already holds while it is closed have no span to measure
   useLayoutEffect(() => {
-    if (meas.current) setBox({ w: meas.current.offsetWidth, h: meas.current.offsetHeight });
+    // rounded up from the true box: offsetWidth rounds down a fraction, and the last letter then wrapped below the capsule
+    const r = meas.current?.getBoundingClientRect();
+    if (r) setBox({ w: Math.ceil(r.width), h: Math.ceil(r.height) });
   }, [tip?.text, tip?.keys, !phase]);
   usePresent('Tooltip', phase === 'Opening', () => []);
   useGone(el, phase === 'Closing', closed('Tooltip'));
