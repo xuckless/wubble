@@ -119,8 +119,9 @@ export interface Space {
   /** the pinned tree (open folders' rows under them), then the unpinned rows */
   items: Item[];
   essentials: Tab[];
-  /** the selected row */
+  /** the selected row, and its tab wherever it is (in a collapsed folder too) */
   active: number | null;
+  selected: Tab | null;
   split: SplitGroup | null;
 }
 export type SidebarMode = 'extended' | 'rail' | 'hidden';
@@ -163,7 +164,7 @@ export interface State {
 }
 
 /** Before the store's first state: the design's first Space, empty. */
-const EMPTY: Space = { id: 0, name: SPACES[0].name, icon: SPACES[0].id, accent: SPACES[0].accent, dye: SPACES[0].dye, container: '', items: [], essentials: [], active: null, split: null };
+const EMPTY: Space = { id: 0, name: SPACES[0].name, icon: SPACES[0].id, accent: SPACES[0].accent, dye: SPACES[0].dye, container: '', items: [], essentials: [], active: null, selected: null, split: null };
 
 function view(window: number, core: CoreState | null, chrome: ChromeTab[]): State {
   if (!core) return { window, little: null, spaces: [EMPTY], space: 0, sidebar: 'extended', width: 252, appearance: { ...appearance, touch: 'Auto' }, surfaces: {}, pip: null, menu: null, renaming: null, notices: null, touch: false, editor: null, site: null, reader: 'none' };
@@ -190,6 +191,7 @@ function view(window: number, core: CoreState | null, chrome: ChromeTab[]): Stat
   });
   const spaces = saved.spaces.map((sp): Space => ({
     id: sp.id, name: sp.name, icon: sp.icon, accent: sp.theme.accent, dye: sp.theme.dye, container: sp.container, active: sp.active,
+    selected: sp.active !== null ? row(sp.active) : null,
     split: sp.split && { ids: sp.split.rows, stops: sp.split.stops },
     items: [...flat(sp.pinned, { Pinned: sp.id }, 0, true), ...flat(sp.tabs, { Tabs: sp.id }, 0, false)],
     essentials: (saved.essentials[sp.container] ?? []).flatMap(n => 'Row' in n ? [row(n.Row)] : []),
@@ -249,8 +251,7 @@ export const splitShown = (sp: Space) => !!sp.split && sp.active !== null && sp.
 
 export const current = (s: State) => {
   const sp = s.spaces[s.space];
-  const rows = [...sp.items.flatMap(i => i.kind === 'row' ? [i.tab] : []), ...sp.essentials];
-  return { sp, tab: rows.find(t => t.id === sp.active) };
+  return { sp, tab: sp.selected ?? undefined };
 };
 
 /** wubble's own pages, the design's wubble:// pages (its PAGE_TITLES and their tab icons): the start page, which is
