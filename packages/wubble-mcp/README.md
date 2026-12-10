@@ -5,7 +5,8 @@ Let an AI agent (Claude Code, Codex, Gemini CLI, Cursor, opencode, Zed, ...) use
 
 This package is a small launcher. It finds wubble's relay, `wubble-mcp` (installed beside the browser), and runs
 it. The relay speaks MCP on stdio and connects to the running browser over a socket only your user can open
-(`~/.config/wubble/mcp.sock`; on Windows `%LOCALAPPDATA%\Wubble\User Data\mcp.sock`), never a network port. The launcher has no dependencies, makes no network request,
+(`~/.config/wubble/mcp.sock`; on macOS `~/Library/Application Support/Wubble/mcp.sock`; on Windows
+`%LOCALAPPDATA%\Wubble\User Data\mcp.sock`), never a network port. The launcher has no dependencies, makes no network request,
 never starts the browser and never edits any app's configuration.
 
 ## Before you start

@@ -14,10 +14,9 @@ const path = require("node:path");
 /// Where an install puts the browser (docs/release.md "Install layout"), in the order to try.
 function installLocations(platform, home, env = {}) {
   if (platform === "darwin") {
-    return [
-      "/Applications/wubble.app/Contents/MacOS/wubble",
-      path.join(home, "Applications/wubble.app/Contents/MacOS/wubble"),
-    ];
+    // the app bundle as BRANDING names it (Wubble.app, its executable Wubble); the relay is installed beside it
+    const app = "Wubble.app/Contents/MacOS/Wubble";
+    return [path.join("/Applications", app), path.join(home, "Applications", app)];
   }
   if (platform === "win32") {
     // the user-level install: Chrome's layout, `chrome.exe` kept (the relay is installed beside it)
