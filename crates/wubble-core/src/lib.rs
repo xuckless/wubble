@@ -33,6 +33,7 @@ pub mod split;
 pub mod sponsor;
 pub mod state;
 pub mod surface;
+pub mod tabdrag;
 pub mod tabmarks;
 pub mod tabmenu;
 pub mod tidy;
