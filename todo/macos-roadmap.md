@@ -57,7 +57,7 @@ The Preact shell, the store (`wubble-core`), the agent relay (`wubble-mcp`, alre
 - [x] **[M]** Build stock helium-macos first (toolchain smoke, ~2 h `[g]`), then wubble (~2 h), then 2–4 compile-fix
   passes (10–30 min each; round 3 needed eight fix commits on Linux `[m]`). Gate: the setup page draws in the composed
   window, `wubble-core` linked, `cargo test` green on the Mac.
-  **2026-12-10 (macbuild), as `ali` in `/Users/Shared/wubble-chromium*`:** fetch (4 GB, ~1 min), Helium's patches,
+  **2026-12-10 (macbuild), as the GUI user in a shared folder:** fetch (4 GB, ~1 min), Helium's patches,
   `apply.py --target mac` (every mac line) and `gn gen` passed first time, ~5 min `[m]`. At JOBS=8 ninja thrashed at
   ~16.8k steps: load 174, swap 9.4 of 10 GB, 20 steps in 10 min, ssh timing out `[m]`; eight Blink bindings generators
   each start cpu_count (10) Python workers, ~100 MB each under macOS' spawn start method (nothing caps the pool), beside
@@ -70,14 +70,14 @@ The Preact shell, the store (`wubble-core`), the agent relay (`wubble-mcp`, alre
   win-layer) and `mac-context-menu.patch` (`g_wubble_context_menu` in `ChromeWebContentsViewDelegateViewsMac`: the one
   undefined symbol); every //wubble macOS source (`frame_mac`, `input_mac`, `import_keys_mac`, `updates_mac`, the posix
   seams) compiled the first time. Each pass: //wubble ~1 min, the framework's ThinLTO link ~3 min `[m]`.
-  `cargo test --workspace` on the Mac: 518 + 35 passed `[m]`. First launch as `ali` (`open -n Wubble.app --args …`):
+  `cargo test --workspace` on the Mac: 518 + 35 passed `[m]`. First launch as the GUI user (`open -n Wubble.app --args …`):
   one on-screen window 1448x905; BOTTOM (`chrome://wubble/`: rail, address, Personal, Start page), TOP
   (`overlay.html`) and the start page in the hole (1241x889) all render, seen through DevTools' captures `[m]`; the
   composed window itself is unseen until Screen Recording is granted to sshd-keygen-wrapper. Found on launch: from ssh,
   Chrome cannot read the login Keychain and blocks on a modal "Keychain" alert (`ShowKeychainStartupError`); test runs
   use `--use-mock-keychain`, which also keeps the owner's Keychain untouched. The shell logs WebGL
   `GL_INVALID_FRAMEBUFFER_OPERATION` (zero-size attachment) ~26 times at start `[m]`. Disk: build tree 33 GB, cache
-  3.9 GB; pixlbot's abandoned tree 14 GB `[m]`.
+  3.9 GB; the first, abandoned tree 14 GB `[m]`.
   **Rebase to Helium 0.23.1.1 in place** (same Chromium): `build-macos.py --rebase-in-place` (side tree from the cached
   tarball, steps 1–3 there, `rsync -r -c` of the changed files into src, side tree removed) took ~9 min; the incremental
   build after it 8,522 steps in 52 min, the bindings generators untouched; it launches and draws as before `[m]`.
