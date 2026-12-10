@@ -5397,3 +5397,21 @@ fn the_updater_asks_only_while_on_and_its_toasts_open_the_release_page_or_restar
         }
     );
 }
+
+#[test]
+fn the_shell_hears_who_draws_the_traffic_lights() {
+    let (s, _) = world();
+    let loaded = State::load(s.save().as_bytes()).unwrap();
+    let want = if cfg!(target_os = "macos") {
+        "Native"
+    } else {
+        "Drawn"
+    };
+    for (name, state) in [("new", s), ("loaded", loaded)] {
+        let json = serde_json::to_value(&state).unwrap();
+        assert_eq!(
+            json["session"]["lights"], want,
+            "{name}: the system's on macOS, the shell's elsewhere"
+        );
+    }
+}
