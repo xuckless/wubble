@@ -1,0 +1,41 @@
+Links in the windows wubble draws. A page asks its window to open a link somewhere other than in itself (a
+Shift+click, a middle click, target=_blank) through BrowserWebContentsDelegate::OpenURLFromTab. Once Chrome's popup
+blocker has let a request through, g_wubble_open_url (//wubble/hooks.h) sees it, from a tab of a hosted window: a
+Shift+click (Chrome's new window, a trusted click with the user's gesture) is wubble's peek over the page, as Zen's
+glance is by default. Chrome then opens it as a background tab, as any link's (Navigate with all of the request: its
+initiator, referrer, POST body and opener), and //wubble takes the tab it inserts as the peek. Every other link, and
+every link outside the host (incognito, popups, --wubble-stock), runs as stock.
+--- a/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc
++++ b/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc
+@@ -125,6 +125,13 @@
+ #include "ui/display/types/display_constants.h"
+ #endif  // BUILDFLAG(IS_MAC)
+ 
++#include "wubble/hooks.h"  // nogncheck
++
++std::optional<base::AutoReset<bool>> (*g_wubble_open_url)(
++    BrowserWindowInterface* browser,
++    content::WebContents* source,
++    const content::OpenURLParams& params) = nullptr;
++
+ DEFINE_USER_DATA(BrowserWebContentsDelegate);
+ 
+ namespace {
+@@ -628,6 +635,17 @@
+     return nullptr;
+   }
+ 
++  // wubble: a hosted window shows a Shift+click as a peek over the page: a
++  // background tab, opened below as any link's, that //wubble takes.
++  const std::optional<base::AutoReset<bool>> wubble_peek =
++      g_wubble_open_url && source
++          ? g_wubble_open_url(&browser_.get(), source, params)
++          : std::nullopt;
++  if (wubble_peek) {
++    popup_delegate->nav_params()->disposition =
++        ui::mojom::WindowOpenDisposition::kNewBackgroundTab;
++  }
++
+   const bool is_popup =
+       source && blocked_content::ConsiderForPopupBlocking(
+                     popup_delegate->nav_params()->disposition);
