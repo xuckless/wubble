@@ -141,8 +141,10 @@ class ChromeMenu : public content::WebContentsObserver {
   void Close(std::optional<size_t> item) {
     ui::MenuModel* model = item && *item < items_.size() ? items_[*item].model.get() : nullptr;
     const size_t index = model ? items_[*item].index : 0;
-    // only what Chrome's menu would run: an item still there, shown and enabled
+    // only what Chrome's menu would run: an item still there, shown and enabled; in its page focused again, as under
+    // Chrome's menu (TOP took the focus): an edit (Cut, Paste) goes to the field the menu was opened on
     if (model && index < model->GetItemCount() && model->IsVisibleAt(index) && model->IsEnabledAt(index)) {
+      web_contents()->Focus();
       model->ActivatedAt(index);
     }
     // directly: the model's own MenuWillClose answers in a task, which this menu going would cancel
