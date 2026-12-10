@@ -401,4 +401,10 @@ source_set("wubble") {
     libs = [ "crypt32.lib" ]
     deps += [ "//chrome/browser/upgrade_detector" ]
   }
+
+  # macOS's frame: frame_mac.mm hands the lights' box to Chrome's browser NSWindow (mac-frame.patch).
+  if (is_mac) {
+    sources += [ "frame_mac.mm" ]
+    deps += [ "//components/remote_cocoa/app_shim" ]
+  }
 }
