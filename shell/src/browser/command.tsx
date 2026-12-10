@@ -13,8 +13,8 @@
 // store runs at once (the design's carries the pane shut on its seam: that spring is BOTTOM's).
 // The design's wubble:// page rows are wubble's pages (model.ts PAGES: the start page, Settings); the bar starts with
 // the text it was opened with (`q`: typing on the start page).
-// Left out until their pieces land: reopen, view source, the microphone and voice glow, the show-code button and the
-// thinking beam (WebGL).
+// Left out until their pieces land: reopen, view source, the thinking beam (WebGL); the microphone, the voice glow
+// and the show-code button are left out by decision (docs/decisions.md, "Start page voice and code buttons left out").
 /**
  * The command bar: Thick glass that grows out of whatever opened it (the address bar, New tab) and shrinks back
  * into it on exit, 20% faster. Rows stagger 30 ms.
