@@ -18,8 +18,10 @@
 // means (a Space, a split, a new window); a release it takes leaves the list as it was.
 /**
  * The tab list. Every row sits on its own spring at slot·pitch, so closing, opening and reordering
- * all settle the same way. The active indicator follows on the follow spring and stretches along
- * its travel (volume kept on the cross axis). Dragging a row lifts it 1:1; the others make room.
+ * all settle the same way. The active indicator rides the active row's spring; a new selection glides it there from
+ * the row it marked on the follow spring, stretching along its travel (volume kept on the cross axis). Dragging a row
+ * lifts it 1:1; the others make room. A held active row wears the mark itself (.wb-tab-on.wb-tab-drag), so nothing of
+ * it trails behind.
  */
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { K, LIST_CALM, Loop, Stretch, clamp, spring, squashOf, step, type Spring } from '../core/physics';
@@ -105,7 +107,8 @@ export function TabList({ items, active, rail, touch, onPick, onClose, onDrop, o
   pitchRef.current = rail ? TABS.railPitch : touch ? TABS.touchPitch : TABS.pitch;
   const anim = useRef(new Map<string, RowAnim>());
   const ind = useRef<HTMLDivElement>(null);
-  const indY = useRef(spring(0));
+  /** the indicator: the row it marks, where it was last drawn (NaN while hidden), and its glide off that row */
+  const mark = useRef({ key: null as string | null, y: NaN, glide: spring(0) });
   const stretch = useRef(new Stretch());
   /** a press, a drag once it `moved`: the slot it makes room at (`to`), or the line it would drop onto (`onto`, a key) */
   const drag = useRef<null | { key: string; from: number; to: number; onto: string | null; y0: number; start: number; moved: boolean; pointer: number }>(null);
@@ -159,15 +162,19 @@ export function TabList({ items, active, rail, touch, onPick, onClose, onDrop, o
       el.style.transform = `translate3d(0, ${top.toFixed(2)}px, 0)`;
       el.style.height = `${(bottom - top).toFixed(2)}px`;
     }
-    // indicator: follow + stretch; while dragging the active row it rides with it; none while the selection is elsewhere
-    const at = activeRef.current === null ? -1 : slotOf(activeRef.current);
-    const target = d && d.moved && d.key === activeRef.current ? d.y0 : Math.max(0, at) * pitchRef.current;
-    moving = step(indY.current, target, K.follow[0], K.follow[1], dt) || moving;
-    moving = stretch.current.update(indY.current.x, dt, 0.35 * LIST_CALM) || moving;
-    const sx = stretch.current.x;
+    // indicator: on the active row's own spring and scale, so it moves with the row exactly (settling, making room);
+    // a new selection starts it where it was drawn, off the row by `glide`, which springs to 0 and stretches with its
+    // own speed. Hidden while the row is held (the row wears the mark) and while the selection is elsewhere.
+    const m = mark.current, key = activeRef.current;
+    const a = key !== null && visibleRef.current.some(t => keyOf(t) === key) ? anim.current.get(key) : undefined;
+    if (key !== m.key) { m.key = key; m.glide.x = a && !Number.isNaN(m.y) ? m.y - a.y.x : 0; }
+    moving = step(m.glide, 0, K.follow[0], K.follow[1], dt) || moving;
+    moving = stretch.current.speed(m.glide.v, dt, 0.35 * LIST_CALM) || moving;
+    m.y = a ? a.y.x + m.glide.x : NaN;
+    const sx = stretch.current.x, lift = a?.s.x ?? 1;
     if (ind.current) {
-      ind.current.style.opacity = at < 0 ? '0' : '1';
-      ind.current.style.transform = `translate3d(0, ${indY.current.x.toFixed(2)}px, 0) scale(${squashOf(sx).toFixed(4)}, ${sx.toFixed(4)})`;
+      ind.current.style.opacity = a && !(d?.moved && d.key === key) ? '1' : '0';
+      ind.current.style.transform = `translate3d(0, ${(a ? m.y : 0).toFixed(2)}px, 0) scale(${(lift * squashOf(sx)).toFixed(4)}, ${(lift * sx).toFixed(4)})`;
       ind.current.style.transformOrigin = stretch.current.dir > 0 ? '50% 30%' : '50% 70%'; // the trailing edge leads the stretch
     }
     return moving;
