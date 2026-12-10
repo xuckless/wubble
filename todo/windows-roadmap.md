@@ -130,7 +130,7 @@ native (PGO, working Crashpad).
 
 ## Deferred
 
-- [ ] **[D]** DRM: Widevine on Windows needs VMP signing (castlabs EVS, as Helium's `signing.py`); the WebView2 protected-media tab (decisions: DRM). `enable_cdm_host_verification` stays as Helium sets it. (Prior art: Phi Browser for Windows, EVS signing sequence.)
+- [ ] **[L]** DRM: Widevine from Helium (decisions "DRM: Widevine from Helium"; no WebView2 tab, no PlayReady: Helium dropped it, aec5e02d). `enable_cdm_host_verification=true` from Helium's `flags.windows.gn`. **2026-12-10 (lane helium0231):** `build-windows.py` VMP-signs `out\Default\chrome.dll` (`--intermediate`) and `chrome.exe` (into `chrome.exe.sig`) with castLabs EVS after the build, natively, when EVS_ACCOUNT_NAME and EVS_PASSWD are set (`engine/evs.py`), as helium-windows 0.23.1.1's `signing.py`; unrun. Left: Authenticode goes before it once wubble signs; the installer must carry `chrome.exe.sig` and `chrome.dll.sig` (mini_installer's `chrome.release` lists neither: a patch) and drop a stale one on update (Phi's sequence below); the owner's EVS account; a check on a Widevine test page. (Prior art: Phi Browser for Windows, EVS signing sequence.)
 - [ ] **[D]** ARM64 (Helium builds it with `--clone` only). (Prior art: Phi Browser for Windows, the arm64 V8 snapshot fix.)
 - [ ] **[D]** The design's 21 px window radius on Windows (needs a translucent DirectComposition window: costs the DWM shadow, snap visuals and performance).
 - [ ] **[D]** Mica or acrylic backdrop behind the shell. (Prior art: Phi Browser for Windows, Phi's recipe exists; deferred.)
@@ -224,9 +224,10 @@ plays: the report's reading). The sequence, from `win:installer/make-installer.s
    (`win:installer/phi-installer.nsi:1250-1257`).
 
 For us: Helium's `signing.py` already VMP-signs `chrome.exe` and `chrome.dll` when `EVS_PASSWD` is set (see "The base").
-Check, against the sequence above, that it (a) runs after Authenticode, (b) gives chrome.dll the intermediate flag, and
-(c) that our installer removes a stale `chrome.exe.sig` on update, which Chrome's `mini_installer` does not know about
-`[u]`. Phi's account needs a castLabs EVS account, not a direct Google agreement; ours would too. Phi has no prior art for
+Against the sequence above (checked 2026-12-10 in helium-windows 0.23.1.1): (a) it runs after Authenticode
+(`sign_staged_binaries`, then `vmp_sign_staged_binaries`), (b) it gives chrome.dll `--intermediate`, and the installer
+ships both `.sig` files (`scripts/installer.py` VMP_SIGNATURES); (c) whether our installer removes a stale
+`chrome.exe.sig` on update, which Chrome's `mini_installer` does not know about, is still `[u]`. Phi's account needs a castLabs EVS account, not a direct Google agreement; ours would too. Phi has no prior art for
 the WebView2 fallback in [D] DRM. Their own test releases stay unsigned, so VMP services refuse them: expect the same of
 our unsigned builds.
 
@@ -243,7 +244,7 @@ us; check them and say so in the PR.
 | Visual Studio | **2026 (18.x)** Community or better: workload "Desktop development with C++" (`Microsoft.VisualStudio.Workload.NativeDesktop`), "C++ ATL" and "C++ MFC" (`Microsoft.VisualStudio.Component.VC.ATLMFC`), recommended components on. Chromium 159 asks for VS 2026 (MSVC v145); VS 2022 (MSVC v143) is still listed by `build/vs_toolchain.py` but not by the docs `[u]`, so use 2026 |
 | Windows SDK | Windows 11 SDK **10.0.28000** (Chromium's docs: 10.0.28000.2270), with **Debugging Tools for Windows** 10.0.26100.3323 or newer (Control Panel > Programs > Windows Software Development Kit > Change > Debugging Tools; `gn gen` copies `dbghelp.dll`) |
 | Git | Git for Windows (helium-windows' winget pins `Git.Git`); `git config --global core.autocrlf false` and `core.longpaths true` before cloning |
-| Python | 3.14 (helium-windows' winget config `Python.Python.3.14`; ungoogled-chromium-windows says 3.11+); `pip install requests Pillow` (helium-windows' setup) |
+| Python | 3.14 (helium-windows' winget config `Python.Python.3.14`; ungoogled-chromium-windows says 3.11+); `pip install requests Pillow` (helium-windows' setup); `pip install castlabs-evs` and the EVS account in EVS_ACCOUNT_NAME and EVS_PASSWD for Widevine's VMP signatures (optional: without them the build says it skipped them) |
 | 7-Zip | `7zip.7zip` (unpacks the Chromium tarball) |
 | q | Helium's patch tool, `%LOCALAPPDATA%\Programs\q` (installed by helium-windows' `setup.ps1`) |
 | depot_tools | not needed for an x64 native build (helium-windows uses its tarball); needed only to make the toolchain zip (step 2.4) |

@@ -11,6 +11,7 @@
 #include <variant>
 #include <vector>
 
+#include "base/containers/contains.h"
 #include "base/memory/raw_ptr.h"
 #include "base/no_destructor.h"
 #include "base/strings/utf_string_conversions.h"
@@ -123,6 +124,16 @@ constexpr Act kActs[] = {
      }},
 };
 
+// Requests whose prompt stays Chrome's view in every window, hung from the address field's site icon
+// (hosted-anchors.patch): Helium's Widevine prompt runs the install inside it (its Allow first runs the request's
+// OnAccepted, then shows the download's progress, a failure's Retry, Relaunch, and the "Block on other sites" box;
+// helium_widevine_permission_bubble_view.cc), which the store's prompt has no row for yet
+// (todo/ui-port-inventory.md D26). A request type that keeps Chrome's view is a row here.
+constexpr permissions::RequestType kChromesPrompt[] = {
+    permissions::RequestType::kWidevineInstall,
+    permissions::RequestType::kWidevinePlayback,
+};
+
 class Prompt;
 
 // `contents`' tab, while a normal window wubble draws has it (a little window's page keeps Chrome's prompt).
@@ -222,11 +233,12 @@ class Prompt : public permissions::PermissionPrompt {
 
 void StartPrompts() {
   // A tab of a normal window wubble draws gets wubble's prompt; the permission element's prompt (by its element in the
-  // page) stays Chrome's.
+  // page) and kChromesPrompt's requests stay Chrome's.
   g_wubble_permission_prompt = [](content::WebContents* contents,
                                   Delegate* delegate) -> std::unique_ptr<permissions::PermissionPrompt> {
     tabs::TabInterface* tab = InWindow(contents);
-    if (!tab || permissions::PermissionUtil::ShouldCurrentRequestUsePermissionElementSecondaryUI(delegate, contents)) {
+    if (!tab || permissions::PermissionUtil::ShouldCurrentRequestUsePermissionElementSecondaryUI(delegate, contents) ||
+        base::Contains(kChromesPrompt, delegate->Requests().front()->request_type())) {
       return nullptr;
     }
     return std::make_unique<Prompt>(contents, delegate, tab->GetHandle().raw_value());
