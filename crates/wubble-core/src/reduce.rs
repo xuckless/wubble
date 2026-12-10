@@ -1669,6 +1669,7 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
             close_row(state, row, None, fx)?;
             state.saved.closed.retain(|c| c.row != Some(row));
         }
+        Action::SystemScheme { dark } => state.session.system_dark = dark,
     }
     Some(())
 }

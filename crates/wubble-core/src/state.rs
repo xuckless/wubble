@@ -567,6 +567,10 @@ pub struct Session {
     /// The search capsule of each start page that laid one out, window px (`startbar.rs`).
     #[serde(default)]
     pub capsules: BTreeMap<TabId, Rect>,
+    /// The system asks for a dark look (`Action::SystemScheme`). The system owns it; the store
+    /// only reads it.
+    #[serde(default)]
+    pub system_dark: bool,
 }
 
 /// A tab's video controls, and the site its page is on (for the site's speed and hiding).

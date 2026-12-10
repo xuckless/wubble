@@ -1072,6 +1072,13 @@ pub enum Action {
         tab: TabId,
         capsule: crate::video::Rect,
     },
+    // ----- the system's light or dark
+    /// The system asks for a dark (or a light) look: at start and whenever it changes (Chrome's
+    /// native theme, as pages get it in `prefers-color-scheme`). The appearance's System choice
+    /// follows it.
+    SystemScheme {
+        dark: bool,
+    },
 }
 
 /// What an `Action::Import` added from Arc's sidebar, for the import's report.
