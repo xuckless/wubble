@@ -544,12 +544,6 @@ const Store::EffectRow Store::kEffects[] = {
          PageTools::Script("HintScript", tab->GetContents(), tab->GetHandle().raw_value(), *call);
        }
      }},
-    {"Reload",
-     [](Store& store, const base::DictValue& effect) {
-       if (tabs::TabInterface* tab = TabOf(store.profile_, effect)) {
-         tab->GetContents()->GetController().Reload(content::ReloadType::NORMAL, /*check_for_repost=*/true);
-       }
-     }},
     {"HintClick",
      [](Store& store, const base::DictValue& effect) {
        if (tabs::TabInterface* tab = TabOf(store.profile_, effect)) {
