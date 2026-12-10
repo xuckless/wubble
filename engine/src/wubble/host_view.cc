@@ -2071,6 +2071,15 @@ base::Value WubbleHostView::StateEvent() const {
   return base::Value(base::DictValue().Set("window", window_).Set("state", Store::Of(profile_).state().Clone()));
 }
 
+namespace {
+// Each surface's place in TOP's stack, by name (surface.rs STACK): TOP stacks its surfaces by it.
+const base::Value& Stack() {
+  static const base::NoDestructor<base::Value> kStack(
+      base::JSONReader::Read(std::string(core::surface_stack_json()), base::JSON_PARSE_RFC).value_or(base::Value()));
+  return *kStack;
+}
+}  // namespace
+
 base::Value WubbleHostView::OverlayState() const {
   // the address field's site icon, where the permission prompt hangs (none: it sits at the page's top left)
   views::BubbleBorder::Arrow arrow;
@@ -2115,7 +2124,8 @@ base::Value WubbleHostView::OverlayState() const {
                                              .Set("y", content_.rect.y())
                                              .Set("width", content_.rect.width())
                                              .Set("height", content_.rect.height()))
-                         .Set("glass", GlassView::Supported()));
+                         .Set("glass", GlassView::Supported())
+                         .Set("z", Stack().Clone()));
 }
 
 base::Value WubbleHostView::StripVideo() const {

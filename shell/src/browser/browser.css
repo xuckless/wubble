@@ -221,6 +221,10 @@
 .wb-top .wb-thick { background: var(--wb-shell); backdrop-filter: none; -webkit-backdrop-filter: none; }
 .wb-top .wb-native-glass .wb-thick { background: var(--wb-thick-over-content); }
 .wb-top .wb-cmd.wb-thick { transition: background-color .15s; }
+/* TOP's stack (overlay.tsx Stacked): each surface in a full-window layer at its place in the store's (surface.rs
+   STACK). The layer takes no pointer; what it holds takes the pointer unless its own rule says otherwise. */
+.wb-top .wb-z { position: fixed; inset: 0; pointer-events: none; }
+:where(.wb-top .wb-z) > * { pointer-events: auto; }
 
 /* wubble: the store's sidebar tree. The rule under the pinned rows, a folder's line, the essentials (the design's
    favourites grid). */
