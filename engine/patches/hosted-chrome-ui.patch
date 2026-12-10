@@ -1,0 +1,131 @@
+Chrome's UI in the windows wubble draws. wubble's host shows the pages in views of its own, in the rects its shell
+gives (//wubble/host_view.h), while Chrome's contents view stays laid out, hidden, under the toolbar. BrowserView
+attaches no page to that contents view in a hosted window (g_wubble_hosted), and shows no split of Chrome's in it: a
+page moved into a hidden view is hidden (visibilitychange, mouse capture lost) and taken back, mid-click; and the host
+moves the focus among its pages itself. Two of Chrome's surfaces are placed by that contents view and need the host
+instead (//wubble/hooks.h): the find bar hangs from the top of the page's box (g_wubble_page_box; Chrome's own box is
+its hidden location bar's), and DevTools opens in a window of its own (g_wubble_hosted: as for windows Chrome cannot
+dock into), since docked DevTools would sit in the hidden contents view beside a page that is not there. The page's
+menu has no "Open link in split view" in a hosted window, whose split is wubble's. The hooks are null outside the
+host, and Chrome is stock.
+--- a/chrome/browser/ui/views/frame/find_bar_owner_views.cc
++++ b/chrome/browser/ui/views/frame/find_bar_owner_views.cc
+@@ -15,6 +15,10 @@
+ #include "components/strings/grit/components_strings.h"
+ #include "ui/base/l10n/l10n_util.h"
+ #include "ui/views/widget/widget.h"
++#include "wubble/hooks.h"  // nogncheck
++
++std::optional<gfx::Rect> (*g_wubble_page_box)(const BrowserView* browser_view) =
++    nullptr;
+ 
+ FindBarOwnerViews::FindBarOwnerViews(BrowserView* browser_view,
+                                      ui::UnownedUserDataHost& host)
+@@ -27,6 +31,11 @@
+ }
+ 
+ gfx::Rect FindBarOwnerViews::GetFindBarBoundingBox() {
++  // wubble: over the page, where wubble's host shows it.
++  if (const std::optional<gfx::Rect> page =
++          g_wubble_page_box ? g_wubble_page_box(browser_view_) : std::nullopt) {
++    return *page;
++  }
+   return browser_view_->GetFindBarBoundingBox();
+ }
+ 
+--- a/chrome/browser/devtools/devtools_window.cc
++++ b/chrome/browser/devtools/devtools_window.cc
+@@ -143,6 +143,10 @@
+ using blink::WebInputEvent;
+ using content::BrowserThread;
+ using content::DevToolsAgentHost;
++#include "wubble/hooks.h"  // nogncheck
++
++bool (*g_wubble_hosted)(const BrowserWindowInterface* browser) = nullptr;
++
+ using content::GlobalRenderFrameHostId;
+ using content::WebContents;
+ 
+@@ -1491,6 +1495,10 @@
+     if (!devtools_ui_controller || !devtools_ui_controller->CanDockDevtools()) {
+       can_dock = false;
+     }
++    // wubble: no contents view to dock into in a window wubble draws.
++    if (browser && g_wubble_hosted && g_wubble_hosted(browser)) {
++      can_dock = false;
++    }
+   }
+ #endif  // !BUILDFLAG(IS_ANDROID)
+ 
+--- a/chrome/browser/ui/views/frame/browser_view.cc
++++ b/chrome/browser/ui/views/frame/browser_view.cc
+@@ -439,6 +439,8 @@
+ #undef LoadAccelerators
+ #endif
+ 
++#include "wubble/hooks.h"  // nogncheck
++
+ using base::UserMetricsAction;
+ using content::WebContents;
+ using input::NativeWebKeyboardEvent;
+@@ -2757,9 +2759,13 @@
+       active_contents_view->web_contents() != new_contents &&
+       !tab_change_in_split_view;
+ 
++  // wubble: a window wubble draws shows its pages in views of its own and
++  // moves the focus among them itself.
++  const bool wubble_hosted = g_wubble_hosted && g_wubble_hosted(browser_.get());
++
+   bool will_restore_focus = !browser_->GetTabStripModel()->closing_all() &&
+                             GetWidget()->IsVisible() &&
+-                            !tab_change_in_split_view;
++                            !tab_change_in_split_view && !wubble_hosted;
+ #if BUILDFLAG(IS_MAC)
+   // Restoring focus activates the widget, so only restore focus if the widget
+   // is already active. When focusing a View doesn't activate the widget, the
+@@ -2843,8 +2849,10 @@
+       if (multi_contents_view_->IsInSplitView()) {
+         HideSplitView();
+       }
+-      multi_contents_view_->GetActiveContentsView()->SetWebContents(
+-          new_contents);
++      if (!wubble_hosted) {
++        multi_contents_view_->GetActiveContentsView()->SetWebContents(
++            new_contents);
++      }
+     }
+ 
+     tabs::TabInterface* tab =
+@@ -5177,6 +5185,10 @@
+ }
+ 
+ void BrowserView::ShowSplitView(bool focus_active_view) {
++  // wubble: not in a window wubble draws, whose split is its own.
++  if (g_wubble_hosted && g_wubble_hosted(browser_.get())) {
++    return;
++  }
+   const int active_index = browser_->GetTabStripModel()->active_index();
+ 
+   std::optional<split_tabs::SplitTabId> split_tab_id =
+--- a/chrome/browser/renderer_context_menu/render_view_context_menu.cc
++++ b/chrome/browser/renderer_context_menu/render_view_context_menu.cc
+@@ -406,6 +406,8 @@
+ #include "ui/base/page_transition_types.h"
+ #endif
+ 
++#include "wubble/hooks.h"  // nogncheck
++
+ using base::UserMetricsAction;
+ using blink::ContextMenuData;
+ using blink::ContextMenuDataEditFlags;
+@@ -2062,7 +2064,9 @@
+       // Opening a link in split view should also go through the same
+       // constraints as opening a link in a new tab since a split view tab is a
+       // new tab that is then joined with the current active tab.
+-      if (IsNormalBrowser()) {
++      // wubble: not in a window wubble draws, whose split is its own.
++      if (IsNormalBrowser() &&
++          !(g_wubble_hosted && g_wubble_hosted(GetBrowser()))) {
+         tabs::TabInterface* tab =
+             tabs::TabInterface::MaybeGetFromContents(GetWebContents());
+         auto [string_id, icon] =
