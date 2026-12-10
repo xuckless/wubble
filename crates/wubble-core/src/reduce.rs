@@ -1168,7 +1168,8 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
             menu,
             at,
             entries,
-        } => tabs::chrome_menu(state, window, menu, at, entries, fx),
+            list,
+        } => tabs::chrome_menu(state, window, menu, at, entries, list, fx),
         // ----- page tools: their machines are pagetools.rs'
         Action::PageTool { window, tool, now } => {
             crate::pagetools::use_tool(state, window, tool, now, fx)?

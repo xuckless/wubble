@@ -5,7 +5,7 @@ use super::*;
 use crate::archive::{ArchiveAfter, Archived, MAX_ARCHIVED};
 use crate::sitesound::Mute;
 use crate::tabmarks::{Marks, Sound};
-use crate::tabmenu::{Entry, Point, Run, Target};
+use crate::tabmenu::{Entry, List, Point, Run, Target};
 use std::collections::BTreeMap;
 
 const H: u64 = 3_600_000;
@@ -774,6 +774,7 @@ fn chrome(menu: u64, entries: Vec<Entry>) -> A {
         menu,
         at: Point { x: 5.0, y: 6.0 },
         entries,
+        list: None,
     }
 }
 
@@ -864,6 +865,45 @@ fn chromes_menu_is_answered_when_it_closes_or_gives_way() {
 }
 
 #[test]
+fn a_select_list_lights_only_an_option_a_pick_may_choose() {
+    for (name, chosen, lit) in [
+        ("an option", Some(2), Some(2)),
+        ("none chosen", None, None),
+        ("a greyed one", Some(0), None),
+        ("a divider", Some(1), None),
+        ("a submenu's row", Some(3), None),
+        ("past the end", Some(8), None),
+    ] {
+        let (mut s, _) = world();
+        let list = List {
+            top: 4.0,
+            width: 120.0,
+            chosen,
+        };
+        let fx = reduce(
+            &mut s,
+            A::ChromeMenu {
+                window: W,
+                menu: 9,
+                at: Point { x: 5.0, y: 30.0 },
+                entries: chrome_entries(),
+                list: Some(list),
+            },
+        );
+        assert_eq!(fx, [overlay(Surface::Menu, Step::Show)], "{name}");
+        let shown = List {
+            chosen: lit,
+            ..list
+        };
+        assert_eq!(s.session.menus[&W].list, Some(shown), "{name}");
+    }
+    // other menus hang from no field
+    let (mut s, _) = world();
+    reduce(&mut s, chrome(9, chrome_entries()));
+    assert_eq!(s.session.menus[&W].list, None);
+}
+
+#[test]
 fn a_chrome_menu_with_nothing_to_show_is_answered_at_once() {
     for (name, window, entries) in [
         ("no entries", W, vec![]),
@@ -877,6 +917,7 @@ fn a_chrome_menu_with_nothing_to_show_is_answered_at_once() {
                 menu: 5,
                 at: Point::default(),
                 entries,
+                list: None,
             },
         );
         let answer = E::ChromeMenuDone {

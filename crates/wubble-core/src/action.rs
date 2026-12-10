@@ -30,7 +30,7 @@ use crate::state::{
     SidebarMode, SpaceId, TabId, Theme, WindowId,
 };
 use crate::surface::{Step, Surface, SurfaceEvent};
-use crate::tabmenu::{Entry, Point, Target};
+use crate::tabmenu::{Entry, List, Point, Target};
 use crate::touch::InputEvent;
 use crate::video::{Over, PageCmd, VideoCmd};
 
@@ -604,6 +604,9 @@ pub enum Action {
         menu: u64,
         at: Point,
         entries: Vec<Entry>,
+        /// A page's `<select>` list: `at` is its field's bottom-left corner.
+        #[serde(default)]
+        list: Option<List>,
     },
 
     // ----- notices and touch input (notices.rs)

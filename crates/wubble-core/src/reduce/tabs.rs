@@ -16,7 +16,7 @@ use crate::state::{
     WindowId,
 };
 use crate::surface::{Surface, SurfaceEvent};
-use crate::tabmenu::{self, Entry, Menu, Point, Run, Target};
+use crate::tabmenu::{self, Entry, List, Menu, Point, Run, Target};
 use crate::tidy::{self, Tidied};
 
 /// The name of a folder the menu's "New Folder with Tab" or a drop onto a row makes (the design's
@@ -416,18 +416,20 @@ pub(super) fn open_menu(
             })
         }
     };
-    show_menu(state, window, target, at, entries, fx);
+    show_menu(state, window, target, at, entries, None, fx);
     Some(())
 }
 
 /// Chrome's context menu `menu` in `window`, as the host gives its entries: shown as the tab
-/// menu is; answered at once when there is nothing to show (no such window, no entries).
+/// menu is; answered at once when there is nothing to show (no such window, no entries). A
+/// `<select>` list lights its chosen option only when a pick may choose it.
 pub(super) fn chrome_menu(
     state: &mut State,
     window: WindowId,
     menu: u64,
     at: Point,
     entries: Vec<Entry>,
+    list: Option<List>,
     fx: &mut Vec<Effect>,
 ) {
     if entries.is_empty() || !state.session.windows.contains_key(&window) {
@@ -438,7 +440,13 @@ pub(super) fn chrome_menu(
         });
         return;
     }
-    show_menu(state, window, Target::Chrome(menu), at, entries, fx);
+    let list = list.map(|l| List {
+        chosen: l
+            .chosen
+            .filter(|&i| entries.get(i).is_some_and(Entry::choosable)),
+        ..l
+    });
+    show_menu(state, window, Target::Chrome(menu), at, entries, list, fx);
 }
 
 /// `window`'s menu is this one now; one it shows already is answered, as closed.
@@ -448,6 +456,7 @@ fn show_menu(
     target: Target,
     at: Point,
     entries: Vec<Entry>,
+    list: Option<List>,
     fx: &mut Vec<Effect>,
 ) {
     drop_menu(state, window, None, fx);
@@ -457,6 +466,7 @@ fn show_menu(
         at,
         entries,
         open,
+        list,
     };
     state.session.menus.insert(window, menu);
     step(state, window, Surface::Menu, SurfaceEvent::Open, fx);
@@ -507,7 +517,7 @@ pub(super) fn open_history(
     if entries.is_empty() {
         return None;
     }
-    show_menu(state, window, Target::History(tab), at, entries, fx);
+    show_menu(state, window, Target::History(tab), at, entries, None, fx);
     Some(())
 }
 
