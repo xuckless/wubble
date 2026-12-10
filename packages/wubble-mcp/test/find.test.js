@@ -5,84 +5,52 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const find = require("../lib/find.js");
 
-const manifest = (profile, defaultProfile, pid = 7) =>
-  JSON.stringify({
-    name: "wubble",
-    version: "0.1.0",
-    pid,
-    profile,
-    defaultProfile,
-    socket: `${profile}/mcp.sock`,
-    transport: "stdio",
-    command: [`/opt/${profile.slice(1)}/wubble`, "mcp"],
-    protocolVersions: ["2026-07-28", "2025-11-25"],
+/// findRelay over a fixture: `files` exist, `links` resolve.
+function relay(files, { env = {}, links = {} } = {}) {
+  return find.findRelay({
+    env,
+    platform: "linux",
+    home: "/home/u",
+    isFile: (p) => files.includes(p),
+    realpath: (p) => links[p] || p,
+    self: "/pkg/bin/wubble-mcp.js",
+    packageDir: "/repo/packages/wubble-mcp",
   });
+}
 
-test("the manifests are where wubble writes them", () => {
-  const dir = (env, platform) => find.manifestDir(env, platform, "/home/u", "/tmp/me");
-  assert.equal(dir({ XDG_RUNTIME_DIR: "/run/user/1" }, "linux"), "/run/user/1/wubble/mcp");
-  assert.equal(dir({}, "linux"), "/home/u/.local/state/wubble/mcp");
-  assert.equal(dir({ XDG_STATE_HOME: "/s" }, "linux"), "/s/wubble/mcp");
-  // macOS: the per-user $TMPDIR, where wubble's sockets have always been
-  assert.equal(dir({}, "darwin"), "/tmp/me/wubble/mcp");
-  assert.equal(dir({ XDG_RUNTIME_DIR: "relative" }, "linux"), "/home/u/.local/state/wubble/mcp");
-  // no home: the temp directory, as wubble; never a relative path
-  assert.equal(find.manifestDir({}, "linux", "", "/tmp/me"), "/tmp/me/wubble/mcp");
-  assert.equal(find.manifestDir({}, "linux", "", "rel"), null);
+test("the relay: WUBBLE_MCP, beside the browser, on PATH, then a checkout's build", () => {
+  const all = [
+    "/x/relay",
+    "/opt/wubble/wubble",
+    "/opt/wubble/wubble-mcp",
+    "/home/u/.local/share/wubble/current/wubble",
+    "/home/u/.local/share/wubble/current/wubble-mcp",
+    "/usr/bin/wubble-mcp",
+    "/repo/target/release/wubble-mcp",
+  ];
+  const env = { WUBBLE_MCP: "/x/relay", PATH: "/usr/bin:/opt/wubble" };
+  assert.equal(relay(all, { env }), "/x/relay");
+  assert.equal(relay(all, { env: { PATH: "/usr/bin:/opt/wubble" } }), "/opt/wubble/wubble-mcp", "beside wubble on PATH");
+  // a wubble on PATH that links to the install: the relay beside where it points
+  const links = { "/usr/local/bin/wubble": "/home/u/.local/share/wubble/current/wubble" };
+  const linked = ["/usr/local/bin/wubble", ...all.slice(3)];
+  assert.equal(relay(linked, { env: { PATH: "/usr/local/bin" }, links }), "/home/u/.local/share/wubble/current/wubble-mcp");
+  // engine/build-linux.sh's build: the relay installed beside out/Default/wubble, linked from PATH
+  const out = "/b/src/out/Default";
+  const built = [`${out}/wubble`, `${out}/wubble-mcp`, "/home/u/bin/wubble", ...all.slice(5)];
+  const toOut = { "/home/u/bin/wubble": `${out}/wubble` };
+  assert.equal(relay(built, { env: { PATH: "/home/u/bin:/usr/bin" }, links: toOut }), `${out}/wubble-mcp`, "beside a build");
+  assert.equal(relay(all.slice(5), { env: { PATH: "/usr/bin" } }), "/usr/bin/wubble-mcp", "on PATH");
+  assert.equal(relay(all.slice(6)), "/repo/target/release/wubble-mcp", "a checkout's");
+  assert.equal(relay([]), null);
 });
 
-test("only this user's private manifests are trusted", () => {
-  const stat = (kind, uid, mode) => ({
-    isDirectory: () => kind === "dir",
-    isFile: () => kind === "file",
-    isSocket: () => kind === "socket",
-    uid,
-    mode,
-  });
-  assert.ok(find.privateToMe(stat("dir", 7, 0o40700), "dir", 7));
-  assert.ok(!find.privateToMe(stat("dir", 7, 0o40755), "dir", 7));
-  assert.ok(!find.privateToMe(stat("file", 8, 0o100600), "file", 7));
-  assert.ok(!find.privateToMe(stat("file", 7, 0o100600), "socket", 7));
-  assert.ok(!find.privateToMe(null, "file", 7));
+test("the launcher itself on PATH is not the relay", () => {
+  const links = { "/usr/bin/wubble-mcp": "/pkg/bin/wubble-mcp.js" };
+  assert.equal(relay(["/usr/bin/wubble-mcp"], { env: { PATH: "/usr/bin" }, links }), null);
 });
 
-test("a manifest reads back; anything else is not one", () => {
-  const m = find.parseManifest(manifest("/p", true));
-  assert.deepEqual(m, {
-    pid: 7,
-    profile: "/p",
-    defaultProfile: true,
-    socket: "/p/mcp.sock",
-    command: ["/opt/p/wubble", "mcp"],
-    version: "0.1.0",
-  });
-  assert.equal(find.parseManifest("{"), null);
-  assert.equal(find.parseManifest('{"pid": "7"}'), null);
-  assert.equal(find.parseManifest(JSON.stringify({ pid: 1, profile: "/p", socket: "s", command: [] })), null);
-});
-
-test("only live browsers count, and the default profile's binary is preferred", () => {
-  const files = [manifest("/b", false, 2), manifest("/a", true, 3), manifest("/dead", false, 4), "junk"];
-  const live = find.liveManifests(files, (pid) => pid !== 4);
-  assert.deepEqual(live.map((m) => m.profile), ["/a", "/b"]);
-  assert.equal(find.binaryOfManifests(live), "/opt/a/wubble");
-  assert.equal(find.binaryOfManifests([]), null);
-});
-
-test("the binary: manifests, then PATH, then the install locations", () => {
-  const files = new Set(["/usr/bin/wubble", "/home/u/.local/bin/wubble"]);
-  const isFile = (p) => files.has(p);
-  const env = { PATH: "/nope:/usr/bin" };
-  const live = find.liveManifests([manifest("/a", true)], () => true);
-  assert.equal(find.findBinary({ live, env, platform: "linux", home: "/home/u", isFile }), "/opt/a/wubble");
-  assert.equal(find.findBinary({ live: [], env, platform: "linux", home: "/home/u", isFile }), "/usr/bin/wubble");
-  assert.equal(
-    find.findBinary({ live: [], env: { PATH: "" }, platform: "linux", home: "/home/u", isFile }),
-    "/home/u/.local/bin/wubble",
-  );
-  assert.equal(find.findBinary({ live: [], env: {}, platform: "linux", home: "/x", isFile }), null);
-  assert.deepEqual(find.installLocations("darwin", "/Users/u"), [
-    "/Applications/wubble.app/Contents/MacOS/wubble",
-    "/Users/u/Applications/wubble.app/Contents/MacOS/wubble",
-  ]);
+test("the browser's install locations", () => {
+  assert.deepEqual(find.installLocations("linux", "/h"), ["/h/.local/bin/wubble", "/h/.local/share/wubble/current/wubble"]);
+  assert.deepEqual(find.onPath({ PATH: "/a::/b" }, "linux", "wubble"), ["/a/wubble", "/b/wubble"]);
 });

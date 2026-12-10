@@ -5,14 +5,12 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { parseArgs, ERRORS, errorReply, USAGE } = require("../lib/cli.js");
 
-test("the arguments pass on to `wubble mcp`", () => {
+test("the arguments pass on to the relay", () => {
   assert.deepEqual(parseArgs([]), { args: [] });
-  assert.deepEqual(parseArgs(["--list"]), { args: ["--list"] });
   assert.deepEqual(parseArgs(["--profile", "/p"]), { args: ["--profile", "/p"] });
   assert.deepEqual(parseArgs(["--profile=/p"]), { args: ["--profile", "/p"] });
   assert.ok(parseArgs(["--profile"]).error);
-  assert.ok(parseArgs(["--list", "--profile", "/p"]).error);
-  assert.ok(parseArgs(["--launch"]).error.includes("--launch"));
+  assert.ok(parseArgs(["--list"]).error.includes("--list"));
   assert.deepEqual(parseArgs(["-h"]), { help: true });
   assert.ok(USAGE.includes("Settings > Agents (MCP)"));
 });
@@ -24,5 +22,4 @@ test("requests get an error that teaches; notifications get nothing", () => {
   assert.match(reply.error.message, /not installed.*Settings > Agents \(MCP\)/);
   assert.equal(errorReply('{"jsonrpc":"2.0","method":"notifications/initialized"}', "x"), null);
   assert.equal(errorReply("not json", "x"), null);
-  assert.match(ERRORS.tooOld("/w"), /too old.*Settings > Updates/);
 });

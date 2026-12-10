@@ -4,20 +4,21 @@
 
 "use strict";
 
-const USAGE = `wubble-mcp: wubble's MCP server for agent harnesses (Claude Code, Codex, Gemini CLI, ...).
+const USAGE = `wubble-mcp: Wubble's MCP server for agent apps (Claude Code, Codex, Gemini CLI, ...).
 
-Usage: wubble-mcp [--profile DIR] [--list]
+Usage: wubble-mcp [--profile DIR]
 
-Runs the installed wubble's relay, \`wubble mcp\`, which speaks MCP on stdio and relays to the
-running browser's private socket. It finds the browser by itself; it never starts it and makes no
-network request. Turn hosting on in wubble: Settings > Agents (MCP). Every session needs your
-approval in wubble, so the first call (start_session) can block for minutes: give the server a
-long tool timeout.
+Runs Wubble's relay, \`wubble-mcp\` (installed beside the browser), which speaks MCP on stdio and
+connects to the running browser's private socket. It never starts the browser, never edits a
+configuration and makes no network request. Turn hosting on in Wubble: Settings > Agents (MCP).
+The first connection waits for you to allow it in Wubble, so the first call (start_session) can
+block for minutes: give the server a long tool timeout.
 
-  --profile DIR   the browser's profile, to choose one of several hosting browsers
-  --list          print the hosting browsers and exit
+  --profile DIR   the browser's user-data directory, when not the default (~/.config/wubble)
   -h, --help      this text
   -v, --version   this package's version
+
+The environment variable WUBBLE_MCP names the relay to run instead of looking for it.
 `;
 
 /// What the arguments ask for: `{help}`, `{version}`, `{error}`, or `{args}` to pass on.
@@ -27,9 +28,7 @@ function parseArgs(argv) {
     const a = argv[i];
     if (a === "-h" || a === "--help") return { help: true };
     if (a === "-v" || a === "--version") return { version: true };
-    if (a === "--list") {
-      args.push(a);
-    } else if (a === "--profile") {
+    if (a === "--profile") {
       const dir = argv[i + 1];
       if (!dir || dir.startsWith("-")) return { error: "--profile needs a directory" };
       args.push(a, dir);
@@ -42,20 +41,14 @@ function parseArgs(argv) {
       return { error: `unknown argument: ${a}` };
     }
   }
-  if (args.includes("--list") && args.includes("--profile")) {
-    return { error: "--list and --profile do not go together" };
-  }
   return { args };
 }
 
 const ERRORS = {
   notInstalled: () =>
-    "wubble is not installed (not found from a hosting browser's manifest, on PATH, or in its " +
-    "install locations): install it from https://github.com/xuckless/wubble, start it, and turn " +
-    "hosting on in Settings > Agents (MCP)",
-  tooOld: (bin) =>
-    `the wubble at ${bin} is too old for wubble-mcp (its \`wubble mcp\` has no --list): update ` +
-    "it (Settings > Updates), then turn hosting on in Settings > Agents (MCP)",
+    "Wubble's relay (wubble-mcp) is not installed: not in WUBBLE_MCP, beside a wubble on PATH or " +
+    "in its install locations, or on PATH. Install Wubble from https://github.com/xuckless/wubble, " +
+    "start it, and turn hosting on in Settings > Agents (MCP)",
   cannotRun: (bin, why) => `cannot run ${bin}: ${why}`,
 };
 
