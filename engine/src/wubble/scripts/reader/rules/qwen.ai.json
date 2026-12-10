@@ -1,0 +1,12 @@
+{
+  "$schema": "../schema/rule.schema.json",
+  "site": "qwen.ai",
+  "rules": [
+    {
+      "host": "chat.qwen.ai",
+      "pathPrefix": "/c",
+      "source": "qwenConversation",
+      "notes": "Same chat-app problem as the other conversation rules: the view keeps only recent turns mounted, so the DOM of a long chat holds the tail. Published ahead of the browser capability — Conversations live at /c/<id> (confirmed from the app bundle's own routes); /c/new-chat and /c/new-branch are transient states the source implementation's id shape excludes, the same way the ChatGPT rule leaves the gate to the browser."
+    }
+  ]
+}

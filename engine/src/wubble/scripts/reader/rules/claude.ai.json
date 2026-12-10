@@ -1,0 +1,12 @@
+{
+  "$schema": "../schema/rule.schema.json",
+  "site": "claude.ai",
+  "rules": [
+    {
+      "host": "claude.ai",
+      "pathPrefix": "/chat",
+      "source": "claudeConversation",
+      "notes": "The conversation view keeps only recent turns mounted, so the DOM holds the tail of a long chat and a selector rule would silently truncate everything above it — and remounting the rest means scrolling the live page, which extraction promises never to do. This rule points the browser at the conversation JSON the app itself renders from: cookie-authenticated, on the conversation's own origin, resolved through the user's organization (the lastActiveOrg cookie, with the organizations listing as fallback). Thinking and tool-use blocks are the workings the app also folds away, so only the text blocks of each turn are kept, plus the image files attached to a turn (the previews are session-scoped, so the browser inlines their bytes). Scoped to /chat so it fires only on a conversation, not the home screen, recents, projects, or artifacts, which are app chrome with no article in them. Logged-out sessions make the source decline and the ordinary ladder takes over on whatever the DOM holds."
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "$schema": "../schema/rule.schema.json",
+  "site": "google.com",
+  "rules": [
+    {
+      "host": "docs.google.com",
+      "pathContains": "/document/d/",
+      "source": "googleDocsExport",
+      "notes": "The Docs editor paints the document into a canvas: the page carries two canvas elements, no kix-page or kix-lineview nodes, no SVG text, and 420 characters of body text that are entirely the menu bar. There is nothing in the DOM to select, so no amount of content selectors can work and every rung of the ladder correctly finds nothing. This rule instead points the browser at the export endpoint the Docs UI itself uses, which returns the whole document as clean HTML. Scoped by pathContains rather than pathPrefix because /document/d/e/.../pub is a document published to the web, which is already plain HTML the ordinary ladder reads well — the browser skips that form."
+    },
+    {
+      "host": "gemini.google.com",
+      "pathContains": "/app/",
+      "source": "geminiConversation",
+      "notes": "Gemini pages its conversation history: the app fetches ten turns and mounts older ones only as the user scrolls up, so the DOM of a long chat holds the tail and a selector rule would silently truncate the rest. This rule points the browser at the same conversation RPC the app reads from, asked for a bigger page. The pictures come along: uploads are file records inside each request, the image agent's finds sit beside the answer's prose, and the bare googleusercontent.com tokens in the prose are card placeholders the browser strips. pathContains rather than pathPrefix because a signed-in-to-several-accounts session prefixes the path with /u/<n>/, which no prefix can express; requiring the trailing slash keeps the bare /app new-chat screen, which has no conversation in it, from matching."
+    }
+  ]
+}

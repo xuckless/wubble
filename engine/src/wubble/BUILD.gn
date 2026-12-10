@@ -121,13 +121,37 @@ action("shell_assets") {
 }
 
 # The scripts the page tools run in pages (page_script.h): scripts/ here, Mozilla's Readability in scripts/reader/
-# (Apache-2.0, unmodified).
+# (Apache-2.0, unmodified) and the per-site rules in scripts/reader/rules/ (CC0, unmodified; page_script.cc turns a
+# directory source into all of them).
 _page_scripts = [
   "click.js",
   "hints.js",
   "reader.js",
+  "reader-rules.js",
   "reader/Readability-readerable.js",
   "reader/Readability.js",
+  "reader/rules/astralcodexten.com.json",
+  "reader/rules/chatgpt.com.json",
+  "reader/rules/claude.ai.json",
+  "reader/rules/cloudflare.com.json",
+  "reader/rules/deepseek.com.json",
+  "reader/rules/doubao.com.json",
+  "reader/rules/feishu.cn.json",
+  "reader/rules/google.com.json",
+  "reader/rules/larksuite.com.json",
+  "reader/rules/mozilla.org.json",
+  "reader/rules/notion.com.json",
+  "reader/rules/notion.site.json",
+  "reader/rules/paulgraham.com.json",
+  "reader/rules/perplexity.ai.json",
+  "reader/rules/quora.com.json",
+  "reader/rules/qwen.ai.json",
+  "reader/rules/reddit.com.json",
+  "reader/rules/ruanyifeng.com.json",
+  "reader/rules/stackoverflow.com.json",
+  "reader/rules/substack.com.json",
+  "reader/rules/wikipedia.org.json",
+  "reader/rules/x.com.json",
 ]
 
 action("page_scripts") {
