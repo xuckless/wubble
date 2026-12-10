@@ -46,6 +46,9 @@ pub enum Surface {
     ShotPicker,
     /// The middle-click autoscroll's pointer over the page (`autoscroll.rs`, `Session::autoscroll`): drawn only.
     Autoscroll,
+    /// A sidebar row dragged out of the tab list: its ghost at the pointer and the split drop zone
+    /// (`tabdrag.rs`, `Session::drags`): drawn only.
+    TabDrag,
 }
 
 /// Surfaces of one layer show one at a time.
@@ -72,7 +75,8 @@ pub enum Layer {
     Dock,
     /// The whole page's pointer and the keys, until the user picks or cancels.
     Picker,
-    /// The pointer the shell draws in place of the system's: takes no input at all.
+    /// What the shell draws at the pointer (in place of the system's, or a dragged row's ghost):
+    /// takes no input at all.
     Pointer,
 }
 
@@ -84,7 +88,7 @@ impl Layer {
 }
 
 /// Each surface's layer. Add a surface as a row; a new layer is a new [`Layer`].
-pub const LAYERS: [(Surface, Layer); 18] = [
+pub const LAYERS: [(Surface, Layer); 19] = [
     (Surface::CommandBar, Layer::Transient),
     (Surface::Menu, Layer::Transient),
     (Surface::Spaces, Layer::Transient),
@@ -103,6 +107,7 @@ pub const LAYERS: [(Surface, Layer); 18] = [
     (Surface::ReaderDock, Layer::Dock),
     (Surface::ShotPicker, Layer::Picker),
     (Surface::Autoscroll, Layer::Pointer),
+    (Surface::TabDrag, Layer::Pointer),
 ];
 
 impl Surface {

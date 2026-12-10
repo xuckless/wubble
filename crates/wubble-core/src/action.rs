@@ -733,6 +733,14 @@ pub enum Action {
         at: u64,
         arc: Option<Imported>,
     },
+    /// A sidebar row dragged out of `window`'s tab list (BOTTOM), or the open Spaces popup's part
+    /// under it (TOP), at `now` (ms): `tabdrag::transition`.
+    TabDrag {
+        window: WindowId,
+        input: crate::tabdrag::Input,
+        #[serde(default)]
+        now: u64,
+    },
 }
 
 /// What an `Action::Import` added from Arc's sidebar, for the import's report.
@@ -931,5 +939,11 @@ pub enum Effect {
     Imported {
         source: String,
         report: Option<ImportReport>,
+    },
+    /// A new window, for a row the store put in the Space the next window shows (`WindowOpened`):
+    /// Chrome moves `tab` into it (`TabMoved`), or, for a row without one, opens it with its start
+    /// page, which gives way to the row (`StartPage`).
+    NewWindow {
+        tab: Option<TabId>,
     },
 }

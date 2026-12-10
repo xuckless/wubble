@@ -2966,8 +2966,8 @@ fn surfaces_of_a_layer_show_one_at_a_time() {
     open(&mut s, Surface::CommandBar);
     // LAYERS' order: CommandBar, Menu, Spaces, Extensions, Peek, AgentSheet, VideoStrip, then
     // TabCard, Tooltip, StatusBubble, Toast, SidebarButton, SidebarPeek, SiteMenu, Boost,
-    // ReaderDock, ShotPicker, Autoscroll
-    let rest = [Closed; 11];
+    // ReaderDock, ShotPicker, Autoscroll, TabDrag
+    let rest = [Closed; 12];
     let with = |first: [Phase; 7]| [first.as_slice(), &rest].concat();
     assert_eq!(
         phases(&s, W).to_vec(),
@@ -4008,6 +4008,7 @@ fn video_controls_follow_the_pointer_through_the_window_s_slot() {
     assert!(s.session.videos.is_empty() && s.session.strips.is_empty());
 }
 
+mod drag;
 mod tabs;
 // ----- notices (notices.rs)
 

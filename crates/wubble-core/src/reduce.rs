@@ -16,6 +16,7 @@
 
 use std::collections::BTreeMap;
 
+mod drag;
 mod tabs;
 
 use crate::action::{Action, Effect, Host, ImportReport, OpenMode, Shortcut, Transition};
@@ -28,13 +29,14 @@ use crate::notices;
 use crate::routing::Route;
 use crate::sitesound::MuteEvent;
 use crate::sleep::Liveness;
-use crate::split::{Split, even};
+use crate::split::Split;
 use crate::state::{
     AGENT_SPACE, Ask, Asking, Closed, ContainerId, Folder, Holder, ItemId, MAX_CLOSED,
     MAX_ESSENTIALS, MAX_FOLDER_DEPTH, NEW_TAB, Node, Page, Peek, Place, RequestId, SIDEBAR_MAX,
     SIDEBAR_MIN, SidebarMode, Space, SpaceId, State, Tab, TabId, WindowId, default_space,
 };
 use crate::surface::{LAYERS, Phase, Surface, SurfaceEvent, transition};
+use crate::tabdrag::Side;
 use crate::video::{
     self, Fold, Over, Slot, StripMenu, Ui, VideoCmd, VideoEffect, VideoInput, VideoState,
 };
@@ -386,22 +388,7 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
             if state.saved.visible(space).contains(&row) {
                 return Some(());
             }
-            // It joins the space as a tab Chrome opened there would: an unpinned row after the
-            // selection. The space it left passes its selection on, as when it closes.
-            let (place, at) = state.saved.locate(Node::Row(row))?;
-            let left = state.saved.space_of(&place);
-            let next = left.map(|s| heir(state, s, &[row]));
-            state.saved.list_mut(&place)?.remove(at);
-            if let Some(s) = left.and_then(|s| state.saved.space_mut(s)) {
-                s.split = s.split.take().and_then(|split| split.without_rows(&[row]));
-            }
-            let index = after(state, space, state.saved.space(space)?.active);
-            put_row(state, space, index, row, page)?;
-            let container = state.saved.space(space)?.container.clone();
-            settle(state, &[row], &container, fx);
-            if let (Some(left), Some(next)) = (left, next) {
-                reselect(state, left, next, fx);
-            }
+            rehome(state, row, page, space, fx)?;
         }
         Action::OpenFailed { request } => {
             // A row stays without a tab (selecting it opens it again).
@@ -433,6 +420,7 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
         Action::Tick { now, wall } => {
             tabs::archive_tick(state, now, wall, fx);
             notices::tick(state, now, fx);
+            drag::tick(state, now, fx);
             let strips = &state.session.strips;
             let over: Vec<WindowId> = strips
                 .iter()
@@ -472,6 +460,7 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
             state.session.notices.remove(&window);
             state.session.autoscroll.remove(&window);
             state.session.swipes.remove(&window);
+            state.session.drags.remove(&window);
             let tabs = &state.session.tabs;
             state.session.videos.retain(|t, _| tabs.contains_key(t));
             if state.session.peek.is_some_and(|p| p.window == window) {
@@ -943,6 +932,7 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
         Action::SitesMuted { sites } => tabs::sites_muted(state, sites, fx)?,
         Action::OpenMenu { window, target, at } => tabs::open_menu(state, window, target, at, fx)?,
         Action::DropOnto { window, node, onto } => tabs::drop_onto(state, window, node, onto, fx)?,
+        Action::TabDrag { window, input, now } => drag::input(state, window, input, now, fx)?,
         Action::MenuPick { window, index } => {
             let menu = state.session.menus.get(&window)?;
             let run = menu.entries.get(index)?.run.clone();
@@ -1543,27 +1533,77 @@ fn settle(state: &mut State, rows: &[ItemId], container: &ContainerId, fx: &mut 
 /// selects it. False when it cannot: no selected row, the row itself, not in the space, a full
 /// split.
 fn split_with(state: &mut State, window: WindowId, row: ItemId, fx: &mut Vec<Effect>) -> bool {
-    let Some(&space) = state.session.windows.get(&window) else {
+    split_into(state, window, row, None, fx)
+}
+
+/// Puts `row` into the split of `window`'s selected row (a new split, or a third pane): beside
+/// that row (`side` none) or at the group's left or right end (a drop on the page's edge), and
+/// selects it. False when it cannot (`split_adding`).
+fn split_into(
+    state: &mut State,
+    window: WindowId,
+    row: ItemId,
+    side: Option<Side>,
+    fx: &mut Vec<Effect>,
+) -> bool {
+    let split = split_adding(state, window, row, side);
+    let space = state.session.windows.get(&window).copied();
+    let s = space.and_then(|s| state.saved.space_mut(s));
+    let (Some(split), Some(s)) = (split, s) else {
         return false;
     };
-    let visible = state.saved.visible(space);
-    let Some(s) = state.saved.space_mut(space) else {
-        return false;
-    };
-    let Some(focused) = s.active.filter(|f| *f != row && visible.contains(&row)) else {
-        return false;
-    };
-    let split = match &s.split {
-        Some(split) if split.rows.contains(&focused) => split.with(focused, row),
-        _ => Some(Split {
-            rows: vec![focused, row],
-            stops: even(2),
-        }),
-    };
-    let Some(split) = split else { return false };
     s.split = Some(split);
     activate(state, window, row, fx);
     true
+}
+
+/// The split `window`'s space has with `row` put in as `split_into` puts it; none when it
+/// cannot: no selected row, the row itself, not in the space, a full split.
+fn split_adding(state: &State, window: WindowId, row: ItemId, side: Option<Side>) -> Option<Split> {
+    let space = *state.session.windows.get(&window)?;
+    let s = state.saved.space(space)?;
+    let visible = state.saved.visible(space);
+    let focused = s.active.filter(|f| *f != row && visible.contains(&row))?;
+    let group = match &s.split {
+        Some(split) if split.rows.contains(&focused) => split.clone(),
+        _ => Split {
+            rows: vec![focused],
+            stops: vec![],
+        },
+    };
+    let index = match side {
+        None => group.rows.iter().position(|r| *r == focused)? + 1,
+        Some(Side::Left) => 0,
+        Some(Side::Right) => group.rows.len(),
+    };
+    group.at(index, row)
+}
+
+/// `row` leaves its place for `space`, showing `page`: as a tab Chrome opened there would, an
+/// unpinned row after the selection. The space it left passes its selection on, as when it
+/// closes.
+fn rehome(
+    state: &mut State,
+    row: ItemId,
+    page: Page,
+    space: SpaceId,
+    fx: &mut Vec<Effect>,
+) -> Option<()> {
+    let (place, at) = state.saved.locate(Node::Row(row))?;
+    let left = state.saved.space_of(&place);
+    let next = left.map(|s| heir(state, s, &[row]));
+    state.saved.list_mut(&place)?.remove(at);
+    if let Some(s) = left.and_then(|s| state.saved.space_mut(s)) {
+        s.split = s.split.take().and_then(|split| split.without_rows(&[row]));
+    }
+    let index = after(state, space, state.saved.space(space)?.active);
+    put_row(state, space, index, row, page)?;
+    let container = state.saved.space(space)?.container.clone();
+    settle(state, &[row], &container, fx);
+    if let (Some(left), Some(next)) = (left, next) {
+        reselect(state, left, next, fx);
+    }
+    Some(())
 }
 
 /// What a space selects once its selected row goes.
