@@ -1,0 +1,85 @@
+The click guard (wubble-core click_guard.rs, as wubble 0.6.6 had it): the rules against the "invisible pane" abuse and
+downloads nobody asked for, on top of Chrome's own popup blocker and automatic-downloads limiter. A window Chrome's
+popup blocker lets through is asked about once more (g_wubble_hold_popup, //wubble/page_hooks.h): when the click that
+led to it went to something not visibly drawn, or to a link to one site and the page opened a third, it is blocked as
+an abusive popup (Chrome's blocked popups keep it). A download in a hosted window's tab gets the click guard's start
+(g_wubble_download): it starts, asks in Chrome's own download prompt, or is refused; kStock leaves Chrome's rules.
+Unset (--wubble-stock), both are stock.
+--- a/components/blocked_content/popup_blocker.cc
++++ b/components/blocked_content/popup_blocker.cc
+@@ -19,6 +19,12 @@
+ #include "content/public/browser/web_contents.h"
+ #include "third_party/blink/public/mojom/frame/frame.mojom-shared.h"
+ #include "ui/base/mojom/window_open_disposition.mojom.h"
++#include "url/gurl.h"
++#include "wubble/page_hooks.h"  // nogncheck
++
++bool (*g_wubble_hold_popup)(content::WebContents* opener,
++                            const GURL& from,
++                            const GURL& to) = nullptr;
+ 
+ namespace blocked_content {
+ namespace {
+@@ -136,6 +142,15 @@
+   PopupBlockType block_type = ShouldBlockPopup(
+       web_contents, opener_url, delegate->GetOriginalUserGesture(),
+       open_url_params, settings_map);
++  // wubble: a window the click guard holds (an invisible overlay's click, or
++  // a link to one site opening another) is blocked as an abusive one.
++  if (block_type == PopupBlockType::kNotBlocked && g_wubble_hold_popup &&
++      g_wubble_hold_popup(web_contents,
++                          opener_url ? *opener_url
++                                     : web_contents->GetLastCommittedURL(),
++                          delegate->GetURL())) {
++    block_type = PopupBlockType::kAbusive;
++  }
+   if (block_type == PopupBlockType::kNotBlocked)
+     return delegate;
+ 
+--- a/chrome/browser/download/download_request_limiter.cc
++++ b/chrome/browser/download/download_request_limiter.cc
+@@ -33,6 +33,12 @@
+ #include "content/public/browser/web_contents_delegate.h"
+ #include "ui/base/page_transition_types.h"
+ #include "url/gurl.h"
++#include "wubble/page_hooks.h"  // nogncheck
++
++WubbleDownload (*g_wubble_download)(content::WebContents* contents,
++                                    const GURL& url,
++                                    std::optional<bool> allowed,
++                                    bool before) = nullptr;
+ 
+ using content::BrowserThread;
+ using content::NavigationController;
+@@ -665,6 +671,31 @@
+              status == DOWNLOADS_NOT_ALLOWED) {
+     status = ALLOW_ALL_DOWNLOADS;
+   }
++  // wubble: a hosted window's download goes by the click guard's rules
++  // (wubble-core click_guard.rs DOWNLOADS): it starts, asks in Chrome's
++  // prompt, or is refused.
++  const WubbleDownload wubble =
++      g_wubble_download
++          ? g_wubble_download(
++                originating_contents, url,
++                setting == CONTENT_SETTING_ALLOW   ? std::optional(true)
++                : setting == CONTENT_SETTING_BLOCK ? std::optional(false)
++                                                   : std::nullopt,
++                state->download_count() > 0)
++          : WubbleDownload::kStock;
++  switch (wubble) {
++    case WubbleDownload::kStock:
++      break;
++    case WubbleDownload::kGo:
++      status = ALLOW_ALL_DOWNLOADS;
++      break;
++    case WubbleDownload::kAsk:
++      status = PROMPT_BEFORE_DOWNLOAD;
++      break;
++    case WubbleDownload::kRefuse:
++      status = DOWNLOADS_NOT_ALLOWED;
++      break;
++  }
+ 
+   // Always call SetDownloadStatusAndNotify since we may need to change the
+   // omnibox UI even if the internal state stays the same. For instance, we want
