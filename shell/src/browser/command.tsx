@@ -45,6 +45,7 @@ const COMMANDS: [string, string, (s: State) => unknown, boolean?][] = [
   ['New folder', 'folder', act.newFolder],
   // wubble 0.6.6's command-bar actions (tidy.rs)
   ['Tidy tabs by site', 'folder', act.tidy],
+  ['Undo tidy tabs', 'folder', act.undoTidy],
   ['Close duplicate tabs', 'duplicate', act.dedupe],
   // Chrome's page info, as from the address field's site icon (./site.ts)
   ['Site information', 'lock', pageInfo, true],
