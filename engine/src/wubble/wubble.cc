@@ -59,10 +59,7 @@
 #include "wubble/sheets.h"
 #include "wubble/store.h"
 #include "wubble/webui.h"
-
-#if BUILDFLAG(IS_LINUX)
-#include "base/nix/xdg_util.h"
-#endif
+#include "wubble/window_platform.h"
 
 namespace wubble {
 
@@ -257,14 +254,7 @@ void Start() {
     if (!ours) {
       return false;
     }
-#if BUILDFLAG(IS_LINUX)
-    // As stock: the token the launch handed over, unless its command line gives one.
-    std::optional<std::string> token = base::nix::TakeXdgActivationToken();
-    if (std::optional<std::string> given = base::nix::GetXdgActivationTokenFromCommandLine(command_line)) {
-      token = std::move(given);
-    }
-    WubbleHostView::SetLaunchToken(token.value_or(""));
-#endif
+    WubbleHostView::SetLaunchToken(LaunchTokenOf(command_line).value_or(""));
     for (const StartupTab& tab : tabs) {
       Store::Of(profile).Dispatch(
           Action("OpenLittleWindow").Set("window", host->window()).Set("url", tab.url.spec()));

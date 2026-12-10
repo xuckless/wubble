@@ -27,11 +27,12 @@ Steps, `;`-separated in --do, or one a line in --steps FILE (# comments):
   quit (closes the window through the shell and waits for the browser to exit)
 The command's output goes to DIR/command.log; it is stopped (TERM, then KILL) after the last step. Python standard
 library, python3-gobject and GStreamer's pipewiresrc (the seat, bench/common.py), node 22 (scripts/cdp.mjs).
+On Windows there is no headless.sh: run it in the Windows session (the VM's desktop) with the browser's chrome.exe; the
+seat is bench/seat_win.py (SendInput for keys and the pointer, PrintWindow for `shot`, which is of the browser's window
+rather than the whole display) and `pointer` takes the screen's pixels.
 """
 import argparse
 import json
-import os
-import signal
 import subprocess
 import sys
 import time
@@ -58,7 +59,8 @@ class Run:
         if self.port_file:
             self.port_file.unlink(missing_ok=True)
         self.log = open(out / "command.log", "ab")
-        self.p = subprocess.Popen(command, stdout=self.log, stderr=subprocess.STDOUT, start_new_session=True)
+        self.p = subprocess.Popen(command, stdout=self.log, stderr=subprocess.STDOUT, **common.NEW_GROUP)
+        self.seat.attach(self.p.pid)
 
     def port(self):
         if self._port is None:
@@ -138,13 +140,7 @@ class Run:
         self.p.wait(30)
 
     def stop(self):
-        for sig, wait in ((signal.SIGTERM, 10), (signal.SIGKILL, 5)):
-            if self.p.poll() is None:
-                os.killpg(self.p.pid, sig)
-                try:
-                    self.p.wait(wait)
-                except subprocess.TimeoutExpired:
-                    pass
+        common.stop_tree(self.p)
         self.seat.close()
         self.log.close()
 
@@ -158,10 +154,10 @@ STEPS = {
     "wait": lambda run, arg: time.sleep(float(arg)),
     "shot": lambda run, arg: run.seat.shot(run.out / f"{arg}.png"),
     "key": lambda run, arg: run.seat.key(arg),
-    "pointer": lambda run, arg: run.seat.send(("move", -10000, -10000), ("move", *arg.split())),
-    "nudge": lambda run, arg: run.seat.send(("move", *arg.split())),
+    "pointer": lambda run, arg: run.seat.pointer(*arg.split()),
+    "nudge": lambda run, arg: run.seat.nudge(*arg.split()),
     "button": lambda run, arg: run.seat.button(*arg.split()),
-    "wheel": lambda run, arg: run.seat.send(("wheel", arg.split()[0], int(arg.split()[1:] == ["h"]))),
+    "wheel": lambda run, arg: run.seat.wheel(arg.split()[0], arg.split()[1:] == ["h"]),
     "js": lambda run, arg: run.show("js", run.js(BOTTOM, arg)),
     "top": lambda run, arg: run.show("top", run.js(TOP, arg)),
     "at": at,

@@ -1,18 +1,48 @@
 """What the hand-run harnesses share (standard library only): a browser's process tree and its
-memory from /proc, a loopback server whose pages report to `/log?k=v`, and wubble's
-`WUBBLE_TRACE=1` page-layer summary lines, and the seat of scripts/headless.sh's display (keys, pointer,
-screenshots). `runner.py`, `linux-compare.py` and `scripts/shot.py` import it;
+memory from /proc (Linux only), a loopback server whose pages report to `/log?k=v`, and wubble's
+`WUBBLE_TRACE=1` page-layer summary lines, the seat (keys, pointer, screenshots: scripts/headless.sh's display on Linux,
+the Windows session's own through seat_win.py) and the few things a process needs per platform (NEW_GROUP, stop_tree,
+link_dir). `runner.py`, `linux-compare.py`, `base-check.py` and `scripts/shot.py` import it;
 the server and summary parser are ported from the Mac harness (`scripts/mac-checks/run.py` on
 branch `mac-checks`), which can import them from here.
 """
 import http.server
 import os
 import re
+import signal
 import subprocess
 import sys
 import threading
 import time
 import urllib.parse
+
+WINDOWS = sys.platform == "win32"
+# Popen's keywords that give a browser its own process group (stop_tree ends the whole of it).
+NEW_GROUP = {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP} if WINDOWS else {"start_new_session": True}
+
+
+def stop_tree(p, grace=10):
+    """Ends the process `p` started (a Popen with NEW_GROUP) and everything under it: asked to close first, then
+    killed after `grace` seconds."""
+    for force in (False, True):
+        if p.poll() is not None:
+            return
+        if WINDOWS:
+            subprocess.run(["taskkill", "/PID", str(p.pid), "/T"] + (["/F"] if force else []), capture_output=True)
+        else:
+            os.killpg(p.pid, signal.SIGKILL if force else signal.SIGTERM)
+        try:
+            p.wait(5 if force else grace)
+        except subprocess.TimeoutExpired:
+            pass
+
+
+def link_dir(link, target):
+    """`link` is the folder `target` (a symlink; a junction on Windows, which needs no privilege)."""
+    if WINDOWS:
+        subprocess.run(["cmd", "/c", "mklink", "/J", str(link), str(target)], check=True, capture_output=True)
+    else:
+        link.symlink_to(target)
 
 
 def tree(root):
@@ -203,8 +233,9 @@ KEYSYMS = {"ctrl": 0xFFE3, "shift": 0xFFE1, "alt": 0xFFE9, "super": 0xFFEB, "esc
 BUTTONS = {"left": 0x110, "right": 0x111, "middle": 0x112}
 
 
-class Seat:
-    """Keys, the pointer and screenshots on scripts/headless.sh's display; `tool` names the caller in errors."""
+class LinuxSeat:
+    """Keys, the pointer and screenshots on scripts/headless.sh's display; `tool` names the caller in errors. Every
+    seat (seat_win.WindowsSeat too) has attach, key, pointer, nudge, button, wheel, shot and close."""
 
     def __init__(self, tool):
         name = os.environ.get("WAYLAND_DISPLAY", "")
@@ -213,6 +244,9 @@ class Seat:
         self.p = subprocess.Popen(["python3", "-I", "-c", SEAT, self.bus(name)], stdin=subprocess.PIPE,
                                   stdout=subprocess.PIPE, text=True)
         self.send(("move", -10000, -10000), ("move", SIZE[0] // 2, SIZE[1] // 2))  # the display's centre
+
+    def attach(self, pid):
+        """The browser the seat serves is process `pid` (the display is the whole screen: nothing to do)."""
 
     @staticmethod
     def bus(name):
@@ -242,6 +276,18 @@ class Seat:
             ops += [("key", s, 1) for s in syms] + [("key", s, 0) for s in reversed(syms)]
         self.send(*ops)
 
+    def pointer(self, x, y):
+        """The pointer to the display's pixel x, y."""
+        self.send(("move", -10000, -10000), ("move", x, y))
+
+    def nudge(self, dx, dy):
+        """The pointer by dx, dy from where it is: a held button stays held."""
+        self.send(("move", dx, dy))
+
+    def wheel(self, notches, sideways=False):
+        """The wheel, `notches` notches: down for more than 0, right for more than 0 when sideways."""
+        self.send(("wheel", notches, int(sideways)))
+
     def click(self):
         self.send(("move", 1, 1), ("move", -1, -1))
         self.button("left")
@@ -261,3 +307,12 @@ class Seat:
     def close(self):
         self.p.stdin.close()
         self.p.wait(5)
+
+
+def Seat(tool):
+    """The seat of this platform (LinuxSeat, or seat_win.WindowsSeat)."""
+    if WINDOWS:
+        from seat_win import WindowsSeat
+
+        return WindowsSeat(tool)
+    return LinuxSeat(tool)

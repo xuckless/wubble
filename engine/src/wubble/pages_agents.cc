@@ -59,7 +59,7 @@ class ActivityLog : public PagePart {
  public:
   explicit ActivityLog(base::RepeatingClosure changed) : changed_(std::move(changed)) {
     base::PathService::Get(chrome::DIR_USER_DATA, &file_);
-    file_ = file_.Append(kLogName);
+    file_ = file_.AppendASCII(kLogName);
     Load();
     watcher_.Watch(file_, base::FilePathWatcher::Type::kNonRecursive,
                    base::BindRepeating(&ActivityLog::Load, weak_.GetWeakPtr()));

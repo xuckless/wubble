@@ -52,6 +52,10 @@ class Watch {
   base::WeakPtrFactory<Watch> weak_factory_{this};
 };
 
+// Whether another wubble than the running one is installed (a package manager or the installer put it there). Blocking:
+// a thread pool task. Per platform: updates_linux.cc, updates_win.cc.
+bool Replaced();
+
 }  // namespace wubble::updates
 
 #endif  // WUBBLE_UPDATES_H_

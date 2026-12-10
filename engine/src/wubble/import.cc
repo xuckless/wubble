@@ -48,16 +48,14 @@
 #include "content/public/browser/web_contents.h"
 #include "crypto/aes_cbc.h"
 #include "crypto/secure_util.h"
-#include "dbus/bus.h"
-#include "dbus/message.h"
-#include "dbus/object_path.h"
-#include "dbus/object_proxy.h"
 #include "sql/database.h"
 #include "sql/statement.h"
 #include "third_party/boringssl/src/include/openssl/evp.h"
 #include "ui/shell_dialogs/selected_file_info.h"
 #include "url/gurl.h"
 #include "url/scheme_host_port.h"
+#include "wubble/import_keyring.h"
+#include "wubble/paths.h"
 #include "wubble/store.h"
 
 namespace wubble {
@@ -186,7 +184,7 @@ ImportSource FromProfile(const udi::SourceProfile& profile) {
       break;
     default:
       for (std::string_view file : kLoginFiles) {
-        if (const base::FilePath logins = profile.source_path.Append(file); base::PathExists(logins)) {
+        if (const base::FilePath logins = profile.source_path.AppendASCII(file); base::PathExists(logins)) {
           out.logins.push_back(logins);
         }
       }
@@ -214,7 +212,7 @@ std::vector<ImportSource> BrowserSources(const base::FilePath& local_state, std:
     if (!PlainName(name_of_folder)) {
       continue;
     }
-    const base::FilePath folder = local_state.DirName().Append(name_of_folder);
+    const base::FilePath folder = Under(local_state.DirName(), name_of_folder);
     uint16_t items = udi::NONE;
     if (ChromeImporterCanImport(folder, udi::TYPE_CHROME, &items)) {
       out.push_back(FromProfile(ProfileOf(udi::TYPE_CHROME, base::UTF8ToUTF16(name),
@@ -264,16 +262,16 @@ std::vector<ImportSource> ArcSources(const base::FilePath& sidebar, std::string_
     source.no_spaces = kArcUnreadable;
     return {std::move(source)};
   }
-  const base::FilePath data = dir.Append("User Data");
+  const base::FilePath data = dir.AppendASCII("User Data");
   base::DictValue names;
-  for (const base::Value& entry : GetChromeSourceProfiles(data.Append("Local State"))) {
+  for (const base::Value& entry : GetChromeSourceProfiles(data.AppendASCII("Local State"))) {
     const std::string* id = entry.GetDict().FindString("id");
     const std::string* name = entry.GetDict().FindString("name");
     if (id && name) {
       names.Set(*id, *name);
     }
   }
-  const base::FilePath routing = dir.Append("StorableLinkRouting.json");
+  const base::FilePath routing = dir.AppendASCII("StorableLinkRouting.json");
   std::vector<ImportSource> out;
   for (const base::Value& profile : profiles->GetList()) {
     const std::string& folder = profile.GetString();
@@ -289,8 +287,8 @@ std::vector<ImportSource> ArcSources(const base::FilePath& sidebar, std::string_
     source.sidebar = sidebar;
     source.routing = base::PathExists(routing) ? routing : base::FilePath();
     source.arc_profile = folder;
-    if (uint16_t items = udi::NONE; ChromeImporterCanImport(data.Append(folder), udi::TYPE_CHROME, &items)) {
-      source.chrome = ProfileOf(udi::TYPE_CHROME, u"Arc", base::UTF8ToUTF16(source.profile), data.Append(folder),
+    if (uint16_t items = udi::NONE; ChromeImporterCanImport(Under(data, folder), udi::TYPE_CHROME, &items)) {
+      source.chrome = ProfileOf(udi::TYPE_CHROME, u"Arc", base::UTF8ToUTF16(source.profile), Under(data, folder),
                                 items & (udi::FAVORITES | udi::HISTORY));
     }
     source.no_passwords = kArcPasswords;
@@ -306,18 +304,18 @@ constexpr std::pair<std::string_view, Reader> kInFolder[] = {
     {"StorableSidebar.json", &ArcSources}, {"Local State", &BrowserSources}, {"Bookmarks", &ProfileSources},
     {"History", &ProfileSources},          {"places.sqlite", &FirefoxSources},
 };
-constexpr std::pair<std::string_view, Reader> kByExtension[] = {
-    {".json", &ArcSources},
-    {".html", &BookmarksSources},
-    {".htm", &BookmarksSources},
+constexpr std::pair<base::FilePath::StringViewType, Reader> kByExtension[] = {
+    {FILE_PATH_LITERAL(".json"), &ArcSources},
+    {FILE_PATH_LITERAL(".html"), &BookmarksSources},
+    {FILE_PATH_LITERAL(".htm"), &BookmarksSources},
 };
 
 // What `path` (a folder or a file) holds to import; `name` names a browser's folder of profiles.
 std::vector<ImportSource> SourcesAt(const base::FilePath& path, std::string_view name) {
   if (base::DirectoryExists(path)) {
     for (const auto& [file, read] : kInFolder) {
-      if (base::PathExists(path.Append(file))) {
-        return read(path.Append(file), name);
+      if (base::PathExists(path.AppendASCII(file))) {
+        return read(path.AppendASCII(file), name);
       }
     }
     return {};
@@ -335,16 +333,17 @@ std::vector<base::FilePath> FoldersOf(const Place& place) {
   const std::optional<std::string> root = base::Environment::Create()->GetVar(std::string(place.env));
   std::vector<base::FilePath> at;
   if (root && !root->empty()) {
-    at.push_back(base::FilePath(*root));
+    at.push_back(base::FilePath::FromUTF8Unsafe(*root));
   }
   for (std::string_view part : base::SplitStringPiece(place.path, "/", base::KEEP_WHITESPACE, base::SPLIT_WANT_NONEMPTY)) {
     std::vector<base::FilePath> next;
     for (const base::FilePath& dir : at) {
       if (part.find('*') == std::string_view::npos) {
-        next.push_back(dir.Append(part));
+        next.push_back(Under(dir, part));
         continue;
       }
-      base::FileEnumerator found(dir, false, base::FileEnumerator::DIRECTORIES, std::string(part));
+      base::FileEnumerator found(dir, false, base::FileEnumerator::DIRECTORIES,
+                                  base::FilePath::FromUTF8Unsafe(part).value());
       for (base::FilePath path = found.Next(); !path.empty(); path = found.Next()) {
         next.push_back(path);
       }
@@ -373,106 +372,12 @@ std::vector<ImportSource> Discover(std::vector<udi::SourceProfile> listed) {
 
 // ----- passwords
 
-constexpr char kSalt[] = "saltysalt";
 // Chromium's os_crypt (POSIX): v10 is encrypted with a key from this fixed password, v11 with one from a secret in
 // the desktop keyring.
 constexpr char kV10Password[] = "peanuts";
 constexpr std::string_view kV10 = "v10", kV11 = "v11";
-constexpr int kKeyringTimeoutMs = 3000;
-
-constexpr std::string_view kNoSecretService =
-    "No Secret Service answered. Wubble reads the key through the Secret Service (GNOME Keyring, KeePassXC, or "
-    "KWallet with its Secret Service on); a key kept in KWallet alone is out of Wubble's reach.";
-constexpr std::string_view kNoKey =
-    "The keyring holds no key for them. If that browser kept its key in KWallet, Wubble cannot read it.";
-constexpr std::string_view kLocked = "The keyring is locked: unlock it and try again.";
 constexpr std::string_view kSealedElsewhere =
     "They are sealed in a way Wubble cannot open (another machine's key, or another keyring's).";
-
-using Key = std::array<uint8_t, 16>;
-
-Key KeyOf(base::span<const uint8_t> secret) {
-  Key key;
-  PKCS5_PBKDF2_HMAC_SHA1(reinterpret_cast<const char*>(secret.data()), secret.size(),
-                         reinterpret_cast<const uint8_t*>(kSalt), sizeof(kSalt) - 1, 1, key.size(), key.data());
-  return key;
-}
-
-// The keys of the keyring entries `apps` (Chromium's libsecret schema, by its `application` attribute) on the
-// session's Secret Service: every unlocked item's, tried in turn by the caller (the default collection's, where
-// Chromium keeps it, among them), with why there are none. Blocking: a private connection of this sequence's own.
-std::pair<std::vector<Key>, std::string_view> KeyringKeys(const std::vector<std::string>& apps) {
-  constexpr char kService[] = "org.freedesktop.secrets";
-  constexpr char kInterface[] = "org.freedesktop.Secret.Service";
-  dbus::Bus::Options options;
-  options.bus_type = dbus::Bus::SESSION;
-  options.connection_type = dbus::Bus::PRIVATE;
-  auto bus = base::MakeRefCounted<dbus::Bus>(std::move(options));
-  dbus::ObjectProxy* service = bus->GetObjectProxy(kService, dbus::ObjectPath("/org/freedesktop/secrets"));
-  std::vector<Key> keys;
-  std::string_view why = kNoSecretService;
-  dbus::MethodCall open(kInterface, "OpenSession");
-  dbus::MessageWriter open_args(&open);
-  open_args.AppendString("plain");
-  open_args.AppendVariantOfString("");
-  dbus::ObjectPath session;
-  if (auto reply = service->CallMethodAndBlock(&open, kKeyringTimeoutMs); reply.has_value()) {
-    dbus::MessageReader reader(reply->get());
-    dbus::MessageReader output(nullptr);
-    reader.PopVariant(&output);
-    reader.PopObjectPath(&session);
-  }
-  for (const std::string& app : session.IsValid() ? apps : std::vector<std::string>()) {
-    dbus::MethodCall search(kInterface, "SearchItems");
-    dbus::MessageWriter writer(&search);
-    dbus::MessageWriter attributes(nullptr);
-    writer.OpenArray("{ss}", &attributes);
-    dbus::MessageWriter entry(nullptr);
-    attributes.OpenDictEntry(&entry);
-    entry.AppendString("application");
-    entry.AppendString(app);
-    attributes.CloseContainer(&entry);
-    writer.CloseContainer(&attributes);
-    std::vector<dbus::ObjectPath> unlocked, locked;
-    if (auto reply = service->CallMethodAndBlock(&search, kKeyringTimeoutMs); reply.has_value()) {
-      dbus::MessageReader reader(reply->get());
-      reader.PopArrayOfObjectPaths(&unlocked);
-      reader.PopArrayOfObjectPaths(&locked);
-    }
-    if (unlocked.empty()) {
-      why = locked.empty() ? kNoKey : kLocked;
-      continue;
-    }
-    dbus::MethodCall get(kInterface, "GetSecrets");
-    dbus::MessageWriter get_args(&get);
-    get_args.AppendArrayOfObjectPaths(unlocked);
-    get_args.AppendObjectPath(session);
-    auto reply = service->CallMethodAndBlock(&get, kKeyringTimeoutMs);
-    if (!reply.has_value()) {
-      continue;
-    }
-    // a{o(oayays)}: each item, then (session, parameters, value, content type).
-    dbus::MessageReader reader(reply->get());
-    dbus::MessageReader secrets(nullptr);
-    reader.PopArray(&secrets);
-    while (secrets.HasMoreData()) {
-      dbus::MessageReader item(nullptr), secret(nullptr);
-      dbus::ObjectPath path, from;
-      base::span<const uint8_t> parameters, value;
-      if (secrets.PopDictEntry(&item) && item.PopObjectPath(&path) && item.PopStruct(&secret) &&
-          secret.PopObjectPath(&from) && secret.PopArrayOfBytes(&parameters) && secret.PopArrayOfBytes(&value) &&
-          !value.empty()) {
-        keys.push_back(KeyOf(value));
-      }
-    }
-  }
-  if (session.IsValid()) {
-    dbus::MethodCall close("org.freedesktop.Secret.Session", "Close");
-    std::ignore = bus->GetObjectProxy(kService, session)->CallMethodAndBlock(&close, kKeyringTimeoutMs);
-  }
-  bus->ShutdownAndBlock();
-  return {std::move(keys), why};
-}
 
 // A login's identity in Chrome's password store (its primary key: LoginDatabase replaces a login added again).
 using LoginKey = std::tuple<std::string, GURL, std::u16string, std::u16string, std::u16string>;
@@ -653,11 +558,7 @@ scoped_refptr<ui::SelectFileDialog> ChooseFile(ui::SelectFileDialog::Listener* l
   if (!extensions.empty()) {
     types.extensions = {std::move(extensions)};
   }
-  base::FilePath home;
-  if (const std::optional<std::string> dir = base::Environment::Create()->GetVar("HOME")) {
-    home = base::FilePath(*dir);
-  }
-  dialog->SelectFile(type, std::u16string(title), home, &types, 0, base::FilePath::StringType(),
+  dialog->SelectFile(type, std::u16string(title), base::GetHomeDir(), &types, 0, base::FilePath::StringType(),
                      contents->GetTopLevelNativeWindow());
   return dialog;
 }
@@ -689,10 +590,10 @@ ProfileImport::~ProfileImport() {
 
 base::Value ProfileImport::Status() const {
   // A path as the page shows it: under the home folder from `~`.
-  const std::optional<std::string> home = base::Environment::Create()->GetVar("HOME");
+  const base::FilePath home = base::GetHomeDir();
   const auto shown = [&home](const base::FilePath& path) {
-    base::FilePath under("~");
-    return home && base::FilePath(*home).AppendRelativePath(path, &under) ? under.value() : path.value();
+    base::FilePath under(FILE_PATH_LITERAL("~"));
+    return !home.empty() && home.AppendRelativePath(path, &under) ? under.AsUTF8Unsafe() : path.AsUTF8Unsafe();
   };
   // When the store last recorded an import from each source.
   const base::DictValue* store = Store::Of(profile_).state().GetIfDict();

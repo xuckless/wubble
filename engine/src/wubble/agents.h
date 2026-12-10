@@ -31,7 +31,7 @@ class Profile;
 namespace wubble::agents {
 
 // The socket's name in the user-data directory; the relay finds it there.
-inline constexpr char kSocketName[] = "mcp.sock";
+inline constexpr base::FilePath::CharType kSocketName[] = FILE_PATH_LITERAL("mcp.sock");
 
 // Installs the hooks and the DevTools observer; from wubble::Start.
 void Start();

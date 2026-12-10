@@ -1,0 +1,36 @@
+The wubble layer on Windows (lane win-compile; Windows-only, named win-* for apply.py's platform rows). wubble-layer.patch
+links //wubble into chrome_initial, which is the browser on Linux; on Windows chrome.exe is only a launcher and the
+browser is chrome.dll (chrome_dll), so //wubble goes there, and the start call in ChromeBrowserMainParts::PreBrowserStart
+is on for Windows too. Harmless on Linux: chrome_dll is inside `if (is_win)`.
+--- a/chrome/browser/chrome_browser_main.cc
++++ b/chrome/browser/chrome_browser_main.cc
+@@ -31,7 +31,7 @@
+ #include "build/branding_buildflags.h"
+ #include "build/build_config.h"
+ 
+-#if BUILDFLAG(IS_LINUX)
++#if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_WIN)
+ #include "wubble/wubble.h"  // nogncheck
+ #endif
+ #include "chrome/browser/active_use_util.h"
+@@ -1739,7 +1739,7 @@
+ 
+ void ChromeBrowserMainParts::PreBrowserStart() {
+   TRACE_EVENT0("startup", "ChromeBrowserMainParts::PreBrowserStart");
+-#if BUILDFLAG(IS_LINUX)
++#if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_WIN)
+   wubble::Start();
+ #endif
+   for (auto& chrome_extra_part : chrome_extra_parts_) {
+--- a/chrome/BUILD.gn
++++ b/chrome/BUILD.gn
+@@ -443,6 +443,9 @@
+     if (is_chrome_for_testing) {
+       deps += [ "//chrome/browser/chrome_for_testing:browser" ]
+     }
++
++    # chrome.exe is only the launcher: the browser, and so //wubble, is in this DLL.
++    deps += [ "//wubble" ]
+   }
+ 
+   copy("copy_first_run") {

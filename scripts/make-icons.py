@@ -22,7 +22,8 @@ Masters (artwork from the owner's brand kit, the Icons board and the brand sheet
 Outputs, all under assets/icons/:
   linux/hicolor/<n>x<n>/apps/wubble.png, linux/hicolor/scalable/apps/wubble.svg
   macos/mac/wubble.icns   (the layout cef's bundler wants: <resources>/mac/wubble.icns)
-  windows/wubble.ico
+  windows/wubble.ico      (bitmap members under 256 px, a PNG at 256: what Windows' resource compilers read)
+  windows/tiles/Logo.png, SmallLogo.png   the Start menu tile's logos, 600 and 176 px (the bare bubble)
   linux/chromium/         Chromium's own logos, which engine/brand.py lays over Helium's
                           (engine/brand-resources.txt): the About pages' wordmark (the Linux plate
                           and "Wubble" in Geist Plus; product_logo{,_white}{,_200}.png, 140x32 and
@@ -60,6 +61,8 @@ LINUX = {512: "wubble-linux", 256: "wubble-linux", 128: "wubble-linux", 64: "wub
          48: "wubble-linux", 32: "wubble-mark-32", 24: "wubble-mark-32", 16: "wubble-mark-16"}
 WINDOWS = {256: "wubble-mark", 128: "wubble-mark", 64: "wubble-mark-64", 48: "wubble-mark-64",
            32: "wubble-mark-32", 24: "wubble-mark-32", 16: "wubble-mark-16"}
+# Windows' tile logos (chrome/app/theme/chromium/win/tiles): file -> pixel size.
+TILES = {"Logo.png": 600, "SmallLogo.png": 176}
 # .icns members: pixel size -> master (the @2x members are the next size up).
 MAC = {1024: "wubble-mac", 512: "wubble-mac", 256: "wubble-mac", 128: "wubble-mac",
        64: "wubble-mac", 32: "wubble-mac-small", 16: "wubble-mac-small"}
@@ -213,10 +216,23 @@ def write_icns(path, images):
     path.write_bytes(b"icns" + struct.pack(">I", 8 + len(members)) + members)
 
 
+def dib_bytes(img):
+    """An ico member as a bitmap: BITMAPINFOHEADER (the height doubled for the AND mask), bottom-up BGRA, an empty
+    mask. Windows' resource compilers and Explorer read these at every size; PNG members only from 256 px."""
+    w, h = img.size
+    rgba = img.convert("RGBA")
+    rows = b"".join(
+        b"".join(bytes((b, g, r, a)) for r, g, b, a in (rgba.getpixel((x, y)) for x in range(w)))
+        for y in range(h - 1, -1, -1))
+    mask = b"\0" * ((w + 31) // 32 * 4 * h)
+    return struct.pack("<IiiHHIIiiII", 40, w, 2 * h, 1, 32, 0, len(rows) + len(mask), 0, 0, 0, 0) + rows + mask
+
+
 def write_ico(path, images):
-    """The ico container with a PNG member per size (Pillow's writer resizes one image)."""
+    """The ico container, a bitmap member per size under 256 px and a PNG one from there (as Chromium's own
+    chromium.ico; Pillow's writer resizes one image)."""
     sizes = sorted(images)
-    blobs = [png_bytes(images[s]) for s in sizes]
+    blobs = [png_bytes(images[s]) if s >= 256 else dib_bytes(images[s]) for s in sizes]
     head = struct.pack("<HHH", 0, 1, len(sizes))
     offset = 6 + 16 * len(sizes)
     entries = b""
@@ -308,6 +324,10 @@ def main():
     (logos / "product_logo_color.icon").write_text(vector_icon(True))
     write_icns(ROOT / "macos" / "mac" / "wubble.icns", mac)
     write_ico(ROOT / "windows" / "wubble.ico", windows)
+    tiles = ROOT / "windows" / "tiles"
+    tiles.mkdir(exist_ok=True)
+    for name, side in TILES.items():
+        (tiles / name).write_bytes(png_bytes(at(masters, "wubble-mark", MASTER).resize((side, side), Image.LANCZOS)))
     if args.sheet:
         args.sheet.parent.mkdir(parents=True, exist_ok=True)
         contact_sheet(args.sheet, linux, windows, mac)

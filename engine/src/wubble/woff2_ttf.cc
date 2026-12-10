@@ -18,7 +18,7 @@ int main(int argc, char** argv) {
   }
   // ReadFileToString refuses a path with "..", which is how GN names the shell's fonts from out/Default
   std::string woff2;
-  if (!base::ReadFileToString(base::MakeAbsoluteFilePath(base::FilePath(argv[1])), &woff2)) {
+  if (!base::ReadFileToString(base::MakeAbsoluteFilePath(base::FilePath::FromUTF8Unsafe(argv[1])), &woff2)) {
     return 1;
   }
   const auto* data = reinterpret_cast<const uint8_t*>(woff2.data());
@@ -28,5 +28,5 @@ int main(int argc, char** argv) {
     return 1;
   }
   ttf.resize(out.Size());
-  return base::WriteFile(base::FilePath(argv[2]), ttf) ? 0 : 1;
+  return base::WriteFile(base::FilePath::FromUTF8Unsafe(argv[2]), ttf) ? 0 : 1;
 }

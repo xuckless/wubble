@@ -114,13 +114,10 @@
 #include "ui/gfx/color_utils.h"
 #include "ui/gfx/image/image.h"
 #include "ui/gfx/scrollbar_size.h"
-#include "ui/platform_window/platform_window.h"
-#include "ui/platform_window/wm/wm_move_resize_handler.h"
 #include "ui/views/bubble/bubble_dialog_delegate_view.h"
 #include "ui/views/controls/native/native_view_host.h"
 #include "ui/views/controls/webview/web_contents_set_background_color.h"
 #include "ui/views/controls/webview/webview.h"
-#include "ui/views/widget/desktop_aura/desktop_window_tree_host_platform.h"
 #include "ui/views/widget/widget.h"
 #include "url/gurl.h"
 #include "url/origin.h"
@@ -143,6 +140,7 @@
 #include "wubble/store.h"
 #include "wubble/video.h"
 #include "wubble/webui.h"
+#include "wubble/window_platform.h"
 
 namespace wubble {
 
@@ -588,11 +586,11 @@ void WubbleHostView::Attach(BrowserWindowInterface* browser, bool fit_page) {
 }
 
 // static
-BrowserWindowInterface* WubbleHostView::OpenLittle(WubbleHostView& near) {
+BrowserWindowInterface* WubbleHostView::OpenLittle(WubbleHostView& opener) {
   // A popup: no tab strip of its own, and as Zen's, never part of the session.
-  BrowserWindowCreateParams params(BrowserWindowInterface::TYPE_POPUP, near.profile_.get(), /*from_user_gesture=*/true);
+  BrowserWindowCreateParams params(BrowserWindowInterface::TYPE_POPUP, opener.profile_.get(), /*from_user_gesture=*/true);
   const gfx::Rect area =
-      display::Screen::Get()->GetDisplayNearestWindow(near.GetWidget()->GetNativeWindow()).work_area();
+      display::Screen::Get()->GetDisplayNearestWindow(opener.GetWidget()->GetNativeWindow()).work_area();
   const float scale = std::min({1.f, kLittleShare * area.width() / kLittleSize.width(),
                                 kLittleShare * area.height() / kLittleSize.height()});
   gfx::Rect bounds = area;
@@ -600,7 +598,7 @@ BrowserWindowInterface* WubbleHostView::OpenLittle(WubbleHostView& near) {
   params.initial_bounds = bounds;
   params.initial_origin_specified = BrowserWindowCreateParams::ValueSpecified::kSpecified;
   params.omit_from_session_restore = true;
-  params.startup_id = std::exchange(LaunchToken(), std::string());
+  SetStartupId(params, std::exchange(LaunchToken(), std::string()));
   BrowserWindowInterface* little = CreateBrowserWindow(std::move(params));
   // Its size even where --window-size sets every new window's.
   little->GetWindow()->SetBounds(bounds);
@@ -1215,25 +1213,12 @@ Result WubbleHostView::Call(std::string_view op, const base::DictValue& args) {
          }
          return base::Value();
        }},
-      // On a pointer press in the shell's drag area: the window manager moves the window while the button is held.
+      // On a pointer press in the shell's drag area: the system moves the window while the button is held.
       {"window.drag",
        [](WubbleHostView& host, const base::DictValue&) -> Result {
-         views::Widget* widget = host.GetWidget();
-         aura::Window* root = widget ? widget->GetNativeWindow()->GetRootWindow() : nullptr;
-         views::DesktopWindowTreeHostPlatform* desktop =
-             root ? views::DesktopWindowTreeHostPlatform::GetHostForWidget(root->GetHost()->GetAcceleratedWidget())
-                  : nullptr;
-         ui::PlatformWindow* platform = desktop ? desktop->platform_window() : nullptr;
-         ui::WmMoveResizeHandler* mover = platform ? ui::GetWmMoveResizeHandler(*platform) : nullptr;
-         if (!mover || widget->IsFullscreen() || !aura::Env::GetInstance()->IsMouseButtonDown()) {
+         if (!StartWindowDrag(host.GetWidget())) {
            return base::unexpected("the window can't be dragged now");
          }
-         gfx::Point location = aura::Env::GetInstance()->last_mouse_location();
-         if (aura::client::ScreenPositionClient* screen = aura::client::GetScreenPositionClient(root)) {
-           screen->ConvertPointFromScreen(root, &location);
-         }
-         desktop->ConvertDIPToScreenInPixels(&location);
-         mover->DispatchHostWindowDragMovement(HTCAPTION, location);
          return base::Value();
        }},
       // {command: close | minimize | maximize}: the shell's window controls (Chrome's are laid out nowhere:
@@ -1926,8 +1911,8 @@ void WubbleHostView::StateChanged() {
   }
 }
 
-void WubbleHostView::AvoidPointer(bool near) {
-  if (std::exchange(status_mirrored_, near) != near && Phase("StatusBubble") != "closed") {
+void WubbleHostView::AvoidPointer(bool pointer_near) {
+  if (std::exchange(status_mirrored_, pointer_near) != pointer_near && Phase("StatusBubble") != "closed") {
     Emit("overlay", OverlayState());
   }
 }
