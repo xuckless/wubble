@@ -21,7 +21,13 @@ pub(super) fn push(saved: &mut Saved, closed: Closed) {
 }
 
 /// The rows under `nodes` as members, a folder's rows tagged with its name (the innermost).
-fn members(saved: &Saved, nodes: &[Node], pinned: bool, folder: Option<&str>, out: &mut Vec<Member>) {
+fn members(
+    saved: &Saved,
+    nodes: &[Node],
+    pinned: bool,
+    folder: Option<&str>,
+    out: &mut Vec<Member>,
+) {
     for node in nodes {
         match node {
             Node::Row(row) => out.extend(saved.rows.get(row).map(|page| Member {
@@ -47,7 +53,16 @@ fn entry(saved: &mut Saved, space: SpaceId, index: usize, group: Group) {
         url: String::new(),
         title: group.name.clone(),
     };
-    push(saved, Closed { row, page, space, index, group: Some(group) });
+    push(
+        saved,
+        Closed {
+            row,
+            page,
+            space,
+            index,
+            group: Some(group),
+        },
+    );
 }
 
 /// `folder` is about to be deleted with its rows: they go on the list as one entry.
@@ -56,7 +71,10 @@ pub(super) fn remember_folder(state: &mut State, folder: ItemId) {
     let Some((place, index)) = saved.locate(Node::Folder(folder)) else {
         return;
     };
-    let Some(space) = saved.space_of(&place).filter(|s| saved.space(*s).is_some_and(|s| !s.agent)) else {
+    let Some(space) = saved
+        .space_of(&place)
+        .filter(|s| saved.space(*s).is_some_and(|s| !s.agent))
+    else {
         return;
     };
     let Some(f) = saved.folders.get(&folder) else {
@@ -66,7 +84,13 @@ pub(super) fn remember_folder(state: &mut State, folder: ItemId) {
     let mut rows = Vec::new();
     members(saved, &children, !saved.unpinned(&place), None, &mut rows);
     let container = saved.container_of(&place).unwrap_or_default();
-    let group = Group { kind: GroupKind::Folder, name, container, members: rows, ..Default::default() };
+    let group = Group {
+        kind: GroupKind::Folder,
+        name,
+        container,
+        members: rows,
+        ..Default::default()
+    };
     entry(saved, space, index, group);
 }
 
@@ -80,12 +104,24 @@ pub(super) fn remember_space(state: &mut State, space: SpaceId) {
     if s.agent {
         return;
     }
-    let (name, icon, theme, container) = (s.name.clone(), s.icon.clone(), s.theme.clone(), s.container.clone());
+    let (name, icon, theme, container) = (
+        s.name.clone(),
+        s.icon.clone(),
+        s.theme.clone(),
+        s.container.clone(),
+    );
     let (pinned, tabs) = (s.pinned.clone(), s.tabs.clone());
     let mut rows = Vec::new();
     members(saved, &pinned, true, None, &mut rows);
     members(saved, &tabs, false, None, &mut rows);
-    let group = Group { kind: GroupKind::Space, name, icon, theme, container, members: rows };
+    let group = Group {
+        kind: GroupKind::Space,
+        name,
+        icon,
+        theme,
+        container,
+        members: rows,
+    };
     entry(saved, space, index, group);
 }
 
@@ -102,14 +138,33 @@ pub(super) fn reopen(
     let saved = &mut state.saved;
     let first = match group.kind {
         GroupKind::Folder => {
-            let space = Some(closed.space).filter(|s| saved.space(*s).is_some()).unwrap_or(shown);
+            let space = Some(closed.space)
+                .filter(|s| saved.space(*s).is_some())
+                .unwrap_or(shown);
             let pinned = group.members.first().is_some_and(|m| m.pinned);
             let folder = ItemId(saved.fresh_id());
-            let rows: Vec<Node> = group.members.into_iter().map(|m| Node::Row(saved.add_page(m.page))).collect();
-            let first = rows.iter().find_map(|n| if let Node::Row(r) = n { Some(*r) } else { None });
-            saved.folders.insert(folder, Folder { name: group.name, children: rows, ..Default::default() });
+            let rows: Vec<Node> = group
+                .members
+                .into_iter()
+                .map(|m| Node::Row(saved.add_page(m.page)))
+                .collect();
+            let first = rows
+                .iter()
+                .find_map(|n| if let Node::Row(r) = n { Some(*r) } else { None });
+            saved.folders.insert(
+                folder,
+                Folder {
+                    name: group.name,
+                    children: rows,
+                    ..Default::default()
+                },
+            );
             let space = saved.space_mut(space)?;
-            let list = if pinned { &mut space.pinned } else { &mut space.tabs };
+            let list = if pinned {
+                &mut space.pinned
+            } else {
+                &mut space.tabs
+            };
             list.insert(closed.index.min(list.len()), Node::Folder(folder));
             first
         }
@@ -129,11 +184,21 @@ pub(super) fn reopen(
                 let folder = *folders.entry((m.pinned, name.clone())).or_insert_with(|| {
                     let folder = ItemId(saved.next_id);
                     saved.next_id += 1;
-                    saved.folders.insert(folder, Folder { name, ..Default::default() });
+                    saved.folders.insert(
+                        folder,
+                        Folder {
+                            name,
+                            ..Default::default()
+                        },
+                    );
                     list.push(Node::Folder(folder));
                     folder
                 });
-                saved.folders.get_mut(&folder)?.children.push(Node::Row(row));
+                saved
+                    .folders
+                    .get_mut(&folder)?
+                    .children
+                    .push(Node::Row(row));
             }
             let space = Space {
                 id,
@@ -145,7 +210,9 @@ pub(super) fn reopen(
                 tabs,
                 ..Default::default()
             };
-            saved.spaces.insert(closed.index.min(saved.spaces.len()), space);
+            saved
+                .spaces
+                .insert(closed.index.min(saved.spaces.len()), space);
             enter_space(state, window, id, fx);
             first
         }

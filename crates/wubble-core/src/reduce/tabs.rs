@@ -10,7 +10,9 @@ use crate::action::{Action, Effect};
 use crate::archive;
 use crate::sitesound::{self, MuteEvent, Toggle};
 use crate::sleep::SleepPolicy;
-use crate::state::{Folder, Holder, ItemId, MAX_ESSENTIALS, NEW_TAB, Node, Page, Place, State, TabId, WindowId};
+use crate::state::{
+    Folder, Holder, ItemId, MAX_ESSENTIALS, NEW_TAB, Node, Page, Place, State, TabId, WindowId,
+};
 use crate::surface::{Surface, SurfaceEvent};
 use crate::tabmenu::{self, Menu, Point, Run, Target};
 use crate::tidy;
@@ -279,11 +281,7 @@ pub(super) fn open_menu(
                 id: row,
                 pinned: !saved.unpinned(&place),
                 essential,
-                room: saved
-                    .essentials
-                    .get(&home.container)
-                    .map_or(0, Vec::len)
-                    < MAX_ESSENTIALS,
+                room: saved.essentials.get(&home.container).map_or(0, Vec::len) < MAX_ESSENTIALS,
                 muted: tab.is_some_and(|t| t.mute.muted()),
                 site_muted: sitesound::is_muted(&session.muted_sites, &url),
                 folder: match place {

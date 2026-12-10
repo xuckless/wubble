@@ -31,9 +31,9 @@ use crate::sitesound::MuteEvent;
 use crate::sleep::Liveness;
 use crate::split::{Split, even};
 use crate::state::{
-    AGENT_SPACE, Ask, Asking, Closed, ContainerId, Folder, Holder, ItemId,
-    MAX_ESSENTIALS, MAX_FOLDER_DEPTH, NEW_TAB, Node, Page, Peek, Place, RequestId, SIDEBAR_MAX,
-    SIDEBAR_MIN, SidebarMode, Space, SpaceId, State, Tab, TabId, WindowId, default_space,
+    AGENT_SPACE, Ask, Asking, Closed, ContainerId, Folder, Holder, ItemId, MAX_ESSENTIALS,
+    MAX_FOLDER_DEPTH, NEW_TAB, Node, Page, Peek, Place, RequestId, SIDEBAR_MAX, SIDEBAR_MIN,
+    SidebarMode, Space, SpaceId, State, Tab, TabId, WindowId, default_space,
 };
 use crate::surface::{LAYERS, Phase, Surface, SurfaceEvent, transition};
 use crate::video::{

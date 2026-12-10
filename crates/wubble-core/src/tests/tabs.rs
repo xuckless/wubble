@@ -541,7 +541,11 @@ fn the_essentials_menu_adds_and_removes_and_keeps_to_its_own() {
     // a full container offers no more
     for i in 0..MAX_ESSENTIALS {
         let row = ItemId(900 + i as u64);
-        s.saved.essentials.entry(ContainerId::default()).or_default().push(Node::Row(row));
+        s.saved
+            .essentials
+            .entry(ContainerId::default())
+            .or_default()
+            .push(Node::Row(row));
     }
     reduce(&mut s, menu(Target::Row(a)));
     assert!(!labels(&s).contains(&"Add to Essentials".to_string()));
@@ -554,8 +558,16 @@ fn each_tab_knows_its_space_and_whether_it_never_sleeps() {
     let sleeps = s.sleeps();
     assert_eq!(sleeps[&tab(a)], (S1, true));
     assert_eq!(sleeps[&tab(d)], (S2, false));
-    let essential = add(&mut s, Place::Essentials(ContainerId::default()), "https://e.test/", true);
-    assert!(!s.sleeps().contains_key(&tab(essential)), "an essential has no Space");
+    let essential = add(
+        &mut s,
+        Place::Essentials(ContainerId::default()),
+        "https://e.test/",
+        true,
+    );
+    assert!(
+        !s.sleeps().contains_key(&tab(essential)),
+        "an essential has no Space"
+    );
 }
 
 #[test]
@@ -575,7 +587,9 @@ fn a_closed_folder_and_a_closed_space_come_back_whole() {
     let fx = reduce(&mut s, A::Reopen { window: W });
     assert!(s.saved.closed.is_empty() && !fx.is_empty());
     let (place, _) = s.saved.locate(Node::Row(selected(&s))).unwrap();
-    let Place::Folder(back) = place else { panic!("{place:?}") };
+    let Place::Folder(back) = place else {
+        panic!("{place:?}")
+    };
     let urls: Vec<_> = s.saved.folders[&back]
         .children
         .iter()
@@ -596,9 +610,16 @@ fn a_closed_folder_and_a_closed_space_come_back_whole() {
     reduce(&mut s, A::DeleteSpace { space: S2 });
     let group = s.saved.closed.last().unwrap().group.clone().unwrap();
     assert_eq!(group.kind, GroupKind::Space);
-    let sat: Vec<_> = group.members.iter().map(|m| (m.pinned, m.folder.clone())).collect();
+    let sat: Vec<_> = group
+        .members
+        .iter()
+        .map(|m| (m.pinned, m.folder.clone()))
+        .collect();
     // S2 held d, a pinned row, and the folder's row
-    assert!(sat.contains(&(true, None)) && sat.contains(&(false, Some("F".into()))), "{sat:?}");
+    assert!(
+        sat.contains(&(true, None)) && sat.contains(&(false, Some("F".into()))),
+        "{sat:?}"
+    );
     let spaces = s.saved.spaces.len();
     reduce(&mut s, A::Reopen { window: W });
     assert_eq!(s.saved.spaces.len(), spaces + 1);
