@@ -76,6 +76,8 @@ export function VideoStrip({ v, leaving, strip, tab, speeds, onDone }: {
   };
   const right = innerWidth - (box.x + box.width) + gaps[4];
   const top = box.y + gaps[4];
+  // the strip's menus hang below it and grow to fit their rows, capped only by the window (a menu, not a list)
+  const menuAt = { right, top: top + STRIP + gaps[2], maxHeight: Math.max(0, innerHeight - top - STRIP - gaps[2] - gaps[4]) };
   const done = (e: TransitionEvent) => { if (e.target === e.currentTarget && e.propertyName === 'opacity') onDone(); };
   const pointer = { onPointerEnter: () => over(true), onPointerLeave: () => over(false) };
 
@@ -119,14 +121,12 @@ export function VideoStrip({ v, leaving, strip, tab, speeds, onDone }: {
       <button class="wb-ib wb-press" aria-label="Close" title="Close (secondary click: hide on this site)" onClick={() => cmd('Dismiss')}
         onContextMenu={e => { e.preventDefault(); cmd('HideSite'); }}><Icon name="close" /></button>
     </div>
-    {menu && <div ref={speeds} role="menu" aria-label="Speed" class="tp-menu wb-thick wb-vspeeds shown" {...pointer}
-      style={{ right, top: top + STRIP + gaps[2], maxHeight: Math.max(0, box.page.y + box.page.height - top - STRIP - gaps[2] - gaps[4]) }}>
+    {menu && <div ref={speeds} role="menu" aria-label="Speed" class="tp-menu wb-thick wb-vspeeds shown" {...pointer} style={menuAt}>
       {rates.map(r => <button key={r} role="menuitemradio" aria-checked={r === nearest} class="tp-mrow" onClick={() => cmd({ Rate: r })}>
         <span class="st-mcheck">{r === nearest && <Icon name="check" />}</span><span class="wb-num">{r}×</span>
       </button>)}
     </div>}
-    {open === 'Save' && save && <div ref={speeds} role="menu" aria-label="Save" class="tp-menu wb-thick wb-vspeeds wb-vsave-menu shown" {...pointer}
-      style={{ right, top: top + STRIP + gaps[2], maxHeight: Math.max(0, box.page.y + box.page.height - top - STRIP - gaps[2] - gaps[4]) }}>
+    {open === 'Save' && save && <div ref={speeds} role="menu" aria-label="Save" class="tp-menu wb-thick wb-vspeeds wb-vsave-menu shown" {...pointer} style={menuAt}>
       {save.rows.map((r, i) => {
         switch (r.kind) {
           case 'Separator': return <div key={i} class="wb-mrule" aria-hidden="true" />;

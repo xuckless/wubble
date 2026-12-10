@@ -8,7 +8,7 @@
 // shows the menu while `leaving` is false and answers `onDone` after each animation (in: its panel is reported; out:
 // it is gone); a chosen row is reported by its index (`onPick`, MenuPick) and the store closes the menu (`leaving`).
 import { useLayoutEffect, useState } from 'preact/hooks';
-import { motion } from '../core/tokens';
+import { motion, popover } from '../core/tokens';
 import { Icon } from './icons';
 import type { Menu } from './model';
 import '../pages/touch.css';
@@ -21,9 +21,10 @@ export function TabMenu({ at, items, root, panel: el, leaving, onPick, onDismiss
   const [pos, setPos] = useState<{ x: number; y: number; ox: number; oy: number } | null>(null);
 
   useLayoutEffect(() => {
-    // keep it inside the window; it still grows out of the point that was clicked
-    const r = root.current!.getBoundingClientRect(), m = el.current!;
-    const x = Math.min(at.x - r.left, r.width - m.offsetWidth - 12), y = Math.min(at.y - r.top, r.height - m.offsetHeight - 12);
+    // keep it inside the window, all its rows shown (a menu never scrolls but in a window too short for it); it still
+    // grows out of the point that was clicked
+    const r = root.current!.getBoundingClientRect(), m = el.current!, gap = popover.gap;
+    const x = Math.min(at.x - r.left, r.width - m.offsetWidth - gap), y = Math.max(gap, Math.min(at.y - r.top, r.height - m.offsetHeight - gap));
     setPos({ x, y, ox: at.x - r.left - x, oy: at.y - r.top - y });
     m.querySelector<HTMLElement>('button:not(:disabled)')?.focus({ preventScroll: true });
   }, [at.x, at.y]);

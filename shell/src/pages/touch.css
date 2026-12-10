@@ -52,8 +52,9 @@ button.tp-seg-btn:hover { color: var(--wb-ink); }
 .tp-chev { transition: transform .22s var(--wb-ease-out); }
 .tp-chev.up { transform: rotate(180deg); }
 /* The one popover frame and its rows (core/tokens.ts popover), shared by the tab menu (.wb-menu, browser/tab-menu.css):
-   233 wide, 5 in, rows 26 (concentric: radius 13 − 5 = 8), at most 233 × φ high. */
-.tp-menu, .wb-menu { display: flex; flex-direction: column; width: var(--wb-pop-width); max-height: var(--wb-pop-maxHeight); padding: var(--wb-pop-pad); border-radius: var(--wb-r-lg); }
+   233 wide, 5 in, rows 26 (concentric: radius 13 − 5 = 8). A menu grows to fit its rows, capped only by the window, as
+   0.6.6's and Chrome's menus do; a list popover (popover.tsx) stops at 233 × φ and scrolls. */
+.tp-menu, .wb-menu { display: flex; flex-direction: column; width: var(--wb-pop-width); padding: var(--wb-pop-pad); border-radius: var(--wb-r-lg); }
 .wb .tp-mrow, .wb .wb-menu-row { flex: none; display: flex; align-items: center; gap: var(--wb-s-4); width: 100%; height: var(--wb-pop-row); padding: 0 var(--wb-s-4); border: 0;
   border-radius: var(--wb-r-md); background: transparent; color: var(--wb-ink); font-size: var(--wb-t-body); text-align: left; cursor: pointer; }
 .tp-menu { position: absolute; left: 0; top: calc(100% + var(--m-gap)); z-index: 3; pointer-events: none;
