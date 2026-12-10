@@ -43,6 +43,12 @@ const P: Record<string, string> = {
   pip: 'M3.5 5.5h17v13h-17zM12 11.5h6.5v5H12z',
   speaker: 'M3 10h4l5-4v12l-5-4H3zM15.5 9.5q2 2.5 0 5M18 7q4.5 5 0 10',
   muted: 'M3 10h4l5-4v12l-5-4H3zM16 10l4 4m0-4-4 4',
+  // wubble: the screenshot picker's visible page and full page (0.6.6 kit/derived.slint eye, controls/icon.slint expand)
+  eye: 'M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12zM12 14.8a2.8 2.8 0 1 0 0-5.6 2.8 2.8 0 0 0 0 5.6z',
+  expand: 'M8 16 16 8M10 8h6v6',
+  // wubble: reader mode, the address pill's book (0.6.6 kit/chrome/address-pill.slint Glyph.book, the design's
+  // pages/touch-kit.tsx)
+  book: 'M5 4h6a2 2 0 0 1 2 2v14a2 2 0 0 0-2-2H5zM19 4h-4a2 2 0 0 0-2 2v14a2 2 0 0 1 2-2h4z',
   chevronRight: 'm9 6 6 6-6 6',
   // the tab menu's (wubble-core tabmenu.rs icon names): the touch kit's PATH (duplicate, link, move); the design's
   // settings `spaces` glyph as `stack` and wubble 0.6.6's `awake` and the kit's `sparkle` (the agent mark), as 0.6.6 had them

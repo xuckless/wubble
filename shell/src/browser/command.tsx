@@ -46,6 +46,11 @@ const COMMANDS: [string, string, (s: State) => unknown][] = [
   ['Close duplicate tabs', 'duplicate', act.dedupe],
   ...([['Sidebar: icons only', 'rail', 'rail'], ['Sidebar: hide', 'sidebar', 'hidden'], ['Sidebar: full', 'sidebar', 'extended']] as const)
     .map(([label, icon, mode]): [string, string, (s: State) => unknown] => [label, icon, () => act.sidebar(mode as SidebarMode)]),
+  // wubble 0.6.6's page tools (crates/wubble-core/src/action.rs ActionInfo titles), on the selected page
+  ...([['Dark mode for this site', 'bubble', 'CycleTheme'], ['Link hints', 'touch', 'Hints'], ['Reader mode', 'book', 'Reader'],
+    ['Screenshot of a region', 'expand', { Shot: 'Region' }], ['Screenshot of the visible page', 'eye', { Shot: 'Visible' }],
+    ['Screenshot of the full page', 'expand', { Shot: 'FullPage' }]] as const)
+    .map(([label, icon, tool]): [string, string, (s: State) => unknown] => [label, icon, s => act.tool(s, tool)]),
 ];
 
 /** Chrome's suggestions (the host's `suggestions` event): list `id`, for `text`. Kept here, across bars: a list is the

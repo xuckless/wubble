@@ -60,6 +60,17 @@ export const tipOf = (tip: Tip) => ({
   onPointerDown: () => hoverOn.dismiss(),
 });
 
+/** In after two frames, so a panel is drawn before it moves in (the design's usePresence). */
+export function useEntered() {
+  const [entered, setEntered] = useState(false);
+  useLayoutEffect(() => {
+    let r2 = 0;
+    const r1 = requestAnimationFrame(() => { r2 = requestAnimationFrame(() => setEntered(true)); });
+    return () => { cancelAnimationFrame(r1); cancelAnimationFrame(r2); };
+  }, []);
+  return entered;
+}
+
 /** Once `closing`, waits for the exit `el` (and what is in it) plays, then runs `gone`: at once when nothing plays. */
 function useGone(el: RefObject<Element>, closing: boolean, gone: () => void) {
   useEffect(() => {

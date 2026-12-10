@@ -54,7 +54,7 @@
 .wb-address-icon { flex: none; color: var(--wb-mint); }
 /* wubble: the site button beside the address (browser/boosts.tsx) */
 .wb-address-row { display: flex; align-items: center; gap: 4px; }
-.wb-address-row > .wb-address { flex: 1; min-width: 0; }
+.wb-address-row > .wb-address-wrap { flex: 1; min-width: 0; }
 .wb-address-text { min-width: 0; font-size: 13px; color: var(--wb-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .wb-address-text span { color: var(--wb-haze); }
 
@@ -305,3 +305,31 @@
 .wb-pip-title > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .wb-pip-title small { display: block; color: var(--wb-mist); font-size: 11px; }
 .wb-pip-rail { flex-direction: column; padding: 6px 0; margin: 0 0 8px; }
+
+/* reader-controls.tsx: the strip is a row of the kit's controls; the integrator places it (the store's surface row). */
+.wb-rdock { display: flex; align-items: center; gap: 8px; padding: 4px 8px; }
+/* wubble: where TOP places it (no design: the video controls' strip, at the page's foot, centred) */
+.wb-rdock-at { position: fixed; translate: -50% 0; border-radius: 16px; background: rgb(26 29 38 / .86);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / .06), var(--wb-shadow-2, 0 6px 24px rgb(0 0 0 / .3));
+  opacity: 0; transform: translateY(4px) scale(.98); transition: opacity .12s, transform .12s; }
+.wb-rdock-at.shown { opacity: 1; transform: none; transition: opacity .2s var(--wb-ease-out), transform .2s var(--wb-ease-out); }
+
+/* The screenshot picker (shot-overlay.tsx): the scrim cut round a dragged region, its rim the held split line, its size
+   in the slider's value bubble (an ink pill, mono 12.5 / 600 abyss), the dock at the pane's foot (thin glass, 18). */
+.wb-shot { position: absolute; }
+.wb-shot-rim { position: absolute; box-sizing: content-box; margin: -1.6px; border: 1.6px solid var(--wb-sky); pointer-events: none; }
+.wb-shot-size { position: absolute; padding: 3px 8px; border-radius: 9px; background: var(--wb-ink); color: var(--wb-abyss);
+  font: 600 12.5px var(--wb-mono, ui-monospace, monospace); pointer-events: none; animation: wb-fade .15s ease-out both; }
+.wb-shot-dock { position: absolute; bottom: 16px; translate: -50% 0; display: flex; align-items: center; gap: 2px; padding: 6px; border-radius: 18px;
+  background: rgb(255 255 255 / .08); backdrop-filter: blur(24px); color: var(--wb-ink); transition: opacity .2s ease-out; }
+.wb-shot-dock[data-hidden] { opacity: 0; pointer-events: none; }
+.wb-shot-hint { padding: 0 10px 0 8px; color: var(--wb-mist); font-size: 13px; white-space: nowrap; }
+
+/* wubble: the toast (no design: wubble 0.6.6's, crates/wubble-ui/ui/components/toast.slint): a thick glass capsule at the
+   top of the page, 46 high, 16 in, radius 14, at most 520 wide; it takes no pointer. */
+
+/* wubble: the address pill's reader chip (0.6.6 kit/chrome/address-pill.slint: haze, ink on hover, sky while on) */
+.wb-address-wrap { position: relative; }
+.wb-address-reader { position: absolute; right: 4px; top: 50%; translate: 0 -50%; width: 28px; height: 28px; color: var(--wb-haze); }
+.wb-address-reader:hover { color: var(--wb-ink); }
+.wb-address-reader.on { color: var(--wb-sky); }

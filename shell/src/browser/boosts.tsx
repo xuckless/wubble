@@ -11,6 +11,7 @@
 import type { RefObject } from 'preact';
 import { useEffect, useLayoutEffect, useState } from 'preact/hooks';
 import { box, request } from '../bridge';
+import { useEntered } from './notices';
 import { clamp } from '../core/physics';
 import { space as gaps } from '../core/tokens';
 import { MENU } from '../pages/touch-kit';
@@ -22,16 +23,6 @@ import type { Rect } from './spaces-menu';
 /** `.tp-menu`'s width. */
 const WIDTH = 260;
 
-/** In after two frames, so a panel is drawn before it moves in (the design's usePresence). */
-function useEntered() {
-  const [entered, setEntered] = useState(false);
-  useLayoutEffect(() => {
-    let r2 = 0;
-    const r1 = requestAnimationFrame(() => { r2 = requestAnimationFrame(() => setEntered(true)); });
-    return () => { cancelAnimationFrame(r1); cancelAnimationFrame(r2); };
-  }, []);
-  return entered;
-}
 
 /** BOTTOM: the site button beside the address; the site menu opens below it, and closes while open. */
 export function SiteButton({ s }: { s: State }) {

@@ -80,12 +80,18 @@ function Address({ s, onOpen }: { s: State; onOpen: (from: { x: number; y: numbe
   }, [was.sig]);
   const a = addressOf(s);
   const secure = tab?.url.startsWith('https:');
-  return <button ref={ref} class="wb-address" data-ride="" data-squeeze="" aria-label={`Address: ${a.host}${a.path}. Search or type an address`}
-    onPointerEnter={() => { surface.film = 1; layer?.wake(); }} onPointerLeave={() => { surface.film = 0; layer?.wake(); }}
-    onClick={e => { const r = e.currentTarget.getBoundingClientRect(); onOpen({ x: r.left + 40, y: r.top + r.height / 2 }); }}>
-    <Icon name={secure ? 'lock' : 'bubble'} size={13} stroke={1.9} class="wb-address-icon" />
-    <span class="wb-address-text">{a.host}<span>{a.path}</span></span>
-  </button>;
+  // wubble: reader mode's book at the pill's end while the page reads as an article or the reader is on (0.6.6's)
+  return <div class="wb-address-wrap">
+    <button ref={ref} class="wb-address" data-squeeze="" aria-label={`Address: ${a.host}${a.path}. Search or type an address`}
+      onPointerEnter={() => { surface.film = 1; layer?.wake(); }} onPointerLeave={() => { surface.film = 0; layer?.wake(); }}
+      onClick={e => { const r = e.currentTarget.getBoundingClientRect(); onOpen({ x: r.left + 40, y: r.top + r.height / 2 }); }}>
+      <Icon name={secure ? 'lock' : 'bubble'} size={13} stroke={1.9} class="wb-address-icon" />
+      <span class="wb-address-text">{a.host}<span>{a.path}</span></span>
+    </button>
+    {s.reader !== 'none' && <button class={`wb-ib wb-press wb-address-reader${s.reader === 'on' ? ' on' : ''}`}
+      aria-label={s.reader === 'on' ? 'Leave reader' : 'Reader'} title={s.reader === 'on' ? 'Leave reader' : 'Reader'}
+      aria-pressed={s.reader === 'on'} onClick={() => act.tool(s, 'Reader')}><Icon name="book" size={15} /></button>}
+  </div>;
 }
 
 /** An essential: the design's favourite, a row of the Space's container shown as its icon. */
@@ -159,7 +165,7 @@ export function SideBody({ store, compact }: { store: Store; compact: boolean })
     </div>
     {compact
       ? <button class="wb-ib wb-rail-addr wb-press" data-ride="" aria-label="Search or type an address" {...tipOf(4)} onClick={e => { const r = e.currentTarget.getBoundingClientRect(); openCommand('here')({ x: r.right, y: r.top + r.height / 2 }); }}><Icon name="search" /></button>
-      : <div class="wb-address-row"><Address s={s} onOpen={openCommand('here')} /><SiteButton s={s} /></div>}
+      : <div class="wb-address-row" data-ride=""><Address s={s} onOpen={openCommand('here')} /><SiteButton s={s} /></div>}
     {sp.essentials.length > 0 && <div class={`wb-favs${compact ? ' wb-favs-rail' : ''}`} data-ride="" style={{ ['--wb-accent' as string]: sp.accent }}>
       {sp.essentials.map(t => <Fav key={t.id} tab={t} on={t.id === sp.active} onOpen={() => act.pick(store.get(), t.id)} />)}
     </div>}

@@ -36,6 +36,7 @@ interface CoreState {
     essentials: Record<string, Node[]>; sidebar: { mode: 'Extended' | 'Rail' | 'Hidden'; width: number };
     appearance: Appearance;
     boosts: CoreBoost[]; boosting: boolean;
+    pagetools: PageToolPrefs;
   };
   session: {
     windows: Record<string, number>; tabs: Record<string, { holder: 'Peek' | 'LittleWindow' | { Row: number }; window: number; page: Page }>;
@@ -47,6 +48,8 @@ interface CoreState {
     /* Boosts (boosting.rs), by window */
     editors: Record<string, { tab: number; draft: CoreBoost; zapping: boolean; site_ok: boolean }>;
     site: Record<string, { boosts: number[]; boostable: boolean }>;
+    /** each tab's reader mode (reader.rs Reader, as serde writes it: {Off: {readerable}}, {On: {back}}, ...) */
+    pagetools?: { readers: Record<string, Record<string, unknown>> };
   };
   /** each row's marks (//wubble/bridge.rs state_json, tabmarks.rs): an agent drives it; its sound badge and what a
    *  press on it does */
@@ -75,6 +78,14 @@ interface CoreBoost {
   id: number; name: string; site: string; css: string; js: string; js_at: 'start' | 'end';
   tint: { rgb: number; strength: number } | null; font: string | null; enabled: boolean; order: number;
 }
+
+/** The page tools' settings (pagetools.rs PageToolPrefs, as serde writes them). */
+export interface PageToolPrefs {
+  reader: { size: number; width: string; font: string; theme: string; detect: boolean };
+  hints: string; shot: 'both' | 'file' | 'clipboard'; theme: 'auto' | 'dark' | 'light';
+}
+/** The selected page's reader mode, as the address pill's book shows it: none (no article found), available, on. */
+export type ReaderMode = 'none' | 'available' | 'on';
 
 /** A window's surfaces that are not closed, by name (surface.rs Surface, Phase). */
 export type Surfaces = Partial<Record<string, 'Opening' | 'Open' | 'Closing'>>;
@@ -147,13 +158,15 @@ export interface State {
   /** what this window's site menu lists while it is not closed (Surface::SiteMenu): the page's Boosts, whether the
    *  page can have one, and whether Boosts apply at all (Settings) */
   site: { boosts: { id: number; name: string; enabled: boolean }[]; boostable: boolean; boosting: boolean } | null;
+  /** the selected page's reader mode */
+  reader: ReaderMode;
 }
 
 /** Before the store's first state: the design's first Space, empty. */
 const EMPTY: Space = { id: 0, name: SPACES[0].name, icon: SPACES[0].id, accent: SPACES[0].accent, dye: SPACES[0].dye, container: '', items: [], essentials: [], active: null, split: null };
 
 function view(window: number, core: CoreState | null, chrome: ChromeTab[]): State {
-  if (!core) return { window, little: null, spaces: [EMPTY], space: 0, sidebar: 'extended', width: 252, appearance: { ...appearance, touch: 'Auto' }, surfaces: {}, pip: null, menu: null, renaming: null, notices: null, touch: false, editor: null, site: null };
+  if (!core) return { window, little: null, spaces: [EMPTY], space: 0, sidebar: 'extended', width: 252, appearance: { ...appearance, touch: 'Auto' }, surfaces: {}, pip: null, menu: null, renaming: null, notices: null, touch: false, editor: null, site: null, reader: 'none' };
   const { saved, session } = core;
   const tabOf = new Map<number, string>();
   for (const [id, t] of Object.entries(session.tabs)) if (typeof t.holder === 'object') tabOf.set(t.holder.Row, id);
@@ -188,11 +201,16 @@ function view(window: number, core: CoreState | null, chrome: ChromeTab[]): Stat
     tab: inPip.id, row: typeof pipTab.holder === 'object' ? pipTab.holder.Row : null, title: pipTab.page.title, favicon: inPip.favicon, playing: inPip.playing,
   } : null;
   const [little] = Object.entries(session.tabs).filter(([, t]) => t.holder === 'LittleWindow' && t.window === window);
+  // reader.rs Reader: on while On or leaving; available when the probe found an article
+  const active = spaces[Math.max(0, spaces.findIndex(s => s.id === shown))]?.active;
+  const mode = active != null ? session.pagetools?.readers[tabOf.get(active) ?? ''] : undefined;
+  const reader: ReaderMode = mode && ('On' in mode || 'Leaving' in mode) ? 'on'
+    : (mode?.Off as { readerable?: boolean } | undefined)?.readerable ? 'available' : 'none';
   return {
     window, spaces, little: little ? tabView(Number(little[0]), little[0], little[1].page) : null, space: Math.max(0, spaces.findIndex(s => s.id === shown)),
     sidebar: saved.sidebar.mode.toLowerCase() as SidebarMode, width: saved.sidebar.width, appearance: saved.appearance,
     surfaces: session.surfaces[window] ?? {}, pip, menu: session.menus?.[window] ?? null, renaming: session.renaming?.[window] ?? null,
-    notices: session.notices?.[window] ?? null, touch: !!session.touch, ...boosts(window, core),
+    notices: session.notices?.[window] ?? null, touch: !!session.touch, ...boosts(window, core), reader,
   };
 }
 
@@ -335,6 +353,8 @@ export const act = {
   toggleBoost: (s: State, id: number) => dispatch({ type: 'ToggleBoost', window: s.window, id }),
   /** an Edit as serde writes it: `{ Css: '…' }`, `{ Tint: null }`, `'Done'` */
   boostEdit: (s: State, edit: object | string) => dispatch({ type: 'BoostEdit', window: s.window, edit }),
+  /** A page tool on this window's selected page (pagetools.rs Tool, as serde writes it). */
+  tool: (s: State, tool: string | object) => dispatch({ type: 'PageTool', window: s.window, tool }),
   back: () => request('tab.back'),
   forward: () => request('tab.forward'),
   reload: () => request('tab.reload'),

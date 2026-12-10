@@ -30,6 +30,11 @@
 // The hidden sidebar's button and peek (SidebarButton, SidebarPeek; browser/sidebar-float.tsx) show as the store decides
 // (while the sidebar is hidden; the peek when BOTTOM's left edge asks): once in they report their boxes, where TOP takes
 // the pointer, as the video controls do; the button fades out before it says it is out, the peek leaves at once.
+// The page tools (wubble-core pagetools.rs; the host's `tools`): the reader's dock (ReaderDock; browser/reader-controls.tsx) at the page's foot while the
+// selected page's reader is on, which takes the pointer over its panel as the video controls do and writes the reader's
+// settings (SetPageTools); the screenshot picker (ShotPicker; browser/shot-overlay.tsx) over the page, which takes all
+// of TOP and reports a drag (shot.pick), a capture or a cancel (PageTool). Each says it is in (overlay.open) and out
+// (overlay.close {done: true}); only the store closes them.
 // Every state comes from the host (an `overlay` event, or a reply), with what opened the bar, the page's rect (the bar
 // lies over the page, as the design's lies in its web view) and whether GPU glass is there; the bar is translucent
 // only while the host blurs under it.
@@ -53,6 +58,10 @@ import { TabMenu } from './browser/tab-menu';
 import { StatusBubble, TabPeek, Toast, Tooltip } from './browser/notices';
 import { SidebarButton, SidebarPeek } from './browser/sidebar-float';
 import { BoostEditor, SiteMenu } from './browser/boosts';
+import { ReaderControls } from './browser/reader-controls';
+import { ShotOverlay } from './browser/shot-overlay';
+import { useEntered } from './browser/notices';
+import type { PageToolPrefs } from './browser/model';
 
 type Phase = 'closed' | 'opening' | 'open' | 'closing';
 interface OverlayState {
@@ -65,12 +74,18 @@ interface OverlayState {
   video: StripVideo | null;
   /** the host's part of the notices: the status bubble's page and corner, the tab peek's picture */
   notices?: { status: { box: Rect | null; mirrored: boolean }; thumb: { row: number; src: string } };
+  /** the page tools (WubbleHostView::PageToolsState) */
+  tools: PageTools;
 }
+/** The reader's dock's and the screenshot picker's phases, the page tools' settings and the selected page's box in the
+ *  window. */
+interface PageTools { reader: Phase; prefs: PageToolPrefs | null; shot: Phase; page: Rect }
 
 const store = createStore();
 // `n` counts the openings: each one is a fresh bar
 const none: Rect = { x: 0, y: 0, width: 0, height: 0 };
-const overlay = signal<OverlayState & { n: number }>({ state: 'closed', peek: 'closed', sheet: 'closed', spaces: 'closed', extensions: 'closed', menu: 'closed', strip: 'closed', button: 'closed', sidebarPeek: 'closed', site: 'closed', boost: 'closed', ask: null, command: {}, content: none, anchor: none, glass: false, video: null, n: 0 });
+const tools: PageTools = { reader: 'closed', prefs: null, shot: 'closed', page: none };
+const overlay = signal<OverlayState & { n: number }>({ state: 'closed', peek: 'closed', sheet: 'closed', spaces: 'closed', extensions: 'closed', menu: 'closed', strip: 'closed', button: 'closed', sidebarPeek: 'closed', site: 'closed', boost: 'closed', ask: null, command: {}, content: none, anchor: none, glass: false, video: null, tools, n: 0 });
 const follow = (next: OverlayState) => {
   const was = overlay.value;
   // a leaving sheet keeps the ask it showed, leaving controls the video they showed
@@ -146,6 +161,14 @@ function Overlay() {
   // the editor follows the page's rect (the window resized, the sidebar moved)
   useEffect(() => { if (o.boost === 'open') present('Boost', boost.current); }, [JSON.stringify(o.content)]);
   useEffect(() => { if (o.boost === 'closed') editor.current = null; }, [o.boost]);
+  // the page tools: a surface with no panel says it is in with none
+  const t = o.tools;
+  const dock = useRef<HTMLDivElement>(null);
+  const inWith = (surface: string, ...panels: HTMLElement[]) =>
+    request<OverlayState>('overlay.open', { surface, panels: panels.map(p => ({ ...box(p), blur: 0 })) }).then(follow);
+  useEffect(() => { if (t.shot === 'opening') inWith('ShotPicker'); }, [t.shot]);
+  useEffect(() => { if (t.reader === 'open' && dock.current) inWith('ReaderDock', dock.current); }, [t.reader, JSON.stringify(t.prefs?.reader), JSON.stringify(t.page)]);
+  const tool = (tool: unknown) => request('store.dispatch', { action: { type: 'PageTool', tool } });
   const leaving = o.state === 'closing';
   const { x, y, width, height } = o.content;
   return <>
@@ -158,6 +181,13 @@ function Overlay() {
       onDone={() => o.boost === 'closing' ? close('Boost') : present('Boost', boost.current)} />}
     {o.site !== 'closed' && <SiteMenu store={store} anchor={o.anchor} leaving={o.site === 'closing'} panel={site}
       onDone={() => o.site === 'closing' ? close('SiteMenu') : present('SiteMenu', site.current)} />}
+    {t.reader !== 'closed' && t.prefs && <ReaderDock prefs={t.prefs} page={t.page} leaving={t.reader === 'closing'} panel={dock}
+      onClose={() => tool('Reader')} onDone={() => t.reader === 'closing' ? close('ReaderDock') : dock.current && inWith('ReaderDock', dock.current)} />}
+    {t.shot !== 'closed' && <div onAnimationEnd={e => { if (t.shot === 'closing' && e.animationName === 'wb-fade-out') close('ShotPicker'); }}>
+      <ShotOverlay pane={{ x: t.page.x, width: t.page.width }} leaving={t.shot === 'closing'}
+        onPick={(a, b) => request('shot.pick', { a, b })} onCapture={full => tool({ Shot: full ? 'FullPage' : 'Visible' })}
+        onCancel={() => tool('CancelShot')} />
+    </div>}
     {o.strip !== 'closed' && v && stripUi && <VideoStrip key={v.tab} v={v} leaving={o.strip === 'closing'} strip={strip} tab={tab} speeds={speeds}
       onDone={() => o.strip === 'closing' ? close('VideoStrip') : present('VideoStrip', strip.current, tab.current, speeds.current)} />}
     {o.extensions !== 'closed' && <div class={extsGlass ? 'wb-native-glass' : ''}>
@@ -186,6 +216,23 @@ function Overlay() {
     <Tooltip s={s} phase={s.surfaces.Tooltip} />
     <Toast s={s} phase={s.surfaces.Toast} />
   </>;
+}
+
+/** The reader's controls at the page's foot (no design: placed as the video controls' strip is); a change writes the
+ *  page tools' settings with it (SetPageTools: the store refuses a size out of range). */
+function ReaderDock({ prefs, page, leaving, panel, onClose, onDone }: {
+  prefs: PageToolPrefs; page: Rect; leaving: boolean; panel: { current: HTMLDivElement | null }; onClose(): void; onDone(): void;
+}) {
+  const entered = useEntered();
+  const set = (key: string, value: string) => {
+    const field = key.replace(/^reader\./, '');
+    const reader = { ...prefs.reader, [field]: field === 'size' ? Number(value) : value };
+    request('store.dispatch', { action: { type: 'SetPageTools', pagetools: { ...prefs, reader } } });
+  };
+  return <div ref={panel} class={`wb-rdock-at${entered && !leaving ? ' shown' : ''}`} style={{ left: page.x + page.width / 2, top: page.y + page.height - 64 }}
+    onTransitionEnd={e => { if (e.target === e.currentTarget && e.propertyName === 'opacity') onDone(); }}>
+    <ReaderControls prefs={prefs.reader} onSetting={set} onClose={onClose} />
+  </div>;
 }
 
 const host = document.body;
