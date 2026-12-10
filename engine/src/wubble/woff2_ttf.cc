@@ -16,8 +16,9 @@ int main(int argc, char** argv) {
   if (argc != 3) {
     return 64;
   }
+  // ReadFileToString refuses a path with "..", which is how GN names the shell's fonts from out/Default
   std::string woff2;
-  if (!base::ReadFileToString(base::FilePath(argv[1]), &woff2)) {
+  if (!base::ReadFileToString(base::MakeAbsoluteFilePath(base::FilePath(argv[1])), &woff2)) {
     return 1;
   }
   const auto* data = reinterpret_cast<const uint8_t*>(woff2.data());
