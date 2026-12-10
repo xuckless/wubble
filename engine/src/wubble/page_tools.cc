@@ -30,6 +30,7 @@
 #include "base/task/thread_pool.h"
 #include "base/time/time.h"
 #include "chrome/browser/download/download_prefs.h"
+#include "components/viz/common/frame_sinks/copy_output_result.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
 #include "components/tabs/public/tab_interface.h"
@@ -40,6 +41,7 @@
 #include "content/public/browser/render_frame_host.h"
 #include "content/public/browser/render_process_host.h"
 #include "content/public/browser/render_widget_host_view.h"
+#include "content/public/browser/site_instance.h"
 #include "content/public/browser/web_contents.h"
 #include "content/public/common/referrer.h"
 #include "net/base/registry_controlled_domains/registry_controlled_domain.h"
@@ -148,14 +150,14 @@ base::ListValue OneArg(const base::Value* value) {
 
 constexpr ScriptRow kScriptCalls[] = {
     {"ReaderScript", "Probe", kProbeSources, "wubbleReader.probe", NoArgs,
-     [](int tab, int id) { return ToolAction("Reader", tab, Variant("ProbeSent", base::Value(id)); },
+     [](int tab, int id) { return ToolAction("Reader", tab, Variant("ProbeSent", base::Value(id))); },
      [](int tab, int id, base::Value result) {
        const bool readerable = result.is_bool() && result.GetBool();
        return ToolAction("Reader", tab, Variant("Probed", Pair(id, base::Value(readerable))));
      }},
     // the answer is {title, length, x, y}, or null: no article
     {"ReaderScript", "Extract", kOpenSources, "wubbleReader.open", OneArg,
-     [](int tab, int id) { return ToolAction("Reader", tab, Variant("ExtractSent", base::Value(id)); },
+     [](int tab, int id) { return ToolAction("Reader", tab, Variant("ExtractSent", base::Value(id))); },
      [](int tab, int id, base::Value result) {
        const base::DictValue* opened = result.GetIfDict();
        const auto at = [opened](std::string_view key) {
@@ -166,8 +168,8 @@ constexpr ScriptRow kScriptCalls[] = {
      }},
     // whatever its answer, the reload follows (Reader::Leaving waits for it)
     {"ReaderScript", "Leave", kReaderSources, "wubbleReader.leave", NoArgs,
-     [](int tab, int id) { return ToolAction("Reader", tab, Variant("LeaveSent", base::Value(id)); },
-     [](int tab, int id, base::Value) { return ToolAction("Reader", tab, Variant("Left", base::Value(id)); }},
+     [](int tab, int id) { return ToolAction("Reader", tab, Variant("LeaveSent", base::Value(id))); },
+     [](int tab, int id, base::Value) { return ToolAction("Reader", tab, Variant("Left", base::Value(id))); }},
     {"ReaderScript", "Restore", kReaderSources, "wubbleReader.restore",
      [](const base::Value* at) {
        const base::DictValue* dict = at ? at->GetIfDict() : nullptr;
@@ -178,7 +180,7 @@ constexpr ScriptRow kScriptCalls[] = {
      nullptr, nullptr},
     {"ReaderScript", "Set", kReaderSources, "wubbleReader.set", OneArg, nullptr, nullptr},
     {"HintScript", "Collect", kHintSources, "wubbleHints.collect", NoArgs,
-     [](int tab, int id) { return ToolAction("Hints", tab, Variant("Sent", base::Value(id)); },
+     [](int tab, int id) { return ToolAction("Hints", tab, Variant("Sent", base::Value(id))); },
      [](int tab, int id, base::Value result) {
        return Action("HintTargets").Set("tab", tab).Set("id", id).Set("targets", std::move(result)).Set("now", NowMs());
      }},
@@ -461,7 +463,7 @@ void PageTools::Save(Profile* owner, const std::u16string& title, int window, in
     const auto word = [](std::optional<bool> done) { return done ? base::Value(*done) : base::Value(); };
     Report(profile, ToolAction("Shot", tab,
                                Variant("Saved", base::Value(base::DictValue().Set("file", word(file)).Set("clipboard",
-                                                                                                         word(clipboard))))))
+                                                                                                         word(clipboard)))))
                         .Set("window", window));
   };
   if (held.empty()) {
