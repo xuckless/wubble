@@ -122,6 +122,11 @@ In flight:
   Lane themes merged f2974a4 (Space themes from Phi; `page-scheme.patch` applies on the Linux tree).
   Lane tabghost merged cdd3b6a: a dragged tab leaves no trail (the indicator rides the active row's spring) and a held
   tab is opaque; shell only, checked headless in the lane, re-checked mid-drag in phase B.
+- [x] **Round 5 follow-up** (2026-12-10; built and checked, Wayland): lane peektoast merged 9189a3b (with toastfit): a tab
+  loaded behind gets its peek picture (kept after the 60 s freeze), a never-loaded tab shows the empty picture, TOP's
+  thick panels are opaque, the toast is 0.6.6's capsule laid out to fit (checked at 1200 and 800 px), an infobar's link
+  is a toast button, and TOP stacks its surfaces by the store's layers (menus and the reader's dock over the toast;
+  every TOP surface still sits in place and takes real clicks). Lane uinventory merged 3255df3 (docs).
 
 Open bugs from the round-3 checks (the tester's, most serious first; each needs a build with logging unless it says otherwise):
 - [ ] **Full-page screenshot does nothing**, from the command and the picker: `FullPage::Take` (`engine/src/wubble/page_tools.cc`) gets no reply to its DevTools call, or fails quietly. Medium.
@@ -132,7 +137,12 @@ Open bugs from the round-3 checks (the tester's, most serious first; each needs 
 - [ ] Archive cannot be checked end to end without a clock switch (a test gap).
 - [ ] From the round-5 checks, small: the command bar lists an empty suggestion row (a globe, no text) between the
   search and a command ("Save page as"); the toast draws over the docked DevTools pane and Settings' rows.
-- [ ] From the round-4 checks, small: a toast's glass keeps its box when a window resize rewraps it; a toast draws over the menu and the reader's dock; the start page's in-capsule rows run past the window's bottom; the first launch after a crash offers hundreds of crash reports (Crashpad counts the headless runs' killed helpers); Setup's tab is still restored when Setup was never finished (persist's "no setup row" unchecked).
+- [ ] From the round-5 follow-up, small: a toast keeps its place and width when the page's box changes under it (the
+  sidebar to rail at 640 px; a window resize itself unchecked); a lower TOP surface's text shows through a native-glass
+  panel over it (the toast's message through the page menu); the reader's dock covers a toast's buttons (the toast could
+  sit above the dock) and at 800 px runs past the page over the sidebar; the first hover on a row just after the command
+  bar opened a tab shows no peek; the command bar's dim leaves the toast bright (the download sheet's dims it).
+- [ ] From the round-4 checks, small: the start page's in-capsule rows run past the window's bottom; the first launch after a crash offers hundreds of crash reports (Crashpad counts the headless runs' killed helpers); Setup's tab is still restored when Setup was never finished (persist's "no setup row" unchecked).
 - [ ] Smaller: the split seam takes a real pointer only in its 5 px gap; a site's first download waits on the prompt while later ones land; Chrome's crash, inspect, net-error and error pages stay light; the permission prompt's Allow is not the sky accent; uBlock Origin shows 512 MB in the task manager; Ctrl+H in a private window and the camera/microphone prompt are unchecked (the prompt cannot be tested headless).
 
 Later (owner, 2026-12-10: not now): port the Chrome and Helium UI still shown, starting with one Settings: [ui-port-inventory.md](ui-port-inventory.md).
