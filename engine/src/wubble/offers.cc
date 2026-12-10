@@ -145,19 +145,19 @@ void Answer(const std::string& origin, int id, const std::string& pick) {
   infobars::InfoBar* bar = it->second.bar;
   Bars().erase(it);
   infobars::InfoBarDelegate* delegate = bar->delegate();
-  infobars::ConfirmInfoBarDelegate* confirm = delegate ? delegate->AsConfirmInfoBarDelegate() : nullptr;
+  ConfirmInfoBarDelegate* confirm = delegate ? delegate->AsConfirmInfoBarDelegate() : nullptr;
   const int buttons = confirm ? confirm->GetButtons() : 0;
   // The button with an OK takes Accept; the second, Cancel (Helium's "Do not ask" on the default browser prompt is
   // its Cancel). An infobar with only a Cancel has that as its one button.
-  if (pick == "Alt" && confirm && (buttons & infobars::ConfirmInfoBarDelegate::BUTTON_CANCEL)) {
+  if (pick == "Alt" && confirm && (buttons & ConfirmInfoBarDelegate::BUTTON_CANCEL)) {
     if (confirm->Cancel()) {
       bar->RemoveSelf();
     }
-  } else if (accept && confirm && (buttons & infobars::ConfirmInfoBarDelegate::BUTTON_OK)) {
+  } else if (accept && confirm && (buttons & ConfirmInfoBarDelegate::BUTTON_OK)) {
     if (confirm->Accept()) {
       bar->RemoveSelf();
     }
-  } else if (accept && confirm && (buttons & infobars::ConfirmInfoBarDelegate::BUTTON_CANCEL)) {
+  } else if (accept && confirm && (buttons & ConfirmInfoBarDelegate::BUTTON_CANCEL)) {
     if (confirm->Cancel()) {
       bar->RemoveSelf();
     }
@@ -194,7 +194,7 @@ void InfoBarWatch::Forget() {
 }
 
 void InfoBarWatch::OnInfoBarAdded(infobars::InfoBar* infobar) {
-  infobars::ConfirmInfoBarDelegate* confirm = infobar->delegate()->AsConfirmInfoBarDelegate();
+  ConfirmInfoBarDelegate* confirm = infobar->delegate()->AsConfirmInfoBarDelegate();
   if (!confirm || Skipped(infobar->GetIdentifier())) {
     return;
   }
@@ -208,13 +208,13 @@ void InfoBarWatch::OnInfoBarAdded(infobars::InfoBar* infobar) {
   const auto label = [&](auto button) { return base::UTF16ToUTF8(confirm->GetButtonLabel(button)); };
   const int id = ++g_next_bar;
   Bars()[id] = {infobar, this, window_, text};
-  const bool ok = buttons & infobars::ConfirmInfoBarDelegate::BUTTON_OK;
-  const bool cancel = buttons & infobars::ConfirmInfoBarDelegate::BUTTON_CANCEL;
+  const bool ok = buttons & ConfirmInfoBarDelegate::BUTTON_OK;
+  const bool cancel = buttons & ConfirmInfoBarDelegate::BUTTON_CANCEL;
   Offered(*store_, window_, "InfoBar", id, text,
-          ok       ? label(infobars::ConfirmInfoBarDelegate::BUTTON_OK)
-          : cancel ? label(infobars::ConfirmInfoBarDelegate::BUTTON_CANCEL)
+          ok       ? label(ConfirmInfoBarDelegate::BUTTON_OK)
+          : cancel ? label(ConfirmInfoBarDelegate::BUTTON_CANCEL)
                    : "OK",
-          ok && cancel ? label(infobars::ConfirmInfoBarDelegate::BUTTON_CANCEL) : std::string());
+          ok && cancel ? label(ConfirmInfoBarDelegate::BUTTON_CANCEL) : std::string());
 }
 
 void InfoBarWatch::OnInfoBarRemoved(infobars::InfoBar* infobar, bool) {
