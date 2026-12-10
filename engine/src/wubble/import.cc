@@ -28,6 +28,7 @@
 #include "base/strings/utf_string_conversions.h"
 #include "base/task/thread_pool.h"
 #include "base/time/time.h"
+#include "build/build_config.h"
 #include "chrome/browser/browser_process.h"
 #include "chrome/browser/importer/external_process_importer_host.h"
 #include "chrome/browser/importer/importer_list.h"
@@ -69,8 +70,10 @@ constexpr std::string_view kArcPasswords =
     "Passwords.";
 constexpr std::string_view kFirefoxPasswords =
     "Export them from Firefox as a CSV file, then import that in Passwords.";
+#if BUILDFLAG(IS_MAC)
 constexpr std::string_view kSafariPasswords =
     "Safari keeps them in the Keychain. Export them from Safari as a CSV file, then import that in Passwords.";
+#endif
 constexpr std::string_view kArcUnreadable =
     "Its StorableSidebar.json holds no spaces Wubble can read: it is damaged, or not Arc's.";
 
@@ -179,12 +182,15 @@ ImportSource FromProfile(const udi::SourceProfile& profile) {
     case udi::TYPE_ZEN:
       out.no_passwords = kFirefoxPasswords;
       break;
+#if BUILDFLAG(IS_MAC)
     // macOS: Chrome's Safari importer (ImporterList lists it where Safari's Bookmarks.plist is readable, which takes
-    // Full Disk Access) brings its bookmarks only; it names no folder, so the source's id is its own
+    // Full Disk Access) brings its bookmarks only; it names no folder, so the source's id is its own (TYPE_SAFARI exists
+    // on macOS only)
     case udi::TYPE_SAFARI:
       out.id = "safari";
       out.no_passwords = kSafariPasswords;
       break;
+#endif
     case udi::TYPE_BOOKMARKS_FILE:
       break;
     default:
