@@ -80,20 +80,43 @@ constexpr TypeGlyph kTypeGlyphs[] = {
     {SuggestionType::kFillPassword, "key"},
     {SuggestionType::kAllSavedPasswordsEntry, "settings"},
     {SuggestionType::kGeneratePasswordEntry, "wand"},
+    {SuggestionType::kCreditCardEntry, "card"},
+    {SuggestionType::kVirtualCreditCardEntry, "card"},
+    {SuggestionType::kSaveAndFillCreditCardEntry, "card"},
+    {SuggestionType::kScanCreditCard, "card"},
+    {SuggestionType::kManageCreditCard, "settings"},
+    {SuggestionType::kIbanEntry, "bank"},
+    {SuggestionType::kManageIban, "settings"},
+};
+
+// A payment row: its texts are Chrome's masked ones (last four digits), and the store scrubs them again
+// (autofill.rs Row::pay).
+constexpr SuggestionType kPaymentTypes[] = {
+    SuggestionType::kCreditCardEntry, SuggestionType::kVirtualCreditCardEntry,
+    SuggestionType::kSaveAndFillCreditCardEntry, SuggestionType::kIbanEntry,
 };
 struct IconGlyph {
   Icon icon;
   std::string_view glyph;
 };
 constexpr IconGlyph kIconGlyphs[] = {
-    {Icon::kKey, "key"},     {Icon::kGlobe, "globe"},  {Icon::kSettings, "settings"},
-    {Icon::kAccount, "user"}, {Icon::kMagic, "wand"},   {Icon::kOpenInNew, "open"},
+    {Icon::kKey, "key"},       {Icon::kGlobe, "globe"},   {Icon::kSettings, "settings"}, {Icon::kAccount, "user"},
+    {Icon::kMagic, "wand"},    {Icon::kOpenInNew, "open"}, {Icon::kHome, "home"},         {Icon::kWork, "briefcase"},
+    {Icon::kLocation, "location"}, {Icon::kEmail, "mail"}, {Icon::kEdit, "edit"},         {Icon::kDelete, "trash"},
+    {Icon::kIdCard, "id"},     {Icon::kIban, "bank"},      {Icon::kScanCreditCard, "card"},
 };
+// Chrome's card icons (a run of the enum, kCardGeneric to kCardVisa) are the one glyph.
+bool IsCardIcon(Icon icon) {
+  return icon >= Icon::kCardGeneric && icon <= Icon::kCardVisa;
+}
 
 std::string_view GlyphOf(const Suggestion& suggestion) {
   if (const auto* row = std::ranges::find(kTypeGlyphs, suggestion.type, &TypeGlyph::type);
       row != std::end(kTypeGlyphs)) {
     return row->glyph;
+  }
+  if (IsCardIcon(suggestion.icon)) {
+    return "card";
   }
   const auto* row = std::ranges::find(kIconGlyphs, suggestion.icon, &IconGlyph::icon);
   return row != std::end(kIconGlyphs) ? row->glyph : std::string_view();
@@ -114,35 +137,51 @@ base::DictValue RowOf(const Suggestion& suggestion) {
                                      ? suggestion.labels[0][0].value
                                  : !suggestion.minor_texts.empty() ? suggestion.minor_texts[0].value
                                                                    : suggestion.additional_label;
+  // a row that only opens its sub-popup (an address's fields) is lit but not filled
   const std::string_view kind = suggestion.type == SuggestionType::kSeparator ? "Separator"
                                 : suggestion.IsAcceptable()                    ? "Choice"
+                                : suggestion.IsSelectable() && !suggestion.children.empty() ? "Group"
                                                                                : "Inert";
   return base::DictValue()
       .Set("label", shown(suggestion.main_text.value))
       .Set("detail", shown(detail))
       .Set("icon", GlyphOf(suggestion))
-      .Set("kind", kind);
+      .Set("kind", kind)
+      .Set("sub", !suggestion.children.empty())
+      .Set("pay", std::ranges::contains(kPaymentTypes, suggestion.type));
 }
 
 // The keys Chrome's popup takes from the field (PopupViewViews::HandleKeyPressEvent), as autofill.rs Key, and whether
 // the page then never has them: arrows and paging always; Enter and Tab only on a lit row (they fill it); Escape
-// always. Chrome's Tab fills and moves on at once; the store's fill comes a task later, after the page could have
-// moved the focus and closed the popup, so a Tab that fills stays here (the next one moves). A key with Ctrl, Alt or
-// Meta stays the page's.
-enum class Swallow { kAlways, kWhenLit };
+// always; Right only on a lit row with a sub-popup (it enters it); Left only inside one (it leaves); Shift+Delete only
+// on a lit row (it forgets it). Chrome's Tab fills and moves on at once; the store's fill comes a task later, after
+// the page could have moved the focus and closed the popup, so a Tab that fills stays here (the next one moves). A
+// key with Ctrl, Alt or Meta stays the page's.
+enum class Swallow { kAlways, kWhenLit, kWhenEnterable, kWhenInside };
 struct KeyRow {
   int code;
   std::string_view key;
   Swallow swallow;
+  bool needs_shift = false;
 };
 constexpr KeyRow kKeys[] = {
-    {ui::VKEY_UP, "Up", Swallow::kAlways},       {ui::VKEY_DOWN, "Down", Swallow::kAlways},
-    {ui::VKEY_PRIOR, "PageUp", Swallow::kAlways}, {ui::VKEY_NEXT, "PageDown", Swallow::kAlways},
+    {ui::VKEY_UP, "Up", Swallow::kAlways},         {ui::VKEY_DOWN, "Down", Swallow::kAlways},
+    {ui::VKEY_PRIOR, "PageUp", Swallow::kAlways},  {ui::VKEY_NEXT, "PageDown", Swallow::kAlways},
     {ui::VKEY_RETURN, "Enter", Swallow::kWhenLit}, {ui::VKEY_TAB, "Tab", Swallow::kWhenLit},
-    {ui::VKEY_ESCAPE, "Escape", Swallow::kAlways},
+    {ui::VKEY_ESCAPE, "Escape", Swallow::kAlways}, {ui::VKEY_RIGHT, "Right", Swallow::kWhenEnterable},
+    {ui::VKEY_LEFT, "Left", Swallow::kWhenInside}, {ui::VKEY_DELETE, "Delete", Swallow::kWhenLit, true},
 };
 constexpr int kChords = blink::WebInputEvent::kControlKey | blink::WebInputEvent::kAltKey |
                         blink::WebInputEvent::kMetaKey;
+
+// Row `row`'s children as a sub-popup of `popup` (Chrome's OpenSubPopup makes the view: Dropdown::CreateSubPopupView);
+// the anchor is the field's, TOP puts the sub-popup beside the row.
+void OpenSub(AutofillPopupController& popup, std::optional<int> row, bool first) {
+  if (row) {
+    popup.OpenSubPopup(popup.element_bounds(), popup.GetSuggestionAt(*row).children,
+                       autofill::AutoselectFirstSuggestion(first));
+  }
+}
 
 // What the store's command (autofill.rs Command, as serde writes it: "Dismiss", {"Select": i | null}, {"Accept": i})
 // does to Chrome's popup, by name; `row` is its index, checked against the popup's rows as they are now.
@@ -166,6 +205,15 @@ constexpr CommandRow kCommands[] = {
      [](AutofillPopupController& popup, std::optional<int>) {
        popup.Hide(autofill::SuggestionHidingReason::kUserAborted);
      }},
+    {"OpenSub", [](AutofillPopupController& popup, std::optional<int> row) { OpenSub(popup, row, false); }},
+    {"EnterSub", [](AutofillPopupController& popup, std::optional<int> row) { OpenSub(popup, row, true); }},
+    {"CloseSub", [](AutofillPopupController& popup, std::optional<int>) { popup.HideSubPopup(); }},
+    {"Remove",
+     [](AutofillPopupController& popup, std::optional<int> row) {
+       if (row) {
+         popup.RemoveSuggestion(*row);
+       }
+     }},
 };
 
 class Dropdown;
@@ -180,8 +228,13 @@ int g_next_popup = 0;
 // controller's suggestions. It never takes the focus or the keys: the controller hands it the field's.
 class Dropdown : public autofill::AutofillPopupView {
  public:
-  Dropdown(base::WeakPtr<AutofillPopupController> controller, Profile* profile, int window)
-      : controller_(std::move(controller)), profile_(profile), window_(window), id_(++g_next_popup) {
+  // `parent`: the id of the dropdown this is the sub-popup of, 0 for a dropdown itself.
+  Dropdown(base::WeakPtr<AutofillPopupController> controller, Profile* profile, int window, int parent = 0)
+      : controller_(std::move(controller)),
+        profile_(profile),
+        window_(window),
+        parent_(parent),
+        id_(++g_next_popup) {
     Dropdowns()[id_] = this;
   }
   Dropdown(const Dropdown&) = delete;
@@ -216,25 +269,35 @@ class Dropdown : public autofill::AutofillPopupView {
     base::SequencedTaskRunner::GetCurrentDefault()->DeleteSoon(FROM_HERE, this);
   }
   bool HandleKeyPressEvent(const input::NativeWebKeyboardEvent& event) override {
+    // The controller offers a key to its sub-popup's view first, then to its own: the dropdown's takes them all (the
+    // store knows which popup the keys are in).
     const auto* key = std::ranges::find(kKeys, event.windows_key_code, &KeyRow::code);
-    if (key == std::end(kKeys) || (event.GetModifiers() & kChords)) {
+    if (parent_ || key == std::end(kKeys) || (event.GetModifiers() & kChords) ||
+        (key->needs_shift && !(event.GetModifiers() & blink::WebInputEvent::kShiftKey))) {
       return false;
     }
-    // whether a row is lit as the key comes (the store hears it after this returns)
-    const bool lit = Lit();
+    // whether the key is the popup's as it comes (the store hears it after this returns)
+    const bool takes = Takes(key->swallow);
     Send(base::DictValue().Set("Key", base::DictValue().Set("popup", id_).Set("key", key->key)));
-    return key->swallow == Swallow::kAlways || lit;
+    return takes;
   }
   void OnSuggestionsChanged(bool prefer_prev_arrow_side) override { Report(/*first=*/false); }
   bool OverlapsWithPictureInPictureWindow() const override { return false; }
   void AxAnnounce(const std::u16string& text) override {}
   std::optional<int32_t> GetAxUniqueId() override { return std::nullopt; }
-  // No sub-popups: a row with children fills as a whole, or is shown only.
+  // A row's children are a sub-popup: its own view, drawn beside the row; one level, as Chrome's address popups go.
   base::WeakPtr<autofill::AutofillPopupView> CreateSubPopupView(
       base::WeakPtr<AutofillPopupController> sub_controller) override {
-    return nullptr;
+    if (parent_) {
+      return nullptr;
+    }
+    // the sub-popup's own tree is the controller's: it deletes this view as it hides (Hide)
+    return (new Dropdown(std::move(sub_controller), profile_, window_, id_))->GetWeakPtr();
   }
-  std::optional<size_t> GetIndexOfSubPopupAnchorSuggestion() const override { return std::nullopt; }
+  std::optional<size_t> GetIndexOfSubPopupAnchorSuggestion() const override {
+    const base::DictValue* dropdown = Rows().dropdown;
+    return dropdown ? dropdown->FindInt("open_sub") : std::nullopt;
+  }
   bool HasFocus() const override { return false; }
   base::WeakPtr<autofill::AutofillPopupView> GetWeakPtr() override { return weak_factory_.GetWeakPtr(); }
 
@@ -264,21 +327,53 @@ class Dropdown : public autofill::AutofillPopupView {
                                                               .Set("w", bounds.width())
                                                               .Set("h", bounds.height()))
                                             .Set("rows", std::move(rows))
-                                            .Set("first", first)));
+                                            .Set("first", first)
+                                            .Set("parent", parent_ ? base::Value(parent_) : base::Value())));
   }
-  // Whether the store has a row of this popup lit (Session::autofill).
-  bool Lit() const {
+  // This window's autofill rows in the store (Session::autofill): its dropdown, and the popup the keys are in.
+  struct StoreRows {
+    const base::DictValue* dropdown;
+    const base::DictValue* keys;  // the popup the keys are in: the sub-popup once they entered it, else the dropdown
+  };
+  StoreRows Rows() const {
     const base::Value& state = Store::Of(profile_).state();
-    const base::DictValue* dropdown =
-        state.is_dict() ? state.GetDict().FindDictByDottedPath(
-                              base::StrCat({"session.autofill.", base::NumberToString(window_), ".dropdown"}))
+    const base::DictValue* autofill =
+        state.is_dict() ? state.GetDict().FindDictByDottedPath(base::StrCat({"session.autofill.", base::NumberToString(window_)}))
                         : nullptr;
-    return dropdown && dropdown->FindInt("popup") == id_ && dropdown->FindInt("selected").has_value();
+    const base::DictValue* dropdown = autofill ? autofill->FindDict("dropdown") : nullptr;
+    const base::DictValue* sub = autofill ? autofill->FindDict("sub") : nullptr;
+    return {dropdown, sub && autofill->FindBool("in_sub").value_or(false) ? sub : dropdown};
+  }
+  // Whether the key `swallow` names is the popup's now, by the store's rows: a row lit where the keys are; one with a
+  // sub-popup lit, the keys not in a sub-popup; the keys in one.
+  bool Takes(Swallow swallow) const {
+    const StoreRows rows = Rows();
+    const base::DictValue* dropdown = rows.dropdown;
+    const auto lit = [](const base::DictValue* popup) { return popup ? popup->FindInt("selected") : std::nullopt; };
+    const std::optional<int> lit_root = lit(dropdown);
+    const bool inside = rows.keys != dropdown;
+    switch (swallow) {
+      case Swallow::kAlways:
+        return true;
+      case Swallow::kWhenLit:
+        return lit(rows.keys).has_value();
+      case Swallow::kWhenEnterable: {
+        const base::ListValue* list = dropdown ? dropdown->FindList("rows") : nullptr;
+        const base::DictValue* row = list && lit_root && *lit_root >= 0 && *lit_root < static_cast<int>(list->size())
+                                         ? (*list)[*lit_root].GetIfDict()
+                                         : nullptr;
+        return !inside && row && row->FindBool("sub").value_or(false);
+      }
+      case Swallow::kWhenInside:
+        return inside;
+    }
+    return false;
   }
 
   base::WeakPtr<AutofillPopupController> controller_;
   raw_ptr<Profile> profile_;
   const int window_;
+  const int parent_;
   const int id_;
   base::WeakPtrFactory<Dropdown> weak_factory_{this};
 };
