@@ -1,0 +1,557 @@
+// Copyright 2026 The wubble Authors. Licensed under GPL-3.0-only.
+
+#include "wubble/store.h"
+
+#include <algorithm>
+#include <memory>
+#include <string_view>
+#include <utility>
+
+#include "base/auto_reset.h"
+#include "base/files/file_path.h"
+#include "base/files/file_util.h"
+#include "base/functional/bind.h"
+#include "base/functional/callback_helpers.h"
+#include "base/json/json_reader.h"
+#include "base/json/json_writer.h"
+#include "base/strings/strcat.h"
+#include "base/strings/string_number_conversions.h"
+#include "base/logging.h"
+#include "base/task/sequenced_task_runner.h"
+#include "base/task/thread_pool.h"
+#include "base/time/time.h"
+#include "chrome/browser/media/webrtc/media_capture_devices_dispatcher.h"
+#include "chrome/browser/profiles/profile.h"
+#include "chrome/browser/resource_coordinator/lifecycle_unit_state.mojom.h"
+#include "chrome/browser/resource_coordinator/tab_lifecycle_unit_external.h"
+#include "chrome/browser/sessions/session_service.h"
+#include "chrome/browser/sessions/session_service_factory.h"
+#include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
+#include "chrome/browser/ui/navigator/browser_navigator.h"
+#include "chrome/browser/ui/navigator/browser_navigator_params.h"
+#include "chrome/browser/ui/tabs/tab_enums.h"
+#include "chrome/browser/ui/tabs/tab_strip_model.h"
+#include "components/sessions/content/session_tab_helper.h"
+#include "components/tabs/public/tab_interface.h"
+#include "content/public/browser/navigation_controller.h"
+#include "content/public/browser/visibility.h"
+#include "content/public/browser/web_contents.h"
+#include "ui/base/base_window.h"
+#include "ui/base/page_transition_types.h"
+#include "ui/base/window_open_disposition.h"
+#include "url/gurl.h"
+#include "wubble/agents.h"
+#include "wubble/hooks.h"
+#include "wubble/host_view.h"
+#include "wubble/import.h"
+#include "wubble/video.h"
+
+namespace wubble {
+
+namespace {
+
+const char kStoreKey[] = "wubble-store";
+constexpr base::FilePath::CharType kFile[] = FILE_PATH_LITERAL("Wubble State");
+// How long a Persist waits for more changes before the file is written (and at the latest when the profile goes).
+constexpr base::TimeDelta kCommitInterval = base::Seconds(2);
+
+// `tab` while it is in one of `profile`'s hosted windows: the store acts only on its own tabs, never on one of another
+// profile, of incognito or of a window wubble does not draw (tab handles are process-wide).
+tabs::TabInterface* Ours(Profile* profile, tabs::TabInterface* tab) {
+  BrowserWindowInterface* browser = tab ? tab->GetBrowserWindowInterface() : nullptr;
+  return browser && browser->GetProfile() == profile && WubbleHostView::ForBrowser(browser) ? tab : nullptr;
+}
+
+// The tab an effect names, while it lives in one of the store's windows (Ours).
+tabs::TabInterface* TabOf(Profile* profile, const base::DictValue& effect) {
+  const std::optional<int> id = effect.FindInt("tab");
+  return Ours(profile, id ? tabs::TabHandle(*id).Get() : nullptr);
+}
+
+// The strip a tab is in, if any.
+TabStripModel* StripOf(tabs::TabInterface* tab) {
+  BrowserWindowInterface* browser = tab ? tab->GetBrowserWindowInterface() : nullptr;
+  return browser ? browser->GetTabStripModel() : nullptr;
+}
+
+// The hosted window of `profile` an effect names.
+WubbleHostView* HostOf(Profile* profile, const base::DictValue& effect) {
+  const std::optional<int> id = effect.FindInt("window");
+  WubbleHostView* host = id ? WubbleHostView::ForWindow(*id) : nullptr;
+  return host && host->browser()->GetProfile() == profile ? host : nullptr;
+}
+
+// The store's transitions (action.rs Transition) as Chrome's: what the command bar opens counts as from the address
+// bar (typed counts, shortcuts); a page Chrome opens by itself (a lazy row) does not. The first row is the default.
+struct TransitionRow {
+  std::string_view name;
+  ui::PageTransition core;
+  bool from_address_bar;
+};
+constexpr TransitionRow kTransitions[] = {
+    {"Typed", ui::PAGE_TRANSITION_TYPED, true},
+    {"Generated", ui::PAGE_TRANSITION_GENERATED, true},
+    {"Auto", ui::PAGE_TRANSITION_AUTO_TOPLEVEL, false},
+};
+
+// The schemes the store opens (Effect::OpenTab) or navigates to (Effect::Navigate), each with where it may come from:
+// the command bar's Typed (an address Chrome's classifier read from what the user typed or picked) and Generated (a
+// search), or Auto (a row's own page, what its tab showed: the store reopens its rows, Ctrl+Shift+T and pins). The
+// executor is the edge every store URL passes, whatever put it into the store, so the rule is here, once; the host
+// asks it too for a link another app hands over (as a Link, wubble.cc). Anything not here is never opened:
+// javascript: (it would run in the page it targets), data:, blob:, view-source: and the rest. A scheme the store may
+// open is a new row.
+struct SchemeRow {
+  std::string_view scheme;
+  // The transitions (core types, as bits: Core) it may come by; 0: any.
+  uint32_t only;
+};
+constexpr uint32_t Core(int transition) {
+  return 1u << (transition & ~ui::PAGE_TRANSITION_QUALIFIER_MASK);
+}
+constexpr SchemeRow kOpenable[] = {
+    {"https", 0}, {"http", 0}, {"chrome", 0}, {"chrome-extension", 0}, {"about", 0},
+    // A local file: typed (Chrome's classifier reads a typed path as file:), or a row of the store's own reopened (its
+    // tab showed the file; imports take only http(s)). Never from a page, another app or the shell's other opens.
+    {"file", Core(ui::PAGE_TRANSITION_TYPED) | Core(ui::PAGE_TRANSITION_AUTO_TOPLEVEL)},
+};
+
+// A tab's row (RowOf), on its WebContents.
+struct Stamp : base::SupportsUserData::Data {
+  explicit Stamp(std::string row) : row(std::move(row)) {}
+  std::string row;
+};
+
+}  // namespace
+
+std::optional<std::string> RowOf(content::WebContents* contents) {
+  const auto* stamp = static_cast<Stamp*>(contents->GetUserData(kWubbleRowKey));
+  return stamp ? std::optional(stamp->row) : std::nullopt;
+}
+
+void SetRowOf(content::WebContents* contents, std::string row) {
+  contents->SetUserData(kWubbleRowKey, std::make_unique<Stamp>(std::move(row)));
+}
+
+std::string_view TransitionName(ui::PageTransition transition) {
+  const auto* found = std::ranges::find_if(kTransitions, [transition](const TransitionRow& entry) {
+    return ui::PageTransitionCoreTypeIs(transition, entry.core);
+  });
+  return (found == std::end(kTransitions) ? kTransitions[0] : *found).name;
+}
+
+ui::PageTransition TransitionOf(std::string_view name) {
+  const auto* found = std::ranges::find(kTransitions, name, &TransitionRow::name);
+  const TransitionRow& row = found == std::end(kTransitions) ? kTransitions[0] : *found;
+  return row.from_address_bar ? ui::PageTransitionFromInt(row.core | ui::PAGE_TRANSITION_FROM_ADDRESS_BAR) : row.core;
+}
+
+void StampRow(Profile* profile, tabs::TabInterface* tab, const std::string& row) {
+  SetRowOf(tab->GetContents(), row);
+  SessionService* session = SessionServiceFactory::GetForProfile(profile);
+  if (BrowserWindowInterface* browser = tab->GetBrowserWindowInterface(); session && browser) {
+    session->AddTabExtraData(browser->GetSessionID(), sessions::SessionTabHelper::IdForTab(tab->GetContents()),
+                             kWubbleRowKey, row);
+  }
+}
+
+base::expected<base::DictValue, std::string> ActionOf(const base::DictValue& args,
+                                                      base::span<const std::string_view> page) {
+  const base::DictValue* action = args.FindDict("action");
+  const std::string* type = action ? action->FindString("type") : nullptr;
+  if (!type) {
+    return base::unexpected("no action");
+  }
+  if (std::ranges::find(page, *type) == page.end()) {
+    LOG(WARNING) << "wubble: the page may not send " << type->substr(0, 32);
+    return base::unexpected("not an action of this page");
+  }
+  return action->Clone();
+}
+
+bool Opens(const GURL& url, ui::PageTransition transition) {
+  const auto* row =
+      std::ranges::find_if(kOpenable, [&url](const SchemeRow& entry) { return url.SchemeIs(entry.scheme); });
+  return url.is_valid() && row != std::end(kOpenable) && (!row->only || (row->only & Core(transition)));
+}
+
+namespace {
+
+// The URL an effect opens, with its transition, when the store opens it (Opens).
+std::optional<std::pair<GURL, ui::PageTransition>> UrlOf(const base::DictValue& effect) {
+  const std::string* url = effect.FindString("url");
+  const std::string* name = effect.FindString("transition");
+  const GURL gurl(url ? *url : std::string());
+  const ui::PageTransition transition = TransitionOf(name ? *name : "");
+  if (!Opens(gurl, transition)) {
+    LOG(WARNING) << "wubble: the store does not open " << gurl.scheme() << ": URLs from " << (name ? *name : "?");
+    return std::nullopt;
+  }
+  return std::pair(gurl, transition);
+}
+
+}  // namespace
+
+double NowMs() {
+  return (base::TimeTicks::Now() - base::TimeTicks()).InMilliseconds();
+}
+
+const Store::EffectRow Store::kEffects[] = {
+    // {request, window, url, container, host, active, transition}: Chrome answers with the tab it inserts (TabOpened
+    // {request}), else the store hears OpenFailed, so the row can open again. A row's tab opens in the window's strip;
+    // a little window's in a new little window, shown with it. (A peek's is a link's tab Chrome opened: OpenPeek.)
+    {"OpenTab",
+     [](Store& store, const base::DictValue& effect) {
+       struct HostRow {
+         std::string_view name;
+         BrowserWindowInterface* (*browser)(WubbleHostView& host);
+         bool show;
+       };
+       static constexpr HostRow kHosts[] = {
+           {"Window", [](WubbleHostView& host) { return host.browser(); }, false},
+           {"LittleWindow", &WubbleHostView::OpenLittle, true},
+       };
+       WubbleHostView* host = HostOf(store.profile_, effect);
+       const auto url = UrlOf(effect);
+       const std::string* where = effect.FindString("host");
+       const auto* row = where ? std::ranges::find(kHosts, *where, &HostRow::name) : std::end(kHosts);
+       const std::string* container = effect.FindString("container");
+       const std::optional<double> request = effect.FindDouble("request");
+       if (container && !container->empty()) {
+         LOG(WARNING) << "wubble: containers are off; container " << *container << " opens in the default partition";
+       }
+       content::WebContents* opened = nullptr;
+       if (host && host->kind() == WubbleHostView::Kind::kWindow && url && row != std::end(kHosts)) {
+         NavigateParams params(row->browser(*host), url->first, url->second);
+         params.disposition = effect.FindBool("active").value_or(true) ? WindowOpenDisposition::kNewForegroundTab
+                                                                        : WindowOpenDisposition::kNewBackgroundTab;
+         if (row->show) {
+           params.window_action = NavigateParams::WindowAction::kShowWindow;
+         }
+         base::AutoReset<std::optional<double>> opening(&store.opening_, request);
+         Navigate(&params);
+         opened = params.navigated_or_inserted_contents;
+       }
+       // Answered only by a tab in one of the store's windows (TabOpened); Chrome may also put it elsewhere.
+       if (request && !Ours(store.profile_, opened ? tabs::TabInterface::MaybeGetFromContents(opened) : nullptr)) {
+         store.Dispatch(Action("OpenFailed").Set("request", *request));
+       }
+     }},
+    {"ActivateTab",
+     [](Store& store, const base::DictValue& effect) {
+       tabs::TabInterface* tab = TabOf(store.profile_, effect);
+       if (TabStripModel* strip = StripOf(tab)) {
+         strip->ActivateTabAt(strip->GetIndexOfTab(tab));
+       }
+     }},
+    // {tab, row}: into the tab's session data, so Chrome's session restore brings the tab back as this row.
+    {"StampRow",
+     [](Store& store, const base::DictValue& effect) {
+       tabs::TabInterface* tab = TabOf(store.profile_, effect);
+       const std::optional<double> row = effect.FindDouble("row");
+       if (tab && row) {
+         StampRow(store.profile_, tab, base::NumberToString(static_cast<int64_t>(*row)));
+       }
+     }},
+    // {tab, cmd}: a control of the video controls on the tab's main video (//wubble/video.h).
+    {"PlayerCommand",
+     [](Store& store, const base::DictValue& effect) {
+       tabs::TabInterface* tab = TabOf(store.profile_, effect);
+       const base::Value* cmd = effect.Find("cmd");
+       if (tab && cmd) {
+         PageVideo::Command(tab->GetContents(), *cmd);
+       }
+     }},
+    {"Pip",
+     [](Store& store, const base::DictValue& effect) {
+       tabs::TabInterface* tab = TabOf(store.profile_, effect);
+       const std::optional<int> id = effect.FindInt("tab");
+       // the video's box as the store last published it (video.rs Overlay::Video)
+       const base::DictValue* rect =
+           id && store.state().is_dict()
+               ? store.state().GetDict().FindDictByDottedPath(
+                     base::StrCat({"session.videos.", base::NumberToString(*id), ".overlay.Video.video.rect"}))
+               : nullptr;
+       if (tab) {
+         PageVideo::Pip(tab->GetContents(), rect);
+       }
+     }},
+    {"CloseTab",
+     [](Store& store, const base::DictValue& effect) {
+       tabs::TabInterface* tab = TabOf(store.profile_, effect);
+       if (TabStripModel* strip = StripOf(tab)) {
+         strip->CloseWebContentsAt(strip->GetIndexOfTab(tab), TabCloseTypes::CLOSE_CREATE_HISTORICAL_TAB);
+       }
+     }},
+    // {window}: Chrome's own Ctrl+W, on its active tab (the store had no row to close).
+    {"CloseActiveTab",
+     [](Store& store, const base::DictValue& effect) {
+       WubbleHostView* host = HostOf(store.profile_, effect);
+       TabStripModel* strip = host ? host->browser()->GetTabStripModel() : nullptr;
+       if (strip && strip->active_index() != TabStripModel::kNoTab) {
+         strip->CloseWebContentsAt(strip->active_index(),
+                                   TabCloseTypes::CLOSE_USER_GESTURE | TabCloseTypes::CLOSE_CREATE_HISTORICAL_TAB);
+       }
+     }},
+    {"Navigate",
+     [](Store& store, const base::DictValue& effect) {
+       tabs::TabInterface* tab = TabOf(store.profile_, effect);
+       const auto url = UrlOf(effect);
+       if (!tab || !url) {
+         return;
+       }
+       content::NavigationController::LoadURLParams params(url->first);
+       params.transition_type = url->second;
+       tab->GetContents()->GetController().LoadURLWithParams(params);
+     }},
+    // {tab, window}: an expanded peek's or a little window's tab joins the window's strip (a peek's is in it already);
+    // a tab from a little window brings the window to the front.
+    {"MoveTab",
+     [](Store& store, const base::DictValue& effect) {
+       tabs::TabInterface* tab = TabOf(store.profile_, effect);
+       WubbleHostView* host = HostOf(store.profile_, effect);
+       TabStripModel* from = StripOf(tab);
+       if (!from || !host || host->kind() != WubbleHostView::Kind::kWindow ||
+           from == host->browser()->GetTabStripModel()) {
+         return;
+       }
+       TabStripModel* to = host->browser()->GetTabStripModel();
+       to->InsertDetachedTabAt(to->count(), from->DetachTabAtForInsertion(from->GetIndexOfTab(tab)),
+                               AddTabTypes::ADD_ACTIVE);
+       host->browser()->GetWindow()->Activate();
+     }},
+    // {window, tabs}: the strip starts with these tabs, in this order (the sidebar's); other tabs follow. Chrome's
+    // session keeps the active tab's index only when the active tab changes, so it is told again after the moves: a
+    // restart then restores the tab the window showed (and with it the space).
+    {"OrderTabs",
+     [](Store& store, const base::DictValue& effect) {
+       WubbleHostView* host = HostOf(store.profile_, effect);
+       const base::ListValue* tabs = effect.FindList("tabs");
+       if (!host || !tabs) {
+         return;
+       }
+       TabStripModel* strip = host->browser()->GetTabStripModel();
+       int to = 0;
+       for (const base::Value& id : *tabs) {
+         const int index = id.is_int() ? strip->GetIndexOfTab(tabs::TabHandle(id.GetInt()).Get()) : TabStripModel::kNoTab;
+         if (index == TabStripModel::kNoTab) {
+           // In another window: only with more windows than spaces, not moved yet.
+           continue;
+         }
+         if (index != to) {
+           strip->MoveWebContentsAt(index, to, /*select_after_move=*/false);
+         }
+         ++to;
+       }
+       if (SessionService* session = SessionServiceFactory::GetForProfileIfExisting(store.profile_);
+           session && strip->active_index() != TabStripModel::kNoTab) {
+         session->SetSelectedTabInWindow(host->browser()->GetSessionID(), strip->active_index());
+       }
+     }},
+    {"SetPartition",
+     [](Store&, const base::DictValue&) { LOG(WARNING) << "wubble: containers are off; the tab stays in its partition"; }},
+    {"Freeze",
+     [](Store& store, const base::DictValue& effect) {
+       tabs::TabInterface* tab = TabOf(store.profile_, effect);
+       // A visible page is never frozen (WebContents::SetPageFrozen); showing one thaws it.
+       if (tab && tab->GetContents()->GetVisibility() != content::Visibility::VISIBLE) {
+         tab->GetContents()->SetPageFrozen(true);
+       }
+     }},
+    {"Unfreeze",
+     [](Store& store, const base::DictValue& effect) {
+       if (tabs::TabInterface* tab = TabOf(store.profile_, effect)) {
+         tab->GetContents()->SetPageFrozen(false);
+       }
+     }},
+    // As Helium's Hibernate does (hibernate-tab-context-menu.patch), through the tab's lifecycle unit.
+    {"Discard",
+     [](Store& store, const base::DictValue& effect) {
+       tabs::TabInterface* tab = TabOf(store.profile_, effect);
+       auto* unit = tab ? resource_coordinator::TabLifecycleUnitExternal::FromWebContents(tab->GetContents()) : nullptr;
+       if (unit) {
+         unit->DiscardTab(::mojom::LifecycleUnitDiscardReason::EXTERNAL);
+       }
+     }},
+    // {window, surface, step}: TOP's steps (Show, Glass, ClearGlass, Hide).
+    {"Overlay",
+     [](Store& store, const base::DictValue& effect) {
+       WubbleHostView* host = HostOf(store.profile_, effect);
+       const std::string* surface = effect.FindString("surface");
+       const std::string* step = effect.FindString("step");
+       if (host && surface && step) {
+         host->Overlay(*surface, *step);
+       }
+     }},
+    // {on}: agent sessions, while the setting is on (//wubble/agents.h).
+    {"Hosting",
+     [](Store& store, const base::DictValue& effect) {
+       agents::SetHosting(store.profile_, effect.FindBool("on").value_or(false));
+     }},
+    // {ask, allow}: the user's answer to an agent app's connection.
+    {"AnswerAgent",
+     [](Store&, const base::DictValue& effect) {
+       agents::Answer(static_cast<int64_t>(effect.FindDouble("ask").value_or(0)),
+                      effect.FindBool("allow").value_or(false));
+     }},
+    {"Persist", [](Store& store, const base::DictValue&) { store.writer_.ScheduleWrite(&store); }},
+    // {source, report}: the import waiting for its Action::Import hears what the store added.
+    {"Imported", [](Store& store, const base::DictValue& effect) { ProfileImport::Of(store.profile_).Imported(effect); }},
+};
+
+// static
+Store& Store::Of(Profile* profile) {
+  if (auto* store = static_cast<Store*>(profile->GetUserData(kStoreKey))) {
+    return *store;
+  }
+  auto owned = std::make_unique<Store>(profile);
+  Store& store = *owned;
+  profile->SetUserData(kStoreKey, std::move(owned));
+  return store;
+}
+
+Store::Store(Profile* profile)
+    : profile_(profile),
+      file_runner_(base::ThreadPool::CreateSequencedTaskRunner(
+          {base::MayBlock(), base::TaskShutdownBehavior::BLOCK_SHUTDOWN})),
+      writer_(profile->GetPath().Append(kFile), file_runner_, kCommitInterval),
+      core_(core::new_store()),
+      indicator_(MediaCaptureDevicesDispatcher::GetInstance()->GetMediaStreamCaptureIndicator()) {
+  indicator_->AddObserver(this);
+  // The writer's sequence: reads, the .bad move and writes run in order.
+  file_runner_->PostTaskAndReplyWithResult(
+      FROM_HERE,
+      base::BindOnce(
+          [](const base::FilePath& path) -> std::optional<std::string> {
+            std::string saved;
+            return base::ReadFileToString(path, &saved) ? std::optional(std::move(saved)) : std::nullopt;
+          },
+          writer_.path()),
+      base::BindOnce(&Store::Loaded, weak_factory_.GetWeakPtr()));
+}
+
+Store::~Store() {
+  indicator_->RemoveObserver(this);
+  agents::SetHosting(profile_, false);
+  // The last write takes what is not worth a write of its own (a tab's title); never before the file is read.
+  if (phase_ != Phase::kLoading) {
+    writer_.WriteNow(std::string(core_->saved_json()));
+  }
+}
+
+void Store::Dispatch(base::DictValue action) {
+  queue_.push_back(std::move(action));
+  // Never inline: Chrome reports into here from inside its tab strip's notifications, which hold the strip's
+  // ReentrancyCheck, and effects (OrderTabs, ActivateTab, CloseTab) change the strip. One task runs the queue.
+  if (phase_ == Phase::kIdle) {
+    phase_ = Phase::kPosted;
+    base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
+        FROM_HERE, base::BindOnce(&Store::Run, weak_factory_.GetWeakPtr()));
+  }
+}
+
+void Store::Loaded(std::optional<std::string> saved) {
+  // A file that does not load is kept aside, and the store starts afresh (it writes the file anew on a change).
+  if (saved && !core_->load(Bytes(*saved))) {
+    LOG(WARNING) << "wubble: " << writer_.path() << " does not load; kept as .bad";
+    file_runner_->PostTask(FROM_HERE, base::BindOnce(base::IgnoreResult(&base::Move), writer_.path(),
+                                                     writer_.path().AddExtensionASCII("bad")));
+  }
+  Run();
+}
+
+void Store::Run() {
+  phase_ = Phase::kRunning;
+  bool changed = false;
+  const auto publish = [this, &changed] {
+    std::string state(core_->state_json());
+    if (state != published_) {
+      published_ = std::move(state);
+      state_ = base::JSONReader::Read(published_, base::JSON_PARSE_RFC).value_or(base::Value());
+      changed = true;
+    }
+  };
+  while (!queue_.empty()) {
+    const std::string action = base::WriteJson(queue_.front()).value_or("{}");
+    queue_.pop_front();
+    const std::optional<base::Value> effects =
+        base::JSONReader::Read(std::string(core_->reduce(Bytes(action))), base::JSON_PARSE_RFC);
+    if (!effects || !effects->is_list()) {
+      LOG(ERROR) << "wubble: the store does not know " << action;
+      continue;
+    }
+    // The state before the effects: their host reads it (the overlay's phase).
+    if (!effects->GetList().empty()) {
+      publish();
+    }
+    for (const base::Value& effect : effects->GetList()) {
+      const std::string* type = effect.is_dict() ? effect.GetDict().FindString("type") : nullptr;
+      const auto* row = type ? std::ranges::find(kEffects, *type, &EffectRow::type) : std::end(kEffects);
+      if (row == std::end(kEffects)) {
+        LOG(ERROR) << "wubble: no executor for an effect " << effect.DebugString();
+        continue;
+      }
+      row->run(*this, effect.GetDict());
+    }
+  }
+  publish();
+  phase_ = Phase::kIdle;
+  if (changed) {
+    for (WubbleHostView* host : WubbleHostView::ForProfile(profile_)) {
+      host->StateChanged();
+    }
+    listeners_.Notify();
+  }
+  Schedule();
+}
+
+void Store::Schedule() {
+  const int64_t deadline = core_->next_deadline();
+  if (deadline == deadline_) {
+    return;
+  }
+  deadline_ = deadline;
+  if (deadline < 0) {
+    tick_.Stop();
+    return;
+  }
+  const auto tick = [](Store* store) {
+    // Fired: whatever the tick changes, the next one is scheduled afresh.
+    store->deadline_ = -1;
+    store->Dispatch(Action("Tick").Set("now", NowMs()));
+  };
+  tick_.Start(FROM_HERE, base::Milliseconds(std::max(0.0, deadline - NowMs())),
+              base::BindOnce(tick, base::Unretained(this)));
+}
+
+std::optional<std::string> Store::SerializeData() {
+  return std::string(core_->saved_json());
+}
+
+void Store::OnIsCapturingVideoChanged(content::WebContents* contents, bool) {
+  Capture(contents);
+}
+void Store::OnIsCapturingAudioChanged(content::WebContents* contents, bool) {
+  Capture(contents);
+}
+void Store::OnIsBeingMirroredChanged(content::WebContents* contents, bool) {
+  Capture(contents);
+}
+void Store::OnIsCapturingWindowChanged(content::WebContents* contents, bool) {
+  Capture(contents);
+}
+void Store::OnIsCapturingDisplayChanged(content::WebContents* contents, bool) {
+  Capture(contents);
+}
+
+void Store::Capture(content::WebContents* contents) {
+  tabs::TabInterface* tab = tabs::TabInterface::MaybeGetFromContents(contents);
+  if (!tab || Profile::FromBrowserContext(contents->GetBrowserContext()) != profile_) {
+    return;
+  }
+  const bool on = indicator_->IsCapturingUserMedia(contents) || indicator_->IsBeingMirrored(contents) ||
+                  indicator_->IsCapturingWindow(contents) || indicator_->IsCapturingDisplay(contents);
+  Dispatch(Action("TabBusy").Set("tab", tab->GetHandle().raw_value()).Set("reason", "Capture").Set("on", on));
+}
+
+}  // namespace wubble
