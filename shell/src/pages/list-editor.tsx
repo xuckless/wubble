@@ -26,9 +26,9 @@ import './list-editor.css';
 
 /** A column: its title, the draft field's placeholder, and for a choice its choices (the row's cell is the id). */
 export interface Column { title: string; placeholder?: string; choices?: { id: string; label: string }[] }
-/** A row: its key, a cell per column, what a screen reader and "Remove …" call it (else its first cell), its lead
- *  and the colour that tints the lead and the swatch. */
-export interface Item { key: string; cells: string[]; label?: string; lead?: ComponentChildren; tint?: string }
+/** A row: its key, a cell per column (the first names it: "Remove …"), its lead and the colour that tints the lead
+ *  and the swatch. */
+export interface Item { key: string; cells: string[]; lead?: ComponentChildren; tint?: string }
 
 /** Why the owner refuses a draft: the note it shows (0.6.6 apply.rs Refusal::note). */
 export const REFUSED = {
@@ -106,7 +106,6 @@ export function ListEditor(p: Props) {
 
   const leads = items.some(it => it.lead);
   const picked = s.selected === null ? undefined : items[s.selected];
-  const nameOf = (it: Item) => it.label ?? it.cells[0];
   const shownCell = (c: Column, v: string) => c.choices?.find(x => x.id === v)?.label ?? v;
   const lead = (it?: Item) => leads && <span class="le-lead" style={{ color: it?.tint }}>{it?.lead}</span>;
   const cell = (it: Item | undefined, j: number) => <span key={j} class="le-cell">
@@ -153,7 +152,7 @@ export function ListEditor(p: Props) {
         <span class={`tp-menu-hl${s.selected !== null && picked && !drafting ? ' on' : ''}`} aria-hidden="true"
           style={{ transform: `translateY(${(s.selected ?? 0) * popover.row}px)` }} />
         {items.map((it, i) => editing === i ? draftRow(it)
-          : <div key={it.key} class="le-row" role="listitem" aria-label={nameOf(it)} aria-selected={!drafting && s.selected === i}
+          : <div key={it.key} class="le-row" role="listitem" aria-selected={!drafting && s.selected === i}
             onClick={() => { send({ type: 'pick', i }); list.current?.focus(); }} onDblClick={() => send({ type: 'edit', row: i })}>
             {lead(it)}
             {columns.map((_, j) => cell(it, j))}
@@ -168,10 +167,10 @@ export function ListEditor(p: Props) {
           <Icon name="plus" />
         </button>
         <span class="le-sep" aria-hidden="true" />
-        <button class="wb-ib wb-press" aria-label={`Remove ${picked ? nameOf(picked) : p.thing}`} title="Remove" disabled={!canRemove(s, caps) || !picked} onClick={() => send({ type: 'remove' })}>
+        <button class="wb-ib wb-press" aria-label={`Remove ${picked ? picked.cells[0] : p.thing}`} title="Remove" disabled={!canRemove(s, caps) || !picked} onClick={() => send({ type: 'remove' })}>
           <Icon name="minus" />
         </button>
-        {m.kind === 'confirm' && s.selected !== null && <span class="le-note">{p.confirmNote?.(s.selected)}</span>}
+        {m.kind === 'confirm' && picked && <span class="le-note">{p.confirmNote?.(s.selected!)}</span>}
       </div>
     </div>
     {s.selected !== null && picked && !drafting && p.detail?.(s.selected)}
