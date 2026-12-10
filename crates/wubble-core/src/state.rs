@@ -111,6 +111,18 @@ pub struct Page {
     pub title: String,
 }
 
+impl Page {
+    /// Chrome's report of a page, with `known`'s title where Chrome has none for the same address
+    /// (a restored tab not loaded yet, a page loading; the host sends no address in its place): a
+    /// row keeps its title across a relaunch and a reload.
+    pub fn titled(mut self, known: Option<&Page>) -> Page {
+        if let Some(known) = known.filter(|k| self.title.is_empty() && k.url == self.url) {
+            self.title.clone_from(&known.title);
+        }
+        self
+    }
+}
+
 /// A space's tint: its accent and the three dyes of its backdrop, `#rrggbb`.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(default)]

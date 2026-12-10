@@ -27,6 +27,8 @@
 #include "brave/components/containers/core/browser/container_specifier.h"
 #include "brave/components/containers/core/common/features.h"
 #include "chrome/browser/lifetime/application_lifetime.h"
+#include "chrome/browser/lifetime/application_lifetime_desktop.h"
+#include "chrome/browser/lifetime/browser_shutdown.h"
 #include "chrome/browser/media/webrtc/media_capture_devices_dispatcher.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/resource_coordinator/lifecycle_unit_state.mojom.h"
@@ -847,6 +849,18 @@ Store::Store(Profile* profile)
     return;
   }
   writer_.emplace(profile->GetPath().Append(kFile), file_runner_, kCommitInterval);
+  // A session's end (logout, shutdown, a SIGTERM: chrome::SessionEnding) ends the process with the profile still
+  // alive, so ~Store never runs: the file is written there and then, as Chrome commits its prefs (blocking is allowed
+  // in SessionEnding). Any other quit destroys the profile, and ~Store writes.
+  ending_ = chrome::AddClosingAllBrowsersCallback(base::BindRepeating(
+      [](Store* store, bool closing) {
+        if (closing && store->phase_ != Phase::kLoading &&
+            browser_shutdown::GetShutdownType() == browser_shutdown::ShutdownType::kEndSession) {
+          base::ImportantFileWriter::WriteFileAtomically(store->writer_->path(),
+                                                         std::string(store->core_->saved_json()));
+        }
+      },
+      base::Unretained(this)));
   // The writer's sequence: reads, the .bad move and writes run in order.
   file_runner_->PostTaskAndReplyWithResult(
       FROM_HERE,
