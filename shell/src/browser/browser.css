@@ -218,7 +218,7 @@
    command bar, sheets, notices, the floating sidebar) is the shell colour, opaque, until the host blurs under it
    natively (.wb-native-glass, once it is presented); then it is thick glass over the page with the frost's brightness
    folded into its fill (tokens.ts thickOverContent), so white ink stays legible over a white page. */
-.wb-top .wb-thick { background: rgb(26 29 38 / .97); backdrop-filter: none; -webkit-backdrop-filter: none; }
+.wb-top .wb-thick { background: var(--wb-shell); backdrop-filter: none; -webkit-backdrop-filter: none; }
 .wb-top .wb-native-glass .wb-thick { background: var(--wb-thick-over-content); }
 .wb-top .wb-cmd.wb-thick { transition: background-color .15s; }
 

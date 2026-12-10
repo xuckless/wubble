@@ -11,7 +11,8 @@
 // The tab peek is the design's (xuckless/the-wallpaper-project, pixl-playroom, src/wubble/browser/peek.tsx TabPeek and
 // browser.css .wb-peek, the owner's own): one card that travels from row to row on the follow spring, stretching, its
 // contents swapping; its intent and warm times are the store's (hovercard.rs TAB_PEEK). Changed: the page's picture is
-// Chrome's thumbnail of the row's tab (the host's), its address model.ts `address`.
+// Chrome's thumbnail of the row's tab (the host's: notices.h PeekThumb, PreviewWant), its address model.ts `address`;
+// a page with none shows the design's empty picture (a wubble page's glyph, else the globe).
 // The tooltip, toast and status bubble are wubble 0.6.6's (tag v0.6.6, crates/wubble-ui/ui/components/{tooltip,toast,
 // status-bubble}.slint and their kit bodies, the owner's own; the design has none of them): the motion is the design's
 // touch tooltip (pages/touch.css .tp-tip), the timing the store's (TOOLTIP, STATUS_BUBBLE, notices.rs TOAST_TIMES).
@@ -177,7 +178,8 @@ export function TabPeek({ s, phase, thumb }: { s: State; phase: Phase; thumb: { 
   return <div class="wb-peek-pos" ref={card} aria-hidden="true">
     <div class={cls('wb-peek wb-thick wb-glass', phase === 'Closing' && 'wb-peek-out')}>
       {withThumb && <div key={`t${n.key}`} class="wb-peek-thumb wb-in" style={src ? { backgroundImage: `url(${src})` } : undefined}>
-        {!src && <Favicon tab={tab} size={size.row} />}
+        {/* no picture yet (a page never loaded): the design's empty picture, the page's glyph in mist, not its favicon */}
+        {!src && <Favicon tab={{ url: tab.url, favicon: '' }} size={size.row} />}
       </div>}
       <div key={n.key} class="wb-peek-text wb-in">
         <span class="wb-peek-title wb-round"><Favicon tab={tab} size="sm" />{titleOf(tab)}</span>
