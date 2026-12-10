@@ -18,6 +18,7 @@ import { request } from '../bridge';
 import { size, space as gaps } from '../core/tokens';
 import { Icon } from './icons';
 import type { Rect } from './popover';
+import { tipOf } from './notices';
 
 /** video.rs VideoCmd as serde writes it. */
 type Cmd = 'PlayPause' | 'Speeds' | 'SaveMenu' | 'Loop' | 'Mute' | 'Pip' | 'Frame' | 'Collapse' | 'Expand' | 'Dismiss' | 'HideSite' | { Rate: number } | { Seek: number };
@@ -93,7 +94,7 @@ export function VideoStrip({ v, leaving, strip, tab, speeds, onDone }: {
   const saving = save && typeof save.save === 'object' ? save.save.Saving : null;
   const media = (a: object) => dispatch({ ...a, tab: v.tab });
   const btn = (label: string, icon: string, c: Cmd, on = false) =>
-    <button class={`wb-ib wb-press${on ? ' wb-ib-on' : ''}`} aria-label={label} title={label} aria-pressed={on || undefined} onClick={() => cmd(c)}><Icon name={icon} /></button>;
+    <button class={`wb-ib wb-press${on ? ' wb-ib-on' : ''}`} aria-label={label} {...tipOf(label)} aria-pressed={on || undefined} onClick={() => cmd(c)}><Icon name={icon} /></button>;
   return <>
     <div ref={strip} class={`wb-vstrip${shown ? ' shown' : ''}`} role="toolbar" aria-label="Video" {...pointer}
       style={{ right, top, maxWidth: Math.max(0, box.width - 2 * gaps[4]) }} onTransitionEnd={done}>
@@ -112,14 +113,14 @@ export function VideoStrip({ v, leaving, strip, tab, speeds, onDone }: {
       {btn('Picture in picture', 'pip', 'Pip')}
       {btn('Save this frame', 'camera', 'Frame')}
       {btn(video.muted ? 'Unmute' : 'Mute', video.muted ? 'muted' : 'speaker', 'Mute', video.muted)}
-      {save && <button class={`wb-ib wb-press wb-vsave${open === 'Save' ? ' wb-ib-on' : ''}`} aria-label={save.label} title={save.label}
+      {save && <button class={`wb-ib wb-press wb-vsave${open === 'Save' ? ' wb-ib-on' : ''}`} aria-label={save.label} {...tipOf(save.label)}
         onClick={() => media({ type: 'MediaPress' })}>
         <Icon name={save.save === 'Saved' ? 'check' : 'download'} />
         {saving !== null && <span class="wb-vsave-bar" style={{ width: `${(saving ?? 0) * 100}%` }} />}
       </button>}
       {save && save.rows.some(r => r.kind === 'Save') && btn('Quality and subtitles', 'settings', 'SaveMenu', open === 'Save')}
       {btn('Collapse', 'chevronRight', 'Collapse')}
-      <button class="wb-ib wb-press" aria-label="Close" title="Close (secondary click: hide on this site)" onClick={() => cmd('Dismiss')}
+      <button class="wb-ib wb-press" aria-label="Close" {...tipOf('Close (secondary click: hide on this site)')} onClick={() => cmd('Dismiss')}
         onContextMenu={e => { e.preventDefault(); cmd('HideSite'); }}><Icon name="close" /></button>
     </div>
     {menu && <div ref={speeds} role="menu" aria-label="Speed" class="tp-menu wb-thick wb-vspeeds shown" {...pointer} style={menuAt}>
@@ -140,8 +141,8 @@ export function VideoStrip({ v, leaving, strip, tab, speeds, onDone }: {
       })}
       {save.jobs.length > 0 && <div class="wb-mrule" aria-hidden="true" />}
       {save.jobs.map(j => <div key={j.job} class="tp-mrow wb-vsave-job">
-        <span class="wb-vsave-file" title={j.file}>{j.file}<small>{j.status}</small></span>
-        {j.cmds.map(c => <button key={c} class="wb-ib wb-press" aria-label={JOB_CMDS[c].label} title={JOB_CMDS[c].label}
+        <span class="wb-vsave-file" {...tipOf(j.file)}>{j.file}<small>{j.status}</small></span>
+        {j.cmds.map(c => <button key={c} class="wb-ib wb-press" aria-label={JOB_CMDS[c].label} {...tipOf(JOB_CMDS[c].label)}
           onClick={() => dispatch({ type: 'MediaCommand', job: j.job, cmd: c })}><Icon name={JOB_CMDS[c].icon} /></button>)}
       </div>)}
     </div>}

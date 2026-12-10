@@ -18,6 +18,7 @@ import { HARMONIES, type Theme } from './model';
 import { Icon, SPACE_ICONS } from './icons';
 import { SpaceGlyph } from './tabs';
 import './space-edit.css';
+import { tipOf } from './notices';
 
 /** What the editor needs of a Space (the store's row as the shell or Settings holds it). */
 export interface Editable { id: number; name: string; icon: string; accent: string; theme: Theme; agent?: boolean }
@@ -90,7 +91,7 @@ export function SpaceEdit({ sp, ops, last = false }: { sp: Editable; ops: SpaceO
   };
   return <div class="wb-sp-edit" onFocusOut={e => { if (!(e.relatedTarget as HTMLElement | null)?.closest?.('.wb-sp-del')) setAsked(false); }}>
     <div class="wb-sp-line">
-      <button class="wb-sp-icon wb-press" aria-label={`${sp.name} icon: next`} title="Next icon" onClick={() => ops.icon(nextIcon(sp.icon))}>
+      <button class="wb-sp-icon wb-press" aria-label={`${sp.name} icon: next`} {...tipOf('Next icon')} onClick={() => ops.icon(nextIcon(sp.icon))}>
         <SpaceGlyph icon={sp.icon} />
       </button>
       <input key={`${sp.id}:${sp.name}`} class="wb-sp-name" type="text" defaultValue={sp.name} aria-label="Space name" spellcheck={false}
@@ -102,7 +103,7 @@ export function SpaceEdit({ sp, ops, last = false }: { sp: Editable; ops: SpaceO
         }} />
     </div>
     <div class="wb-sp-swatches" role="radiogroup" aria-label={`${sp.name} colour`}>
-      {SPACE_COLOURS.map(([name, hex]) => <button key={name} class="wb-sp-sw wb-press" role="radio" aria-label={name} title={name}
+      {SPACE_COLOURS.map(([name, hex]) => <button key={name} class="wb-sp-sw wb-press" role="radio" aria-label={name} {...tipOf(name)}
         aria-checked={!theme.palette && hex === sp.accent} style={{ background: hex }}
         onClick={() => { if (theme.palette || hex !== sp.accent) ops.edit({ Colour: hex }); }} />)}
     </div>
@@ -118,7 +119,7 @@ export function SpaceEdit({ sp, ops, last = false }: { sp: Editable; ops: SpaceO
       </div>
       <Amount name="Grain" value={theme.grain} set={v => ops.edit({ Grain: v })} />
     </div>}
-    {ops.remove && <button class={`wb-sp-del wb-press${asked ? ' asked' : ''}`} disabled={last} title={last ? 'The last Space stays' : undefined}
+    {ops.remove && <button class={`wb-sp-del wb-press${asked ? ' asked' : ''}`} disabled={last} {...tipOf(last ? 'The last Space stays' : undefined)}
       onClick={() => (asked ? ops.remove!() : setAsked(true))}>
       <Icon name="trash" />
       <span>{asked ? `Press again to delete ${sp.name} and close its tabs` : 'Delete Space'}</span>

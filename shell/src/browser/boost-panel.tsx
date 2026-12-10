@@ -11,6 +11,7 @@ import { color } from '../core/tokens';
 import { Segmented, Toggle } from '../pages/touch-kit';
 import '../pages/touch.css';
 import './boost-panel.css';
+import { tipOf } from './notices';
 
 /** The editor's draft as the host renders it (`Boost` plus the editor's own flags). */
 export interface BoostDraft {
@@ -84,7 +85,7 @@ export function BoostPanel({ draft, shown, onText, onRuns, onTint, onAct }: {
     </div>
     {tint && <section class="wb-boost-group">
       <div class="wb-boost-swatches" role="radiogroup" aria-label="Tint colour">
-        {TINTS.map(([name, hex]) => <button key={name} class="wb-boost-swatch wb-press" role="radio" aria-label={name} title={name}
+        {TINTS.map(([name, hex]) => <button key={name} class="wb-boost-swatch wb-press" role="radio" aria-label={name} {...tipOf(name)}
           aria-checked={rgbOf(hex) === tint.rgb} style={{ background: hex }}
           // the chosen swatch again is no tint (the host's rule in 0.6.6)
           onClick={() => onTint(rgbOf(hex) === tint.rgb ? null : { ...tint, rgb: rgbOf(hex) })} />)}

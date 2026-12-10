@@ -15,6 +15,7 @@ import { size } from '../core/tokens';
 import { actions } from './extensions';
 import { Icon } from './icons';
 import type { Pane } from './model';
+import { tipOf } from './notices';
 
 /** The panel's id among the split's panes (rows have ids from 1). */
 export const PANEL = -2;
@@ -53,8 +54,8 @@ export function ExtPanel({ panel, card, body, onClose, onUndock }: {
     <header class="wb-extpanel-head">
       <span class="wb-ext wb-ext-icon">{icon ? <img src={icon} width={size.icon} height={size.icon} alt="" /> : <Icon name={kind.icon} />}</span>
       <span class="wb-extpanel-name">{panel.name}</span>
-      {kind.undock && <button class="wb-ib wb-press" aria-label={`Undock ${panel.name}`} title="Undock into a window" onClick={onUndock}><Icon name="open" /></button>}
-      <button class="wb-ib wb-press" aria-label={`Close ${panel.name}`} title="Close" onClick={onClose}><Icon name="close" /></button>
+      {kind.undock && <button class="wb-ib wb-press" aria-label={`Undock ${panel.name}`} {...tipOf('Undock into a window')} onClick={onUndock}><Icon name="open" /></button>}
+      <button class="wb-ib wb-press" aria-label={`Close ${panel.name}`} {...tipOf('Close')} onClick={onClose}><Icon name="close" /></button>
     </header>
     <div class="wb-extpanel-body" ref={body} />
   </section>;

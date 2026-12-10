@@ -14,6 +14,7 @@ import { request } from '../bridge';
 import { SideBody, sideMenu, useWindowDrag } from './chrome';
 import { Icon } from './icons';
 import { act, type Store } from './model';
+import { TIPS, tipOf } from './notices';
 
 /** The floating button over the page's top left corner: the sidebar back, extended. */
 export function SidebarButton({ leaving, panel, onDone }: { leaving: boolean; panel: RefObject<HTMLButtonElement>; onDone(): void }) {
@@ -25,7 +26,7 @@ export function SidebarButton({ leaving, panel, onDone }: { leaving: boolean; pa
     return () => { cancelAnimationFrame(r1); cancelAnimationFrame(r2); };
   }, []);
   return <button ref={panel} class={`wb-float wb-thick wb-glass wb-film wb-press${entered && !leaving ? ' shown' : ''}`} inert={leaving}
-    aria-label="Show sidebar" title="Sidebar  Ctrl S" onClick={() => act.sidebar('extended')}
+    aria-label="Show sidebar" {...tipOf(...TIPS.sidebar)} onClick={() => act.sidebar('extended')}
     onTransitionEnd={e => { if (e.target === e.currentTarget && e.propertyName === 'opacity') onDone(); }}>
     <Icon name="sidebar" />
   </button>;
