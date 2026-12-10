@@ -518,6 +518,36 @@ fn a_rows_menu_opens_as_a_surface_and_runs_its_pick() {
 }
 
 #[test]
+fn the_essentials_menu_adds_and_removes_and_keeps_to_its_own() {
+    let (mut s, [a, b, ..]) = world();
+    reduce(&mut s, menu(Target::Row(b)));
+    pick(&mut s, "Add to Essentials");
+    let container = s.saved.space(S1).unwrap().container.clone();
+    assert_eq!(
+        s.saved.locate(Node::Row(b)).map(|p| p.0),
+        Some(Place::Essentials(container))
+    );
+    reduce(&mut s, menu(Target::Row(b)));
+    let l = labels(&s);
+    assert!(l.contains(&"Remove from Essentials".to_string()), "{l:?}");
+    for gone in ["Add to Essentials", "Close Other Tabs", "Move to Work"] {
+        assert!(!l.contains(&gone.to_string()), "{gone}: {l:?}");
+    }
+    pick(&mut s, "Remove from Essentials");
+    assert_eq!(
+        s.saved.locate(Node::Row(b)).map(|p| p.0),
+        Some(Place::Tabs(S1))
+    );
+    // a full container offers no more
+    for i in 0..MAX_ESSENTIALS {
+        let row = ItemId(900 + i as u64);
+        s.saved.essentials.entry(ContainerId::default()).or_default().push(Node::Row(row));
+    }
+    reduce(&mut s, menu(Target::Row(a)));
+    assert!(!labels(&s).contains(&"Add to Essentials".to_string()));
+}
+
+#[test]
 fn new_folder_with_tab_and_the_folder_menu() {
     let (mut s, [_, b, ..]) = world();
     reduce(&mut s, menu(Target::Row(b)));

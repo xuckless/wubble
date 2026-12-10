@@ -10,7 +10,7 @@ use crate::action::{Action, Effect};
 use crate::archive;
 use crate::sitesound::{self, MuteEvent, Toggle};
 use crate::sleep::SleepPolicy;
-use crate::state::{Folder, Holder, ItemId, NEW_TAB, Node, Page, Place, State, TabId, WindowId};
+use crate::state::{Folder, Holder, ItemId, MAX_ESSENTIALS, NEW_TAB, Node, Page, Place, State, TabId, WindowId};
 use crate::surface::{Surface, SurfaceEvent};
 use crate::tabmenu::{self, Menu, Point, Run, Target};
 use crate::tidy;
@@ -274,9 +274,16 @@ pub(super) fn open_menu(
                 .is_some_and(|s| s.rows.contains(&row));
             let beside = window_space.active != Some(row) && saved.visible(shown).contains(&row);
             let nodes = [home.pinned.as_slice(), home.tabs.as_slice()].concat();
+            let essential = matches!(place, Place::Essentials(_));
             tabmenu::entries(&tabmenu::Tab {
                 id: row,
                 pinned: !saved.unpinned(&place),
+                essential,
+                room: saved
+                    .essentials
+                    .get(&home.container)
+                    .map_or(0, Vec::len)
+                    < MAX_ESSENTIALS,
                 muted: tab.is_some_and(|t| t.mute.muted()),
                 site_muted: sitesound::is_muted(&session.muted_sites, &url),
                 folder: match place {
@@ -292,11 +299,11 @@ pub(super) fn open_menu(
                 spaces: saved
                     .spaces
                     .iter()
-                    .filter(|s| s.id != home.id)
+                    .filter(|s| !essential && s.id != home.id)
                     .map(|s| (s.id, s.name.clone()))
                     .collect(),
                 below: at.map_or_else(Vec::new, |i| loose[i + 1..].to_vec()),
-                has_others: loose.iter().any(|r| *r != row),
+                has_others: !essential && loose.iter().any(|r| *r != row),
                 split: (in_split || beside).then_some(in_split),
                 sleep: space.map(|s| (s, home.sleep == Some(SleepPolicy::NEVER))),
                 url,
@@ -354,6 +361,12 @@ pub(super) fn run_menu(
                 mv(Node::Row(row), Place::Pinned(space), usize::MAX),
                 fx,
             )?;
+        }
+        Run::MakeEssential(row) => {
+            let (space, ..) = home(state, row)?;
+            let container = state.saved.space(space)?.container.clone();
+            let to = Place::Essentials(container);
+            apply(state, mv(Node::Row(row), to, usize::MAX), fx)?;
         }
         Run::Unpin(row) => {
             let (space, ..) = home(state, row)?;
