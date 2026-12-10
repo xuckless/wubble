@@ -206,7 +206,7 @@ double NowMs() {
 }
 
 double WallMs() {
-  return base::Time::Now().InMillisecondsFSinceUnixEpoch();
+  return base::Time::Now().InMillisecondsSinceUnixEpoch();
 }
 
 const Store::EffectRow Store::kEffects[] = {

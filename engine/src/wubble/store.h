@@ -88,7 +88,7 @@ bool Opens(const GURL& url, ui::PageTransition transition);
 // Milliseconds on the clock the store's sleep policy reads (TabHidden, Tick): monotonic, so a changed wall clock
 // never wakes or sleeps a tab.
 double NowMs();
-// The wall clock (ms since the Unix epoch) the store's archive reads (TabHidden, Tick: `wall`): when a row was last
+// The wall clock (whole ms since the Unix epoch: the store reads `wall` as an integer) the store's archive reads (TabHidden, Tick: `wall`): when a row was last
 // visited survives a restart.
 double WallMs();
 
