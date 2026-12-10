@@ -338,11 +338,11 @@ export const act = {
     const look = SPACES[s.spaces.length % SPACES.length];
     return dispatch({ type: 'CreateSpace', window: s.window, name: `Space ${s.spaces.length + 1}`, icon: look.id, theme: { accent: look.accent, dye: [...look.dye] }, container: '' });
   },
-  /** A Space's menu: rename, icon, colour (its accent and dyes), delete with its tabs (the store keeps the last). */
+  /** A Space's menu: rename, icon, colour (the store derives the dyes), delete with its tabs (the store keeps the last). */
   spaceOps: (id: number) => ({
     rename: (name: string) => dispatch({ type: 'RenameSpace', space: id, name }),
     icon: (icon: string) => dispatch({ type: 'SetSpaceIcon', space: id, icon }),
-    tint: (accent: string, dye: string[]) => dispatch({ type: 'SetSpaceTheme', space: id, theme: { accent, dye } }),
+    tint: (accent: string) => dispatch({ type: 'SetSpaceTheme', space: id, theme: { accent } }),
     remove: () => dispatch({ type: 'DeleteSpace', space: id }),
   }),
   /** The selected row to the end of the pinned list, or back to the top of the unpinned rows. */

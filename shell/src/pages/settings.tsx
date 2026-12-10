@@ -505,7 +505,7 @@ function SpacesCard({ list, q }: { list: Editable[]; q: string }) {
     return {
       rename: name => send({ type: 'RenameSpace', space: id, name }),
       icon: icon => send({ type: 'SetSpaceIcon', space: id, icon }),
-      tint: (accent, dye) => send({ type: 'SetSpaceTheme', space: id, theme: { accent, dye } }),
+      tint: accent => send({ type: 'SetSpaceTheme', space: id, theme: { accent } }),
       remove: () => send({ type: 'DeleteSpace', space: id }),
     };
   };

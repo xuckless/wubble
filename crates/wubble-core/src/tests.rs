@@ -485,6 +485,17 @@ fn setters_change_one_field_and_persist() {
             s.spaces[0].theme.accent == "#fff"
         }),
         (
+            "theme dyes",
+            A::SetSpaceTheme {
+                space: S1,
+                theme: Theme {
+                    accent: "#B8A6FF".into(),
+                    dye: Default::default(),
+                },
+            },
+            |s| s.spaces[0].theme.dye[0] == "#6A4FD0",
+        ),
+        (
             "space sleep",
             A::SetSpaceSleep {
                 space: S1,

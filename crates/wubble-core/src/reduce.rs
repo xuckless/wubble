@@ -547,7 +547,13 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
             state.saved.space_mut(space)?.name = name.to_string();
         }
         Action::SetSpaceIcon { space, icon } => state.saved.space_mut(space)?.icon = icon,
-        Action::SetSpaceTheme { space, theme } => state.saved.space_mut(space)?.theme = theme,
+        Action::SetSpaceTheme { space, mut theme } => {
+            // the dyes follow the accent (dye.rs): the shell sends the accent, never a blend of its own
+            if let Some(dye) = crate::dye::dye(&theme.accent) {
+                theme.dye = dye;
+            }
+            state.saved.space_mut(space)?.theme = theme;
+        }
         Action::SetSpaceContainer { space, container } => {
             let s = state.saved.space_mut(space)?;
             s.container = container.clone();

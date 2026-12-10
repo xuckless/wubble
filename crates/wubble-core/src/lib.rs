@@ -15,6 +15,7 @@ pub mod autoscroll;
 pub mod boost;
 pub mod boosting;
 pub mod click_guard;
+pub mod dye;
 pub mod gesture;
 pub mod hints;
 pub mod hovercard;
