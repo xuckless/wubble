@@ -1008,6 +1008,7 @@ pub enum Action {
     /// The store is a private window's (an off-the-record profile's), with `parent`'s settings: the
     /// profile's saved document, sent first and again whenever it changes.
     Private {
+        #[serde(deserialize_with = "crate::private::parent_from_json")]
         parent: Box<crate::state::Saved>,
     },
     /// Chrome opened `request`'s page in another profile's window (a page a private window does

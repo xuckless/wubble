@@ -37,6 +37,15 @@ pub fn private(state: &mut State, parent: &Saved) {
     follow(&mut state.saved, parent);
 }
 
+/// `Action::Private`'s `parent`, read through a JSON value: `Action` is internally tagged, so serde buffers its fields,
+/// and a buffered map no longer reads its keys ("4") as the ids `Saved`'s maps are keyed by (`archive.visited`).
+pub fn parent_from_json<'de, D: serde::Deserializer<'de>>(json: D) -> Result<Box<Saved>, D::Error> {
+    let value = <serde_json::Value as serde::Deserialize>::deserialize(json)?;
+    serde_json::from_value(value)
+        .map(Box::new)
+        .map_err(serde::de::Error::custom)
+}
+
 /// The Space `window` (opening now) shows: `space` (the one the store would pick) while no window shows it; in a
 /// private store, a new private Space when one does (each private window has its own).
 pub fn own_space(state: &mut State, space: SpaceId) -> SpaceId {
@@ -158,18 +167,19 @@ mod tests {
             title: String::new(),
         });
         p.spaces[0].tabs.push(Node::Row(row));
+        p.archive.visited.insert(row, 1_796_877_453_947);
         p
     }
 
-    /// A private store as the host makes it: a new store, then `Private`.
+    /// A private store as the host makes it: a new store, then `Private`, as JSON (the host sends the profile's saved
+    /// document: its maps keyed by id have string keys).
     fn private_store() -> State {
         let mut s = State::default();
-        let fx = reduce(
-            &mut s,
-            Action::Private {
-                parent: Box::new(parent()),
-            },
-        );
+        let json = serde_json::to_string(&Action::Private {
+            parent: Box::new(parent()),
+        })
+        .unwrap();
+        let fx = reduce(&mut s, serde_json::from_str(&json).expect("Private parses"));
         assert!(fx.iter().all(|e| !parents(e)), "{fx:?}");
         s
     }

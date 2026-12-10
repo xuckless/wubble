@@ -150,6 +150,8 @@ class Store : public base::SupportsUserData::Data,
   void Loaded(std::optional<std::string> saved);
   // A private store: its profile's store changed; the settings follow (Action::Private).
   void Follow();
+  // Dispatch's: an action as JSON.
+  void Enqueue(std::string action);
   void Run();
   void Schedule();
 
@@ -170,7 +172,9 @@ class Store : public base::SupportsUserData::Data,
   std::optional<base::ImportantFileWriter> writer_;
   rust::Box<core::Store> core_;
   Phase phase_ = Phase::kLoading;
-  base::circular_deque<base::DictValue> queue_;
+  // The actions waiting, as JSON: the core's own text goes in as it is (Follow's saved document, whose whole-number ms
+  // a base::Value would turn into doubles the core does not read as integers).
+  base::circular_deque<std::string> queue_;
   std::optional<double> opening_;
   // The state as last published, and parsed.
   std::string published_;

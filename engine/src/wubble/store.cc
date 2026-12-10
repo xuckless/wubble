@@ -851,6 +851,10 @@ Store::~Store() {
 }
 
 void Store::Dispatch(base::DictValue action) {
+  Enqueue(base::WriteJson(action).value_or("{}"));
+}
+
+void Store::Enqueue(std::string action) {
   queue_.push_back(std::move(action));
   // Never inline: Chrome reports into here from inside its tab strip's notifications, which hold the strip's
   // ReentrancyCheck, and effects (OrderTabs, ActivateTab, CloseTab) change the strip. One task runs the queue.
@@ -869,7 +873,7 @@ void Store::Loaded(std::optional<std::string> saved) {
                                                      writer_->path().AddExtensionASCII("bad")));
   }
   // The store hears the time before anything else: the archive stamps and schedules from it.
-  queue_.push_front(Action("Tick").Set("now", NowMs()).Set("wall", WallMs()));
+  queue_.push_front(base::WriteJson(Action("Tick").Set("now", NowMs()).Set("wall", WallMs())).value_or("{}"));
   Run();
 }
 
@@ -882,13 +886,10 @@ void Store::Follow() {
   if (saved == followed_) {
     return;
   }
-  std::optional<base::Value> parent = base::JSONReader::Read(saved, base::JSON_PARSE_RFC);
-  if (!parent) {
-    return;
-  }
   const bool first = followed_.empty();
+  // the core's own document, as it wrote it (queue_)
+  Enqueue(R"({"type":"Private","parent":)" + saved + "}");
   followed_ = std::move(saved);
-  Dispatch(Action("Private").Set("parent", std::move(*parent)));
   // The first is what the store waited for: it runs, in a task of its own (this may be inside the profile's store's
   // Run).
   if (first) {
@@ -909,7 +910,7 @@ void Store::Run() {
     }
   };
   while (!queue_.empty()) {
-    const std::string action = base::WriteJson(queue_.front()).value_or("{}");
+    const std::string action = std::move(queue_.front());
     queue_.pop_front();
     const std::optional<base::Value> effects =
         base::JSONReader::Read(std::string(core_->reduce(Bytes(action))), base::JSON_PARSE_RFC);
