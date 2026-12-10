@@ -8,6 +8,7 @@
 // it as its toolbar button would, its popup hanging from the extensions button; the pin is Chrome's (extensions.pin);
 // Manage opens Settings' Extensions section. Its life is the store's (Surface::Extensions), as every popover's.
 import type { RefObject } from 'preact';
+import { useRef } from 'preact/hooks';
 import { request } from '../bridge';
 import { size } from '../core/tokens';
 import { actions } from './extensions';
@@ -18,10 +19,13 @@ export function ExtensionsPopover({ anchor, leaving, panel, onDone }: {
   anchor: Rect; leaving: boolean; panel: RefObject<HTMLDivElement>; onDone(): void;
 }) {
   const close = () => request('overlay.close', { surface: 'Extensions' });
-  const run = (id: string) => close().then(() => request('extensions.run', { id, rect: anchor }));
+  // the popup opens once the popover has gone: the page taking the focus back as it goes would close it
+  const later = useRef<string>();
+  const run = (id: string) => { later.current = id; close(); };
   const manage = () => close().then(() => request('tab.navigate', { url: 'chrome://wubble-settings/#extensions', mode: 'NewTab' }));
   const list = [...actions.value.filter(a => a.pinned), ...actions.value.filter(a => !a.pinned)];
-  return <Popover surface="Extensions" label="Extensions" anchor={anchor} leaving={leaving} panel={panel} onDone={onDone}>
+  const done = () => { onDone(); if (leaving && later.current) request('extensions.run', { id: later.current, rect: anchor }); };
+  return <Popover surface="Extensions" label="Extensions" anchor={anchor} leaving={leaving} panel={panel} onDone={done}>
     {delay => <>
       <div class="wb-pop-list">
         {list.length === 0 && <div class="tp-mrow wb-ext-none" style={delay(0)}>No extensions</div>}
