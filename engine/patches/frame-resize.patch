@@ -1,0 +1,43 @@
+Resizable borderless windows. linux-borderless-frame.patch gives a WubbleFrame window a resize band (4 DIP, 16 DIP
+corners) in NonClientHitTest, but the band lies over the shell's and the page's native views, whose window delegates
+answer HTCLIENT: the resize cursor (CompoundEventFilter asks the event's target) and the pointer events came out as the
+page's. BrowserView::ShouldDescendIntoChildForEventHandling now keeps the band for the window's own frame, so the
+target is the widget and its hit test (HTLEFT .. HTBOTTOMRIGHT, which the Linux event filter turns into an
+xdg_toplevel resize or an X11 _NET_WM_MOVERESIZE) answers. The band is inside the window, as wubble draws no shadow
+for an input inset to sit in (Ardia's choice, 4 DIP). A tiled window gets no band, as a maximized or fullscreen one
+(IsFrameCondensed) already did. Little windows take the same frame (little-window-frame.patch).
+--- a/chrome/browser/ui/views/frame/browser_view.cc
++++ b/chrome/browser/ui/views/frame/browser_view.cc
+@@ -5387,6 +5387,15 @@
+ bool BrowserView::ShouldDescendIntoChildForEventHandling(
+     gfx::NativeView child,
+     const gfx::Point& location) {
++  // wubble: the resize band of a borderless window belongs to the window, not
++  // to the shell's or the page's native view under it, so the resize cursor
++  // and the press reach the frame's hit test (NonClientHitTest).
++  if (g_wubble_frame && g_wubble_frame(this)) {
++    const int part = GetWidget()->GetNonClientComponent(location);
++    if (part != HTCLIENT && part != HTNOWHERE) {
++      return false;
++    }
++  }
+   // Window for PWAs with window-controls-overlay display override should claim
+   // mouse events that fall within the draggable region.
+   web_app::AppBrowserController* controller =
+--- a/chrome/browser/ui/views/frame/browser_frame_view_linux.cc
++++ b/chrome/browser/ui/views/frame/browser_frame_view_linux.cc
+@@ -127,8 +127,13 @@
+     // client (its shell or the page) everywhere else, Chrome's hidden tab
+     // strip and toolbar included.
+     constexpr int kResizeCornerSize = 16;
++#if BUILDFLAG(IS_LINUX)
++    const bool tiled = browser_widget()->tiled();
++#else
++    const bool tiled = false;
++#endif
+     const int edge =
+-        !IsFrameCondensed() && GetBrowserView()->CanResize()
++        !tiled && !IsFrameCondensed() && GetBrowserView()->CanResize()
+             ? GetHTComponentForFrame(point,
+                                      gfx::Insets(kResizeTopBorderThickness),
+                                      kResizeCornerSize, kResizeCornerSize,
