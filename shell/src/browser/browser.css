@@ -45,6 +45,12 @@
 /* the rail keeps the lights' own 13 px (they were 8, too small to hit): the gap closes to 2 so the three span exactly
    a rail tile (3 × 13 + 2 × 2 = 43, --wb-rail-tile) */
 .wb-side-rail .wb-lights { gap: var(--wb-s-1); }
+/* macOS (state.rs Lights Native): its own window buttons stand in BOTTOM's box (//wubble frame_mac.mm centres them in
+   it), so the box is empty and as big as theirs: Chrome's caption-button bounds on macOS 26, the larger of its two
+   (browser_frame_view_mac.mm GetCaptionButtonBounds, 60 × 14; 52 × 12 before 26). TOP's peek of a hidden sidebar keeps
+   the drawn ones: the system's hide with BOTTOM's sidebar. */
+.wb-bottom .wb-lights-native { width: 60px; height: 14px; }
+.wb-bottom .wb-lights-native > .wb-light { display: none; }
 
 .wb-nav { display: flex; gap: var(--wb-s-1); }
 .wb-ib { position: relative; width: var(--wb-control); height: var(--wb-control); display: grid; place-items: center; border: 0; border-radius: var(--wb-r-md); background: transparent;

@@ -429,18 +429,19 @@ source_set("wubble") {
   }
 
   # macOS: the POSIX files where macOS is POSIX (the socket's peer check is net's getpeereid there), its own where it is
-  # not. Other lanes' macOS files go in their own `sources +=` lines below these.
-  # Known Mac blockers, Aura-only and left for the input seam's lane: host_view.cc (TopTargeter, aura::Env's mouse
-  # state in window.drag, the key-hold rewriter on the window's WindowTreeHost), autoscroll.cc (Aura's CursorClient),
-  # and "//ui/aura" in the deps above.
+  # not; frame_mac.mm hands the lights' box to Chrome's browser NSWindow (mac-frame.patch).
+  # Known Mac blockers, Aura-only and left for the input seam's lane: host_view.cc (TopTargeter, the key-hold rewriter
+  # on the window's WindowTreeHost), autoscroll.cc (Aura's CursorClient), and "//ui/aura" in the deps above.
   if (is_mac) {
     sources += [
       "agent_apps_file_posix.cc",
       "agents_socket_posix.cc",
+      "frame_mac.mm",
       "import_keys_mac.mm",
       "import_keys_posix.cc",
       "import_keys_posix.h",
       "updates_mac.cc",
     ]
+    deps += [ "//components/remote_cocoa/app_shim" ]
   }
 }

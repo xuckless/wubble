@@ -567,6 +567,31 @@ pub struct Session {
     /// The search capsule of each start page that laid one out, window px (`startbar.rs`).
     #[serde(default)]
     pub capsules: BTreeMap<TabId, Rect>,
+    /// Who draws the windows' traffic lights: the shell hides its own where the system's stand in.
+    #[serde(default)]
+    pub lights: Lights,
+}
+
+/// Who draws a window's traffic lights. The shell lays out their box either way and tells the host
+/// where it is (`layout.content {lights}`); on macOS the system's own window buttons go there
+/// (`//wubble/frame_mac.mm`: macOS's hover, full screen and tiling), so the shell draws none.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Lights {
+    /// The shell's own (Linux, Windows).
+    Drawn,
+    /// The system's (macOS).
+    Native,
+}
+
+impl Default for Lights {
+    /// This build's platform's.
+    fn default() -> Self {
+        if cfg!(target_os = "macos") {
+            Lights::Native
+        } else {
+            Lights::Drawn
+        }
+    }
 }
 
 /// A tab's video controls, and the site its page is on (for the site's speed and hiding).

@@ -125,19 +125,23 @@ const LIGHTS = [
   ['Full screen', 'maximize', 'M8 16 16 8M10 8h6v6', 2.4],
 ] as const;
 
-export function Lights() {
-  return <div class="wb-lights">
+/** `native`: the system's own window buttons stand in BOTTOM's box (macOS, state.rs Lights), which stays empty. */
+export function Lights({ native }: { native: boolean }) {
+  return <div class={`wb-lights${native ? ' wb-lights-native' : ''}`}>
     {LIGHTS.map(([label, command, d, w]) => <button key={command} class="wb-light" data-light={command} data-squeeze="" aria-label={label} onClick={windowCommand(command)}>
       <svg width={size.iconXs} height={size.iconXs} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width={w} stroke-linecap="round" aria-hidden="true"><path d={d} /></svg>
     </button>)}
   </div>;
 }
 
-/** The maximize light's box, for layout.content {maximize}: Windows' frame answers there as its own maximize button, so
- *  hovering it opens Windows 11's Snap Layouts flyout (and its click is the frame's, not this page's). */
+/** The lights' boxes, for layout.content: {lights}, the group's, where macOS's own window buttons go (//wubble
+ *  frame_mac.mm), and {maximize}, the maximize light's, where Windows' frame answers as its own maximize button, so
+ *  hovering it opens Windows 11's Snap Layouts flyout (and its click is the frame's, not this page's). None while the
+ *  lights are not on screen (a hidden sidebar is inert, the page over it). */
 export const maximizeBox = () => {
-  const light = document.querySelector('.wb-light[data-light="maximize"]');
-  return light ? { maximize: box(light) } : {};
+  const lights = document.querySelector('.wb-lights');
+  const maximize = lights?.querySelector('[data-light="maximize"]');
+  return lights && maximize && !lights.closest('[inert]') ? { lights: box(lights), maximize: box(maximize) } : {};
 };
 
 /** A press on a drag area moves the window once the pointer travels this far (px) with the button held. */
@@ -200,7 +204,7 @@ export function SideBody({ store, compact, out }: { store: Store; compact: boole
   };
   return <>
     <div class="wb-side-top" data-ride="">
-      <Lights />
+      <Lights native={s.lights === 'Native'} />
       {!compact && <div class="wb-nav">
         <button class="wb-ib wb-press" aria-label={hidden ? 'Show sidebar' : 'Hide sidebar'} {...tipOf(0)} onClick={() => act.sidebar(hidden ? 'extended' : 'hidden')}><Icon name="sidebar" /></button>
         <button class="wb-ib wb-press" aria-label="Back" {...tipOf(1)} disabled={!tab?.back} onClick={act.back}

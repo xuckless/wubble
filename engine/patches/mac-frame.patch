@@ -1,0 +1,268 @@
+wubble's frame on macOS, the twin of linux-borderless-frame.patch and win-borderless-frame.patch. macOS keeps its own
+window: a titled, resizable NSWindow with its corners, shadow, resizing at its edges, full screen in its own Space and
+its traffic lights (owner's decision: macOS's own lights, moved to where wubble draws them, for macOS's hover, full
+screen and tiling). For a window g_wubble_frame (//wubble/hooks.h) names, normal or a little window (a popup):
+- BrowserNativeWidgetMac: the window is Chrome's browser window class (BrowserNativeWidgetWindow) with a full-size
+  content view under a transparent title bar with no title, so the client is the whole window; its lights are hidden
+  until the shell has laid out their box.
+- BrowserNativeWidgetWindow / BrowserWindowFrame: -setWubbleLights: takes the shell's box for the lights (//wubble
+  frame_mac.mm PlaceLights, from layout.content {lights}). AppKit lays the buttons out from the frame's
+  _titlebarHeight (centred in it: _shouldCenterTrafficLights) and _minXTitlebarWidgetInset, which Chrome already
+  overrides: twice the box's centre and the box's left plus half its spare width put them centred in the box. A new
+  box lays the title bar out again as BrowserFrameViewMac::OnTabStripStateChanged does. An empty box (the sidebar
+  hidden) hides them. In full screen they are AppKit's, coming down with the menu bar.
+- BrowserFrameViewMac: NonClientHitTest gives the client every point (the shell moves the window itself through the
+  window.drag op: performWindowDragWithEvent:); no frame painted; GetWindowRoundedCorners is empty, so the host rounds
+  nothing on top of macOS's corners; Helium's zen-mode opacity and its full screen controls (which live in Chrome's
+  hidden tab strip) leave the lights alone.
+g_wubble_frame is defined here on macOS (browser_frame_view_layout_linux.cc defines it on Linux,
+browser_frame_view_win.cc on Windows). Written on Linux against Chromium 159's macOS sources, not yet built.
+Part of wubble, GPL-3.0-only.
+--- a/chrome/browser/ui/views/frame/browser_frame_view_mac.mm
++++ b/chrome/browser/ui/views/frame/browser_frame_view_mac.mm
+@@ -66,6 +66,9 @@
+ #include "ui/views/controls/native/native_view_host.h"
+ #include "ui/views/layout/layout_types.h"
+ #include "ui/views/widget/widget.h"
++#include "wubble/hooks.h"  // nogncheck
++
++std::optional<float> (*g_wubble_frame)(const BrowserView* browser_view) = nullptr;
+ 
+ namespace {
+ 
+@@ -359,6 +362,10 @@
+ }
+ 
+ gfx::RoundedCornersF BrowserFrameViewMac::GetWindowRoundedCorners() const {
++  // wubble: macOS rounds the window; nothing rounds on top of it.
++  if (WubbleFramed(GetBrowserView())) {
++    return gfx::RoundedCornersF();
++  }
+   if (auto* const widget = GetWidget();
+       widget && !widget->IsFullscreen() && !widget->IsMaximized()) {
+     return gfx::RoundedCornersF(
+@@ -376,6 +383,11 @@
+ }
+ 
+ void BrowserFrameViewMac::SetCaptionButtonsOpacity(float opacity) {
++  // wubble: the lights show and hide with the shell's box for them
++  // (setWubbleLights:), never with Helium's zen mode.
++  if (WubbleFramed(GetBrowserView())) {
++    return;
++  }
+   helium_fullscreen_controls_.alphaValue = opacity;
+   NSWindow* window = GetWidget()->GetNativeWindow().GetNativeNSWindow();
+   if (!window) {
+@@ -390,7 +402,11 @@
+ 
+ bool BrowserFrameViewMac::ShouldUseHeliumFullscreenWindowControls() const {
+   const auto* browser_view = GetBrowserView();
+-  return browser_view->GetIsNormalType() && browser_view->IsFullscreen();
++  // wubble: AppKit's own full screen title bar, with the lights, comes down
++  // with the menu bar (Chrome's tab strip and toolbar are hidden under the
++  // host, so Helium's controls in them would never show).
++  return browser_view->GetIsNormalType() && browser_view->IsFullscreen() &&
++         !WubbleFramed(browser_view);
+ }
+ 
+ void BrowserFrameViewMac::UpdateHeliumFullscreenWindowControls() {
+@@ -485,6 +501,13 @@
+ }
+ 
+ int BrowserFrameViewMac::NonClientHitTest(const gfx::Point& point) {
++  // wubble draws the whole window: the client (the shell or the page) has
++  // every point, so a press stays theirs, and the shell moves the window
++  // itself (the window.drag op). AppKit resizes from the window's edges and
++  // its own buttons take their presses before the content view sees them.
++  if (WubbleFramed(GetBrowserView())) {
++    return bounds().Contains(point) ? HTCLIENT : HTNOWHERE;
++  }
+   if (helium_fullscreen_controls_host_ &&
+       helium_fullscreen_controls_host_->IsDrawn() &&
+       helium_fullscreen_controls_host_->GetMirroredBounds().Contains(point)) {
+@@ -603,6 +626,10 @@
+ // views::View:
+ 
+ void BrowserFrameViewMac::OnPaint(gfx::Canvas* canvas) {
++  // wubble: the host covers the window.
++  if (WubbleFramed(GetBrowserView())) {
++    return;
++  }
+   if (!GetBrowserView()->GetIsNormalType() &&
+       !GetBrowserView()->GetIsWebAppType()) {
+     return;
+--- a/chrome/browser/ui/views/frame/browser_native_widget_mac.mm
++++ b/chrome/browser/ui/views/frame/browser_native_widget_mac.mm
+@@ -56,6 +56,7 @@
+ #include "components/lens/lens_features.h"
+ #include "components/omnibox/browser/omnibox_prefs.h"
+ #import "components/omnibox/common/omnibox_feature_configs.h"
++#import "components/remote_cocoa/app_shim/browser_native_widget_window_mac.h"
+ #import "components/remote_cocoa/app_shim/native_widget_mac_nswindow.h"
+ #import "components/remote_cocoa/app_shim/native_widget_ns_window_bridge.h"
+ #import "components/remote_cocoa/app_shim/window_touch_bar_delegate.h"
+@@ -76,6 +77,7 @@
+ #include "ui/compositor/compositor.h"
+ #import "ui/views/cocoa/native_widget_mac_ns_window_host.h"
+ #include "ui/views/interaction/element_tracker_views.h"
++#include "wubble/hooks.h"  // nogncheck
+ 
+ namespace {
+ 
+@@ -614,7 +616,16 @@
+                        NSWindowStyleMaskMiniaturizable |
+                        NSWindowStyleMaskResizable;
+   CHECK(browser_view_);
+-  if (browser_view_->GetIsFloatingType()) {
++  if (WubbleFramed(browser_view_)) {
++    // wubble draws the whole window, a little window (a popup) too: a titled
++    // window its content fills, under a transparent title bar with no title,
++    // keeping macOS's corners, shadow and window buttons (//wubble
++    // frame_mac.mm puts those where the shell lays out its lights).
++    params->window_class = remote_cocoa::mojom::WindowClass::kBrowser;
++    params->style_mask |= NSWindowStyleMaskFullSizeContentView;
++    params->titlebar_appears_transparent = true;
++    params->window_title_hidden = true;
++  } else if (browser_view_->GetIsFloatingType()) {
+     // Picture in Picture and floating windows, even if they are part of a web
+     // app, draw their own title bar and decorations.  Note that
+     // `GetIsWebAppType()` might also be true here, so it's important that this
+@@ -651,6 +662,11 @@
+       initWithBrowser:browser_view_->browser()
+                window:ns_window];
+   [ns_window setWindowTouchBarDelegate:touch_bar_delegate_];
++  // wubble: no lights until the shell has laid out its box for them.
++  if (WubbleFramed(browser_view_)) {
++    [base::apple::ObjCCast<BrowserNativeWidgetWindow>(ns_window)
++        setWubbleLights:NSZeroRect];
++  }
+ 
+   return ns_window;
+ }
+--- a/components/remote_cocoa/app_shim/browser_native_widget_window_mac.h
++++ b/components/remote_cocoa/app_shim/browser_native_widget_window_mac.h
+@@ -17,6 +17,11 @@
+ // Helium hosts the controls in its tab strip or toolbar.
+ - (void)setAppKitFullscreenOverlaySuppressed:(BOOL)suppressed;
+ 
++// wubble's window (//wubble/frame_mac.mm PlaceLights): the traffic lights go
++// to `box` (in the window from its top left, in points), centred in it, and
++// hide while it is empty. In full screen they are AppKit's, with the menu bar.
++- (void)setWubbleLights:(NSRect)box;
++
+ // A controller that keeps a small portion (0.5px) of the fullscreen AppKit
+ // NSWindow on screen.
+ // This controller is used as a workaround for an AppKit bug
+--- a/components/remote_cocoa/app_shim/browser_native_widget_window_mac.mm
++++ b/components/remote_cocoa/app_shim/browser_native_widget_window_mac.mm
+@@ -6,6 +6,8 @@
+ 
+ #import <AppKit/AppKit.h>
+ 
++#include <optional>
++
+ #include "base/command_line.h"
+ #include "base/mac/mac_util.h"
+ #include "components/remote_cocoa/app_shim/native_widget_ns_window_bridge.h"
+@@ -39,6 +41,9 @@
+ @implementation BrowserWindowFrame {
+   BOOL _inFullScreen;
+   BOOL _alwaysShowTrafficLights;
++  // wubble's box for the traffic lights (setWubbleLights:); none: Chrome's
++  // window, whose lights stay where AppKit puts them.
++  std::optional<NSRect> _wubbleLights;
+ }
+ 
+ // NSThemeFrame overrides.
+@@ -49,12 +54,17 @@
+           "hide-window-buttons")) {
+     [self maybeShowTrafficLights];
+   }
++  [self showWubbleLights];
+ }
+ 
+ // Note that while this has an effect on the location of the window control
+ // widgets, this is also an important part of the functioning of immersive
+ // fullscreen and must not be removed lest that break.
+ - (CGFloat)_titlebarHeight {
++  // wubble: as tall as puts the centred lights on its box's centre.
++  if ([self inWubbleLights]) {
++    return 2 * NSMidY(*_wubbleLights);
++  }
+   auto* window = base::apple::ObjCCast<NativeWidgetMacNSWindow>(self.window);
+   remote_cocoa::NativeWidgetNSWindowBridge* bridge = window.bridge;
+   if (!bridge) {
+@@ -78,6 +88,16 @@
+ }
+ 
+ - (CGFloat)_minXTitlebarWidgetInset {
++  // wubble: the lights centred across its box (at its left edge until AppKit
++  // has laid them out once).
++  if ([self inWubbleLights]) {
++    NSWindow* window = self.window;
++    const CGFloat lights =
++        NSMaxX([window standardWindowButton:NSWindowZoomButton].frame) -
++        NSMinX([window standardWindowButton:NSWindowCloseButton].frame);
++    const CGFloat spare = lights > 0 ? NSWidth(*_wubbleLights) - lights : 0;
++    return NSMinX(*_wubbleLights) + spare / 2;
++  }
+   // Both macOS 15- and macOS 26+ use the same inset here, but
+   // 1px is invisible on macOS 15- for some reason. Ideally it should be 11px here,
+   // but since it appears visually to be 11, we just use 10 here for both styles.
+@@ -126,6 +146,44 @@
+   [self maybeShowTrafficLights];
+ }
+ 
++// wubble: the lights stand in the shell's box (not in full screen, where
++// AppKit shows them with the menu bar).
++- (BOOL)inWubbleLights {
++  return _wubbleLights && !NSIsEmptyRect(*_wubbleLights) && !_inFullScreen;
++}
++
++- (void)setWubbleLights:(NSRect)box {
++  box = NSIntegralRect(box);
++  if (_wubbleLights && NSEqualRects(*_wubbleLights, box)) {
++    return;
++  }
++  _wubbleLights = box;
++  [self showWubbleLights];
++  if (![self inWubbleLights]) {
++    return;
++  }
++  // As BrowserFrameViewMac::OnTabStripStateChanged: toggling the full size
++  // content view makes AppKit lay out the title bar and its buttons again.
++  NSWindow* window = self.window;
++  const NSRect frame = window.frame;
++  const NSUInteger styleMask = window.styleMask;
++  window.styleMask = styleMask ^ NSWindowStyleMaskFullSizeContentView;
++  window.styleMask = styleMask;
++  [window setFrame:frame display:YES];
++}
++
++// wubble: no lights while its box is empty (the shell's sidebar hidden).
++- (void)showWubbleLights {
++  if (!_wubbleLights) {
++    return;
++  }
++  const BOOL hidden = NSIsEmptyRect(*_wubbleLights) && !_inFullScreen;
++  for (NSWindowButton type :
++       {NSWindowCloseButton, NSWindowMiniaturizeButton, NSWindowZoomButton}) {
++    [self.window standardWindowButton:type].hidden = hidden;
++  }
++}
++
+ - (void)maybeShowTrafficLights {
+   const bool hide_window_buttons =
+       base::CommandLine::ForCurrentProcess()->HasSwitch("hide-window-buttons");
+@@ -241,6 +299,11 @@
+       setAlwaysShowTrafficLights:alwaysShow];
+ }
+ 
++- (void)setWubbleLights:(NSRect)box {
++  [base::apple::ObjCCast<BrowserWindowFrame>(self.contentView.superview)
++      setWubbleLights:box];
++}
++
+ - (void)setAppKitFullscreenOverlaySuppressed:(BOOL)suppressed {
+   _appKitFullscreenOverlaySuppressed = suppressed;
+   [self updateAppKitFullscreenOverlay];

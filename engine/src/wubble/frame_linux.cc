@@ -36,6 +36,9 @@ float WindowRadius(const BrowserView& view, float design) {
 // The window manager moves it (xdg_toplevel.move on Wayland, _NET_WM_MOVERESIZE on X11), from the pointer's place in
 // the screen's pixels.
 bool MoveWithPointer(views::Widget& widget) {
+  if (!aura::Env::GetInstance()->IsMouseButtonDown()) {
+    return false;
+  }
   aura::Window* root = widget.GetNativeWindow()->GetRootWindow();
   views::DesktopWindowTreeHostPlatform* desktop =
       root ? views::DesktopWindowTreeHostPlatform::GetHostForWidget(root->GetHost()->GetAcceleratedWidget()) : nullptr;
@@ -52,6 +55,9 @@ bool MoveWithPointer(views::Widget& widget) {
   mover->DispatchHostWindowDragMovement(HTCAPTION, location);
   return true;
 }
+
+// The shell draws its own lights.
+void PlaceLights(views::Widget&, const gfx::Rect&) {}
 
 std::optional<std::string> LaunchTokenOf(const base::CommandLine& command_line) {
   // As stock: the token the launch handed over, unless its command line gives one.
