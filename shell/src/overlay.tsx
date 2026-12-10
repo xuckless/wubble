@@ -242,7 +242,7 @@ function Overlay() {
         onDone={() => o.downloads === 'closing' ? close('Downloads') : present('Downloads', dls.current)} />
     </div>}
     {o.menu !== 'closed' && m && <div class={tabMenuGlass ? 'wb-native-glass' : ''}>
-      <TabMenu key={JSON.stringify(m.target)} at={m.at} items={m.entries} open={m.open} root={root} panel={tabMenu} leaving={o.menu === 'closing'}
+      <TabMenu key={JSON.stringify(m.target)} at={m.at} items={m.entries} open={m.open} list={m.list ?? null} root={root} panel={tabMenu} leaving={o.menu === 'closing'}
         onPick={index => act.pickMenu(s, index)} onSub={open => act.subMenu(s, open)}
         onDismiss={() => request<OverlayState>('overlay.close', { surface: 'Menu' }).then(follow)}
         onIn={panels => present('Menu', ...panels)} onDone={() => close('Menu')} />

@@ -12,6 +12,11 @@
 // place when it arrives while none was lit; a pointer open lights nothing; Down/Up move with wrap over the rows (greyed
 // ones take the focus but are never lit or chosen), Enter or Space choose, Right opens a submenu and Left closes it,
 // Escape and Tab close; no type-ahead, Home/End or mnemonic.
+// A page's `<select>` list (`list`, tabmenu.rs List; //wubble/pickers.cc) is this menu too (0.6.6 drew Chromium's own list
+// in its popup layer; derived: Chromium's list picker's rules): it hangs below its field, or above it where the window
+// ends, at least as wide; it opens with the option the field holds focused and lit, in view; it is a listbox of options
+// for assistive tech; Home and End go to the first and last row, and type-ahead goes to the next row whose label starts
+// with what was typed within a second (Blink's TypeAhead, type_ahead.cc kTypeAheadTimeout).
 // Differs from the design: it does not own whether it is shown. The store does (the Menu surface, overlay.tsx): it
 // shows the menu while `leaving` is false and answers `onIn` once each panel is in (with every panel), `onDone` once it
 // is gone; a chosen row is reported by its index (`onPick`, MenuPick) and the store closes the menu; which submenus show
@@ -32,9 +37,11 @@ interface Place { x: number; y: number; ox: number; oy: number }
 /** A panel's lit row (its index in the menu, -1 none), the row's top in the panel, and whether it appears in place. */
 interface Lit { i: number; top: number; jump: boolean }
 const OFF: Lit = { i: -1, top: 0, jump: true };
+/** How long typed letters add up to one prefix in a list (Blink's TypeAhead kTypeAheadTimeout, ms). */
+const TYPE_AHEAD_MS = 1000;
 
-export function TabMenu({ at, items, open = [], root, panel: el, leaving, onPick, onSub, onDismiss, onIn, onDone }: {
-  at: { x: number; y: number }; items: Menu['entries']; open?: number[]; root: { current: HTMLElement | null };
+export function TabMenu({ at, items, open = [], list = null, root, panel: el, leaving, onPick, onSub, onDismiss, onIn, onDone }: {
+  at: { x: number; y: number }; items: Menu['entries']; open?: number[]; list?: Menu['list']; root: { current: HTMLElement | null };
   panel: { current: HTMLDivElement | null }; leaving: boolean;
   onPick(index: number): void; onSub(open: number[]): void; onDismiss(): void; onIn(panels: HTMLElement[]): void; onDone(): void;
 }) {
@@ -43,6 +50,8 @@ export function TabMenu({ at, items, open = [], root, panel: el, leaving, onPick
   const [lit, setLit] = useState<Lit[]>([]);
   // a submenu opened by Right takes the focus to its first row; one opened by the pointer does not
   const [byKey, setByKey] = useState(false);
+  // a list's type-ahead: the letters typed and when the last came
+  const [typed] = useState({ text: '', at: -Infinity });
   const panels = () => [...(el.current?.parentElement?.querySelectorAll<HTMLElement>(':scope > .wb-menu') ?? [])];
   const panelOf = (node: Node | null) => panels().findIndex(p => p.contains(node));
   const back = () => { if (before && before !== document.body) before.focus({ preventScroll: true }); };
@@ -96,10 +105,22 @@ export function TabMenu({ at, items, open = [], root, panel: el, leaving, onPick
       },
       Enter: () => i >= 0 && choose(k, i), ' ': () => i >= 0 && choose(k, i), Escape: dismiss, Tab: dismiss,
     };
-    const run = KEYS[e.key];
-    if (!run) return;
-    e.preventDefault();
-    run();
+    const LIST_KEYS: Record<string, () => unknown> = { Home: () => rows[0]?.focus(), End: () => rows.at(-1)?.focus() };
+    const run = KEYS[e.key] ?? (list ? LIST_KEYS[e.key] : undefined);
+    if (run) {
+      e.preventDefault();
+      run();
+    } else if (list && e.key.length === 1 && !e.ctrlKey && !e.altKey && !e.metaKey) {
+      e.preventDefault();
+      typed.text = e.timeStamp - typed.at > TYPE_AHEAD_MS ? e.key : typed.text + e.key;
+      typed.at = e.timeStamp;
+      // one letter again moves on to the next match; a longer prefix may stay on this row
+      const from = typed.text.length === 1 ? at + 1 : Math.max(at, 0);
+      const prefix = typed.text.toLocaleLowerCase();
+      rows.map((_, n) => rows[(from + n) % rows.length])
+        .find(r => !r.hasAttribute('aria-disabled') && items[Number(r.dataset.i)].label.toLocaleLowerCase().startsWith(prefix))
+        ?.focus();
+    }
   };
 
   /** The menu at the pointer, inside the window, all its rows shown (a menu never scrolls but in a window too short for
@@ -108,6 +129,17 @@ export function TabMenu({ at, items, open = [], root, panel: el, leaving, onPick
     const r = root.current!.getBoundingClientRect(), gap = popover.gap;
     const x = clamp(at.x - r.left, gap, r.width - m.offsetWidth - gap), y = clamp(at.y - r.top, gap, r.height - m.offsetHeight - gap);
     return { x, y, ox: at.x - r.left - x, oy: at.y - r.top - y };
+  };
+  /** A list below its field, or above it where the window ends and there is more room above (Chromium's list picker);
+   *  it grows out of the field's edge it hangs from. */
+  const fromField = (field: NonNullable<Menu['list']>) => (m: HTMLElement): Place => {
+    const r = root.current!.getBoundingClientRect(), gap = popover.gap;
+    const roomBelow = r.bottom - at.y - gap, roomAbove = field.top - r.top - gap;
+    const below = m.offsetHeight <= roomBelow || roomBelow >= roomAbove;
+    const edge = (below ? at.y : field.top) - r.top;
+    const x = clamp(at.x - r.left, gap, r.width - m.offsetWidth - gap);
+    const y = clamp(below ? edge : edge - m.offsetHeight, gap, r.height - m.offsetHeight - gap);
+    return { x, y, ox: at.x - r.left - x, oy: edge - y };
   };
   /** A submenu beside its row in panel `k - 1`: on its right, or its left where the window ends; its first row level
    *  with the row; it grows out of the row's edge. */
@@ -126,8 +158,10 @@ export function TabMenu({ at, items, open = [], root, panel: el, leaving, onPick
     const icons = rows.some(i => items[i].icon);
     const hl = lit[k] ?? OFF;
     let n = 0;
-    return <Panel key={parent ?? 'menu'} outer={k === 0 ? el : undefined} place={k === 0 ? atPointer : besideRow(k)} leaving={leaving}
-      focus={k === 0 || byKey} onKeyDown={key} onPointerLeave={() => setLit(l => Object.assign([...l], { [k]: open[k] === hl.i ? hl : OFF }))}
+    const field = k === 0 ? list : null;
+    return <Panel key={parent ?? 'menu'} outer={k === 0 ? el : undefined} place={field ? fromField(field) : k === 0 ? atPointer : besideRow(k)}
+      leaving={leaving} width={field?.width} first={field?.chosen ?? undefined} role={field ? 'listbox' : 'menu'} focus={k === 0 || byKey}
+      onKeyDown={key} onPointerLeave={() => setLit(l => Object.assign([...l], { [k]: open[k] === hl.i ? hl : OFF }))}
       onIn={() => onIn(panels())} onOut={k === 0 ? onDone : undefined}>
       <span class={`tp-menu-hl${hl.i >= 0 ? ' on' : ''}${hl.jump ? ' jump' : ''}${hl.i >= 0 && items[hl.i].danger ? ' danger' : ''}`}
         aria-hidden="true" style={{ transform: `translateY(${hl.top - popover.pad}px)` }} />
@@ -135,7 +169,8 @@ export function TabMenu({ at, items, open = [], root, panel: el, leaving, onPick
         const it = items[i], sub = it.run === 'Sub';
         return it.run === 'Separator'
           ? <div key={`rule${i}`} class="wb-mrule on" role="separator" />
-          : <button key={`${i}${it.label}`} data-i={i} tabIndex={-1} role="menuitem" aria-haspopup={sub || undefined}
+          : <button key={`${i}${it.label}`} data-i={i} tabIndex={-1} role={field ? 'option' : 'menuitem'}
+            aria-selected={field ? i === field.chosen : undefined} aria-haspopup={sub || undefined}
             aria-expanded={sub ? open[k] === i : undefined} aria-disabled={it.disabled || undefined}
             class={`wb-menu-row wb-press${it.danger ? ' wb-menu-danger' : ''}`} style={{ animationDelay: `${40 + n++ * motion.overlap.stagger}ms` }}
             onPointerEnter={e => hover(k, i, e.currentTarget)} onFocus={e => light(k, i, e.currentTarget)} onClick={() => choose(k, i)}>
@@ -155,9 +190,11 @@ function RowIcon({ icon }: { icon: string }) {
 }
 
 /** One panel of the menu: placed once drawn (`place`), focused when `focus` (the menu's own panel, which lights nothing;
- *  a submenu opened by key: its first row), entering and leaving as the tab menu does; the menu's own is `outer`. */
-function Panel({ outer: el, place, leaving, focus, onKeyDown, onPointerLeave, onIn, onOut, children }: {
+ *  a submenu opened by key: its first row; a list: its row `first`, in view), entering and leaving as the tab menu does;
+ *  the menu's own is `outer`; at least `width` wide. */
+function Panel({ outer: el, place, leaving, focus, first, width, role, onKeyDown, onPointerLeave, onIn, onOut, children }: {
   outer?: { current: HTMLDivElement | null }; place(m: HTMLElement): Place; leaving: boolean; focus: boolean;
+  first?: number; width?: number; role: 'menu' | 'listbox';
   onKeyDown(e: KeyboardEvent): void; onPointerLeave(): void; onIn(): void; onOut?(): void; children: ComponentChildren;
 }) {
   const [pos, setPos] = useState<Place | null>(null);
@@ -166,13 +203,15 @@ function Panel({ outer: el, place, leaving, focus, onKeyDown, onPointerLeave, on
     const m = mine.current!;
     setPos(place(m));
     if (!focus) return;
-    const first = m.querySelector<HTMLElement>('.wb-menu-row:not([aria-disabled])');
-    (el ? m : first ?? m).focus({ preventScroll: true });
+    const chosen = first === undefined ? null : m.querySelector<HTMLElement>(`[data-i="${first}"]`);
+    const top = m.querySelector<HTMLElement>('.wb-menu-row:not([aria-disabled])');
+    (chosen ?? (el ? m : top ?? m)).focus({ preventScroll: true });
+    chosen?.scrollIntoView({ block: 'nearest' });
   }, []);
-  return <div ref={m => { mine.current = m; if (el) el.current = m; }} tabIndex={-1} role="menu"
+  return <div ref={m => { mine.current = m; if (el) el.current = m; }} tabIndex={-1} role={role}
     class={`wb-menu wb-thick wb-glass${leaving ? ' wb-menu-out' : ''}`} onKeyDown={onKeyDown} onPointerLeave={onPointerLeave}
     onContextMenu={e => e.preventDefault()} onAnimationEnd={e => { if (e.target === e.currentTarget) (leaving ? onOut?.() : onIn()); }}
-    style={{ left: `${pos?.x ?? 0}px`, top: `${pos?.y ?? 0}px`, transformOrigin: pos ? `${pos.ox}px ${pos.oy}px` : undefined, visibility: pos ? undefined : 'hidden' }}>
+    style={{ left: `${pos?.x ?? 0}px`, top: `${pos?.y ?? 0}px`, minWidth: width === undefined ? undefined : `${width}px`, transformOrigin: pos ? `${pos.ox}px ${pos.oy}px` : undefined, visibility: pos ? undefined : 'hidden' }}>
     {children}
   </div>;
 }

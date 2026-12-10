@@ -1,0 +1,440 @@
+Blink draws its date, time and colour pickers itself, in a page popup: there is no browser route on desktop
+(ColorChooserPopupUIController and DateTimeChooserImpl always open a PagePopup from the renderer's HTML, CSS and JS
+resources), so the browser cannot paint them. This restyles those resources in place to wubble's native look: 0.6.6's
+palette from //wubble skin.h (shell ground, rim borders, ink and mist text, one sky accent, the white hover and
+keyboard-highlight washes) and its 5 and 8 px radii on cells and buttons (the outer panel stays square). The popup's
+preferred colour scheme is always dark (light only in forced colors mode), whatever the page's, so the pickers' dark
+palette is the only one wubble styles. `<select>` lists are not these: wubble draws them in TOP (select-popups.patch).
+
+--- a/third_party/blink/renderer/core/html/forms/resources/calendar_picker.css
++++ b/third_party/blink/renderer/core/html/forms/resources/calendar_picker.css
+@@ -633,60 +633,60 @@
+ 
+ @media (prefers-color-scheme: dark) {
+   .calendar-picker {
+-    background-color: #3B3B3B;
+-    color:#ffffff;
+-    border: 1px solid #858585;
++    background-color: #1A1D26;
++    color:#F2F4FA;
++    border: 1px solid #2A2F3B;
+   }
+ 
+   .disclosure-triangle polygon,
+   .month-popup-button .disclosure-triangle polygon {
+-    fill: #FFFFFF !important;
++    fill: #F2F4FA !important;
+   }
+ 
+   .calendar-table-header-view {
+-    background-color: #3B3B3B;
++    background-color: #1A1D26;
+   }
+ 
+   .calendar-navigation-button {
+-    background-color: #3B3B3B;
+-    color: #ffffff;
++    background-color: #1A1D26;
++    color: #F2F4FA;
+   }
+ 
+   .calendar-navigation-button:hover {
+-    background-color: #545454;
+-    border: 1px solid white !important;
++    background-color: rgba(255, 255, 255, 0.07);
++    border: 1px solid transparent !important;
+   }
+ 
+   .calendar-navigation-button:disabled {
+-    background-color: #3B3B3B;
++    background-color: #1A1D26;
+   }
+ 
+   .month-popup-button:disabled {
+-    background-color: #3B3B3B;
+-    color: rgba(255, 255, 255, 0.3);
++    background-color: #1A1D26;
++    color: rgba(242, 244, 250, 0.3);
+   }
+ 
+   .week-number-cell,
+   .day-cell {
+-    background-color: #3B3B3B;
+-    color: #FFFFFF;
++    background-color: #1A1D26;
++    color: #F2F4FA;
+   }
+ 
+   .day-cell.current-month {
+-    color: #ffffff;
++    color: #F2F4FA;
+   }
+ 
+   .month-button:hover {
+-    background-color: #D1E6FF;
+-    color: #3B3B3B;
+-    border: 1px solid white !important;
++    background-color: rgba(255, 255, 255, 0.07);
++    color: #F2F4FA;
++    border: 1px solid transparent !important;
+   }
+ 
+   :not(.week-picker) > .calendar-table-view > .scroll-view > .scroll-view-content
+       > .calendar-row-cell > .day-cell:not(.selected):hover {
+-    background-color: #D1E6FF;
+-    color: #3B3B3B;
+-    border: 1px solid white !important;
++    background-color: rgba(255, 255, 255, 0.07);
++    color: #F2F4FA;
++    border: 1px solid transparent !important;
+   }
+ 
+   /*
+@@ -707,93 +707,120 @@
+       .day-cell:not(.selected):not(.disabled):not(:nth-child(2)),
+   .week-picker .calendar-row-cell.week-starts-on-sunday:hover + .calendar-row-cell
+       .day-cell:not(.selected):not(.disabled):nth-child(2) {
+-    background-color: #D1E6FF;
+-    color: #3B3B3B;
+-    border: 1px solid white !important;
++    background-color: rgba(255, 255, 255, 0.07);
++    color: #F2F4FA;
++    border: 1px solid transparent !important;
+   }
+ 
+   .calendar-table-view:focus .day-cell.selected,
+   .year-list-view:focus .month-button.selected,
+   .calendar-table-view:focus .week-number-cell.selected {
+-    outline: solid 1px #FFFFFF;
++    outline: solid 1px #7CC8FF;
+     outline-offset: -1px;
+   }
+ 
+   .day-cell.selected,
+   .month-button.selected,
+   .week-number-cell.selected {
+-    background-color: #99C8FF;
+-    color: #3B3B3B;
+-    border-color: #FFFFFF;
++    background-color: #7CC8FF;
++    color: #08090D;
++    border-color: #7CC8FF;
+   }
+ 
+   .day-cell.disabled,
+   .day-cell.disabled.today,
+   .month-button[aria-disabled="true"],
+   .week-number-cell.disabled {
+-    background-color: #3B3B3B;
+-    color: rgba(255, 255, 255, 0.3);
++    background-color: #1A1D26;
++    color: rgba(242, 244, 250, 0.3);
+   }
+ 
+   .clear-button,
+   .today-button {
+-    background-color: #3B3B3B;
+-    color: #99C8FF;
++    background-color: #1A1D26;
++    color: #7CC8FF;
+   }
+ 
+   .clear-button:hover,
+   .today-button:hover {
+-    color: #D1E6FF;
+-    background-color: #545454;
+-    border: 1px solid white !important;
++    color: #F2F4FA;
++    background-color: rgba(255, 255, 255, 0.07);
++    border: 1px solid transparent !important;
+   }
+ 
+   .today-button:disabled {
+-    color: rgba(255, 255, 255, 0.3);
++    color: rgba(242, 244, 250, 0.3);
+   }
+ 
+   .year-list-cell .label {
+-    background-color: #3B3B3B;
+-    color: #ffffff;
++    background-color: #1A1D26;
++    color: #F2F4FA;
+   }
+ 
+   body {
+-    background-color: #3B3B3B;
++    background-color: #1A1D26;
+   }
+ 
+   .month-popup-button,
+   .month-popup-button:hover,
+   .month-popup-button:disabled {
+-      color: #ffffff;
++      color: #F2F4FA;
+   }
+ 
+   .scrubby-scroll-bar {
+-    background-color: #3B3B3B;
+-    border-left: 1px solid #3B3B3B;
++    background-color: #1A1D26;
++    border-left: 1px solid #1A1D26;
+   }
+ 
+   .scrubby-scroll-thumb {
+-    background-color: #d8d8d8;
++    background-color: rgba(255, 255, 255, 0.2);
+   }
+ 
+   .calendar-navigation-button path {
+-    fill: #ffffff;
++    fill: #F2F4FA;
+   }
+ 
+   .month-popup-button polygon {
+-    fill: #ffffff;
++    fill: #F2F4FA;
+   }
+ 
+   .month-popup-button:disabled polygon {
+-    fill: #ffffff;
++    fill: rgba(242, 244, 250, 0.3);
+   }
+ 
+   .year-list-cell .month-chooser {
+-    background-color: #3B3B3B;
++    background-color: #1A1D26;
+   }
+ 
+   .month-button {
+-    background-color: #3B3B3B;
+-    color: #ffffff;
++    background-color: #1A1D26;
++    color: #F2F4FA;
++  }
++
++  .week-number-cell.highlighted,
++  .day-cell.highlighted {
++    background-color: rgba(255, 255, 255, 0.09);
++  }
++
++  .day-cell.today,
++  .month-button.today {
++    border-color: #A3A9B8 !important;
++  }
++
++  .datetimelocal-picker .calendar-picker {
++    border-right-color: #2A2F3B;
++  }
++
++  .day-cell,
++  .month-button,
++  .week-number-cell {
++    border-radius: 5px;
++  }
++
++  .calendar-navigation-button,
++  .month-popup-button,
++  .clear-button,
++  .today-button {
++    border-radius: 8px;
+   }
+ }
+--- a/third_party/blink/renderer/core/html/forms/resources/color_picker.css
++++ b/third_party/blink/renderer/core/html/forms/resources/color_picker.css
+@@ -306,32 +306,44 @@
+ 
+ @media (prefers-color-scheme: dark) {
+   color-picker {
+-    background: #3B3B3B;
+-    color: #FFFFFF;
+-    border: 1px solid #858585;
++    background: #1A1D26;
++    color: #F2F4FA;
++    border: 1px solid #2A2F3B;
+   }
+ 
+   eye-dropper.selected {
+-    background-color: #454545;
++    background-color: rgba(255, 255, 255, 0.09);
+   }
+ 
+   eye-dropper:not(.selected):hover,
+   format-toggler:hover {
+-    background-color: #545454;
++    background-color: rgba(255, 255, 255, 0.07);
+   }
+ 
+   input {
+-    background: #3B3B3B;
+-    color: #FFFFFF;
+-    border: 1px solid #858585;
++    background: #1A1D26;
++    color: #F2F4FA;
++    border: 1px solid #2A2F3B;
+   }
+ 
+   input:hover {
+-    border: 1px solid #ACACAC;
++    border: 1px solid #A3A9B8;
+   }
+ 
+   .up-down-icon path {
+-    fill: #FFFFFF;
++    fill: #F2F4FA;
+   }
+ 
+- }
++  input:focus-visible {
++    outline-color: #7CC8FF;
++  }
++
++  eye-dropper,
++  format-toggler {
++    border-radius: 8px;
++  }
++
++  input {
++    border-radius: 5px;
++  }
++}
+--- a/third_party/blink/renderer/core/html/forms/resources/color_suggestion_picker.css
++++ b/third_party/blink/renderer/core/html/forms/resources/color_suggestion_picker.css
+@@ -125,32 +125,35 @@
+ 
+ @media (prefers-color-scheme: dark) {
+     .color-suggestion-picker-main {
+-        background: #3B3B3B;
+-        color: #FFFFFF;
+-        border: 1px solid #858585;
++        background: #1A1D26;
++        color: #F2F4FA;
++        border: 1px solid #2A2F3B;
+         box-shadow: none;
+     }
+ 
+     .color-swatch {
+-        border-color: #858585;
++        border-color: #2A2F3B;
+     }
+ 
+     .color-swatch:focus {
+-        outline-color: Highlight;
++        outline-color: #7CC8FF;
++        border-color: #2A2F3B;
+     }
+ 
+     .other-color,
+     .other-color:hover {
+-        background: #3B3B3B;
+-        color: #FFFFFF;
+-        border: 1px solid #858585;
++        background: #1A1D26;
++        color: #F2F4FA;
++        border: 1px solid #2A2F3B;
++        border-radius: 8px;
+     }
+ 
+     .other-color:hover{
+-        border: 1px solid #ACACAC;
++        background: rgba(255, 255, 255, 0.07);
++        border: 1px solid #2A2F3B;
+     }
+ 
+     .color-swatch-container::-webkit-scrollbar-thumb {
+-        background-color: WindowText;
++        background-color: rgba(255, 255, 255, 0.2);
+     }
+ }
+--- a/third_party/blink/renderer/core/html/forms/resources/suggestion_picker.css
++++ b/third_party/blink/renderer/core/html/forms/resources/suggestion_picker.css
+@@ -80,17 +80,26 @@
+ 
+ @media (prefers-color-scheme: dark) {
+     .suggestion-list {
+-        background-color: #3B3B3B;
+-        color:#ffffff;
+-        border: 1px solid #858585;
++        background-color: #1A1D26;
++        color: #F2F4FA;
++        border: 1px solid #2A2F3B;
+     }
+ 
+     .suggestion-list-entry:focus {
+-        background-color: #101010 !important;
++        background-color: rgba(255, 255, 255, 0.09) !important;
++        outline-color: #7CC8FF;
+     }
+ 
+     .suggestion-list-entry .label,
+     .suggestion-list-entry .title {
+-        color:#ffffff !important;
++        color: #F2F4FA !important;
+     }
+-}
+\ No newline at end of file
++
++    .suggestion-list-entry .label {
++        color: #A3A9B8 !important;
++    }
++
++    .suggestion-list .separator {
++        border-top-color: #2A2F3B;
++    }
++}
+--- a/third_party/blink/renderer/core/html/forms/resources/time_picker.css
++++ b/third_party/blink/renderer/core/html/forms/resources/time_picker.css
+@@ -83,23 +83,27 @@
+ 
+ @media (prefers-color-scheme: dark) {
+   .time-picker {
+-    background: #3B3B3B;
+-    border: 1px solid #858585;
++    background: #1A1D26;
++    border: 1px solid #2A2F3B;
+   }
+ 
+   .time-cell {
+-    color: #ffffff;
++    color: #F2F4FA;
+   }
+ 
+   .time-cell:hover {
+-    background-color: #D1E6FF;
+-    color: #3B3B3B;
++    background-color: rgba(255, 255, 255, 0.07);
++    color: #F2F4FA;
+   }
+ 
+   .time-column:focus .time-cell.selected,
+   .time-cell.selected {
+-    background-color: #99C8FF;
+-    color: #3B3B3B;
+-    border-color: #FFFFFF;
++    background-color: #7CC8FF;
++    color: #08090D;
++    border-color: #7CC8FF;
++  }
++
++  .time-cell {
++    border-radius: 5px;
+   }
+ }
+--- a/third_party/blink/renderer/core/page/page_popup_client.cc
++++ b/third_party/blink/renderer/core/page/page_popup_client.cc
+@@ -206,11 +206,12 @@
+     // enabled by default.
+     bool in_forced_colors_mode =
+         OwnerElement().GetDocument().InForcedColorsMode();
++    // wubble: picker-skin.patch: one look for every picker. wubble's native
++    // UI is dark (native-dark.patch, native-colors.patch), so the popup is
++    // dark whatever the owner's color-scheme; only forced colors stay light.
+     popup_settings.SetPreferredColorScheme(
+-        style->UsedColorScheme() == mojom::blink::ColorScheme::kDark &&
+-                !in_forced_colors_mode
+-            ? mojom::blink::PreferredColorScheme::kDark
+-            : mojom::blink::PreferredColorScheme::kLight);
++        !in_forced_colors_mode ? mojom::blink::PreferredColorScheme::kDark
++                               : mojom::blink::PreferredColorScheme::kLight);
+   }
+ }
+ 

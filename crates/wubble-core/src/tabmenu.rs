@@ -450,6 +450,21 @@ pub struct Menu {
     /// menu itself, first).
     #[serde(default)]
     pub open: Vec<usize>,
+    /// A page's `<select>` list: how it hangs from its field (Chrome's menu only).
+    #[serde(default)]
+    pub list: Option<List>,
+}
+
+/// A page's `<select>` list shown as Chrome's menu (//wubble/pickers.cc): it hangs below the field
+/// (`Menu::at` is the field's bottom-left corner), or above it where the window ends, at least as
+/// wide as the field, its chosen option lit and in view.
+#[derive(Clone, Copy, Debug, PartialEq, Default, Serialize, Deserialize)]
+pub struct List {
+    /// The field's top edge (window CSS px): the list's bottom edge when it goes above.
+    pub top: f64,
+    pub width: f64,
+    /// The entry of the option the field holds, when a pick may choose it.
+    pub chosen: Option<usize>,
 }
 
 impl Menu {

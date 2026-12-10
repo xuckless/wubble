@@ -477,11 +477,14 @@ void Follow(base::WeakPtr<content::WebContents> contents) {
 void StartAutofill() {
   g_wubble_autofill_popup =
       [](base::WeakPtr<AutofillPopupController> controller) -> base::WeakPtr<autofill::AutofillPopupView> {
-    // passwords only: Chrome's addresses, cards and the rest keep its own popup (their sub-popups, their own rules)
-    WubbleHostView* host =
-        controller && controller->GetMainFillingProduct() == autofill::FillingProduct::kPassword
-            ? DrawnHost(controller->GetWebContents())
-            : nullptr;
+    // passwords, and a <datalist>'s suggestions (a field's own options, first, before any of Chrome's: lane pickers, as
+    // 0.6.6's datalist.rs listed them under the field): Chrome's addresses, cards and the rest keep its own popup (their
+    // sub-popups, their own rules)
+    static constexpr autofill::FillingProduct kDrawn[] = {autofill::FillingProduct::kPassword,
+                                                          autofill::FillingProduct::kDataList};
+    WubbleHostView* host = controller && std::ranges::contains(kDrawn, controller->GetMainFillingProduct())
+                               ? DrawnHost(controller->GetWebContents())
+                               : nullptr;
     if (!host || !host->browser()) {
       return nullptr;
     }

@@ -85,6 +85,9 @@ export interface Menu {
   target: { Row: number } | { Folder: number } | { Chrome: number } | { History: number }; at: { x: number; y: number };
   entries: { label: string; icon: string; danger: boolean; run: unknown; disabled?: boolean; parent?: number | null; key?: string }[];
   open?: number[];
+  /** a page's `<select>` list (tabmenu.rs List): `at` is its field's bottom-left corner; the field's top edge and width,
+   *  and the entry of the option it holds */
+  list?: { top: number; width: number; chosen: number | null } | null;
 }
 
 /** A box in the window, CSS px (wubble-core video.rs Rect). */

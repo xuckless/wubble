@@ -18,6 +18,7 @@
 #ifndef WUBBLE_MENUS_H_
 #define WUBBLE_MENUS_H_
 
+#include <optional>
 #include <string_view>
 
 #include "base/containers/span.h"
@@ -25,6 +26,7 @@
 #include "base/memory/weak_ptr.h"
 #include "base/values.h"
 #include "ui/gfx/geometry/point.h"
+#include "ui/gfx/geometry/rect.h"
 
 namespace content {
 class WebContents;
@@ -52,6 +54,9 @@ struct MenuSource {
   base::OnceClosure focus;
   // Once, as the menu goes, picked or not, or null: Chrome's "menu closed". It may own the model, which lives till then.
   base::OnceClosure closed;
+  // A page's `<select>` list (pickers.h): its field (the host's DIPs), which the list hangs from (the store's List),
+  // its checked option lit. `at` is then the field's bottom-left corner.
+  std::optional<gfx::Rect> field;
 };
 
 // Shows `source` as `host`'s menu out of `at` (the host's DIPs): the store opens it (Action::ChromeMenu) and its pick
@@ -62,6 +67,9 @@ void ShowMenu(WubbleHostView& host, gfx::Point at, MenuSource source, content::W
 // wubble's own menu `name` of its UI, as 0.6.6 had it: `sidebar` (a right-click on its empty glass) or `reload` (on
 // the reload button), out of `at` (the host's DIPs); false for no such menu.
 bool ShowOwnMenu(WubbleHostView& host, std::string_view name, gfx::Point at);
+
+// Closes `host`'s menu if it still shows `model`, as a click away would (its owner ended: a page took its list back).
+void CloseMenu(WubbleHostView& host, const ui::MenuModel& model);
 
 // Effect::ChromeMenuDone {window, menu, item}: runs `item` of the window's Chrome menu `menu` (none: nothing), and
 // closes it. A menu another one replaced is gone already, and its answer does nothing.
