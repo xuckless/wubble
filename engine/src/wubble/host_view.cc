@@ -692,7 +692,7 @@ Result WubbleHostView::Call(std::string_view op, const base::DictValue& args) {
       {"tab.stop", IDC_STOP},
       // the command bar's rows for what Chrome keeps in its hidden app menu and accelerators (shell/src/browser/command.tsx
       // CHROME): a command its state disables does nothing, as in the menu
-      // also the address pill's star: Chrome's bookmark bubble (adds the page, or edits its bookmark)
+      // also the address pill's star: the bookmark sheet (Command takes the command)
       {"cmd.bookmark", IDC_BOOKMARK_THIS_TAB},
       {"cmd.cast", IDC_ROUTE_MEDIA},
       {"cmd.caret", IDC_CARET_BROWSING_TOGGLE},
@@ -2303,6 +2303,8 @@ bool WubbleHostView::Command(int id) {
     int region;
     // an action of the store with only {window, now} (Action::QuitPressed)
     std::string_view action;
+    // a question for the sheet
+    void (*ask)(WubbleHostView& window) = nullptr;
   };
   static constexpr Taken kTaken[] = {
       {IDC_NEW_TAB, false, "new"},
@@ -2344,6 +2346,8 @@ bool WubbleHostView::Command(int id) {
       {IDC_FIND, false, {}, {}, R"("Find")"},
       {IDC_FIND_NEXT, false, {}, {}, R"("FindNext")"},
       {IDC_FIND_PREVIOUS, false, {}, {}, R"("FindPrevious")"},
+      // Ctrl+D and the address field's star: 0.6.6's bookmark sheet, not Chrome's bubble (which hangs from the toolbar)
+      {IDC_BOOKMARK_THIS_TAB, false, {}, {}, {}, {}, 0, {}, &sheets::AskBookmark},
   };
   const auto* row = std::ranges::find(kTaken, id, &Taken::command);
   const bool fullscreen = GetWidget() && GetWidget()->IsFullscreen();
@@ -2357,6 +2361,10 @@ bool WubbleHostView::Command(int id) {
       Hold();
     }
     UseTool(row->tool);
+    return true;
+  }
+  if (row->ask) {
+    row->ask(*this);
     return true;
   }
   if (!row->action.empty()) {

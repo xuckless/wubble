@@ -18,6 +18,10 @@
 
 #include "base/values.h"
 
+namespace wubble {
+class WubbleHostView;
+}
+
 namespace wubble::sheets {
 
 // Sets the hooks.
@@ -26,6 +30,10 @@ void Start();
 // What TOP's sheet gave with its answer to page question `ask` ({text, username, password, remember}): kept until the
 // store answers it.
 void Give(int64_t ask, const base::DictValue& reply);
+
+// Asks for the active page's bookmark in `window`'s sheet (Ctrl+D, the address field's star): its name and folder, and
+// Remove when the page is bookmarked already (0.6.6's bookmark sheet). Nothing changes before it is answered.
+void AskBookmark(WubbleHostView& window);
 
 // The store's answer to page question `ask` (Effect::AnswerSheet): Chrome's accept (`allow`) or cancel.
 void Answer(int64_t ask, bool allow);
