@@ -6,7 +6,8 @@ menu, blink ExternalPopupMenu -> RenderFrameHostImpl::ShowPopupMenu); this turns
 (should_disable_external_popups, now on every platform): g_wubble_select_lists says which pages, as Chrome computes
 their preferences and after each navigation; every other page (--wubble-stock, DevTools, extension popups, guests) keeps
 Blink's own list. WebContentsViewAura::ShowPopupMenu, NOTIMPLEMENTED on Aura, hands the list to g_wubble_select_list
-(else cancels it). The hooks are declared in //wubble/picker_hooks.h.
+(else cancels it). Such a list stays open as the page blurs (MenuListSelectType::DidBlur): wubble's list takes the focus
+to read the keys. The hooks are declared in //wubble/picker_hooks.h.
 
 --- a/content/public/common/features.gni
 +++ b/content/public/common/features.gni
@@ -173,3 +174,18 @@ Blink's own list. WebContentsViewAura::ShowPopupMenu, NOTIMPLEMENTED on Aura, ha
    // wubble: the theme of the page the navigation brought (its site's).
    if (g_wubble_page_dark) {
      const bool force_dark =
+--- a/third_party/blink/renderer/core/html/forms/select_type.cc
++++ b/third_party/blink/renderer/core/html/forms/select_type.cc
+@@ -965,7 +965,11 @@
+   // Check native_popup_is_visible_ instead of PopupIsVisible because we don't
+   // want to hide the popover in the case that the user just opened it and we
+   // focused the first option in it.
+-  if (native_popup_is_visible_) {
++  // wubble: a list the browser draws stays open as the page blurs: wubble's
++  // list takes the focus to read the keys, and closes itself.
++  Page* page = select_->GetDocument().GetPage();
++  if (native_popup_is_visible_ &&
++      !(page && page->GetChromeClient().UseExternalPopupMenus())) {
+     HidePopup(SelectPopupHideBehavior::kNormal);
+   }
+ }
