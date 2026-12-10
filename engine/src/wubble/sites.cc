@@ -4,7 +4,6 @@
 
 #include <string>
 
-#include "base/containers/contains.h"
 #include "base/strings/strcat.h"
 #include "chrome/browser/content_settings/host_content_settings_map_factory.h"
 #include "chrome/browser/profiles/profile.h"
@@ -72,7 +71,7 @@ void MutedSites::Report() {
     // the exceptions only: a host each (a `[*.]` rule's covers its subdomains, as the store reads every entry); the
     // default ("sites may play sound") is not a site
     const std::string& host = rule.primary_pattern.GetHost();
-    if (rule.GetContentSetting() == CONTENT_SETTING_BLOCK && !host.empty() && !base::Contains(sites, base::Value(host))) {
+    if (rule.GetContentSetting() == CONTENT_SETTING_BLOCK && !host.empty() && !sites.contains(host)) {
       sites.Append(host);
     }
   }
