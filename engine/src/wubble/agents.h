@@ -8,7 +8,12 @@
 // shows while one is open. No TCP port, no /json listing. The agent app's side is the relay (crates/wubble-mcp, `wubble-mcp`): MCP on
 // stdio, DevTools' protocol on this socket. A tab DevTools' Target.createTarget opens meanwhile is an agent's
 // (TabOpened {agent}: the Agent space), and agent tabs stay awake while a connection is open (AgentConnection); any tab
-// a DevTools client is attached to stays awake (TabBusy DevTools) and drawn (WubbleHostView::Place).
+// a DevTools client is attached to stays awake (TabBusy DevTools) and drawn (WubbleHostView::Place). The relay's
+// fill_secret is wubble's own DevTools command, Wubble.fillSecret (engine/patches/agent-secrets.patch): the tab's site's
+// saved login from Chrome's password store, filled by Chrome's password autofill once the user allows the site for the
+// connection (Asking::Fill in the same sheet), into a field Chrome's password manager parsed as that part of a login
+// form; the value never goes to the client, and from the command on that connection's sessions send only commands that
+// cannot read a page's fields back to tabs on that host. request_more is Wubble.requestMore (Asking::MoreSites).
 
 #ifndef WUBBLE_AGENTS_H_
 #define WUBBLE_AGENTS_H_
@@ -41,8 +46,10 @@ void Shutdown();
 // Whether the tab Chrome inserts now is an agent session's (Target.createTarget while hosting).
 bool Opening();
 
-// The user answered connection `ask` in its sheet (Effect::AnswerAgent): it goes through (`allow`) or is refused.
-void Answer(int64_t ask, bool allow);
+// The user answered `ask` in its sheet (Effect::AnswerAgent): a connection goes through (`allow`) or is refused; a fill
+// (Wubble.fillSecret) fills with saved login `login` of those it listed, and the connection may fill that login on the
+// site again without asking, until it closes; a request_more (Wubble.requestMore) is answered.
+void Answer(int64_t ask, bool allow, std::optional<size_t> login);
 
 // Settings shows: looks for the agent apps here (again), off the UI thread, and runs `changed` once Info has them,
 // while the subscription lives.

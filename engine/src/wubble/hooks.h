@@ -16,6 +16,7 @@
 #include <vector>
 
 #include "base/auto_reset.h"
+#include "base/containers/span.h"
 #include "content/public/browser/devtools_manager_delegate.h"
 #include "ui/gfx/geometry/rect.h"
 #include "ui/views/bubble/bubble_border.h"
@@ -31,6 +32,7 @@ class CommandLine;
 }  // namespace base
 
 namespace content {
+class DevToolsAgentHostClientChannel;
 struct OpenURLParams;
 class WebContents;
 }  // namespace content
@@ -115,5 +117,14 @@ extern const char* (*g_wubble_debugging_settings)();
 extern content::DevToolsManagerDelegate::AcceptCallback (*g_wubble_accept_debugging)(
     const std::string& path,
     content::DevToolsManagerDelegate::AcceptCallback callback);
+
+// wubble's own DevTools commands (engine/patches/agent-secrets.patch). A client's command on `channel`, before Chrome
+// handles it: true when //wubble takes it (its Wubble.* domain, or one it refuses where a fill could be read back) and
+// answers on `channel` itself, while it lives. Called for every command: it allocates nothing for those it lets by.
+// `channel` goes (g_wubble_devtools_detached): nothing is sent on it after. Defined in
+// chrome/browser/devtools/chrome_devtools_manager_delegate.cc.
+extern bool (*g_wubble_devtools_command)(content::DevToolsAgentHostClientChannel* channel,
+                                         base::span<const uint8_t> message);
+extern void (*g_wubble_devtools_detached)(content::DevToolsAgentHostClientChannel* channel);
 
 #endif  // WUBBLE_HOOKS_H_
