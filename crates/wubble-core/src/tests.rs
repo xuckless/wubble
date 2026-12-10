@@ -1070,6 +1070,23 @@ fn agent_tabs_open_in_the_agent_space() {
 }
 
 #[test]
+fn stop_agents_turns_hosting_off_only() {
+    let mut s = State::default();
+    assert_eq!(reduce(&mut s, A::StopAgents), [], "already off");
+    reduce(
+        &mut s,
+        A::SetAgents {
+            agents: Agents { host: true },
+        },
+    );
+    assert_eq!(
+        reduce(&mut s, A::StopAgents),
+        [E::Hosting { on: false }, E::Persist]
+    );
+    assert!(!s.saved.agents.host);
+}
+
+#[test]
 fn hosting_follows_the_setting() {
     let host = |on| A::SetAgents {
         agents: Agents { host: on },

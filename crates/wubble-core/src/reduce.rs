@@ -1089,6 +1089,10 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
             }
             state.saved.agents = agents;
         }
+        Action::StopAgents => {
+            let agents = Agents { host: false };
+            return apply(state, Action::SetAgents { agents }, fx);
+        }
         Action::AgentAsked {
             ask,
             client,

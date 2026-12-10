@@ -685,6 +685,8 @@ pub enum Action {
     SetAgents {
         agents: Agents,
     },
+    /// The command bar's "Stop all agents": `SetAgents` with hosting off, the only agent change the shell's overlay may ask for.
+    StopAgents,
     /// An agent app asks (`ask`, the host's id for it; `client`, the name it gave) for what
     /// `asking` says: the user allows or denies it in `window`'s `Surface::AgentSheet`. Denied at
     /// once while not hosting.
