@@ -41,6 +41,8 @@ use crate::video::{Overlay, Slot, VideoPrefs};
 pub const SCHEMA: u32 = 1;
 /// What a tab the store opens without a page of its own loads.
 pub const NEW_TAB: &str = "chrome://newtab/";
+/// Helium's first-run page (`chrome::kHeliumSetupURL`): every launch opens it until the setup finishes.
+pub const SETUP: &str = "chrome://setup/";
 pub const MAX_ESSENTIALS: usize = 12;
 /// Folder levels in a pinned tree (Zen's `zen.folders.max-subfolders`).
 pub const MAX_FOLDER_DEPTH: usize = 5;
