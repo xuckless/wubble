@@ -24,6 +24,7 @@ import type { Pointer } from './autoscroll';
 import type { Finding } from './find-bar';
 import type { BoostDraft } from './boost-panel';
 import type { Drag } from './tab-drag';
+import type { Indicator, Prompting } from './prompt';
 
 /* wubble-core's state as serde writes it (crates/wubble-core/src/state.rs), the parts the shell reads. */
 export type Node = { Row: number } | { Folder: number };
@@ -62,11 +63,13 @@ interface CoreState {
     touch?: boolean;
     /* Boosts (boosting.rs), by window */
     editors: Record<string, { tab: number; draft: CoreBoost; zapping: boolean; site_ok: boolean }>;
-    site: Record<string, { boosts: number[]; boostable: boolean }>;
+    site: Record<string, { boosts: number[]; boostable: boolean; theme?: PageToolPrefs['theme'] | null }>;
     /** each tab's reader mode (reader.rs Reader, as serde writes it: {Off: {readerable}}, {On: {back}}, ...) */
     pagetools?: { readers: Record<string, Record<string, unknown>>; finds?: Record<string, Finding> };
     /** each window's drag of a row out of its tab list (tabdrag.rs Drag) */
     drags?: Record<string, Drag>;
+    /* permission prompts and the location bar's icons (prompts.rs): each window's prompt, each tab's icons */
+    prompting?: Record<string, Prompting>; indicators?: Record<string, Indicator[]>;
   };
   /** each row's marks (//wubble/bridge.rs state_json, tabmarks.rs): an agent drives it; its sound badge and what a
    *  press on it does */
@@ -191,7 +194,7 @@ export interface State {
   editor: BoostDraft | null;
   /** what this window's site menu lists while it is not closed (Surface::SiteMenu): the page's Boosts, whether the
    *  page can have one, and whether Boosts apply at all (Settings) */
-  site: { boosts: { id: number; name: string; enabled: boolean }[]; boostable: boolean; boosting: boolean } | null;
+  site: { boosts: { id: number; name: string; enabled: boolean }[]; boostable: boolean; boosting: boolean; theme: PageToolPrefs['theme'] | null } | null;
   /** the selected page's reader mode */
   reader: ReaderMode;
   /** the recently closed tabs, newest first (state.rs Closed): the command bar offers them back */
@@ -200,6 +203,10 @@ export interface State {
   find: Finding | null;
   /** this window's drag of a row out of its tab list (tab-drag.tsx), else null */
   drag: Drag | null;
+  /** this window's permission prompt (loud: TOP's prompt; quiet: the address field's badge), else null */
+  prompt: Prompting | null;
+  /** the selected page's location bar icons (the address field's badges) */
+  indicators: Indicator[];
 }
 
 /** Before the store's first state: the design's first Space, empty. */
@@ -210,7 +217,7 @@ const NO_AUTOFILL: Autofill = { dropdown: null, prompt: null };
 const EMPTY: Space = { id: 0, name: SPACES[0].name, icon: SPACES[0].id, accent: SPACES[0].accent, dye: SPACES[0].dye, container: '', agent: false, items: [], essentials: [], active: null, selected: null, split: null };
 
 function view(window: number, core: CoreState | null, chrome: ChromeTab[]): State {
-  if (!core) return { window, little: null, spaces: [EMPTY], space: 0, sidebar: 'extended', width: 252, appearance: { ...appearance, touch: 'Auto' }, fullUrls: false, surfaces: {}, autoscroll: null, panel: null, autofill: NO_AUTOFILL, pip: null, menu: null, renaming: null, notices: null, touch: false, editor: null, site: null, reader: 'none', closed: [], find: null, drag: null };
+  if (!core) return { window, little: null, spaces: [EMPTY], space: 0, sidebar: 'extended', width: 252, appearance: { ...appearance, touch: 'Auto' }, fullUrls: false, surfaces: {}, autoscroll: null, panel: null, autofill: NO_AUTOFILL, pip: null, menu: null, renaming: null, notices: null, touch: false, editor: null, site: null, reader: 'none', closed: [], find: null, drag: null, prompt: null, indicators: [] };
   const { saved, session } = core;
   const tabOf = new Map<number, string>();
   for (const [id, t] of Object.entries(session.tabs)) if (typeof t.holder === 'object') tabOf.set(t.holder.Row, id);
@@ -265,6 +272,7 @@ function view(window: number, core: CoreState | null, chrome: ChromeTab[]): Stat
     closed: (saved.closed ?? []).flatMap(c => c.row === null ? [] : [{ row: c.row, page: c.page }]).reverse(),
     find: session.pagetools?.finds?.[window] ?? null,
     drag: session.drags?.[window] ?? null,
+    prompt: session.prompting?.[window] ?? null, indicators: session.indicators?.[tabOf.get(active ?? -1) ?? ''] ?? [],
   };
 }
 
@@ -279,7 +287,7 @@ function boosts(window: number, { saved, session }: CoreState): Pick<State, 'edi
   const byId = new Map((saved.boosts ?? []).map(b => [b.id, b]));
   const site = rows ? {
     boosts: rows.boosts.flatMap(id => { const b = byId.get(id); return b ? [{ id, name: b.name || b.site, enabled: b.enabled }] : []; }),
-    boostable: rows.boostable, boosting: saved.boosting,
+    boostable: rows.boostable, boosting: saved.boosting, theme: rows.theme ?? null,
   } : null;
   return { editor, site };
 }

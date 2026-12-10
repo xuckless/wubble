@@ -1,0 +1,37 @@
+Permission prompts in the windows wubble draws, as wubble 0.6.6's prompt. Chrome's prompt hangs from its location bar,
+which wubble's host hides; CreatePermissionPrompt (the PermissionRequestManager's view factory) first asks
+g_wubble_permission_prompt (//wubble/prompt_hooks.h), which makes //wubble's own PermissionPrompt for a tab of a window it
+draws (//wubble/prompts.h: the store shows it in the shell's TOP and answers through the delegate). It returns null for
+everything else, and for the permission element's prompt (an embedded prompt by its element in the page), which stay
+Chrome's. Requests Chrome drops when it cannot show them quietly are dropped before the hook, as in Chrome's own
+fullscreen (the hidden location bar reads as not drawn). Unset (--wubble-stock) is stock.
+--- a/chrome/browser/ui/views/permissions/permission_prompt_factory.cc
++++ b/chrome/browser/ui/views/permissions/permission_prompt_factory.cc
+@@ -38,6 +38,11 @@
+ #include "content/public/common/content_switches.h"
+ #include "third_party/blink/public/common/features_generated.h"
+ #include "url/origin.h"
++#include "wubble/prompt_hooks.h"  // nogncheck
++
++std::unique_ptr<permissions::PermissionPrompt> (*g_wubble_permission_prompt)(
++    content::WebContents* web_contents,
++    permissions::PermissionPrompt::Delegate* delegate) = nullptr;
+ 
+ namespace {
+ 
+@@ -322,6 +327,15 @@
+     return nullptr;
+   }
+ 
++  // wubble: in a window wubble draws, its own prompt under the shell's
++  // address field (its location bar is hidden under the host).
++  if (std::unique_ptr<permissions::PermissionPrompt> wubble_prompt =
++          g_wubble_permission_prompt
++              ? g_wubble_permission_prompt(web_contents, delegate)
++              : nullptr) {
++    return wubble_prompt;
++  }
++
+   if (web_app::AppBrowserController::IsWebApp(GetBrowser(web_contents))) {
+     return CreatePwaPrompt(web_contents, delegate);
+   } else if (delegate->ShouldCurrentRequestUseQuietUI()) {

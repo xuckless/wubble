@@ -44,6 +44,9 @@
 // Password autofill (Autofill, PasswordChip, PasswordPrompt; browser/autofill.tsx): Chrome's dropdown under its field,
 // the key chip and the offer to save, never focused: the host keeps a press on them from TOP and the page and sends it
 // as a point (`overlay.press`), clicked here.
+// The permission prompt (Permission; browser/prompt.tsx) shows the window's loud prompt under the address field's site
+// icon (the host's `siteIcon`), else at the page's top left: in, it reports its panel, where TOP takes the pointer, never
+// the keys; out, it says so. Only the store closes it (an answer, or Chrome dropping the prompt).
 // Every state comes from the host (an `overlay` event, or a reply), with what opened the bar, the page's rect (the bar
 // lies over the page, as the design's lies in its web view) and whether GPU glass is there; the bar is translucent
 // only while the host blurs under it.
@@ -74,6 +77,7 @@ import { AutoscrollCursor } from './browser/autoscroll';
 import { FindBar } from './browser/find-bar';
 import { TabDragGhost } from './browser/tab-drag';
 import { PasswordChip, PasswordDropdown, PasswordPrompt } from './browser/autofill';
+import { PermissionPrompt } from './browser/prompt';
 import { useEntered } from './browser/notices';
 import type { PageToolPrefs } from './browser/model';
 
@@ -92,6 +96,8 @@ interface OverlayState {
   notices?: { status: { box: Rect | null; mirrored: boolean }; thumb: { row: number; src: string } };
   /** the page tools (WubbleHostView::PageToolsState) */
   tools: PageTools;
+  /** the address field's site icon, where the permission prompt hangs; null while it is not on screen */
+  siteIcon?: Rect | null;
 }
 /** The reader's dock's and the screenshot picker's phases, the page tools' settings and the selected page's box in the
  *  window. */
@@ -242,6 +248,7 @@ function Overlay() {
     </div>}
     <Tooltip s={s} phase={s.surfaces.Tooltip} />
     <Toast s={s} phase={s.surfaces.Toast} />
+    <PermissionPrompt s={s} phase={s.surfaces.Permission} icon={o.siteIcon ?? null} page={o.content} />
     <AutoscrollCursor s={s} />
     <TabDragGhost s={s} content={o.content} />
     <PasswordDropdown s={s} />

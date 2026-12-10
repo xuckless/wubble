@@ -28,6 +28,7 @@ use crate::media::downloader::{Downloader, MediaPrefs};
 use crate::notices::Notices;
 use crate::pagetheme::ThemeTable;
 use crate::pagetools::{PageToolPrefs, Tools};
+use crate::prompts::{Asked, Indicator, Prompting};
 use crate::quit::QuitGuard;
 use crate::routing::Route;
 use crate::sitesound::Mute;
@@ -527,6 +528,15 @@ pub struct Session {
     /// The tabs whose page has saved logins Chrome would fill: the key chip (`Action::PasswordLogins`).
     #[serde(default)]
     pub logins: BTreeSet<TabId>,
+    /// Chrome's permission prompt of each tab that has one (`prompts.rs`).
+    #[serde(default)]
+    pub prompts: BTreeMap<TabId, Asked>,
+    /// What each window's prompt shows (`prompts::settle`; `Surface::Permission` while it is loud).
+    #[serde(default)]
+    pub prompting: BTreeMap<WindowId, Prompting>,
+    /// Chrome's location-bar icons of each tab that has any (`prompts.rs`): the address field's badges.
+    #[serde(default)]
+    pub indicators: BTreeMap<TabId, Vec<Indicator>>,
 }
 
 /// A tab's video controls, and the site its page is on (for the site's speed and hiding).

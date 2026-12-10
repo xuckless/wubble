@@ -1,0 +1,48 @@
+<!doctype html>
+<!-- A test page for wubble's permission prompt and address field badges (shell/src/browser/prompt.tsx), served on
+     http://127.0.0.1:8765 (a secure context: every request prompts). Each button asks one thing; #out says what came
+     back. Part of wubble, GPL-3.0-only. -->
+<meta charset="utf-8">
+<title>Permissions</title>
+<style>
+  body { margin: 0; padding: 24px; font: 15px system-ui, sans-serif; background: #f4f4f6; color: #111; }
+  .grid { display: grid; grid-template-columns: repeat(3, 200px); gap: 16px; }
+  button { height: 64px; font: inherit; border: 1px solid #999; border-radius: 8px; background: #fff; cursor: pointer; }
+  #out { margin-top: 24px; white-space: pre-wrap; font-family: monospace; }
+</style>
+<div class="grid">
+  <button id="location">Location</button>
+  <button id="camera">Camera</button>
+  <button id="mic">Microphone</button>
+  <button id="both">Camera and microphone</button>
+  <button id="notify">Notifications</button>
+  <button id="popups">Two pop-ups</button>
+  <button id="later">Pop-up later</button>
+  <button id="downloads">Three downloads</button>
+  <button id="stop">Stop camera and microphone</button>
+</div>
+<div id="out"></div>
+<script>
+  const out = document.querySelector('#out');
+  const say = (...line) => { out.textContent += line.join(' ') + '\n'; };
+  let streams = [];
+  const media = constraints => navigator.mediaDevices.getUserMedia(constraints)
+    .then(s => { streams.push(s); say('media', JSON.stringify(constraints), 'allowed'); }, e => say('media', JSON.stringify(constraints), e.name));
+  const on = (id, run) => document.getElementById(id).addEventListener('click', run);
+  on('location', () => navigator.geolocation.getCurrentPosition(() => say('location allowed'), e => say('location', e.code)));
+  on('camera', () => media({ video: true }));
+  on('mic', () => media({ audio: true }));
+  on('both', () => media({ video: true, audio: true }));
+  on('notify', () => Notification.requestPermission().then(r => say('notifications', r)));
+  // the first open has the click's gesture, the second is blocked
+  on('popups', () => { say('open 1', !!window.open('/permissions.html?popup=1')); say('open 2', !!window.open('/permissions.html?popup=2')); });
+  on('later', () => setTimeout(() => say('open later', !!window.open('/permissions.html?popup=3')), 1500));
+  // the second download in a row asks for automatic downloads
+  on('downloads', () => [1, 2, 3].forEach(n => {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([`file ${n}\n`], { type: 'text/plain' }));
+    a.download = `wubble-${n}.txt`;
+    a.click();
+  }));
+  on('stop', () => { streams.forEach(s => s.getTracks().forEach(t => t.stop())); streams = []; say('stopped'); });
+</script>

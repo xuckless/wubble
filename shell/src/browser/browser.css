@@ -346,14 +346,13 @@
 
 /* wubble: the address pill's reader chip (0.6.6 kit/chrome/address-pill.slint: haze, ink on hover, sky while on) */
 .wb-address-wrap { position: relative; }
-.wb-address-reader { position: absolute; right: var(--wb-s-2); top: 50%; translate: 0 -50%; width: var(--wb-controlSm); height: var(--wb-controlSm); color: var(--wb-haze); }
+.wb-address-reader { width: var(--wb-controlSm); height: var(--wb-controlSm); color: var(--wb-haze); }
 .wb-address-reader:hover { color: var(--wb-ink); }
 .wb-address-reader.on { color: var(--wb-sky); }
 
 /* wubble: the address pill's bookmark star (0.6.6 kit/chrome/address-pill.slint): haze, ink on hover, sky and filled while bookmarked;
-   beside the reader chip when there is one */
-.wb-address-star { position: absolute; right: var(--wb-s-2); top: 50%; translate: 0 -50%; width: var(--wb-controlSm); height: var(--wb-controlSm); color: var(--wb-haze); }
-.wb-address-star.wb-beside-reader { right: calc(var(--wb-s-2) + var(--wb-controlSm)); }
+   in the field's end row (prompt.css .wb-address-end), before the reader chip */
+.wb-address-star { width: var(--wb-controlSm); height: var(--wb-controlSm); color: var(--wb-haze); }
 .wb-address-star:hover { color: var(--wb-ink); }
 .wb-address-star.on { color: var(--wb-sky); }
 .wb-address-star.on svg { fill: currentColor; }

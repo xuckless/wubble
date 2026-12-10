@@ -69,6 +69,8 @@ pub enum Tool {
     Hints,
     /// The site's theme one step on (Auto, Dark, Light).
     CycleTheme,
+    /// The site's theme set (the site menu's rows).
+    Theme(PageTheme),
     Shot(ShotRequest),
     /// The picker's Escape and cancel button.
     CancelShot,
@@ -350,7 +352,7 @@ pub(crate) fn use_tool(
         Tool::Find => find::ask(state, window, Ask::Open, fx)?,
         Tool::FindNext => find::ask(state, window, Ask::Step { forward: true }, fx)?,
         Tool::FindPrevious => find::ask(state, window, Ask::Step { forward: false }, fx)?,
-        Tool::CycleTheme => {
+        Tool::CycleTheme | Tool::Theme(_) => {
             let tab = selected(state, window)?;
             let url = state.session.tabs.get(&tab)?.page.url.clone();
             let Some(host) = host_of(&url) else {
@@ -360,7 +362,10 @@ pub(crate) fn use_tool(
             };
             let default = state.saved.pagetools.theme;
             let table = std::mem::take(&mut state.saved.page_themes);
-            let theme = pagetheme::wanted(&table, &url, default).next();
+            let theme = match tool {
+                Tool::Theme(theme) => theme,
+                _ => pagetheme::wanted(&table, &url, default).next(),
+            };
             state.saved.page_themes = pagetheme::next_table(table, &host, theme, default);
             let tabs = state.session.tabs.iter();
             let same = tabs.filter(|(_, t)| host_of(&t.page.url).as_deref() == Some(&host));
@@ -789,6 +794,13 @@ mod tests {
         }
         assert!(s.saved.page_themes.is_empty(), "the default is no row");
         assert_eq!(theme_of(&s, "https://b.test/"), PageTheme::Auto);
+        // the site menu sets one directly
+        for theme in [PageTheme::Light, PageTheme::Light, PageTheme::Auto] {
+            let fx = reduce(&mut s, tool(Tool::Theme(theme)));
+            assert_eq!(fx[0], E::PageTheme { tabs: vec![T1] }, "{theme:?}");
+            assert_eq!(theme_of(&s, url), theme);
+        }
+        assert!(s.saved.page_themes.is_empty(), "the default again: no row");
         // a page without a site
         s.session.tabs.get_mut(&T1).unwrap().page.url = "about:blank".into();
         let fx = reduce(&mut s, tool(Tool::CycleTheme));

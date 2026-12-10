@@ -52,3 +52,5 @@ extension-side-panel.patch
 devtools-pane.patch
 autofill-popup.patch
 password-prompt.patch
+hosted-permission-prompt.patch
+location-bar-indicators.patch

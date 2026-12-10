@@ -47,6 +47,7 @@ import { Extensions, follow } from './extensions';
 import { SITE, followSite, pageInfo } from './site';
 import { PipCard } from './pip-card';
 import { SiteButton } from './boosts';
+import { Badges } from './prompt';
 import { DesktopLayer, lapBeam, useGlass } from './layer';
 
 // @source address-loading
@@ -79,12 +80,16 @@ function Address({ s, onOpen }: { s: State; onOpen: (from: { x: number; y: numbe
       <Icon name={secure ? 'lock' : 'bubble'} size="sm" class="wb-address-icon" />
       <span class="wb-address-text">{a.host}<span>{a.path}</span></span>
     </button>
-    {tab && /^https?:/.test(tab.url) && <button class={`wb-ib wb-press wb-address-star${tab.bookmarked ? ' on' : ''}${s.reader !== 'none' ? ' wb-beside-reader' : ''}`}
-      aria-label={tab.bookmarked ? 'Edit bookmark' : 'Bookmark this page'} title={tab.bookmarked ? 'Edit bookmark' : 'Bookmark this page'}
-      aria-pressed={tab.bookmarked} onClick={act.bookmark}><Icon name="star" /></button>}
-    {s.reader !== 'none' && <button class={`wb-ib wb-press wb-address-reader${s.reader === 'on' ? ' on' : ''}`}
-      aria-label={s.reader === 'on' ? 'Leave reader' : 'Reader'} title={s.reader === 'on' ? 'Leave reader' : 'Reader'}
-      aria-pressed={s.reader === 'on'} onClick={() => act.tool(s, 'Reader')}><Icon name="book" /></button>}
+    {/* wubble: the permission and content badges (./prompt.tsx), the star, then the reader's book */}
+    <span class="wb-address-end">
+      <Badges s={s} />
+      {tab && /^https?:/.test(tab.url) && <button class={`wb-ib wb-press wb-address-star${tab.bookmarked ? ' on' : ''}`}
+        aria-label={tab.bookmarked ? 'Edit bookmark' : 'Bookmark this page'} title={tab.bookmarked ? 'Edit bookmark' : 'Bookmark this page'}
+        aria-pressed={tab.bookmarked} onClick={act.bookmark}><Icon name="star" /></button>}
+      {s.reader !== 'none' && <button class={`wb-ib wb-press wb-address-reader${s.reader === 'on' ? ' on' : ''}`}
+        aria-label={s.reader === 'on' ? 'Leave reader' : 'Reader'} title={s.reader === 'on' ? 'Leave reader' : 'Reader'}
+        aria-pressed={s.reader === 'on'} onClick={() => act.tool(s, 'Reader')}><Icon name="book" /></button>}
+    </span>
   </div>;
 }
 

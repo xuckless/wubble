@@ -1,0 +1,23 @@
+/* The permission prompt and the address field's badges (prompt.tsx). Part of wubble, GPL-3.0-only. */
+
+/* the prompt: 0.6.6's APrompt (a-prompt.slint) on the φ scale, a side panel's width; it enters as every notice does */
+.wb-prompt { width: var(--wb-panel); display: flex; flex-direction: column; gap: var(--wb-s-4); padding: var(--wb-s-5); box-sizing: border-box;
+  border-radius: var(--wb-r-lg); transform-origin: 0 0; box-shadow: inset 0 0 0 1px rgb(255 255 255 / .06), inset 0 1px 0 rgb(255 255 255 / .07), var(--wb-shadow-3); }
+.wb-prompt.shown { pointer-events: auto; }
+.wb-prompt .wb-sheet-title { font-size: var(--wb-t-heading); overflow-wrap: anywhere; }
+.wb-prompt-line { display: flex; align-items: center; gap: var(--wb-s-4); font-size: var(--wb-t-body); color: var(--wb-ink); }
+.wb-prompt .st-lead { width: var(--wb-control); height: var(--wb-control); }
+/* the remember check is a menu row outside a menu: always shown */
+.wb .wb-prompt .tp-mrow { opacity: 1; transform: none; border-radius: var(--wb-r-md); }
+.wb-prompt .tp-mrow:hover:not(:disabled) { background: rgb(255 255 255 / .07); }
+.wb-prompt .wb-sheet-btns { margin-top: 0; }
+
+/* the address field's right end: the badges, then the reader's book */
+.wb-address-end { position: absolute; right: var(--wb-s-2); top: 50%; translate: 0 -50%; display: flex; align-items: center; gap: var(--wb-s-1); }
+.wb-badges { display: flex; align-items: center; gap: var(--wb-s-1); }
+/* 0.6.6's address chips: a small glyph and a count, amber while Chrome blocked something */
+.wb-badge { display: inline-flex; align-items: center; gap: var(--wb-s-1); height: var(--wb-controlSm); min-width: var(--wb-controlSm); padding: 0 var(--wb-s-2);
+  box-sizing: border-box; justify-content: center; border: 0; border-radius: var(--wb-r-pill); background: rgb(255 255 255 / .08); color: var(--wb-mist);
+  font: inherit; font-size: var(--wb-t-label); font-variant-numeric: tabular-nums; cursor: pointer; transition: background-color .15s, color .15s; }
+.wb-badge:hover { background: rgb(255 255 255 / .13); color: var(--wb-ink); }
+.wb-badge-blocked, .wb-badge-blocked:hover { color: var(--wb-amber); background: rgb(255 217 138 / .14); }

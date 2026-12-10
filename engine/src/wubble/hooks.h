@@ -223,5 +223,8 @@ extern bool (*g_wubble_password_bubble)(content::WebContents* web_contents, bool
 // a form with saved logins, an offer to save, an offer taken back). Defined in
 // chrome/browser/ui/passwords/manage_passwords_ui_controller.cc.
 extern void (*g_wubble_passwords_changed)(content::WebContents* web_contents);
+// The location bar's content setting icons (engine/patches/location-bar-indicators.patch): Chrome refreshes
+// `web_contents`' icons. Defined in chrome/browser/content_settings/chrome_content_settings_utils.cc.
+extern void (*g_wubble_location_bar_ui)(content::WebContents* web_contents);
 
 #endif  // WUBBLE_HOOKS_H_

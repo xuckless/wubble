@@ -57,6 +57,8 @@ pub enum Surface {
     PasswordChip,
     /// Chrome's offer to save a login, in the chip's place (`autofill.rs`).
     PasswordPrompt,
+    /// A site's permission prompt under the address field (`prompts.rs`, `Session::prompting`).
+    Permission,
 }
 
 /// Surfaces of one layer show one at a time.
@@ -98,6 +100,9 @@ pub enum Layer {
     /// The key chip and the save prompt in its place: the pointer over their panels only, never the
     /// focus (no key meant for the page answers them).
     Passwords,
+    /// A site's question beside the page: it takes the pointer only over itself and never the keys, and stays while
+    /// the page is used and other surfaces come and go.
+    Prompt,
 }
 
 /// Layers a surface opening closes besides the others of its own (`Layer::exclusive`). Add a
@@ -117,7 +122,7 @@ impl Layer {
 }
 
 /// Each surface's layer. Add a surface as a row; a new layer is a new [`Layer`].
-pub const LAYERS: [(Surface, Layer); 23] = [
+pub const LAYERS: [(Surface, Layer); 24] = [
     (Surface::CommandBar, Layer::Transient),
     (Surface::Menu, Layer::Context),
     (Surface::Spaces, Layer::Transient),
@@ -141,6 +146,7 @@ pub const LAYERS: [(Surface, Layer); 23] = [
     (Surface::Autofill, Layer::Suggestions),
     (Surface::PasswordChip, Layer::Passwords),
     (Surface::PasswordPrompt, Layer::Passwords),
+    (Surface::Permission, Layer::Prompt),
 ];
 
 impl Surface {

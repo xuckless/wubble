@@ -7,19 +7,30 @@
 // (notices.rs) with Undo. The design has neither: the menu is the one popover (./popover.tsx), below its button.
 // Their lives follow the store's phases (driven by ../overlay.tsx): in, they report their panels (`onDone`); out, they
 // say so.
+// The site menu has 0.6.6's other site rows too (crates/wubble/src/menu.rs): above the Boosts, the page's location-bar
+// icons (Chrome's, ./prompt.tsx KINDS: what each says, its acts, Chrome's site settings), the content blocker (uBlock
+// Origin's action: its count, and its popup, where blocking on the site is turned off) and the page theme for the site
+// (pagetools.rs Tool::Theme, the row checked as the store has it; page_theme_entries).
 import type { RefObject } from 'preact';
 import { box, request } from '../bridge';
 import { useEntered } from './notices';
 import { chrome, size } from '../core/tokens';
 import { BoostPanel, type BoostDraft } from './boost-panel';
 import { Icon } from './icons';
-import { act, type State, type Store } from './model';
+import { act, dispatch, type State, type Store } from './model';
 import { Popover, type Rect } from './popover';
+import { actions } from './extensions';
+import { glyphOf, KINDS } from './prompt';
+
+/** uBlock Origin, the blocker wubble ships (Helium's components/helium_services/extension_ids.h). */
+const BLOCKER = 'blockjmkbacgjkknlgpkjjiijinjdanf';
+/** The page theme's choices for a site (pagetheme.rs PageTheme), as Settings words them. */
+const THEMES = [['auto', 'Auto'], ['dark', 'Dark'], ['light', 'Light']] as const;
 
 /** BOTTOM: the site button beside the address; the site menu opens below it, and closes while open. */
 export function SiteButton({ s }: { s: State }) {
   const open = !!s.surfaces.SiteMenu;
-  return <button class={`wb-ib wb-press${open ? ' wb-ib-on' : ''}`} aria-label="Boosts for this site" title="Boosts for this site"
+  return <button class={`wb-ib wb-press${open ? ' wb-ib-on' : ''}`} aria-label="This site" title="This site"
     aria-expanded={open}
     onClick={e => open ? request('overlay.close', { surface: 'SiteMenu' }) : request('overlay.open', { surface: 'SiteMenu', anchor: box(e.currentTarget).rect })}>
     <Icon name="code" />
@@ -32,10 +43,39 @@ export function SiteMenu({ store, anchor, leaving, panel, onDone }: {
 }) {
   const s = store.state.value;
   const pick = (run: () => unknown) => () => { run(); request('overlay.close', { surface: 'SiteMenu' }); };
-  const site = s.site ?? { boosts: [], boostable: false, boosting: true };
+  const site = s.site ?? { boosts: [], boostable: false, boosting: true, theme: null };
+  const blocker = actions.value.find(a => a.id === BLOCKER);
+  const siteAct = (act: string) => pick(() => dispatch({ type: 'SiteAct', window: s.window, act }));
   let i = 0;
-  return <Popover surface="SiteMenu" label="Boosts for this site" anchor={anchor} leaving={leaving} panel={panel} onDone={onDone}>
+  return <Popover surface="SiteMenu" label="This site" anchor={anchor} leaving={leaving} panel={panel} onDone={onDone}>
     {delay => <>
+      {s.indicators.length > 0 && <>
+        {s.indicators.flatMap(ind => [
+          <div key={ind.kind} class="tp-mrow" style={delay(i++)}><Icon name={glyphOf(ind.kind)} /><span class="wb-pop-name" title={ind.tip}>{ind.tip}</span></div>,
+          ...(KINDS[ind.kind]?.acts ?? []).map(([label, act]) => <button key={act} role="menuitem" class="tp-mrow" style={delay(i++)} onClick={siteAct(act)}>
+            <span class="st-mcheck" /><span class="wb-pop-name">{label}</span>
+          </button>),
+        ])}
+        <button role="menuitem" class="tp-mrow" style={delay(i++)} onClick={siteAct('SiteSettings')}>
+          <Icon name="settings" /><span class="wb-pop-name">Site settings</span>
+        </button>
+        <div class="wb-mrule" aria-hidden="true" style={delay(i++)} />
+      </>}
+      {blocker && <>
+        <button role="menuitem" class="tp-mrow" style={delay(i++)} title={blocker.title || blocker.name}
+          onClick={pick(() => request('extensions.run', { id: BLOCKER, rect: anchor }))}>
+          <Icon name="shield" /><span class="wb-pop-name">{blocker.badge ? `Blocked on this page: ${blocker.badge}` : 'Content blocker'}</span>
+        </button>
+        <div class="wb-mrule" aria-hidden="true" style={delay(i++)} />
+      </>}
+      {site.theme && <>
+        <div class="tp-mrow wb-pop-head" style={delay(i++)}>Page theme for this site</div>
+        {THEMES.map(([theme, label]) => <button key={theme} role="menuitemradio" aria-checked={site.theme === theme} class="tp-mrow" style={delay(i++)}
+          onClick={pick(() => act.tool(s, { Theme: theme }))}>
+          <span class="st-mcheck">{site.theme === theme && <Icon name="check" />}</span><span class="wb-pop-name">{label}</span>
+        </button>)}
+        <div class="wb-mrule" aria-hidden="true" style={delay(i++)} />
+      </>}
       <div class="tp-mrow wb-pop-head" style={delay(i++)}>Boosts for this site</div>
       <div class="wb-pop-list">
         {site.boosts.map(b => <div key={b.id} class="tp-mrow wb-ext-row" style={delay(i++)}>
