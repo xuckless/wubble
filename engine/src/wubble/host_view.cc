@@ -1112,13 +1112,16 @@ views::WebView* WubbleHostView::AddSurface(SkColor background, const char* url) 
   params.privileged_params = content::WebContents::PrivilegedParams{.feature_id = kShellRendererFeature};
   std::unique_ptr<content::WebContents> contents = content::WebContents::Create(params);
   views::WebContentsSetBackgroundColor::CreateForWebContentsWithColor(contents.get(), background);
-  // A link or a file dropped on the shell opens as a new row, as if typed: the user put it there (Opens takes a local
-  // file from nothing else).
+  // A link or a file dropped on the shell opens as a new row (Dropped), if a drop may open it (Droppable: never a
+  // browser page, a local file only from another app).
   auto dropped = base::BindRepeating(
-      [](WubbleHostView* host, const GURL& url) {
+      [](WubbleHostView* host, const GURL& url, bool from_page) {
+        if (!Droppable(url, from_page)) {
+          return;
+        }
         AutocompleteMatch match;
         match.destination_url = url;
-        match.transition = ui::PAGE_TRANSITION_TYPED;
+        match.transition = TransitionOf("Dropped");
         std::ignore = host->Open(match, "NewTab");
       },
       base::Unretained(this));

@@ -5,6 +5,7 @@
 #include <utility>
 
 #include "content/public/browser/page_navigator.h"
+#include "content/public/common/drop_data.h"
 #include "ui/base/metadata/metadata_impl_macros.h"
 #include "ui/base/window_open_disposition.h"
 #include "url/gurl.h"
@@ -12,7 +13,7 @@
 
 namespace wubble {
 
-ShellView::ShellView(base::RepeatingCallback<void(const GURL&)> dropped) : dropped_(std::move(dropped)) {}
+ShellView::ShellView(Dropped dropped) : dropped_(std::move(dropped)) {}
 
 ShellView::~ShellView() = default;
 
@@ -25,9 +26,16 @@ content::WebContents* ShellView::OpenURLFromTab(
   const bool new_tab = params.disposition == WindowOpenDisposition::NEW_FOREGROUND_TAB ||
                        params.disposition == WindowOpenDisposition::NEW_BACKGROUND_TAB;
   if (params.is_renderer_initiated && new_tab && params.initiator_origin && params.initiator_origin->opaque()) {
-    dropped_.Run(params.url);
+    dropped_.Run(params.url, from_page_);
   }
   return nullptr;
+}
+
+bool ShellView::CanDragEnter(content::WebContents* source,
+                             const content::DropData& data,
+                             blink::DragOperationsMask operations_allowed) {
+  from_page_ = data.did_originate_from_renderer;
+  return true;
 }
 
 BEGIN_METADATA(ShellView)

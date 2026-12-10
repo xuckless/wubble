@@ -84,6 +84,9 @@ base::expected<base::DictValue, std::string> ActionOf(const base::DictValue& arg
 // Whether the store opens `url` coming by `transition` (kOpenable in store.cc): the gate of Effect::OpenTab and
 // Effect::Navigate, and of the host's opens, so a page the store does not open never becomes a row.
 bool Opens(const GURL& url, ui::PageTransition transition);
+// Whether a drop on the shell opens `url` (kOpenable's drop column), dragged from a page (`from_page`) or from
+// another app: it then opens as Dropped.
+bool Droppable(const GURL& url, bool from_page);
 
 // Milliseconds on the clock the store's sleep policy reads (TabHidden, Tick): monotonic, so a changed wall clock
 // never wakes or sleeps a tab.

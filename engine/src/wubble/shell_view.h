@@ -5,11 +5,15 @@
 // crates/wubble/src/host/drag.rs) and Chrome's tab strip opens one (BrowserRootView::OnPerformDrop). Blink opens a drop
 // no page took in a new foreground tab (DragController::PerformDrop: kNavigationPolicyNewForegroundTab, an opaque
 // initiator), so it reaches this delegate's OpenURLFromTab; the shell's own navigations carry its origin and stay out.
+// Blink cannot tell a drag from a page from one from another app; the browser can, as the drag enters
+// (DropData::did_originate_from_renderer: Chrome marks the data a renderer gives), and the host opens fewer schemes
+// from a page (Droppable, store.h).
 
 #ifndef WUBBLE_SHELL_VIEW_H_
 #define WUBBLE_SHELL_VIEW_H_
 
 #include "base/functional/callback.h"
+#include "third_party/blink/public/common/page/drag_operation.h"
 #include "ui/base/metadata/metadata_header_macros.h"
 #include "ui/views/controls/webview/webview.h"
 
@@ -18,6 +22,7 @@ class GURL;
 namespace content {
 class NavigationHandle;
 class WebContents;
+struct DropData;
 struct OpenURLParams;
 }  // namespace content
 
@@ -27,8 +32,9 @@ class ShellView : public views::WebView {
   METADATA_HEADER(ShellView, views::WebView)
 
  public:
-  // `dropped` hears each address a drop asks to open.
-  explicit ShellView(base::RepeatingCallback<void(const GURL&)> dropped);
+  // `dropped` hears each address a drop asks to open, and whether a page's drag carried it.
+  using Dropped = base::RepeatingCallback<void(const GURL& url, bool from_page)>;
+  explicit ShellView(Dropped dropped);
   ShellView(const ShellView&) = delete;
   ShellView& operator=(const ShellView&) = delete;
   ~ShellView() override;
@@ -38,9 +44,14 @@ class ShellView : public views::WebView {
       content::WebContents* source,
       const content::OpenURLParams& params,
       base::OnceCallback<void(content::NavigationHandle&)> navigation_handle_callback) override;
+  bool CanDragEnter(content::WebContents* source,
+                    const content::DropData& data,
+                    blink::DragOperationsMask operations_allowed) override;
 
  private:
-  base::RepeatingCallback<void(const GURL&)> dropped_;
+  Dropped dropped_;
+  // Whether the drag over the shell came from a page; a page's until a drag says otherwise.
+  bool from_page_ = true;
 };
 
 }  // namespace wubble

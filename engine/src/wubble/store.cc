@@ -92,39 +92,61 @@ WubbleHostView* HostOf(Profile* profile, const base::DictValue& effect) {
 }
 
 // The store's transitions (action.rs Transition) as Chrome's: what the command bar opens counts as from the address
-// bar (typed counts, shortcuts); a page Chrome opens by itself (a lazy row) does not. The first row is the default.
+// bar (typed counts, shortcuts); a page Chrome opens by itself (a lazy row) does not; a drop on the shell is a link,
+// as Chrome's tab strip opens drops, marked FROM_API (from outside the page) so kOpenable tells it from a page's link
+// and a command bar's link stays Typed. The first row is the default.
 struct TransitionRow {
   std::string_view name;
   ui::PageTransition core;
-  bool from_address_bar;
+  uint32_t qualifiers;
 };
 constexpr TransitionRow kTransitions[] = {
-    {"Typed", ui::PAGE_TRANSITION_TYPED, true},
-    {"Generated", ui::PAGE_TRANSITION_GENERATED, true},
-    {"Auto", ui::PAGE_TRANSITION_AUTO_TOPLEVEL, false},
+    {"Typed", ui::PAGE_TRANSITION_TYPED, ui::PAGE_TRANSITION_FROM_ADDRESS_BAR},
+    {"Generated", ui::PAGE_TRANSITION_GENERATED, ui::PAGE_TRANSITION_FROM_ADDRESS_BAR},
+    {"Auto", ui::PAGE_TRANSITION_AUTO_TOPLEVEL, 0},
+    {"Dropped", ui::PAGE_TRANSITION_LINK, ui::PAGE_TRANSITION_FROM_API},
 };
+
+// Whether `transition` is a drop on the shell (kTransitions' Dropped).
+bool IsDrop(ui::PageTransition transition) {
+  return ui::PageTransitionCoreTypeIs(transition, ui::PAGE_TRANSITION_LINK) &&
+         (transition & ui::PAGE_TRANSITION_FROM_API);
+}
 
 // The schemes the store opens (Effect::OpenTab) or navigates to (Effect::Navigate), each with where it may come from:
 // the command bar's Typed (an address Chrome's classifier read from what the user typed or picked) and Generated (a
 // search), or Auto (a row's own page, what its tab showed: the store reopens its rows, Ctrl+Shift+T and pins). The
 // executor is the edge every store URL passes, whatever put it into the store, so the rule is here, once; the host
 // asks it too for a link another app hands over (as a Link, wubble.cc). Anything not here is never opened:
-// javascript: (it would run in the page it targets), data:, blob:, view-source: and the rest. A scheme the store may
-// open is a new row.
+// javascript: (it would run in the page it targets), data:, blob:, view-source:, devtools: and the rest. A scheme the
+// store may open is a new row.
+// A drop on the shell (Dropped) is its own column: anything a page can drag, so never a browser page (chrome:,
+// chrome-extension:), and a local file only from another app (Chrome's tab strip: a drop from a page navigates with the
+// page as its initiator, which may not open file:, BrowserRootView::NavigateToDroppedUrls).
+enum class Drop { kNever, kFromApp, kAny };
 struct SchemeRow {
   std::string_view scheme;
-  // The transitions (core types, as bits: Core) it may come by; 0: any.
+  // The transitions (core types, as bits: Core) it may come by; 0: any but a drop.
   uint32_t only;
+  Drop drop;
 };
 constexpr uint32_t Core(int transition) {
   return 1u << (transition & ~ui::PAGE_TRANSITION_QUALIFIER_MASK);
 }
 constexpr SchemeRow kOpenable[] = {
-    {"https", 0}, {"http", 0}, {"chrome", 0}, {"chrome-extension", 0}, {"about", 0},
+    {"https", 0, Drop::kAny}, {"http", 0, Drop::kAny}, {"chrome", 0, Drop::kNever},
+    {"chrome-extension", 0, Drop::kNever}, {"about", 0, Drop::kNever},
     // A local file: typed (Chrome's classifier reads a typed path as file:), or a row of the store's own reopened (its
-    // tab showed the file; imports take only http(s)). Never from a page, another app or the shell's other opens.
-    {"file", Core(ui::PAGE_TRANSITION_TYPED) | Core(ui::PAGE_TRANSITION_AUTO_TOPLEVEL)},
+    // tab showed the file; imports take only http(s)), or dropped from another app. Never from a page, another app's
+    // link or the shell's other opens.
+    {"file", Core(ui::PAGE_TRANSITION_TYPED) | Core(ui::PAGE_TRANSITION_AUTO_TOPLEVEL), Drop::kFromApp},
 };
+
+const SchemeRow* OpenableRow(const GURL& url) {
+  const auto* row =
+      std::ranges::find_if(kOpenable, [&url](const SchemeRow& entry) { return url.SchemeIs(entry.scheme); });
+  return url.is_valid() && row != std::end(kOpenable) ? row : nullptr;
+}
 
 // A tab's row (RowOf), on its WebContents.
 struct Stamp : base::SupportsUserData::Data {
@@ -145,7 +167,8 @@ void SetRowOf(content::WebContents* contents, std::string row) {
 
 std::string_view TransitionName(ui::PageTransition transition) {
   const auto* found = std::ranges::find_if(kTransitions, [transition](const TransitionRow& entry) {
-    return ui::PageTransitionCoreTypeIs(transition, entry.core);
+    return ui::PageTransitionCoreTypeIs(transition, entry.core) &&
+           ((transition ^ entry.qualifiers) & ui::PAGE_TRANSITION_FROM_API) == 0;
   });
   return (found == std::end(kTransitions) ? kTransitions[0] : *found).name;
 }
@@ -153,7 +176,7 @@ std::string_view TransitionName(ui::PageTransition transition) {
 ui::PageTransition TransitionOf(std::string_view name) {
   const auto* found = std::ranges::find(kTransitions, name, &TransitionRow::name);
   const TransitionRow& row = found == std::end(kTransitions) ? kTransitions[0] : *found;
-  return row.from_address_bar ? ui::PageTransitionFromInt(row.core | ui::PAGE_TRANSITION_FROM_ADDRESS_BAR) : row.core;
+  return ui::PageTransitionFromInt(row.core | row.qualifiers);
 }
 
 void StampRow(Profile* profile, tabs::TabInterface* tab, const std::string& row) {
@@ -180,9 +203,17 @@ base::expected<base::DictValue, std::string> ActionOf(const base::DictValue& arg
 }
 
 bool Opens(const GURL& url, ui::PageTransition transition) {
-  const auto* row =
-      std::ranges::find_if(kOpenable, [&url](const SchemeRow& entry) { return url.SchemeIs(entry.scheme); });
-  return url.is_valid() && row != std::end(kOpenable) && (!row->only || (row->only & Core(transition)));
+  const SchemeRow* row = OpenableRow(url);
+  if (!row || IsDrop(transition)) {
+    // a drop from a page that may not open the scheme never became Dropped (Droppable)
+    return row && row->drop != Drop::kNever;
+  }
+  return !row->only || (row->only & Core(transition));
+}
+
+bool Droppable(const GURL& url, bool from_page) {
+  const SchemeRow* row = OpenableRow(url);
+  return row && (row->drop == Drop::kAny || (row->drop == Drop::kFromApp && !from_page));
 }
 
 namespace {
