@@ -42,19 +42,20 @@ export function ShotOverlay({ pane, leaving, onPick, onCapture, onCancel }: {
   };
   const left = pane.x, right = pane.x + pane.width;
   const cls = `wb-scrim wb-shot${leaving ? ' wb-scrim-out' : ''}`;
+  // each piece's `inset: auto` first (the scrim's is 0): set after its sides, it would clear them
   return <div ref={root} class="wb-shot-root" style={{ position: 'absolute', inset: 0 }}>
     {rect
       ? <>
-        <div class={cls} style={{ left, width: pane.width, top: 0, height: Math.max(0, rect.y0), inset: 'auto' }} />
-        <div class={cls} style={{ left, width: pane.width, top: rect.y1, bottom: 0, inset: 'auto' }} />
-        <div class={cls} style={{ left, width: Math.max(0, rect.x0 - left), top: rect.y0, height: rect.y1 - rect.y0, inset: 'auto' }} />
-        <div class={cls} style={{ left: rect.x1, width: Math.max(0, right - rect.x1), top: rect.y0, height: rect.y1 - rect.y0, inset: 'auto' }} />
+        <div class={cls} style={{ inset: 'auto', left, width: pane.width, top: 0, height: Math.max(0, rect.y0) }} />
+        <div class={cls} style={{ inset: 'auto', left, width: pane.width, top: rect.y1, bottom: 0 }} />
+        <div class={cls} style={{ inset: 'auto', left, width: Math.max(0, rect.x0 - left), top: rect.y0, height: rect.y1 - rect.y0 }} />
+        <div class={cls} style={{ inset: 'auto', left: rect.x1, width: Math.max(0, right - rect.x1), top: rect.y0, height: rect.y1 - rect.y0 }} />
         <div class="wb-shot-rim" style={{ left: rect.x0, top: rect.y0, width: rect.x1 - rect.x0, height: rect.y1 - rect.y0 }} />
         <output class="wb-shot-size" style={{ left: Math.max(left, rect.x1 - 56), top: rect.y1 + 8 }}>
           {Math.round(rect.x1 - rect.x0)} × {Math.round(rect.y1 - rect.y0)}
         </output>
       </>
-      : <div class={cls} style={{ left, width: pane.width, top: 0, bottom: 0, inset: 'auto' }} />}
+      : <div class={cls} style={{ inset: 'auto', left, width: pane.width, top: 0, bottom: 0 }} />}
     <div
       class="wb-shot-area" style={{ position: 'absolute', left, width: pane.width, top: 0, bottom: 0, cursor: 'crosshair', touchAction: 'none' }}
       onPointerDown={(e) => { if (e.button !== 0) return; (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); const p = at(e); setDrag({ from: p, to: p }); }}
