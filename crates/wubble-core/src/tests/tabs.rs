@@ -287,8 +287,16 @@ fn tidy_groups_a_sites_rows_into_an_unpinned_folder() {
     let tidy = |sites: &BTreeMap<String, String>| A::TidyTabs {
         window: W,
         sites: sites.clone(),
+        now: 0,
     };
-    assert_eq!(reduce(&mut s, tidy(&sites)), [E::Persist]);
+    assert_eq!(
+        reduce(&mut s, tidy(&sites)),
+        [overlay(Surface::Toast, Step::Show), E::Persist]
+    );
+    assert_eq!(
+        s.session.notices[&W].toast.of.text,
+        "Grouped 2 tabs into 1 folder"
+    );
     let folder = match tabs_of(&s, S1)[..] {
         [Node::Folder(f), Node::Row(r1), Node::Row(r2)] if [r1, r2] == [solo, y] => f,
         ref other => panic!("{other:?}"),
@@ -307,11 +315,56 @@ fn tidy_groups_a_sites_rows_into_an_unpinned_folder() {
     let x3 = add(&mut s, Place::Tabs(S1), "https://a.x.test/3", false);
     let mut sites = sites;
     sites.insert("https://a.x.test/3".into(), "x.test".into());
-    assert_eq!(reduce(&mut s, tidy(&sites)), [E::Persist]);
+    reduce(&mut s, tidy(&sites));
     assert_eq!(
         s.saved.folders[&folder].children.last(),
         Some(&Node::Row(x3))
     );
+}
+
+#[test]
+fn undo_tidy_puts_the_rows_back_and_keeps_what_came_since() {
+    let mut s = State::default();
+    s.session.windows.insert(W, S1);
+    let x1 = add(&mut s, Place::Tabs(S1), "https://a.x.test/", false);
+    let y = add(&mut s, Place::Tabs(S1), "https://y.test/", false);
+    let x2 = add(&mut s, Place::Tabs(S1), "https://b.x.test/", false);
+    let sites: BTreeMap<String, String> = [
+        ("https://a.x.test/", "x.test"),
+        ("https://b.x.test/", "x.test"),
+    ]
+    .into_iter()
+    .map(|(a, b)| (a.to_owned(), b.to_owned()))
+    .collect();
+    let undo = || A::UndoTidyTabs { window: W, now: 0 };
+    // nothing tidied: it says so
+    reduce(&mut s, undo());
+    assert_eq!(s.session.notices[&W].toast.of.text, "Nothing to undo");
+    let before = tabs_of(&s, S1);
+    reduce(
+        &mut s,
+        A::TidyTabs {
+            window: W,
+            sites,
+            now: 0,
+        },
+    );
+    assert_ne!(tabs_of(&s, S1), before);
+    // the toast's Undo is this action; a row opened and a row closed since: the first stays, at the end
+    let z = add(&mut s, Place::Tabs(S1), "https://z.test/", false);
+    s.saved
+        .list_mut(&Place::Tabs(S1))
+        .unwrap()
+        .retain(|n| *n != Node::Row(y));
+    s.saved.rows.remove(&y);
+    reduce(&mut s, undo());
+    assert_eq!(
+        tabs_of(&s, S1),
+        [Node::Row(x1), Node::Row(x2), Node::Row(z)]
+    );
+    assert!(s.saved.folders.is_empty(), "the folder tidy made is gone");
+    reduce(&mut s, undo());
+    assert_eq!(s.session.notices[&W].toast.of.text, "Nothing to undo");
 }
 
 #[test]
@@ -443,7 +496,14 @@ fn pick(s: &mut State, label: &str) -> Vec<E> {
         .iter()
         .position(|l| l == label)
         .unwrap_or_else(|| panic!("{label} in {:?}", labels(s)));
-    reduce(s, A::MenuPick { window: W, index })
+    reduce(
+        s,
+        A::MenuPick {
+            window: W,
+            index,
+            now: 0,
+        },
+    )
 }
 
 #[test]
@@ -478,7 +538,8 @@ fn a_rows_menu_opens_as_a_surface_and_runs_its_pick() {
             &mut s,
             A::MenuPick {
                 window: W,
-                index: 0
+                index: 0,
+                now: 0
             }
         ),
         [],
@@ -504,9 +565,16 @@ fn a_rows_menu_opens_as_a_surface_and_runs_its_pick() {
     reduce(&mut s, menu(Target::Row(b)));
     assert_eq!(
         pick(&mut s, "Copy Link")[1..],
-        [E::Clipboard {
-            text: "https://b.test/".into()
-        }]
+        [
+            E::Clipboard {
+                text: "https://b.test/".into()
+            },
+            overlay(Surface::Toast, Step::Show)
+        ]
+    );
+    assert_eq!(
+        s.session.notices[&W].toast.of.text,
+        "Copied https://b.test/"
     );
     reduce(&mut s, menu(Target::Row(b)));
     pick(&mut s, "Duplicate Tab");

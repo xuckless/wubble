@@ -48,3 +48,4 @@ error-pages-motion.patch
 page-media.patch
 context-menu.patch
 find-field.patch
+notice-toasts.patch

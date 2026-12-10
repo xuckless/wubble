@@ -45,6 +45,7 @@ const COMMANDS: [string, string, (s: State) => unknown, boolean?][] = [
   ['New folder', 'folder', act.newFolder],
   // wubble 0.6.6's command-bar actions (tidy.rs)
   ['Tidy tabs by site', 'folder', act.tidy],
+  ['Undo tidy tabs', 'folder', act.undoTidy],
   ['Close duplicate tabs', 'duplicate', act.dedupe],
   ['Mute tab', 'muted', s => { const tab = current(s).tab; if (tab) act.mute(tab); }],
   ['New Boost for this site', 'sparkle', act.newBoost],

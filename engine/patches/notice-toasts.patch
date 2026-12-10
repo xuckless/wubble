@@ -1,0 +1,74 @@
+Zoom and fullscreen as wubble's toast. In the windows wubble draws, Chrome's two notices that hang from its hidden views
+are said in the shell's one toast (//wubble/notices.cc, the store's Action::ShowToast) instead, as wubble 0.6.6 drew them:
+- The zoom bubble (hosted-anchors.patch hung it from the shell's address field): ZoomViewController::UpdateBubbleVisibility
+  tells g_wubble_zoomed ("110%") when a zoom change prefers to show the bubble, and shows nothing itself.
+- The exclusive-access bubble ("Press Esc to exit full screen", pointer lock, keyboard lock): the browser view's
+  UpdateExclusiveAccessBubble asks g_wubble_exclusive_access, which says true for a hosted window (saying the type's
+  words in the toast, and nothing for the bubble's removal), so the bubble is never made; the call's first-hide callback
+  runs as for a bubble never shown. Every other window runs as stock.
+The hooks are null outside the host (//wubble/hooks.h).
+--- a/chrome/browser/ui/views/frame/browser_view.cc
++++ b/chrome/browser/ui/views/frame/browser_view.cc
+@@ -441,6 +441,9 @@
+ 
+ #include "wubble/hooks.h"  // nogncheck
+ 
++bool (*g_wubble_exclusive_access)(const BrowserWindowInterface* browser,
++                                  ExclusiveAccessBubbleType type) = nullptr;
++
+ using base::UserMetricsAction;
+ using content::WebContents;
+ using input::NativeWebKeyboardEvent;
+@@ -830,6 +833,15 @@
+     if (base::CommandLine::ForCurrentProcess()->HasSwitch("hide-fullscreen-exit-ui")) {
+       return;
+     }
++    // wubble: a window wubble draws says it in its toast, not in a bubble.
++    if (g_wubble_exclusive_access &&
++        g_wubble_exclusive_access(browser_view_->browser(), params.type)) {
++      if (first_hide_callback) {
++        std::move(first_hide_callback)
++            .Run(ExclusiveAccessBubbleHideReason::kNotShown);
++      }
++      return;
++    }
+     // Whether we should remove the bubble if it exists, or not show the bubble.
+     // TODO(jamescook): Figure out what to do with mouse-lock.
+     bool should_close_bubble = false;
+--- a/chrome/browser/ui/views/zoom/zoom_view_controller.cc
++++ b/chrome/browser/ui/views/zoom/zoom_view_controller.cc
+@@ -30,6 +30,9 @@
+ #include "ui/base/ui_base_features.h"
+ #include "wubble/hooks.h"  // nogncheck
+ 
++void (*g_wubble_zoomed)(BrowserWindowInterface* browser,
++                        content::WebContents* contents) = nullptr;
++
+ namespace zoom {
+ 
+ DEFINE_USER_DATA(ZoomViewController);
+@@ -110,19 +113,14 @@
+     bool prefer_to_show_bubble,
+     bool from_user_gesture) {
+   // wubble: a window wubble draws hides the location bar Helium shows the zoom
+-  // in, so Chrome's zoom bubble shows it there instead, as stock Chrome does
+-  // (at the shell's address field, g_wubble_site_anchor), while Helium's zoom
+-  // indicator is on.
++  // in, so the zoom is said elsewhere while Helium's zoom indicator is on.
+   if (g_wubble_hosted &&
+       g_wubble_hosted(tab_interface_->GetBrowserWindowInterface()) &&
+       show_zoom_indicator_.GetValue()) {
+-    if (prefer_to_show_bubble) {
+-      GetBubbleCoordinator()->Show(GetWebContents(),
+-                                   from_user_gesture
+-                                       ? ZoomBubbleView::USER_GESTURE
+-                                       : ZoomBubbleView::AUTOMATIC);
+-    } else {
+-      GetBubbleCoordinator()->RefreshIfShowing(GetWebContents());
++    // wubble: the zoom is said in the window's toast, not in the bubble.
++    if (prefer_to_show_bubble && g_wubble_zoomed) {
++      g_wubble_zoomed(tab_interface_->GetBrowserWindowInterface(),
++                      GetWebContents());
+     }
+     return;
+   }

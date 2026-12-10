@@ -35,6 +35,7 @@
 /* toast: a thick glass capsule, 43 high at least, 13 side padding, 479 wide at most, body text at 500 */
 .wb-toast { left: 50%; bottom: var(--wb-s-7); display: flex; align-items: center; justify-content: center; gap: var(--wb-s-4); box-sizing: border-box; min-height: var(--wb-rowTall); max-width: var(--wb-command);
   padding: var(--wb-s-4) var(--wb-s-5); border-radius: calc(var(--wb-rowTall) / 2); color: var(--wb-ink); font-size: var(--wb-t-body); font-weight: 500; text-align: center; translate: -50% 0; }
+.wb-toast .wb-in { min-width: 0; overflow-wrap: anywhere; } /* a copied address has no spaces to break at */
 .wb-toast-act { padding-right: var(--wb-s-4); }
 .wb-toast.shown.wb-toast-act { pointer-events: auto; }
 .wb-toast-btn { height: var(--wb-control); padding: 0 var(--wb-s-4); border: 0; border-radius: var(--wb-r-md); background: transparent; color: var(--wb-ink); font: inherit; font-size: var(--wb-t-body); cursor: pointer; }

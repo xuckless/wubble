@@ -26,6 +26,7 @@ use crate::media::downloader::{Downloader, MediaPrefs};
 use crate::notices::Notices;
 use crate::pagetheme::ThemeTable;
 use crate::pagetools::{PageToolPrefs, Tools};
+use crate::quit::QuitGuard;
 use crate::routing::Route;
 use crate::sitesound::Mute;
 use crate::sleep::{Busy, Liveness, SleepPolicy};
@@ -34,6 +35,7 @@ use crate::sponsor;
 use crate::surface::{Phase, Surface};
 use crate::tabmarks::Marks;
 use crate::tabmenu::Menu;
+use crate::tidy::Tidied;
 use crate::touch::{InputKind, SpaceSwipe};
 use crate::video::{Overlay, Slot, VideoPrefs};
 
@@ -250,6 +252,8 @@ pub struct Saved {
     pub browse: crate::prefs::BrowsePrefs,
     /// Settings > Updates: checks off until the user turns them on (`update.rs`).
     pub update: crate::update::UpdatePrefs,
+    /// Settings: the quit key quits only when pressed twice or held (`quit.rs`).
+    pub warn_quit: bool,
 }
 
 /// The design's spaces (`tokens.ts` `spaces`): name, icon id, accent, dyes.
@@ -315,6 +319,7 @@ impl Default for Saved {
             media: MediaPrefs::default(),
             browse: crate::prefs::BrowsePrefs::default(),
             update: crate::update::UpdatePrefs::default(),
+            warn_quit: false,
         }
     }
 }
@@ -436,6 +441,12 @@ pub struct Session {
     /// The updater in this run (`update.rs`): Settings > Updates reads it.
     #[serde(default)]
     pub update: crate::update::Status,
+    /// The quit key's guard (`quit.rs`): input, not published.
+    #[serde(skip)]
+    pub quit: QuitGuard,
+    /// What the last tidy changed, to undo it (`tidy.rs`): not published.
+    #[serde(skip)]
+    pub tidied: Option<Tidied>,
 }
 
 /// A tab's video controls, and the site its page is on (for the site's speed and hiding).

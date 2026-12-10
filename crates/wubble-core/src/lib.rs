@@ -25,6 +25,7 @@ pub mod notices;
 pub mod pagetheme;
 pub mod pagetools;
 pub mod prefs;
+pub mod quit;
 pub mod reader;
 mod reduce;
 pub mod routing;

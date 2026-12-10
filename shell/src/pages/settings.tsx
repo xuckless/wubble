@@ -63,6 +63,8 @@ interface Saved {
   /** update.rs UpdatePrefs: checks off by default */
   update: { check: boolean; last_check: number };
   browse: BrowsePrefs;
+  /** the quit key quits only when pressed twice or held (wubble-core quit.rs) */
+  warn_quit: boolean;
 }
 /** prefs.rs BrowsePrefs: peek, full URLs, tabs kept awake, history kept, video controls, pages' motion and contrast. */
 interface BrowsePrefs {
@@ -188,6 +190,7 @@ const WRITE = {
   media: (s: Saved) => ({ type: 'SetMedia', media: s.media }),
   browse: (s: Saved) => ({ type: 'SetBrowse', browse: s.browse }),
   update: (s: Saved) => ({ type: 'SetUpdates', on: s.update.check }),
+  warnQuit: (s: Saved) => ({ type: 'SetWarnQuit', on: s.warn_quit }),
 };
 type Part = keyof typeof WRITE;
 /** Each setting: the part it is in, how to read it and how to change it. */
@@ -206,6 +209,7 @@ const SETTINGS = {
   shotOutput: { part: 'pagetools', get: (s: Saved) => s.pagetools.shot, put: (s: Saved, v: PageToolPrefs['shot']) => ({ ...s, pagetools: { ...s.pagetools, shot: v } }) },
   mediaOn: { part: 'media', get: (s: Saved) => s.media.enabled, put: (s: Saved, v: boolean) => ({ ...s, media: { ...s.media, enabled: v } }) },
   youtube: { part: 'media', get: (s: Saved) => s.media.youtube, put: (s: Saved, v: boolean) => ({ ...s, media: { ...s.media, youtube: v } }) },
+  warnQuit: { part: 'warnQuit', get: (s: Saved) => s.warn_quit, put: (s: Saved, v: boolean) => ({ ...s, warn_quit: v }) },
   quality: { part: 'media', get: (s: Saved) => s.media.quality, put: (s: Saved, v: string) => ({ ...s, media: { ...s.media, quality: v } }) },
   askQuality: { part: 'media', get: (s: Saved) => s.media.ask_each_time, put: (s: Saved, v: boolean) => ({ ...s, media: { ...s.media, ask_each_time: v } }) },
   saveDir: { part: 'media', get: (s: Saved) => s.media.save_dir, put: (s: Saved, v: string) => ({ ...s, media: { ...s.media, save_dir: v } }) },
@@ -269,6 +273,7 @@ const ROWS: RowDef[] = [
   { id: 'engine', sec: 'general', title: 'Search engine', note: 'Used by the command bar and the start page.', href: 'chrome://settings/search', find: 'google duckduckgo kagi bing ecosia suggestions' },
   { id: 'default', sec: 'general', title: 'Default browser', href: 'chrome://settings/defaultBrowser', find: 'make default' },
   { id: 'autoscroll', sec: 'general', title: 'Scroll by middle-click and drag', note: 'Middle-click a page and move the pointer: it scrolls on its own until you click or press a key. Links and text fields keep their middle-click. Chromium’s flag page turns it off, and asks for a restart.', href: 'chrome://flags/#middle-click-autoscroll', find: 'middle click autoscroll scroll wheel button pan' },
+  { id: 'warnQuit', sec: 'general', key: 'warnQuit', kind: 'toggle', title: 'Warn before quitting', note: 'Ctrl+Q quits only when pressed twice or held; the first press says so.', find: 'quit exit close ctrl q confirm' },
   { id: 'chrome', sec: 'general', title: 'Everything else', note: 'Chromium’s own settings.', href: 'chrome://settings', find: 'chrome chromium advanced' },
   // wubble 0.6.6's "Open sites in a Space or container" (settings.rs ROUTING_RULES) on the store's routes (Arc's Air
   // Traffic Control, routing.rs): a row per rule, then a new one; the container is the Space's (Brave's containers,
@@ -648,8 +653,8 @@ function SpacesCard({ list, q }: { list: Editable[]; q: string }) {
 export function SettingsPage() {
   const scroll = useContext(ScrollCtx);
   const st = page.value;
-  const cur: Saved | undefined = st.sidebar && st.sleep && st.appearance && st.agents && st.archive && st.boosting !== undefined && st.sponsor && st.pagetools && st.media && st.browse && st.update
-    ? { sidebar: st.sidebar, sleep: st.sleep, appearance: st.appearance, agents: st.agents, archive: st.archive, boosting: st.boosting, sponsor: st.sponsor, pagetools: st.pagetools, media: st.media, browse: st.browse, update: st.update } : undefined;
+  const cur: Saved | undefined = st.sidebar && st.sleep && st.appearance && st.agents && st.archive && st.boosting !== undefined && st.sponsor && st.pagetools && st.media && st.browse && st.update && st.warn_quit !== undefined
+    ? { sidebar: st.sidebar, sleep: st.sleep, appearance: st.appearance, agents: st.agents, archive: st.archive, boosting: st.boosting, sponsor: st.sponsor, pagetools: st.pagetools, media: st.media, browse: st.browse, update: st.update, warn_quit: st.warn_quit } : undefined;
   const [q, setQ] = useState('');
   const [active, setActive] = useState<SecId>('general');
   const [focused, setFocused] = useState(false);
@@ -795,7 +800,7 @@ export function SettingsPage() {
     }
     if (r.href) return { ctl: <a class="tp-btn wb-press" href={r.href}><span class="tp-btn-body wb-thin wb-film">Open</span></a> };
     if (r.kind === 'toggle') {
-      const k = r.key as 'breathe' | 'calm' | 'boosting' | 'sponsor' | 'mediaOn' | 'askQuality' | 'youtube' | 'peek' | 'fullUrls' | 'keepPinned' | 'videoControls' | 'readerDetect' | 'updates', on = !!value(k);
+      const k = r.key as 'breathe' | 'calm' | 'boosting' | 'sponsor' | 'mediaOn' | 'askQuality' | 'youtube' | 'peek' | 'fullUrls' | 'keepPinned' | 'videoControls' | 'readerDetect' | 'updates' | 'warnQuit', on = !!value(k);
       // SponsorBlock's data asks for its attribution beside the setting
       const note = k === 'sponsor' && st.sponsorAttribution ? `${r.note} ${st.sponsorAttribution}.` : undefined;
       return { ctl: <Toggle size="sm" on={on} onChange={v => set(k, v)} label={r.title} />, flip: () => set(k, !on), note };

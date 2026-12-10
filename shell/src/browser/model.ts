@@ -400,6 +400,8 @@ export const act = {
   /** The window's Space tidied by site (the host reads each address's site: tabs.tidy), its duplicates closed. */
   tidy: () => request('tabs.tidy'),
   dedupe: (s: State) => dispatch({ type: 'CloseDuplicates', window: s.window }),
+  /** The rows back as they were before the last tidy (UndoTidyTabs; the tidy's toast has the same as its button). */
+  undoTidy: (s: State) => dispatch({ type: 'UndoTidyTabs', window: s.window }),
   /* Boosts (boosting.rs): the editor on the shown page, a Boost on or off, the editor's changes */
   newBoost: (s: State) => dispatch({ type: 'NewBoost', window: s.window }),
   editBoost: (s: State, id: number) => dispatch({ type: 'EditBoost', window: s.window, id }),

@@ -1073,7 +1073,8 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
             let archived = &mut state.saved.archived;
             archived.retain(|a| row.is_some_and(|r| r != a.row));
         }
-        Action::TidyTabs { window, sites } => tabs::tidy(state, window, &sites)?,
+        Action::TidyTabs { window, sites, now } => tabs::tidy(state, window, &sites, now, fx)?,
+        Action::UndoTidyTabs { window, now } => tabs::undo_tidy(state, window, now, fx)?,
         Action::CloseDuplicates { window } => tabs::close_duplicates(state, window, fx)?,
         Action::ToggleMute { row } => {
             let tab = state.session.tab_of(Holder::Row(row))?;
@@ -1088,7 +1089,7 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
             at,
             entries,
         } => tabs::open_history(state, window, row, at, entries, fx)?,
-        Action::MenuPick { window, index } => {
+        Action::MenuPick { window, index, now } => {
             let entry = state.session.menus.get(&window)?.entries.get(index)?;
             if !entry.choosable() {
                 return None;
@@ -1100,7 +1101,7 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
             };
             tabs::drop_menu(state, window, item, fx);
             step(state, window, Surface::Menu, SurfaceEvent::Close, fx);
-            tabs::run_menu(state, window, run, fx)?;
+            tabs::run_menu(state, window, run, now, fx)?;
         }
         Action::MenuSub { window, open } => {
             let menu = state.session.menus.get_mut(&window)?;
@@ -1362,6 +1363,8 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
             routes.retain(|r| !r.pattern.trim().is_empty() && saved.space(r.space).is_some());
             state.saved.routes = routes;
         }
+        Action::QuitPressed { window, now } => crate::quit::press(state, window, now, fx),
+        action @ Action::SetWarnQuit { .. } => crate::quit::set(state, action),
         Action::Import { source, at, arc } => {
             let saved = &mut state.saved;
             saved.imported.insert(source.clone(), at);
