@@ -83,6 +83,7 @@
 #include "ui/base/base_window.h"
 #include "ui/base/hit_test.h"
 #include "ui/base/metadata/metadata_impl_macros.h"
+#include "ui/base/models/menu_model.h"
 #include "ui/base/page_transition_types.h"
 #include "ui/base/webui/web_ui_util.h"
 #include "ui/base/window_open_disposition.h"
@@ -998,6 +999,19 @@ Result WubbleHostView::Call(std::string_view op, const base::DictValue& args) {
          if (!ShowPageInfoDialog(page, base::DoNothing(), bubble_anchor_util::Anchor::kLocationBar)) {
            return base::unexpected("no page info for this page");
          }
+         return base::Value();
+       }},
+      // {id, x, y}: a right-click on action `id`'s row in the extensions popover: Chrome's menu of the extension, as
+      // its row in Chrome's extensions menu has it, shown as the window's menu (menus.h ShowMenu).
+      {"extensions.menu",
+       [](WubbleHostView& host, const base::DictValue& args) -> Result {
+         const std::string* id = args.FindString("id");
+         ui::MenuModel* menu = host.extensions_ && id ? host.extensions_->Menu(*id) : nullptr;
+         if (!menu) {
+           return base::unexpected("no such action");
+         }
+         ShowMenu(host, ParsePoint(args),
+                  {.model = menu->AsWeakPtr(), .closed = base::BindOnce(&ui::MenuModel::MenuWillClose, menu->AsWeakPtr())});
          return base::Value();
        }},
       // {id, pinned}: the extensions popover's pin: the action joins the strip, or leaves it.
