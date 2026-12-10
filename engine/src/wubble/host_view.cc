@@ -818,6 +818,8 @@ Result WubbleHostView::Call(std::string_view op, const base::DictValue& args) {
              // the page tools (pagetools.rs): the command bar's rows, the address bar's reader glyph, the reader's dock
              // and the screenshot picker's buttons
              "PageTool",       "SetPageTools",
+             // the video controls' save button and menu (media/downloader.rs)
+             "MediaPress",     "MediaSave",     "MediaSaveSubtitle", "MediaCommand",
          };
          ASSIGN_OR_RETURN(base::DictValue action, ActionOf(args, kShellActions));
          // the time is the store's clock, whatever the page says (the video controls' hold)
@@ -1675,7 +1677,13 @@ base::Value WubbleHostView::StripVideo() const {
           .Set("ui", shown->Find("ui") ? shown->Find("ui")->Clone() : base::Value())
           .Set("rates", kRates->Clone())
           // SponsorBlock's segments (boosting.rs SponsorTab::marks)
-          .Set("marks", marks ? base::Value(marks->Clone()) : base::Value(base::ListValue())));
+          .Set("marks", marks ? base::Value(marks->Clone()) : base::Value(base::ListValue()))
+          // the save button and its menu (media/downloader.rs TabView), while the downloader is on
+          .Set("save", [&] {
+            const base::Value* save =
+                session->FindByDottedPath(base::StrCat({"media.view.", base::NumberToString(*tab)}));
+            return save ? save->Clone() : base::Value();
+          }()));
 }
 
 base::Value WubbleHostView::PageToolsState() const {

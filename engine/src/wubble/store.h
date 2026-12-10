@@ -98,7 +98,7 @@ class Store : public base::SupportsUserData::Data,
  public:
   // The profile's store, made with its first hosted window; its file is read before the first action runs.
   static Store& Of(Profile* profile);
-  // The profile's store if it was made (Of makes it).
+  // `profile`'s store if it has one (it is never made here): for hooks that run for every profile.
   static Store* Find(Profile* profile);
 
   explicit Store(Profile* profile);

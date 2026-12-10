@@ -33,9 +33,17 @@ class CommandLine;
 
 namespace content {
 class DevToolsAgentHostClientChannel;
+class BrowserContext;
 struct OpenURLParams;
+class RenderFrameHost;
 class WebContents;
 }  // namespace content
+namespace network {
+class URLLoaderFactoryBuilder;
+}  // namespace network
+namespace url {
+class Origin;
+}  // namespace url
 
 namespace ui {
 class Event;
@@ -126,5 +134,15 @@ extern content::DevToolsManagerDelegate::AcceptCallback (*g_wubble_accept_debugg
 extern bool (*g_wubble_devtools_command)(content::DevToolsAgentHostClientChannel* channel,
                                          base::span<const uint8_t> message);
 extern void (*g_wubble_devtools_detached)(content::DevToolsAgentHostClientChannel* channel);
+
+// The media downloader (engine/patches/media-hook.patch). A page's subresource URLLoaderFactory (`frame` its frame) or a
+// service worker's (`worker`, `frame` null; `request_initiator` the worker's origin) is being made in `browser_context`:
+// //wubble may Append a proxy to `factory_builder` that watches the responses. Defined in
+// chrome/browser/chrome_content_browser_client.cc.
+extern void (*g_wubble_media_factory)(content::BrowserContext* browser_context,
+                                      content::RenderFrameHost* frame,
+                                      bool worker,
+                                      const url::Origin& request_initiator,
+                                      network::URLLoaderFactoryBuilder& factory_builder);
 
 #endif  // WUBBLE_HOOKS_H_

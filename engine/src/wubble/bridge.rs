@@ -12,7 +12,13 @@ chromium::import! {
     "//wubble:wubble_core";
 }
 
+use std::cell::RefCell;
+use std::collections::{BTreeSet, HashMap};
+
+use serde::Serialize;
 use serde_json::{Number, Value};
+use wubble_core::media::{self, Resolution, detect, dash, hls, subtitle, youtube};
+use wubble_core::state::{ContainerId, TabId};
 use wubble_core::{Action, State, arc, click_guard, shot, tabmarks};
 
 #[cxx::bridge(namespace = "wubble::core")]
@@ -64,6 +70,39 @@ mod ffi {
         /// `shot::file_name` for a page title and a `shot::Stamp` (JSON); empty when it does not
         /// parse.
         fn shot_file_name(title: &[u8], stamp: &[u8]) -> String;
+        // The media downloader's pure parts (wubble-core media/), run by //wubble/media.cc.
+        /// `detect::classify` of a response (`length` -1: none): the candidate as JSON, or empty
+        /// when it is not worth listing. Called for every response while the downloader is on.
+        fn media_classify(
+            url: &[u8],
+            mime: &[u8],
+            status: i32,
+            length: i64,
+            range: &[u8],
+            accepts: bool,
+            min_bytes: u64,
+        ) -> String;
+        /// `detect::worker_tab`: the tab (-1: none) a service worker's response is for, of
+        /// `tabs` (JSON `[{tab, container, origin, last_active_ms}]`).
+        fn media_worker_tab(initiator: &[u8], container: &[u8], tabs: &[u8]) -> i64;
+        /// A manifest read: `kind` Hls (a master's variants), Dash (the MPD's tree as
+        /// `data_decoder`'s ParseXml gives it, as JSON), YouTube (the player API's answer) or
+        /// HlsMedia (a media playlist's plan), `base` its URL. `{"Ok": ..}` or `{"Err": refusal}`;
+        /// `{"need": [[base, reference], ..]}` while it asks for URLs `resolved` (JSON
+        /// `[[base, reference, url or null], ..]`, GURL::Resolve's answers) does not hold yet.
+        fn media_parse(kind: &[u8], text: &[u8], base: &[u8], resolved: &[u8]) -> String;
+        /// A resolved HLS master (`resolution`, JSON) with one of its media playlists (`text`
+        /// from `url`): protected when the playlist needs DRM, else its variants in the
+        /// playlist's container. Answers as media_parse does.
+        fn media_probe(resolution: &[u8], text: &[u8], url: &[u8], resolved: &[u8]) -> String;
+        /// YouTube's player request for the video `url` shows: `{url, body, headers}`, or empty.
+        fn media_youtube_request(url: &[u8]) -> String;
+        /// `media::looks_encrypted`: an MP4 stream's first bytes name encryption.
+        fn media_looks_encrypted(bytes: &[u8]) -> bool;
+        /// `subtitle::merge_webvtt`: segmented WebVTT as one file.
+        fn media_merge_webvtt(text: &[u8]) -> String;
+        /// The qualities Settings offers for `media.quality` (`select::QUALITY_WORDS`), as a JSON list.
+        fn media_qualities_json() -> String;
     }
 }
 
@@ -146,6 +185,140 @@ fn guard_rule_json() -> String {
 fn shot_file_name(title: &[u8], stamp: &[u8]) -> String {
     let stamp = serde_json::from_slice(stamp).map(integral).ok().and_then(|v| serde_json::from_value(v).ok());
     stamp.map_or_else(String::new, |at| shot::file_name(&String::from_utf8_lossy(title), at))
+}
+
+fn text(bytes: &[u8]) -> String {
+    String::from_utf8_lossy(bytes).into_owned()
+}
+
+fn media_classify(
+    url: &[u8],
+    mime: &[u8],
+    status: i32,
+    length: i64,
+    range: &[u8],
+    accepts: bool,
+    min_bytes: u64,
+) -> String {
+    let (Ok(url), Ok(mime), Ok(range)) =
+        (std::str::from_utf8(url), std::str::from_utf8(mime), std::str::from_utf8(range))
+    else {
+        return String::new();
+    };
+    let response = detect::Response {
+        url,
+        mime,
+        status,
+        content_length: u64::try_from(length).ok(),
+        content_range: range,
+        accepts_ranges: accepts,
+    };
+    detect::classify(&response, min_bytes).map_or_else(String::new, |c| {
+        serde_json::to_string(&c).expect("a candidate is plain data")
+    })
+}
+
+/// A tab as the host describes it for `media_worker_tab`.
+#[derive(serde::Deserialize)]
+struct LiveTab {
+    tab: u64,
+    container: String,
+    origin: String,
+    last_active_ms: i64,
+}
+
+fn media_worker_tab(initiator: &[u8], container: &[u8], tabs: &[u8]) -> i64 {
+    let tabs: Vec<LiveTab> = serde_json::from_slice(tabs).unwrap_or_default();
+    let live: Vec<detect::LiveTab> = tabs
+        .iter()
+        .map(|t| detect::LiveTab {
+            tab: TabId(t.tab),
+            container: ContainerId(t.container.clone()),
+            origin: &t.origin,
+            last_active_ms: t.last_active_ms,
+        })
+        .collect();
+    let found = detect::worker_tab(&text(initiator), &ContainerId(text(container)), &live);
+    found.map_or(-1, |t| i64::try_from(t.0).unwrap_or(-1))
+}
+
+/// Runs `parse` with the host's resolver as far as `resolved` (`[[base, reference, url or null]]`)
+/// answers it: the result as JSON, or `{"need": [[base, reference], ..]}` for the pairs it asked
+/// about that the host has not resolved yet (it resolves them with GURL::Resolve and calls again;
+/// a reference resolved against one resolved before needs a round of its own). Parsing is pure,
+/// so a second run with more answers is the same run.
+fn resolving<T: Serialize>(resolved: &[u8], parse: impl FnOnce(media::Resolve) -> T) -> String {
+    let table: Vec<(String, String, Option<String>)> =
+        serde_json::from_slice(resolved).unwrap_or_default();
+    let table: HashMap<(String, String), Option<String>> =
+        table.into_iter().map(|(base, r, url)| ((base, r), url)).collect();
+    let need = RefCell::new(BTreeSet::new());
+    let resolve = |base: &str, reference: &str| {
+        let key = (base.to_owned(), reference.to_owned());
+        match table.get(&key) {
+            Some(url) => url.clone(),
+            None => {
+                need.borrow_mut().insert(key);
+                None
+            }
+        }
+    };
+    let out = parse(&resolve);
+    let need = need.into_inner();
+    match need.is_empty() {
+        true => serde_json::to_string(&out),
+        false => serde_json::to_string(&serde_json::json!({ "need": need })),
+    }
+    .expect("the parse is plain data")
+}
+
+fn media_parse(kind: &[u8], text_bytes: &[u8], base: &[u8], resolved: &[u8]) -> String {
+    let (body, base) = (text(text_bytes), text(base));
+    match kind {
+        b"Hls" => resolving(resolved, |r| {
+            hls::variants(&body, &base, r).map(|variants| Resolution { variants, title: None, note: None })
+        }),
+        b"Dash" => resolving(resolved, |r| dash::variants(&body, &base, r)),
+        b"HlsMedia" => resolving(resolved, |r| hls::parse_media(&body, &base, r)),
+        b"YouTube" => resolving(resolved, |_| youtube::parse_player(&body)),
+        _ => String::new(),
+    }
+}
+
+fn media_probe(resolution: &[u8], text_bytes: &[u8], url: &[u8], resolved: &[u8]) -> String {
+    let Ok(resolution) = serde_json::from_slice::<Resolution>(resolution) else {
+        return String::new();
+    };
+    let (body, url) = (text(text_bytes), text(url));
+    resolving(resolved, |r| match hls::parse_media(&body, &url, r) {
+        Err(media::Refusal::Protected) => Err(media::Refusal::Protected),
+        // The playlist shows whether the segments are MPEG-TS or fragmented MP4.
+        Ok(plan) => Ok(Resolution {
+            variants: hls::with_container(resolution.variants, plan.container),
+            ..resolution
+        }),
+        Err(_) => Ok(resolution),
+    })
+}
+
+fn media_youtube_request(url: &[u8]) -> String {
+    youtube::video_id(&text(url)).map_or_else(String::new, |id| {
+        let (body, headers) = youtube::player_request(&id);
+        let request = serde_json::json!({ "url": youtube::PLAYER_URL, "body": body, "headers": headers });
+        request.to_string()
+    })
+}
+
+fn media_looks_encrypted(bytes: &[u8]) -> bool {
+    media::looks_encrypted(bytes)
+}
+
+fn media_merge_webvtt(text_bytes: &[u8]) -> String {
+    subtitle::merge_webvtt(&text(text_bytes))
+}
+
+fn media_qualities_json() -> String {
+    serde_json::to_string(&media::select::QUALITY_WORDS).expect("words are plain data")
 }
 
 /// `base::Value` has no 64-bit integers, so C++ sends large ones (times in ms) as doubles: a whole

@@ -221,7 +221,7 @@ constexpr Op kStartOps[] = {
 // ----- the settings page
 
 // The settings the store owns, as Settings shows them: a row here and in settings.tsx WRITE.
-constexpr std::string_view kSettings[] = {"sidebar", "sleep", "appearance", "agents", "archive", "boosting", "sponsor", "pagetools"};
+constexpr std::string_view kSettings[] = {"sidebar", "sleep", "appearance", "agents", "archive", "boosting", "sponsor", "pagetools", "media"};
 
 // The start page's slice (the Space, for the accent; appearance) with {sidebar, sleep}, the same from a new store
 // (`defaults`, what Reset goes back to), Chrome's version (About) and the profile import's status (Import,
@@ -243,6 +243,10 @@ base::Value SettingsState(PageHandler& page) {
   }
   out.Set("defaults", std::move(defaults));
   out.Set("sponsorAttribution", std::string(core::sponsor_attribution()));
+  // media.quality's choices (media/select.rs QUALITY_WORDS)
+  static const base::NoDestructor<base::Value> kQualities(
+      base::JSONReader::Read(std::string(core::media_qualities_json()), base::JSON_PARSE_RFC).value_or(base::Value()));
+  out.Set("qualities", kQualities->Clone());
   out.Set("import", ProfileImport::Of(page.profile()).Status());
   out.Set("extensions", InstalledExtensions::Of(page.profile()).Status());
   // Picture in picture on switching away from a playing video: Chrome's own setting (its default), which Chrome's
@@ -262,7 +266,8 @@ constexpr Op kSettingsOps[] = {
     {"settings.dispatch",
      [](PageHandler& page, const base::DictValue& args) -> Result {
        static constexpr std::string_view kSettingsActions[] = {"SetAgents",   "SetAppearance", "SetPageTools", "SetSidebarMode",
-                                                               "SetSleep",    "SetArchive",    "SetBoosting",  "SetSponsor"};
+                                                               "SetSleep",    "SetArchive",    "SetBoosting",  "SetSponsor",
+                                                               "SetMedia"};
        ASSIGN_OR_RETURN(base::DictValue action, ActionOf(args, kSettingsActions));
        Store::Of(page.profile()).Dispatch(std::move(action));
        return base::Value();

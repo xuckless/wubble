@@ -52,6 +52,7 @@
 #include "wubble/sites.h"
 #include "wubble/sponsor.h"
 #include "wubble/page_tools.h"
+#include "wubble/media.h"
 #include "wubble/video.h"
 
 namespace wubble {
@@ -559,6 +560,13 @@ const Store::EffectRow Store::kEffects[] = {
        }
      }},
     {"Persist", [](Store& store, const base::DictValue&) { store.writer_.ScheduleWrite(&store); }},
+    // {media}: the media downloader's fetches, files and joins (//wubble/media.h).
+    {"Media",
+     [](Store& store, const base::DictValue& effect) {
+       if (const base::DictValue* media = effect.FindDict("media")) {
+         MediaHost::Of(store.profile_).Run(*media);
+       }
+     }},
     // {source, report}: the import waiting for its Action::Import hears what the store added.
     {"Imported", [](Store& store, const base::DictValue& effect) { ProfileImport::Of(store.profile_).Imported(effect); }},
 };

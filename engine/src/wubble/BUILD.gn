@@ -25,6 +25,7 @@ rust_static_library("wubble_core") {
     "core/src/media.rs",
     "core/src/media/dash.rs",
     "core/src/media/detect.rs",
+    "core/src/media/downloader.rs",
     "core/src/media/hls.rs",
     "core/src/media/job.rs",
     "core/src/media/name.rs",
@@ -69,6 +70,7 @@ rust_static_library("bridge") {
   allow_unsafe = true
   deps = [
     ":wubble_core",
+    "//third_party/rust/serde/v1:lib",
     "//third_party/rust/serde_json/v1:lib",
   ]
 }
@@ -129,6 +131,8 @@ source_set("wubble") {
     "hooks.h",
     "import.cc",
     "import.h",
+    "media.cc",
+    "media.h",
     "extensions.cc",
     "extensions.h",
     "host_view.cc",
@@ -209,6 +213,7 @@ source_set("wubble") {
     "//gpu/config",
     "//net",
     "//net/traffic_annotation",
+    "//services/data_decoder/public/cpp",
     "//services/media_session/public/mojom",
     "//services/network/public/cpp",
     "//services/network/public/mojom",
