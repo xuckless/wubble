@@ -129,7 +129,7 @@ fn luhn(digits: &str) -> bool {
             }
         })
         .sum();
-    sum % 10 == 0
+    sum.is_multiple_of(10)
 }
 
 /// Chrome's dropdown in a window: the field it hangs from and its rows.
