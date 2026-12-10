@@ -28,6 +28,7 @@ pub mod surface;
 pub mod tabmarks;
 pub mod tabmenu;
 pub mod tidy;
+pub mod touch;
 pub mod url;
 pub mod video;
 
