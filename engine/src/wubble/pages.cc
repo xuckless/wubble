@@ -40,107 +40,104 @@
 #include "wubble/extensions.h"
 #include "wubble/host_view.h"
 #include "wubble/import.h"
+#include "wubble/page.h"
 #include "wubble/store.h"
 
 namespace wubble {
 
+PageHandler::PageHandler(const Page& page) : page_(page) {}
+
+PageHandler::~PageHandler() = default;
+
+Profile* PageHandler::profile() {
+  return Profile::FromWebUI(web_ui());
+}
+
+content::WebContents* PageHandler::contents() {
+  return web_ui()->GetWebContents();
+}
+
+WubbleHostView* PageHandler::host() {
+  tabs::TabInterface* tab = tabs::TabInterface::MaybeGetFromContents(contents());
+  BrowserWindowInterface* browser = tab ? tab->GetBrowserWindowInterface() : nullptr;
+  return browser ? WubbleHostView::ForBrowser(browser) : nullptr;
+}
+
+const base::DictValue* PageHandler::store() {
+  return Store::Of(profile()).state().GetIfDict();
+}
+
+void PageHandler::Emit(std::string_view topic, base::Value payload) {
+  if (IsJavascriptAllowed()) {
+    CallJavascriptFunction("__wubbleEvent", base::Value(topic), payload);
+  }
+}
+
+void PageHandler::RegisterMessages() {
+  web_ui()->RegisterMessageCallback("wubbleRequest",
+                                    base::BindRepeating(&PageHandler::Request, base::Unretained(this)));
+  changes_ = Store::Of(profile()).Subscribe(base::BindRepeating(&PageHandler::Changed, base::Unretained(this)));
+  if (page_.watch) {
+    watched_ = page_.watch(*this, base::BindRepeating(&PageHandler::Changed, base::Unretained(this)));
+  }
+  if (page_.part) {
+    part_ = page_.part(*this, base::BindRepeating(&PageHandler::Changed, base::Unretained(this)));
+  }
+}
+
+void PageHandler::Request(const base::ListValue& args) {
+  content::RenderFrameHost* frame = contents()->GetPrimaryMainFrame();
+  if (args.size() != 3 || !args[1].is_string() || web_ui()->GetRenderFrameHost() != frame ||
+      frame->GetLastCommittedOrigin() != url::Origin::Create(GURL(base::StrCat({"chrome://", page_.host})))) {
+    return;
+  }
+  AllowJavascript();
+  const std::string& op = args[1].GetString();
+  const base::DictValue none;
+  const base::DictValue* params = args[2].GetIfDict();
+  Result result = base::unexpected("unknown op " + op);
+  if (op == "page.state") {
+    sent_ = page_.state(*this);
+    result = sent_.Clone();
+  } else if (const auto row = std::ranges::find(page_.ops, op, &Op::name); row != page_.ops.end()) {
+    result = row->run(*this, params ? *params : none);
+  }
+  CallJavascriptFunction("__wubbleReply", args[0], base::Value(result.has_value()),
+                         result.has_value() ? std::move(result).value() : base::Value(std::move(result).error()));
+}
+
+void PageHandler::Changed() {
+  if (!IsJavascriptAllowed()) {
+    return;
+  }
+  base::Value state = page_.state(*this);
+  if (state != sent_) {
+    sent_ = state.Clone();
+    Emit("state", std::move(state));
+  }
+}
+
+const base::ListValue& StoreList(PageHandler& page, std::string_view path) {
+  static const base::NoDestructor<base::ListValue> kNone;
+  const base::ListValue* list = page.store() ? page.store()->FindListByDottedPath(path) : nullptr;
+  return list ? *list : *kNone;
+}
+
+Result DispatchHere(PageHandler& page, base::DictValue action) {
+  WubbleHostView* host = page.host();
+  if (!host) {
+    return base::unexpected("not in a window of ours");
+  }
+  Store::Of(page.profile()).Dispatch(std::move(action.Set("window", host->window())));
+  return base::Value();
+}
+
+std::optional<base::Value> RowArg(const base::DictValue& args) {
+  const base::Value* row = args.Find("row");
+  return row && row->is_int() && row->GetInt() >= 0 ? std::optional(row->Clone()) : std::nullopt;
+}
+
 namespace {
-
-using Result = base::expected<base::Value, std::string>;
-
-class PageHandler;
-
-struct Op {
-  std::string_view name;
-  Result (*run)(PageHandler& page, const base::DictValue& args);
-};
-
-// A page of ours in a tab: its host, the slice of the store's state it shows (and of whatever else `watch` hears
-// change), and what else it may ask.
-struct Page {
-  std::string_view host;
-  base::Value (*state)(PageHandler& page);
-  base::span<const Op> ops;
-  // What beside the store the page's state reads, or null.
-  std::vector<base::CallbackListSubscription> (*watch)(PageHandler& page, base::RepeatingClosure changed) = nullptr;
-};
-
-class PageHandler : public content::WebUIMessageHandler {
- public:
-  explicit PageHandler(const Page& page) : page_(page) {}
-  PageHandler(const PageHandler&) = delete;
-  PageHandler& operator=(const PageHandler&) = delete;
-  ~PageHandler() override = default;
-
-  Profile* profile() { return Profile::FromWebUI(web_ui()); }
-  content::WebContents* contents() { return web_ui()->GetWebContents(); }
-  // The hosted window the page's tab is in, if any.
-  WubbleHostView* host() {
-    tabs::TabInterface* tab = tabs::TabInterface::MaybeGetFromContents(contents());
-    BrowserWindowInterface* browser = tab ? tab->GetBrowserWindowInterface() : nullptr;
-    return browser ? WubbleHostView::ForBrowser(browser) : nullptr;
-  }
-  // The store's state (wubble-core's, as JSON), or none before its file is read.
-  const base::DictValue* store() { return Store::Of(profile()).state().GetIfDict(); }
-  void Emit(std::string_view topic, base::Value payload) {
-    if (IsJavascriptAllowed()) {
-      CallJavascriptFunction("__wubbleEvent", base::Value(topic), payload);
-    }
-  }
-  base::WeakPtr<PageHandler> weak() { return weak_factory_.GetWeakPtr(); }
-
- private:
-  void RegisterMessages() override {
-    web_ui()->RegisterMessageCallback("wubbleRequest",
-                                      base::BindRepeating(&PageHandler::Request, base::Unretained(this)));
-    changes_ = Store::Of(profile()).Subscribe(base::BindRepeating(&PageHandler::Changed, base::Unretained(this)));
-    if (page_.watch) {
-      watched_ = page_.watch(*this, base::BindRepeating(&PageHandler::Changed, base::Unretained(this)));
-    }
-  }
-
-  // chrome.send('wubbleRequest', [id, op, args]), answered by __wubbleReply(id, ok, value): only from the page itself,
-  // the tab's main frame at the page's own origin.
-  void Request(const base::ListValue& args) {
-    content::RenderFrameHost* frame = contents()->GetPrimaryMainFrame();
-    if (args.size() != 3 || !args[1].is_string() || web_ui()->GetRenderFrameHost() != frame ||
-        frame->GetLastCommittedOrigin() != url::Origin::Create(GURL(base::StrCat({"chrome://", page_.host})))) {
-      return;
-    }
-    AllowJavascript();
-    const std::string& op = args[1].GetString();
-    const base::DictValue none;
-    const base::DictValue* params = args[2].GetIfDict();
-    Result result = base::unexpected("unknown op " + op);
-    if (op == "page.state") {
-      sent_ = page_.state(*this);
-      result = sent_.Clone();
-    } else if (const auto row = std::ranges::find(page_.ops, op, &Op::name); row != page_.ops.end()) {
-      result = row->run(*this, params ? *params : none);
-    }
-    CallJavascriptFunction("__wubbleReply", args[0], base::Value(result.has_value()),
-                           result.has_value() ? std::move(result).value() : base::Value(std::move(result).error()));
-  }
-
-  // The store changed: the page hears its slice when that changed.
-  void Changed() {
-    if (!IsJavascriptAllowed()) {
-      return;
-    }
-    base::Value state = page_.state(*this);
-    if (state != sent_) {
-      sent_ = state.Clone();
-      Emit("state", std::move(state));
-    }
-  }
-
-  const Page& page_;
-  // The slice the page has.
-  base::Value sent_;
-  base::CallbackListSubscription changes_;
-  std::vector<base::CallbackListSubscription> watched_;
-  base::WeakPtrFactory<PageHandler> weak_factory_{this};
-};
 
 // ----- the start page
 
@@ -343,24 +340,27 @@ constexpr Op kSettingsOps[] = {
      }},
 };
 
+constexpr Page kStartPage = {kStartHost, &StartState, kStartOps};
+constexpr Page kSettingsPage = {kSettingsHost, &SettingsState, kSettingsOps,
+                                [](PageHandler& page, base::RepeatingClosure changed) {
+                                  std::vector<base::CallbackListSubscription> watched;
+                                  watched.push_back(ProfileImport::Of(page.profile()).Subscribe(changed));
+                                  watched.push_back(InstalledExtensions::Of(page.profile()).Subscribe(changed));
+                                  watched.push_back(agents::Look(std::move(changed)));
+                                  return watched;
+                                }};
+
 // Every page of ours in a tab is a row here.
-constexpr Page kPages[] = {
-    {kStartHost, &StartState, kStartOps},
-    {kSettingsHost, &SettingsState, kSettingsOps,
-     [](PageHandler& page, base::RepeatingClosure changed) {
-       std::vector<base::CallbackListSubscription> watched;
-       watched.push_back(ProfileImport::Of(page.profile()).Subscribe(changed));
-       watched.push_back(InstalledExtensions::Of(page.profile()).Subscribe(changed));
-       watched.push_back(agents::Look(std::move(changed)));
-       return watched;
-     }},
+constexpr const Page* kPages[] = {
+    &kStartPage,     &kSettingsPage,  &kHistoryPage, &kArchivePage, &kBookmarksPage,
+    &kDownloadsPage, &kPasswordsPage, &kTasksPage,   &kAgentsPage,
 };
 
 }  // namespace
 
 std::unique_ptr<content::WebUIMessageHandler> PageHandlerFor(std::string_view host) {
-  const auto* page = std::ranges::find(kPages, host, &Page::host);
-  return page == std::end(kPages) ? nullptr : std::make_unique<PageHandler>(*page);
+  const auto* page = std::ranges::find(kPages, host, [](const Page* row) { return row->host; });
+  return page == std::end(kPages) ? nullptr : std::make_unique<PageHandler>(**page);
 }
 
 }  // namespace wubble

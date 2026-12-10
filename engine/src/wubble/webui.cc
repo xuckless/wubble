@@ -6,6 +6,7 @@
 #include "wubble/webui.h"
 
 #include <algorithm>
+#include <array>
 #include <memory>
 #include <optional>
 #include <string>
@@ -16,12 +17,14 @@
 #include "base/files/file_util.h"
 #include "base/functional/bind.h"
 #include "base/memory/ref_counted_memory.h"
+#include "base/strings/strcat.h"
 #include "base/task/thread_pool.h"
 #include "base/types/expected.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/ui/webui/favicon_source.h"
 #include "components/favicon_base/favicon_url_parser.h"
 #include "content/public/browser/browser_context.h"
+#include "content/public/browser/browser_url_handler.h"
 #include "content/public/browser/url_data_source.h"
 #include "content/public/browser/web_contents.h"
 #include "content/public/browser/web_ui.h"
@@ -70,12 +73,47 @@ struct Host {
   // What chrome://host/ is.
   std::string_view entry;
   bool shell;
+  // Chrome's pages (host and path) this one stands in for in hosted profiles: a browser's navigation there (typed,
+  // Ctrl+H, the menus, singleton tabs) loads this page instead, its query kept (TakeOver). Chrome's other paths of the
+  // same host, its pages in private windows, and links from pages (renderer navigations, which the browser URL handler
+  // never sees) stay Chrome's.
+  std::array<std::string_view, 2> takes = {};
 };
 constexpr Host kHosts[] = {
     {kHost, "index.html", true},
     {kStartHost, "start.html", false},
     {kSettingsHost, "settings.html", false},
+    // wubble 0.6.6's list pages, one entry for all (shell/src/list.tsx picks the page by host).
+    {kHistoryHost, "list.html", false, {"history/"}},
+    {kBookmarksHost, "list.html", false, {"bookmarks/"}},
+    {kDownloadsHost, "list.html", false, {"downloads/"}},
+    {kPasswordsHost, "list.html", false, {"password-manager/", "password-manager/passwords"}},
+    {kArchiveHost, "list.html", false},
+    {kTasksHost, "list.html", false},
+    {kAgentsHost, "list.html", false},
 };
+
+// A browser URL handler (content::BrowserURLHandler): Chrome's page a row of kHosts `takes` becomes that row's page,
+// as Chrome's NTP location policy rewrites chrome://newtab (chrome_content_browser_client.cc
+// HandleNewTabPageLocationOverride).
+bool TakeOver(GURL* url, content::BrowserContext* context) {
+  if (!url->SchemeIs(content::kChromeUIScheme) || context->IsOffTheRecord()) {
+    return false;
+  }
+  const std::string page = base::StrCat({url->host(), url->path()});
+  const auto* row = std::ranges::find_if(kHosts, [&page](const Host& host) {
+    return std::ranges::find(host.takes, page) != host.takes.end();
+  });
+  if (row == std::end(kHosts)) {
+    return false;
+  }
+  GURL::Replacements ours;
+  ours.SetHostStr(row->host);
+  ours.SetPathStr("/");
+  ours.ClearRef();
+  *url = url->ReplaceComponents(ours);
+  return true;
+}
 
 // The shell file a request path names at `host`: its root is the host's entry; a query or fragment names nothing.
 // None (a 404) for a file the host does not serve.
@@ -201,6 +239,7 @@ void RegisterWebUI(const base::FilePath& shell_dir) {
   for (const Host& host : kHosts) {
     content::WebUIConfigMap::GetInstance().AddWebUIConfig(std::make_unique<WubbleUIConfig>(host, shell_dir));
   }
+  content::BrowserURLHandler::GetInstance()->AddHandlerPair(&TakeOver, content::BrowserURLHandler::null_handler());
 }
 
 }  // namespace wubble
