@@ -89,10 +89,17 @@ export function useGone(el: RefObject<Element>, closing: boolean, gone: () => vo
   }, [closing]);
 }
 
-/** Says the surface shows, with its panels (none: it takes no pointer), once it renders open. */
+/** Says the surface shows, with its panels (none: it takes no pointer), once it renders open: panels once their
+ *  entrance has played (it starts them smaller and lower than they stay). */
 export function usePresent(surface: string, on: boolean, panels: () => Element[], deps: unknown[] = []) {
   useEffect(() => {
-    if (on) request('overlay.open', { surface, panels: panels().map(p => box(p)) });
+    if (!on) return;
+    let live = true;
+    const send = () => { if (live) request('overlay.open', { surface, panels: panels().map(p => box(p)) }); };
+    const entrance = panels().flatMap(p => p.getAnimations({ subtree: true }).map(a => a.finished));
+    if (entrance.length) Promise.allSettled(entrance).then(send);
+    else send();
+    return () => { live = false; };
   }, [on, ...deps]);
 }
 export const closed = (surface: string) => () => request('overlay.close', { surface, done: true });
@@ -216,7 +223,9 @@ export function Toast({ s, phase, page }: { s: State; phase: Phase; page?: { x: 
   const el = useRef<HTMLDivElement>(null);
   const t = s.notices?.toast.of;
   const shown = phase === 'Opening' || phase === 'Open';
-  usePresent('Toast', phase === 'Opening' || phase === 'Open', () => t?.button && el.current ? [el.current] : [], [t?.id]);
+  // measured again when the page it centres on moves (the page's box may come after the toast)
+  usePresent('Toast', phase === 'Opening' || phase === 'Open', () => t?.button && el.current ? [el.current] : [],
+    [t?.id, page?.x, page?.y, page?.width, page?.height]);
   useGone(el, phase === 'Closing', closed('Toast'));
   if (!phase || !t) return null;
   const answer = (acted: boolean, alt = false) => () => dispatch({ type: 'ToastAnswered', toast: t.id, acted, alt });
