@@ -159,13 +159,12 @@ std::vector<WubbleHostView*>& Hosts() {
   return *hosts;
 }
 
-// The little windows wubble opened (OpenLittle), by session id, while they live.
-std::set<int>& LittleWindows() {
-  static base::NoDestructor<std::set<int>> windows;
-  return *windows;
+// A little window is a popup of a regular profile: the ones wubble opens (OpenLittle) and the ones a page makes
+// (window.open, an extension's windows.create): the type is the whole test, so a window's frame and kind never wait on
+// an id.
+bool IsLittle(const BrowserWindowInterface* browser) {
+  return browser->GetType() == BrowserWindowInterface::TYPE_POPUP && !browser->GetProfile()->IsOffTheRecord();
 }
-// Set while OpenLittle makes one: the popup Chrome builds then is it (its frame is decided before its id is known).
-bool g_making_little = false;
 // The launch's activation token the next little window takes (SetLaunchToken).
 std::string& LaunchToken() {
   static base::NoDestructor<std::string> token;
@@ -512,7 +511,7 @@ WubbleHostView::WubbleHostView(BrowserWindowInterface* browser, BrowserView* bro
       browser_view_(browser_view),
       profile_(browser->GetProfile()),
       window_(browser->GetSessionID().id()),
-      kind_(LittleWindows().contains(window_) ? Kind::kLittle : Kind::kWindow) {
+      kind_(IsLittle(browser) ? Kind::kLittle : Kind::kWindow) {
   SetPaintToLayer(ui::LAYER_NOT_DRAWN);
   layer()->SetFillsBoundsOpaquely(false);
   anchor_ = AddChildView(std::make_unique<views::View>());
@@ -543,8 +542,7 @@ WubbleHostView::~WubbleHostView() {
 // static
 bool WubbleHostView::Hosted(const BrowserWindowInterface* browser) {
   return (browser->GetType() == BrowserWindowInterface::TYPE_NORMAL && !browser->GetProfile()->IsOffTheRecord()) ||
-         LittleWindows().contains(browser->GetSessionID().id()) ||
-         (g_making_little && browser->GetType() == BrowserWindowInterface::TYPE_POPUP);
+         IsLittle(browser);
 }
 
 // static
@@ -572,13 +570,9 @@ BrowserWindowInterface* WubbleHostView::OpenLittle(WubbleHostView& near) {
   params.initial_origin_specified = BrowserWindowCreateParams::ValueSpecified::kSpecified;
   params.omit_from_session_restore = true;
   params.startup_id = std::exchange(LaunchToken(), std::string());
-  BrowserWindowInterface* little = [&params] {
-    base::AutoReset<bool> making(&g_making_little, true);
-    return CreateBrowserWindow(std::move(params));
-  }();
+  BrowserWindowInterface* little = CreateBrowserWindow(std::move(params));
   // Its size even where --window-size sets every new window's.
   little->GetWindow()->SetBounds(bounds);
-  LittleWindows().insert(little->GetSessionID().id());
   Attach(little);
   return little;
 }
@@ -640,7 +634,6 @@ void WubbleHostView::DetachBrowser() {
   if (peek_) {
     peek_->SetWebContents(nullptr);
   }
-  LittleWindows().erase(window_);
   browser_ = nullptr;
 }
 
@@ -866,11 +859,18 @@ Result WubbleHostView::Call(std::string_view op, const base::DictValue& args) {
        [](WubbleHostView& host, const base::DictValue&) -> Result {
          WubbleHostView* to = LastWindow(host.profile_);
          tabs::TabInterface* tab = host.browser_->GetTabStripModel()->GetActiveTab();
-         if (host.kind_ != Kind::kLittle || !to || !tab) {
+         if (host.kind_ != Kind::kLittle || !to || !tab || tab->GetContents()->HasOpener()) {
            return base::unexpected("no window to open it in");
          }
          host.Report(Action("LittleToSpace").Set("tab", tab->GetHandle().raw_value()).Set("window", to->window_));
          return base::Value();
+       }},
+      // Whether the little window's page may move into a space: not a popup its opener still talks to (a sign-in
+      // popup posts its result back and closes itself).
+      {"little.adoptable",
+       [](WubbleHostView& host, const base::DictValue&) -> Result {
+         tabs::TabInterface* tab = host.browser_->GetTabStripModel()->GetActiveTab();
+         return base::Value(tab && !tab->GetContents()->HasOpener());
        }},
       // {window, state}: what the `state` event carries, for a page that just loaded.
       {"store.state", [](WubbleHostView& host, const base::DictValue&) -> Result { return host.StateEvent(); }},
@@ -1364,7 +1364,8 @@ void WubbleHostView::Opened(tabs::TabInterface* tab, bool start) {
                                .Set("row", static_cast<double>(row))
                                .Set("active", strip->GetActiveTab() == tab)
                                .Set("now", NowMs())
-                               .Set("agent", agents::Opening());
+                               .Set("agent", agents::Opening())
+                               .Set("little", kind_ == Kind::kLittle);
   // The page that opened it (its original opener: window.opener may be cut, `noopener`), else the strip's opener,
   // which Chrome takes to be the active tab: a background tab's link (an agent's) would join the shown space.
   content::WebContents* original = tab->GetContents()->GetFirstWebContentsInLiveOriginalOpenerChain();
