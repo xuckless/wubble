@@ -58,3 +58,4 @@ location-bar-indicators.patch
 sheets.patch
 private-windows.patch
 picker-skin.patch
+select-popups.patch

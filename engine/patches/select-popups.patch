@@ -1,0 +1,175 @@
+<select> lists drawn by wubble (lane pickers): in a tab of a window //wubble draws, a page's <select> list is the
+store's menu in TOP (the one menu, tab-menu.tsx; //wubble/pickers.cc), as wubble 0.6.6 drew the engine's popups in its
+own popup layer. Chromium already hands the list to the browser where the OS draws it (macOS, Android: an external popup
+menu, blink ExternalPopupMenu -> RenderFrameHostImpl::ShowPopupMenu); this turns that on for Linux
+(use_external_popup_menu) and lets the browser choose it per page through the web preference macOS already has
+(should_disable_external_popups, now on every platform): g_wubble_select_lists says which pages, as Chrome computes
+their preferences and after each navigation; every other page (--wubble-stock, DevTools, extension popups, guests) keeps
+Blink's own list. WebContentsViewAura::ShowPopupMenu, NOTIMPLEMENTED on Aura, hands the list to g_wubble_select_list
+(else cancels it). The hooks are declared in //wubble/picker_hooks.h.
+
+--- a/content/public/common/features.gni
++++ b/content/public/common/features.gni
+@@ -7,7 +7,9 @@
+ 
+ declare_args() {
+   # Whether or not to use external popup menu.
+-  use_external_popup_menu = is_android || (is_apple && use_blink)
++  # wubble: on Linux too, where //wubble draws a tab's <select> list in its own
++  # UI (select-popups.patch); other pages keep Blink's (their web preferences).
++  use_external_popup_menu = is_android || (is_apple && use_blink) || is_linux
+ 
+   # Enables basic plugin support. This enables support for registering and
+   # looking up plugins.
+--- a/third_party/blink/public/mojom/webpreferences/web_preferences.mojom
++++ b/third_party/blink/public/mojom/webpreferences/web_preferences.mojom
+@@ -534,7 +534,8 @@
+   //
+   // This property allows disabling the external popups to use the internal
+   // Chrome-rendered popups instead.
+-  [EnableIf=is_mac]
++  //
++  // wubble: on every platform (select-popups.patch), as Linux uses it too.
+   bool should_disable_external_popups = false;
+ 
+   // Set if this is in a WebView for chrome/browser/indigo/onboarding/ and
+--- a/third_party/blink/public/common/web_preferences/web_preferences.h
++++ b/third_party/blink/public/common/web_preferences/web_preferences.h
+@@ -479,9 +479,8 @@
+   // devtools extension panels.
+   bool ai_ot_apis_enabled = false;
+ 
+-#if BUILDFLAG(IS_MAC)
++  // wubble: on every platform (select-popups.patch), as the mojom field.
+   bool should_disable_external_popups = false;
+-#endif  // BUILDFLAG(IS_MAC)
+ 
+ #if BUILDFLAG(IS_ANDROID)
+   // Whether a screenshot will be take for every traversable mainframe same-doc
+--- a/third_party/blink/public/common/web_preferences/web_preferences_mojom_traits.h
++++ b/third_party/blink/public/common/web_preferences/web_preferences_mojom_traits.h
+@@ -854,12 +854,11 @@
+     return r.ai_ot_apis_enabled;
+   }
+ 
+-#if BUILDFLAG(IS_MAC)
++  // wubble: on every platform (select-popups.patch), as the mojom field.
+   static bool should_disable_external_popups(
+       const blink::web_pref::WebPreferences& r) {
+     return r.should_disable_external_popups;
+   }
+-#endif  // BUILDFLAG(IS_MAC)
+ 
+   static bool is_indigo_onboarding(const blink::web_pref::WebPreferences& r) {
+     return r.is_indigo_onboarding;
+--- a/third_party/blink/common/web_preferences/web_preferences_mojom_traits.cc
++++ b/third_party/blink/common/web_preferences/web_preferences_mojom_traits.cc
+@@ -247,9 +247,8 @@
+   out->payment_request_enabled = data.payment_request_enabled();
+   out->ai_ot_apis_enabled = data.ai_ot_apis_enabled();
+ 
+-#if BUILDFLAG(IS_MAC)
++  // wubble: on every platform (select-popups.patch), as the mojom field.
+   out->should_disable_external_popups = data.should_disable_external_popups();
+-#endif  // BUILDFLAG(IS_MAC)
+ 
+ #if BUILDFLAG(IS_ANDROID)
+   out->should_screenshot_on_mainframe_same_doc_navigation =
+--- a/third_party/blink/renderer/core/exported/web_view_impl.cc
++++ b/third_party/blink/renderer/core/exported/web_view_impl.cc
+@@ -2058,7 +2058,10 @@
+   web_view_impl->GetPage()->GetSettings().SetXSLTDeprecationBannerSuppressed(
+       prefs.is_xslt_deprecation_banner_suppressed);
+ 
+-#if BUILDFLAG(IS_MAC) && BUILDFLAG(USE_EXTERNAL_POPUP_MENU)
++// wubble: Linux too (select-popups.patch): the browser says per page whether
++// it draws the <select> lists, else Blink draws its own.
++#if (BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)) && \
++    BUILDFLAG(USE_EXTERNAL_POPUP_MENU)
+   const bool use_external_popups = !prefs.should_disable_external_popups;
+   if (web_view_impl->GetChromeClient().UseExternalPopupMenus() !=
+       use_external_popups) {
+@@ -2068,7 +2071,8 @@
+   }
+   web_view_impl->GetChromeClient().SetUseExternalPopupMenus(
+       use_external_popups);
+-#endif  // BUILDFLAG(IS_MAC) && BUILDFLAG(USE_EXTERNAL_POPUP_MENU)
++#endif  // (BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)) &&
++        // BUILDFLAG(USE_EXTERNAL_POPUP_MENU)
+ }
+ 
+ void WebViewImpl::ThemeChanged() {
+--- a/content/browser/web_contents/web_contents_view_aura.cc
++++ b/content/browser/web_contents/web_contents_view_aura.cc
+@@ -93,6 +93,14 @@
+ #include "ui/gfx/image/image_png_rep.h"
+ #include "ui/gfx/image/image_skia.h"
+ #include "ui/touch_selection/touch_selection_controller.h"
++#include "mojo/public/cpp/bindings/remote.h"
++#include "wubble/picker_hooks.h"  // nogncheck
++
++void (*g_wubble_select_list)(
++    content::RenderFrameHost* frame,
++    mojo::PendingRemote<blink::mojom::PopupMenuClient> client,
++    const gfx::Rect& bounds,
++    std::vector<blink::mojom::MenuItemPtr> items) = nullptr;
+ 
+ namespace content {
+ 
+@@ -2127,7 +2135,15 @@
+     std::vector<blink::mojom::MenuItemPtr> menu_items,
+     bool right_aligned,
+     bool allow_multiple_selection) {
+-  NOTIMPLEMENTED() << " show " << menu_items.size() << " menu items";
++  // wubble: //wubble draws the list (a page's in a window it draws: the only
++  // pages whose web preferences ask Blink for external lists); else none.
++  if (g_wubble_select_list) {
++    g_wubble_select_list(render_frame_host, std::move(popup_client), bounds,
++                         std::move(menu_items));
++    return;
++  }
++  mojo::Remote<blink::mojom::PopupMenuClient>(std::move(popup_client))
++      ->DidCancel();
+ }
+ #endif
+ 
+--- a/chrome/browser/chrome_content_browser_client.cc
++++ b/chrome/browser/chrome_content_browser_client.cc
+@@ -887,6 +887,10 @@
+ bool (*g_wubble_page_media)(content::WebContents* contents,
+                            blink::web_pref::WebPreferences* prefs) = nullptr;
+ 
++#include "wubble/picker_hooks.h"  // nogncheck
++
++bool (*g_wubble_select_lists)(content::WebContents* contents) = nullptr;
++
+ namespace {
+ 
+ const char kAIManagerUserDataKey[] = "ai_manager";
+@@ -5109,6 +5113,11 @@
+   if (g_wubble_page_media) {
+     g_wubble_page_media(web_contents, web_prefs);
+   }
++#if BUILDFLAG(IS_LINUX)
++  // wubble: Blink draws a page's <select> lists but where //wubble does.
++  web_prefs->should_disable_external_popups =
++      !(g_wubble_select_lists && g_wubble_select_lists(web_contents));
++#endif
+ 
+   std::tie(web_prefs->preferred_color_scheme,
+            web_prefs->preferred_root_scrollbar_color_scheme) =
+@@ -5265,6 +5274,14 @@
+       web_prefs->preferred_root_scrollbar_color_scheme !=
+           old_preferred_root_scrollbar_color_scheme;
+ 
++#if BUILDFLAG(IS_LINUX)
++  // wubble: a tab that joined a window //wubble draws since (its lists).
++  const bool no_lists =
++      !(g_wubble_select_lists && g_wubble_select_lists(web_contents));
++  prefs_changed |= web_prefs->should_disable_external_popups != no_lists;
++  web_prefs->should_disable_external_popups = no_lists;
++#endif
++
+   // wubble: the theme of the page the navigation brought (its site's).
+   if (g_wubble_page_dark) {
+     const bool force_dark =
