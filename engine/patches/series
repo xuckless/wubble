@@ -32,4 +32,5 @@ native-shape.patch
 native-shadows.patch
 native-font.patch
 native-motion.patch
+webui-skin.patch
 hosted-anchors.patch

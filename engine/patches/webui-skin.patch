@@ -1,0 +1,50 @@
+wubble's look on Chrome's chrome:// pages where colors.css (native-colors.patch) does not reach: the text font is
+Geist Plus (the UI font, native-font.patch) instead of Roboto first on Linux; cards take the design's settings card
+radius (20); cr-button takes 0.6.6's button (radius 12, 600, the rounded voice, Geist Plus Rounded, which the
+browser's font service serves to the page's renderer). Colors come from chrome://theme/colors.css.
+--- a/ui/base/webui/web_ui_util.cc
++++ b/ui/base/webui/web_ui_util.cc
+@@ -43,12 +43,10 @@
+ // Generous cap to guard against out-of-memory issues.
+ constexpr float kMaxScaleFactor = 1000.0f;
+ 
++// wubble: chrome:// pages take the UI font (Geist Plus, native-font.patch),
++// not Roboto first (webui-skin.patch).
+ std::string GetFontFamilyMd() {
+-#if BUILDFLAG(IS_LINUX)
+-  return "Roboto, " + GetFontFamily();
+-#else
+   return GetFontFamily();
+-#endif
+ }
+ 
+ std::string GetWebUiCssTextDefaults(const std::string& css_template) {
+--- a/ui/webui/resources/cr_elements/cr_shared_vars.css
++++ b/ui/webui/resources/cr_elements/cr_shared_vars.css
+@@ -188,7 +188,8 @@
+   --cr-toolbar-height: 56px;
+ 
+   /** MD Refresh Styles */
+-  --cr-card-border-radius: 8px;
++  /* wubble: the design's settings card (settings.css .st-card). */
++  --cr-card-border-radius: 20px;
+   --cr-disabled-opacity: .38;
+   --cr-form-field-bottom-spacing: 16px;
+   --cr-form-field-label-font-size: .625rem;
+--- a/ui/webui/resources/cr_elements/cr_button/cr_button.css
++++ b/ui/webui/resources/cr_elements/cr_button/cr_button.css
+@@ -40,10 +40,12 @@
+   user-select: none;
+   -webkit-tap-highlight-color: transparent;
+   border: var(--cr-button-border, 1px solid var(--cr-button-border-color));
+-  border-radius: 8px;
++  /* wubble: 0.6.6's button, rounded voice (wb-tp-btn, touch.css:122-123). */
++  border-radius: 12px;
+   background: var(--cr-button-background-color);
+   color: var(--cr-button-text-color);
+-  font-weight: 500;
++  font-family: 'Geist Plus Rounded', sans-serif;
++  font-weight: 600;
+   line-height: 20px;
+   isolation: isolate;
+   white-space: nowrap;
