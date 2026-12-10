@@ -359,6 +359,8 @@
 .wb-vstrip, .wb-vtab { position: fixed; display: flex; align-items: center; gap: var(--wb-s-1); padding: var(--wb-s-2); border-radius: calc(var(--wb-r-md) + var(--wb-s-2));
   background: rgb(26 29 38 / .86); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .06), var(--wb-shadow-2, 0 6px 24px rgb(0 0 0 / .3));
   opacity: 0; transform: translateY(-4px) scale(.98); transition: opacity .12s, transform .12s; }
+/* the controls keep their size; only the scrubber gives way */
+.wb-vstrip > :not(.wb-vbar) { flex: none; }
 .wb-vstrip.shown, .wb-vtab.shown { opacity: 1; transform: none; transition: opacity .2s var(--wb-ease-out), transform .2s var(--wb-ease-out); }
 .wb-vbar { position: relative; flex: 1 1 var(--wb-sheet); min-width: var(--wb-row); height: var(--wb-controlSm); margin: 0 var(--wb-s-3); cursor: pointer; }
 .wb-vbar::before, .wb-vbar > span { content: ""; position: absolute; left: 0; top: calc((var(--wb-controlSm) - var(--wb-s-2)) / 2); height: var(--wb-s-2); border-radius: var(--wb-s-1); }
