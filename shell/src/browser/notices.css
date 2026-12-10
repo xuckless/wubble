@@ -21,16 +21,20 @@
 .wb-note { position: fixed; pointer-events: none; animation: wb-note-out .16s var(--wb-ease-in-out) both; }
 .wb-note.shown { animation: wb-note-in .2s var(--wb-ease-out) both; }
 
-/* tooltip: ink on abyss, a control high, 0 8 padding, radius 8, label size at 600; the glide is 260 ms in-out */
-.wb-tip-pos { left: 0; top: 0; height: var(--wb-control); animation: none; transform-origin: 50% 100%;
-  transition: transform .26s var(--wb-ease-in-out), width .26s var(--wb-ease-in-out); }
+/* tooltip: ink on abyss, a control high, 0 8 padding, radius 8, label size at 600; the glide is 260 ms in-out. Long
+   words (a page's title) wrap at a sheet's width, six lines at most and then an ellipsis, as Chromium's wraps its own;
+   its box is measured off .wb-tip-meas, the same tip at its own size. */
+.wb-tip-pos { left: 0; top: 0; animation: none; transform-origin: 50% 100%;
+  transition: transform .26s var(--wb-ease-in-out), width .26s var(--wb-ease-in-out), height .26s var(--wb-ease-in-out); }
 .wb-tip-pos.jump { transition: none; }
-.wb-tip { display: flex; align-items: center; justify-content: center; gap: var(--wb-s-3); width: 100%; height: 100%; padding: 0 var(--wb-s-4); box-sizing: border-box; border-radius: var(--wb-r-md);
-  background: var(--wb-ink); color: #08090D; font-size: var(--wb-t-label); font-weight: 600; white-space: nowrap; overflow: hidden;
+.wb-tip { display: flex; align-items: center; justify-content: center; gap: var(--wb-s-3); width: 100%; height: 100%; min-height: var(--wb-control); max-width: var(--wb-sheet);
+  padding: var(--wb-s-2) var(--wb-s-4); box-sizing: border-box; border-radius: var(--wb-r-md);
+  background: var(--wb-ink); color: #08090D; font-size: var(--wb-t-label); font-weight: 600; overflow: hidden;
   transform-origin: 50% 100%; animation: wb-note-out .16s var(--wb-ease-in-out) both; }
 .wb-tip.shown { animation: wb-note-in .2s var(--wb-ease-out) both; }
-.wb-tip-keys { color: var(--wb-haze); }
-.wb-tip-meas { position: absolute; visibility: hidden; padding: 0 var(--wb-s-4); font-size: var(--wb-t-label); font-weight: 600; white-space: nowrap; }
+.wb-tip-text { min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 6; overflow: hidden; overflow-wrap: anywhere; white-space: pre-line; }
+.wb-tip-keys { flex: none; color: var(--wb-haze); white-space: nowrap; }
+.wb-tip-meas { position: absolute; left: 0; top: 0; width: max-content; height: auto; visibility: hidden; animation: none; }
 
 /* toast: 0.6.6's (a-toast.slint), a thick glass capsule: 43 high at least, 13 side padding, the corner a 43-high
    capsule's however tall it grows, body text at 500. It is as wide as its message and buttons on one line, up to the

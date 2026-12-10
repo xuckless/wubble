@@ -17,6 +17,7 @@ import { Icon } from './icons';
 import { downloads, type Download } from './downloads';
 import { PAGE_URLS } from './model';
 import { Popover, type Rect } from './popover';
+import { tipOf } from './notices';
 
 const tint = (d: Download) => d.status === 'complete' && !d.gone ? 'var(--wb-mint)' : active(d) ? 'var(--wb-ink)' : 'var(--wb-haze)';
 const run = (id: string, act: string) => request('downloads.act', { id, act });
@@ -35,8 +36,8 @@ export function DownloadsPopover({ anchor, leaving, panel, onDone }: {
         {list.map((d, i) => <div key={d.id} class={`tp-mrow wb-dl-row${d.held ? ' wb-dl-held' : ''}`} style={delay(i)}>
           <span class="wb-dl-icon"><Icon name="download" style={{ color: tint(d) }} /></span>
           <div class="wb-dl-main">
-            <span class="wb-dl-name" title={d.name}>{d.name}</span>
-            <span class="wb-dl-note" title={d.detail}>{d.detail}</span>
+            <span class="wb-dl-name" {...tipOf(d.name)}>{d.name}</span>
+            <span class="wb-dl-note" {...tipOf(d.detail)}>{d.detail}</span>
             {active(d) && !d.held && <Progress value={d.progress} />}
             {d.held && <div class="wb-dl-ask">
               {actsOf(d, d.canDelete, d.keep).filter(([act]) => act === 'keep' || act === 'remove').map(([act, , label, danger]) =>
@@ -44,7 +45,7 @@ export function DownloadsPopover({ anchor, leaving, panel, onDone }: {
             </div>}
           </div>
           {!d.held && actsOf(d, d.canDelete).map(([act, icon, label, danger]) =>
-            <button key={act} class={`wb-ib wb-press wb-dl-act${danger ? ' danger' : ''}`} aria-label={label} title={label} onClick={() => run(d.id, act)}>
+            <button key={act} class={`wb-ib wb-press wb-dl-act${danger ? ' danger' : ''}`} aria-label={label} {...tipOf(label)} onClick={() => run(d.id, act)}>
               <Icon name={icon} size="sm" /></button>)}
         </div>)}
       </div>

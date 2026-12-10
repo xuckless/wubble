@@ -35,7 +35,7 @@ import { box, request } from '../bridge';
 import { Loop, clamp } from '../core/physics';
 import { chrome, radius, size } from '../core/tokens';
 import { act, addressOf, current, dispatch, splitShown, type Command, type State, type Store, type Tab } from './model';
-import { hoverOn, tipOf } from './notices';
+import { TIPS, hoverOn, tipOf } from './notices';
 import { Favicon, Icon } from './icons';
 import { SpaceSwitcher, TabList } from './tabs';
 import { dragOut, type DragOut } from './tab-drag';
@@ -94,10 +94,10 @@ function Address({ s, onOpen }: { s: State; onOpen: (from: { x: number; y: numbe
     <span class="wb-address-end" ref={end}>
       <Badges s={s} />
       {tab && /^https?:/.test(tab.url) && <button class={`wb-ib wb-press wb-address-star${tab.bookmarked ? ' on' : ''}`}
-        aria-label={tab.bookmarked ? 'Edit bookmark' : 'Bookmark this page'} title={tab.bookmarked ? 'Edit bookmark' : 'Bookmark this page'}
+        aria-label={tab.bookmarked ? 'Edit bookmark' : 'Bookmark this page'} {...tipOf(tab.bookmarked ? 'Edit bookmark' : 'Bookmark this page')}
         aria-pressed={tab.bookmarked} onClick={act.bookmark}><Icon name="star" /></button>}
       {s.reader !== 'none' && <button class={`wb-ib wb-press wb-address-reader${s.reader === 'on' ? ' on' : ''}`}
-        aria-label={s.reader === 'on' ? 'Leave reader' : 'Reader'} title={s.reader === 'on' ? 'Leave reader' : 'Reader'}
+        aria-label={s.reader === 'on' ? 'Leave reader' : 'Reader'} {...tipOf(s.reader === 'on' ? 'Leave reader' : 'Reader')}
         aria-pressed={s.reader === 'on'} onClick={() => act.tool(s, 'Reader')}><Icon name="book" /></button>}
     </span>
   </div>;
@@ -206,19 +206,19 @@ export function SideBody({ store, compact, out }: { store: Store; compact: boole
     <div class="wb-side-top" data-ride="">
       <Lights native={s.lights === 'Native'} />
       {!compact && <div class="wb-nav">
-        <button class="wb-ib wb-press" aria-label={hidden ? 'Show sidebar' : 'Hide sidebar'} {...tipOf(0)} onClick={() => act.sidebar(hidden ? 'extended' : 'hidden')}><Icon name="sidebar" /></button>
-        <button class="wb-ib wb-press" aria-label="Back" {...tipOf(1)} disabled={!tab?.back} onClick={act.back}
+        <button class="wb-ib wb-press" aria-label={hidden ? 'Show sidebar' : 'Hide sidebar'} {...tipOf(...TIPS.sidebar)} onClick={() => act.sidebar(hidden ? 'extended' : 'hidden')}><Icon name="sidebar" /></button>
+        <button class="wb-ib wb-press" aria-label="Back" {...tipOf(...TIPS.back)} disabled={!tab?.back} onClick={act.back}
           onContextMenu={e => history(e, false)}><Icon name="back" /></button>
-        <button class="wb-ib wb-press" aria-label="Forward" {...tipOf(2)} disabled={!tab?.forward} onClick={act.forward}
+        <button class="wb-ib wb-press" aria-label="Forward" {...tipOf(...TIPS.forward)} disabled={!tab?.forward} onClick={act.forward}
           onContextMenu={e => history(e, true)}><Icon name="forward" /></button>
         {tab?.loading
-          ? <button class="wb-ib wb-press" aria-label="Stop" {...tipOf(6)} onClick={act.stop}><Icon name="close" /></button>
-          : <button class="wb-ib wb-press" aria-label="Reload" {...tipOf(3)} onClick={act.reload}
+          ? <button class="wb-ib wb-press" aria-label="Stop" {...tipOf(...TIPS.stop)} onClick={act.stop}><Icon name="close" /></button>
+          : <button class="wb-ib wb-press" aria-label="Reload" {...tipOf(...TIPS.reload)} onClick={act.reload}
               onContextMenu={e => { e.preventDefault(); act.ownMenu('reload', { x: e.clientX, y: e.clientY }); }}><Icon name="reload" /></button>}
       </div>}
     </div>
     {compact
-      ? <button class="wb-ib wb-rail-addr wb-press" data-ride="" aria-label="Search or type an address" {...tipOf(4)} onClick={e => { const r = e.currentTarget.getBoundingClientRect(); openCommand('here')({ x: r.right, y: r.top + r.height / 2 }); }}><Icon name="search" /></button>
+      ? <button class="wb-ib wb-rail-addr wb-press" data-ride="" aria-label="Search or type an address" {...tipOf(...TIPS.address)} onClick={e => { const r = e.currentTarget.getBoundingClientRect(); openCommand('here')({ x: r.right, y: r.top + r.height / 2 }); }}><Icon name="search" /></button>
       : <div class="wb-address-row" data-ride=""><Address s={s} onOpen={openCommand('here')} /><SiteButton s={s} /></div>}
     {sp.essentials.length > 0 && <div class={`wb-favs${compact ? ' wb-favs-rail' : ''}`} data-ride="" style={{ ['--wb-accent' as string]: sp.accent }}>
       {sp.essentials.map(t => <Fav key={t.id} tab={t} on={t.id === sp.active} rail={compact} onOpen={() => act.pick(store.get(), t.id)} onMenu={at => act.menu(store.get(), { Row: t.id }, at)} />)}
@@ -242,8 +242,8 @@ export function SideBody({ store, compact, out }: { store: Store; compact: boole
         onToggle={el => spacesOpen ? request('overlay.close', { surface: 'Spaces' }) : request('overlay.open', { surface: 'Spaces', anchor: box(el).rect })} />}
       <Extensions open={opened('Extensions')} />
       <Downloads open={opened('Downloads')} />
-      <button class={`wb-ib wb-press${s.panel?.kind === 'devtools' ? ' wb-ib-on' : ''}`} aria-label="Developer tools" {...tipOf(8)} aria-pressed={s.panel?.kind === 'devtools'} onClick={() => request('cmd.devtools')}><Icon name="code" /></button>
-      <button class="wb-ib wb-press" aria-label="Settings" {...tipOf(5)} onClick={() => act.openSettings(store.get())}><Icon name="settings" /></button>
+      <button class={`wb-ib wb-press${s.panel?.kind === 'devtools' ? ' wb-ib-on' : ''}`} aria-label="Developer tools" {...tipOf(...TIPS.devtools)} aria-pressed={s.panel?.kind === 'devtools'} onClick={() => request('cmd.devtools')}><Icon name="code" /></button>
+      <button class="wb-ib wb-press" aria-label="Settings" {...tipOf('Settings')} onClick={() => act.openSettings(store.get())}><Icon name="settings" /></button>
     </div>
   </>;
 }

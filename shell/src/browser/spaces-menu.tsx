@@ -27,6 +27,7 @@ import { Popover, type Rect } from './popover';
 import { SpaceEdit } from './space-edit';
 import { SpaceGlyph } from './tabs';
 import type { OnPopup } from './tab-drag';
+import { tipOf } from './notices';
 
 export function SpacesMenu({ store, anchor, leaving, panel, onDone }: {
   store: Store; anchor: Rect; leaving: boolean; panel: RefObject<HTMLDivElement>; onDone(): void;
@@ -88,9 +89,9 @@ export function SpacesMenu({ store, anchor, leaving, panel, onDone }: {
           </button>
           <span class="wb-sp-tools">
             {sp.agent && s.spaces.length > 1 && <button class={`wb-sp-tool wb-press${asked === sp.id ? ' asked' : ''}`} tabIndex={-1}
-              aria-label={asked === sp.id ? `Press again to delete ${sp.name} and close its tabs` : `Delete ${sp.name}`} title={asked === sp.id ? 'Press again to delete' : 'Delete Space'}
+              aria-label={asked === sp.id ? `Press again to delete ${sp.name} and close its tabs` : `Delete ${sp.name}`} {...tipOf(asked === sp.id ? 'Press again to delete' : 'Delete Space')}
               onClick={() => (asked === sp.id ? act.spaceOps(sp.id).remove() : setAsked(sp.id))}><Icon name="trash" /></button>}
-            <button class="wb-sp-tool wb-press" tabIndex={-1} aria-label={`Edit ${sp.name}`} title="Edit Space" onClick={() => setEdit(sp.id)}><Icon name="edit" /></button>
+            <button class="wb-sp-tool wb-press" tabIndex={-1} aria-label={`Edit ${sp.name}`} {...tipOf('Edit Space')} onClick={() => setEdit(sp.id)}><Icon name="edit" /></button>
           </span>
         </div>)}
       </div>

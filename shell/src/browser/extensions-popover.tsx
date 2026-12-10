@@ -16,6 +16,7 @@ import { size } from '../core/tokens';
 import { actions } from './extensions';
 import { Icon } from './icons';
 import { Popover, type Rect } from './popover';
+import { tipOf } from './notices';
 
 export function ExtensionsPopover({ anchor, leaving, panel, onDone }: {
   anchor: Rect; leaving: boolean; panel: RefObject<HTMLDivElement>; onDone(): void;
@@ -33,7 +34,7 @@ export function ExtensionsPopover({ anchor, leaving, panel, onDone }: {
         {list.length === 0 && <div class="tp-mrow wb-ext-none" style={delay(0)}>No extensions</div>}
         {list.map((a, i) => <div key={a.id} class="tp-mrow wb-ext-row" style={delay(i)}
           onContextMenu={e => { e.preventDefault(); request('extensions.menu', { id: a.id, x: e.clientX, y: e.clientY }); }}>
-          <button role="menuitem" class={`wb-ext-run${a.enabled ? '' : ' wb-ext-off'}`} title={a.title || a.name} onClick={() => run(a.id)}>
+          <button role="menuitem" class={`wb-ext-run${a.enabled ? '' : ' wb-ext-off'}`} {...tipOf(a.title || a.name)} onClick={() => run(a.id)}>
             <span class="wb-ext wb-ext-icon">
               {a.icon ? <img src={a.icon} width={size.icon} height={size.icon} alt="" /> : <Icon name="puzzle" />}
               {/* the badge Chrome draws on the icon, at its lower right */}
@@ -41,7 +42,7 @@ export function ExtensionsPopover({ anchor, leaving, panel, onDone }: {
             </span><span class="wb-pop-name">{a.name}</span>
           </button>
           <button class={`wb-ib wb-press${a.pinned ? ' wb-ib-on' : ''}`} aria-pressed={a.pinned} aria-label={`${a.pinned ? 'Unpin' : 'Pin'} ${a.name}`}
-            title={a.pinned ? 'Unpin' : 'Pin to the top'} onClick={() => request('extensions.pin', { id: a.id, pinned: !a.pinned })}>
+            {...tipOf(a.pinned ? 'Unpin' : 'Pin to the top')} onClick={() => request('extensions.pin', { id: a.id, pinned: !a.pinned })}>
             <Icon name="pin" size="sm" />
           </button>
         </div>)}

@@ -213,6 +213,13 @@ extern bool (*g_wubble_take_over)(GURL* url, content::BrowserContext* context);
 // content/browser/renderer_host/render_widget_host_view_aura.cc.
 extern bool (*g_wubble_cursor)(content::WebContents* contents, const ui::Cursor& cursor);
 
+// Page tooltips (engine/patches/page-tooltips.patch). The page of `contents` shows `text` under the pointer as its
+// tooltip (a `title`; empty: none): true when //wubble shows it in its own (a page of a window it draws) or shows none
+// (its own UI, BOTTOM and TOP, whose hints are the store's), and Chromium's tooltip is not drawn. Called on every
+// pointer move over a `title`: it allocates nothing for those it lets by. Defined in
+// content/browser/renderer_host/render_widget_host_impl.cc.
+extern bool (*g_wubble_tooltip)(content::WebContents* contents, const std::u16string& text);
+
 // Context menus (engine/patches/context-menu.patch). Chrome built `menu` (its whole model: extensions' items, spellcheck,
 // Inspect) for a right-click in `contents`, its page or wubble's own UI: //wubble takes it to show as its own menu (null
 // back), or hands it back for Chrome's Views menu. Defined in

@@ -10,6 +10,7 @@
 import { signal } from '@preact/signals';
 import { box, on, request } from '../bridge';
 import { Icon } from './icons';
+import { tipOf } from './notices';
 
 /** One action as the host sends it; colours are CSS, empty for the default. */
 export interface Action {
@@ -37,7 +38,7 @@ export function follow() {
 /** The extensions button: opens the popover (or closes it while open); the popover's actions run from here. */
 export function Extensions({ open }: { open: boolean }) {
   if (!actions.value.length) return null;
-  return <button ref={el => { anchor = el; }} class={`wb-ib wb-press${open ? ' wb-ib-on' : ''}`} aria-label="Extensions" title="Extensions" aria-expanded={open}
+  return <button ref={el => { anchor = el; }} class={`wb-ib wb-press${open ? ' wb-ib-on' : ''}`} aria-label="Extensions" {...tipOf('Extensions')} aria-expanded={open}
     onClick={e => {
       if (open) return request('overlay.close', { surface: 'Extensions' });
       const rect = box(e.currentTarget);

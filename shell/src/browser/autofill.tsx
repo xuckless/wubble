@@ -29,7 +29,7 @@ import { popover, radius, size, space } from '../core/tokens';
 import { Icon } from './icons';
 import { lapBeam } from './layer';
 import { current, dispatch, type Rect4, type State } from './model';
-import { closed, useArmed, useEntered, useGone, type Phase } from './notices';
+import { closed, tipOf, type Phase, useArmed, useEntered, useGone } from './notices';
 import { Popover, type Rect } from './popover';
 import './autofill.css';
 
@@ -144,6 +144,7 @@ export function PasswordChip({ s, page }: { s: State; page: Rect }) {
     stop.current?.();
     stop.current = glow.current ? lapBeam(glow.current.surface, glow.current.wake) : undefined;
   };
+  const hint = tipOf('Passwords');
   const { left, top } = cornerOf(s, page);
   useEffect(() => { if (phase === 'Open') present('PasswordChip', el.current); }, [left, top]);
   const lit = s.surfaces.Autofill === 'Opening' || s.surfaces.Autofill === 'Open';
@@ -151,7 +152,7 @@ export function PasswordChip({ s, page }: { s: State; page: Rect }) {
     <canvas ref={canvas} class="wb-af-glow" aria-hidden="true"
       style={{ left: left - GLOW, top: top - GLOW, width: size.row + 2 * GLOW, height: size.row + 2 * GLOW }} />
     <button ref={el} class={`wb-float wb-thick wb-glass wb-film wb-press${entered && !leaving ? ' shown' : ''}${lit ? ' wb-on' : ''}`}
-      style={{ left, top }} inert={leaving} aria-label="Passwords" title="Passwords" onPointerEnter={lap} onClick={() => use('Chip')}
+      style={{ left, top }} inert={leaving} aria-label="Passwords" {...hint} onPointerEnter={e => { hint.onPointerEnter?.(e); lap(); }} onClick={() => use('Chip')}
       onTransitionEnd={e => {
         if (e.target !== e.currentTarget || e.propertyName !== 'opacity') return;
         if (leaving) closed('PasswordChip')();

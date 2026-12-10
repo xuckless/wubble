@@ -10,6 +10,7 @@
 import { request } from '../bridge';
 import { Favicon, Icon } from './icons';
 import { act, type State } from './model';
+import { tipOf } from './notices';
 
 export function PipCard({ s, rail }: { s: State; rail: boolean }) {
   const p = s.pip;
@@ -17,7 +18,7 @@ export function PipCard({ s, rail }: { s: State; rail: boolean }) {
   const command = (c: 'play' | 'pause' | 'close') => request('media.pip', { tab: p.tab, command: c }).catch(() => {});
   const back = () => { if (p.row !== null) act.pick(s, p.row); };
   return <div class={`wb-pip${rail ? ' wb-pip-rail' : ''}`} role="group" aria-label="Picture in picture">
-    <button class="wb-pip-title" title="Back to tab" onClick={back}>
+    <button class="wb-pip-title" {...tipOf('Back to tab')} onClick={back}>
       <Favicon tab={{ favicon: p.favicon }} />
       {!rail && <span>{p.title || 'Video'}<small>Playing in picture in picture</small></span>}
     </button>

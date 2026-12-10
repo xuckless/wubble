@@ -113,7 +113,9 @@ export interface Rect4 { x: number; y: number; w: number; h: number }
  *  it shows is its surface's phase (TabCard, Tooltip, StatusBubble, Toast). */
 export interface Notices {
   card: { key: number; at: Rect4 };
-  tip: { key: number; at: Rect4 };
+  /** a shell element's hint, centred under its box, or a page's `title` by the pointer, inside the page's box
+   *  (notices.rs Tip) */
+  tip: { text: string; keys: string; at: { Under: Rect4 } | { Pointer: { x: number; y: number; page: Rect4 } } };
   status: { tab: number; host: string; rest: string };
   toast: { id: number; text: string; button: { label: string } | null; alt?: { label: string } | null; sticky: boolean };
 }

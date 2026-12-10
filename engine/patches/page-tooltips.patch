@@ -1,0 +1,57 @@
+A page's tooltip (its `title`) in wubble's own, one tooltip for a page's titles and the shell's hints, as 0.6.6 had
+(its PageEvent::Tooltip into the window's tooltip slot). Chromium draws a page's tooltip itself: the renderer sends the
+text under the pointer (RenderWidgetHostImpl::UpdateTooltipUnderCursor) and the view hands it to Aura's
+TooltipController (views' light, cut-off tooltip), so a window wubble draws would show two kinds, and the shell's own
+WebUI views (BOTTOM, TOP) would draw Chromium's over wubble's. RenderWidgetHostImpl::UpdateTooltipUnderCursor gives
+the text to g_wubble_tooltip (//wubble/hooks.h) with the page's WebContents, on every platform (it is not Aura's):
+true when //wubble shows it (the store's Tooltip, at the pointer) or shows none (its own UI), and Chromium's is then
+not drawn. A press, a key or a scroll hides it through //wubble's own page watch, as Chromium's controller does.
+Unset (--wubble-stock), and a page //wubble does not draw (a little window's), is stock.
+--- a/content/browser/renderer_host/render_widget_host_impl.cc
++++ b/content/browser/renderer_host/render_widget_host_impl.cc
+@@ -91,6 +91,7 @@
+ #include "content/browser/scheduler/browser_ui_thread_scheduler.h"
+ #include "content/browser/security/cpsp/child_process_security_policy_impl.h"
+ #include "content/browser/storage_partition_impl.h"
++#include "content/browser/web_contents/web_contents_impl.h"
+ #include "content/common/content_constants_internal.h"
+ #include "content/common/features.h"
+ #include "content/common/frame.mojom.h"
+@@ -167,6 +168,7 @@
+ #include "ui/gfx/image/image_skia.h"
+ #include "ui/gfx/skbitmap_operations.h"
+ #include "ui/snapshot/snapshot.h"
++#include "wubble/hooks.h"  // nogncheck
+ 
+ #if BUILDFLAG(IS_ANDROID)
+ #include "content/browser/renderer_host/input/fling_scheduler_android.h"
+@@ -192,6 +194,9 @@
+ using blink::WebMouseEvent;
+ using blink::WebMouseWheelEvent;
+ 
++bool (*g_wubble_tooltip)(content::WebContents* contents,
++                         const std::u16string& text) = nullptr;
++
+ namespace content {
+ namespace {
+ 
+@@ -3074,8 +3079,17 @@
+     return;
+   }
+ 
+-  view_->UpdateTooltipUnderCursor(
+-      GetWrappedTooltipText(tooltip_text, text_direction_hint));
++  // wubble: a page of a window wubble draws has its tooltip in wubble's own,
++  // and wubble's own UI has none of Chromium's.
++  const std::u16string text =
++      GetWrappedTooltipText(tooltip_text, text_direction_hint);
++  WebContents* contents =
++      g_wubble_tooltip ? WebContentsImpl::FromRenderWidgetHostImpl(this)
++                       : nullptr;
++  if (contents && g_wubble_tooltip(contents, text)) {
++    return;
++  }
++  view_->UpdateTooltipUnderCursor(text);
+ }
+ 
+ void RenderWidgetHostImpl::UpdateTooltipFromKeyboard(

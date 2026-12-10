@@ -1202,8 +1202,12 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
             crate::pagetools::use_tool(state, window, tool, now, fx)?
         }
         Action::PageStarted { tab } => {
-            // a new document, with no selection tint yet (theme.rs follow gives it its own)
+            // a new document, with no selection tint yet (theme.rs follow gives it its own), and none
+            // of the old one's link or tooltip
             state.session.tints.insert(tab, String::new());
+            if let Some(window) = state.session.tabs.get(&tab).map(|t| t.window) {
+                notices::unlink(state, window, |t| t == tab, fx);
+            }
             crate::pagetools::page_started(state, tab, fx)
         }
         Action::PageLoaded { tab } => {
@@ -1339,6 +1343,7 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
         action @ (Action::Hover { .. }
         | Action::DismissHover { .. }
         | Action::LinkHovered { .. }
+        | Action::PageTip { .. }
         | Action::ShowToast { .. }
         | Action::ToastAnswered { .. }
         | Action::SidebarScroll { .. }

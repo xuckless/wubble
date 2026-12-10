@@ -32,6 +32,7 @@ import type { DragOut } from './tab-drag';
 import '../pages/touch.css';
 import './tab-marks.css';
 import './folders.css';
+import { tipOf } from './notices';
 
 /** A row's title: our pages by the design's names, else the page's, else its address. */
 export const titleOf = (tab: Tab | undefined) => {
@@ -80,8 +81,8 @@ const BADGE_LIGHTS = { close: 'close', sound: 'minimize', agent: undefined } as 
  *  the agent's on the bottom-right of either layout (tab-marks.css). Without `onPress` it takes no press: the row has it. */
 function Badge({ at, icon, label, onPress }: { at: keyof typeof BADGE_LIGHTS; icon: string; label?: string; onPress?(): void }) {
   const cls = `wb-tab-badge wb-tab-badge-${at}`;
-  if (!onPress) return <span class={cls} title={label}><Icon name={icon} size="xs" /></span>;
-  return <button class={cls} data-light={BADGE_LIGHTS[at]} tabIndex={-1} aria-label={label} title={label}
+  if (!onPress) return <span class={cls} role="img" aria-label={label} {...tipOf(label)}><Icon name={icon} size="xs" /></span>;
+  return <button class={cls} data-light={BADGE_LIGHTS[at]} tabIndex={-1} aria-label={label} {...tipOf(label)}
     onClick={e => { e.stopPropagation(); onPress(); }}><Icon name={icon} size="xs" /></button>;
 }
 
@@ -294,7 +295,11 @@ export function TabList({ items, active, rail, touch, onPick, onClose, onDrop, o
           if (drag.current?.moved) return cancel();
           take(); onHover?.('press'); onMenu(item.kind === 'row' ? { Row: item.tab.id } : { Folder: item.id }, { x: e.clientX, y: e.clientY }); }}
         onPointerDown={e => down(e, visible.indexOf(item), item)} onPointerMove={move} onPointerUp={() => up(item)} onPointerCancel={cancel} onLostPointerCapture={cancel}
-        onPointerEnter={e => { if (e.pointerType !== 'touch' && !drag.current) onHover?.(item.kind === 'row' ? { id: item.tab.id, el: e.currentTarget } : null); }}
+        // over, not enter: back on the row from one of its hints (a badge's tooltip) the row's peek is due again
+        onPointerOver={e => {
+          if (e.pointerType === 'touch' || drag.current || (e.target as Element).closest('[data-tip]')) return;
+          onHover?.(item.kind === 'row' ? { id: item.tab.id, el: e.currentTarget } : null);
+        }}
         onKeyDown={e => {
           if ((e.target as HTMLElement).closest('.wb-tab-rename')) return;
           if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const j = clamp(i + (e.key === 'ArrowDown' ? 1 : -1), 0, items.length - 1); press(items[j]); ((e.currentTarget.parentElement!.querySelectorAll('.wb-tab')[j]) as HTMLElement)?.focus(); }
@@ -320,11 +325,11 @@ export function TabList({ items, active, rail, touch, onPick, onClose, onDrop, o
             onBlur={e => onRename(item.id, e.currentTarget.value)} />
           : <span class="wb-tab-title">{title}</span>)}
         {!rail && item.kind === 'folder' && item.collapsed && renaming !== item.id && <FolderFaces tabs={item.tabs} />}
-        {!rail && sound && <button class="wb-tab-sound" tabIndex={-1} aria-label={marks!.label ?? undefined} title={marks!.label ?? undefined}
+        {!rail && sound && <button class="wb-tab-sound" tabIndex={-1} aria-label={marks!.label ?? undefined} {...tipOf(marks!.label ?? undefined)}
           onClick={e => { e.stopPropagation(); onMute(row!); }}><Icon name={sound} /></button>}
-        {!rail && marks?.agent && <button class="wb-tab-agent" tabIndex={-1} aria-label="Stop all agents" title="An agent is using this tab. Stop all agents"
+        {!rail && marks?.agent && <button class="wb-tab-agent" tabIndex={-1} aria-label="Stop all agents" {...tipOf('An agent is using this tab. Stop all agents')}
           onClick={e => { e.stopPropagation(); onStopAgents(); }}><Icon name="agent" /></button>}
-        {!rail && item.kind === 'row' && split?.includes(item.tab.id) && <span class="wb-tab-split" title="In split view"><Icon name="split" size="sm" /></span>}
+        {!rail && item.kind === 'row' && split?.includes(item.tab.id) && <span class="wb-tab-split" role="img" aria-label="In split view" {...tipOf('In split view')}><Icon name="split" size="sm" /></span>}
         {!rail && item.kind === 'row' && (item.tab.live || !item.pinned) && <button class="wb-tab-x" tabIndex={-1} aria-label={`Close ${title}`} onClick={e => { e.stopPropagation(); close(item.tab.id); }}><Icon name="close" size="sm" /></button>}
       </div>;
     })}
@@ -349,7 +354,7 @@ export function SpaceSwitcher({ space, open, vertical, onToggle }: { space: Spac
   return <div class={`wb-spaces${vertical ? ' wb-spaces-v' : ''}`}>
     <span class="wb-spaces-ind" aria-hidden="true" style={{ background: space.accent }} />
     {tiles.map((t, i) => <button key={i} class={`wb-space${i ? '' : ' wb-space-on'}${hit && hit[0] === i ? ` wb-wob-${hit[1]}` : ''}`}
-      aria-label={t.label} title={t.label} aria-haspopup="menu" aria-expanded={open}
+      aria-label={t.label} {...tipOf(t.label)} aria-haspopup="menu" aria-expanded={open}
       onClick={e => { setHit(h => [i, h && h[0] === i && h[1] === 'a' ? 'b' : 'a']); onToggle(e.currentTarget.parentElement!); }}>
       {t.glyph}
     </button>)}
