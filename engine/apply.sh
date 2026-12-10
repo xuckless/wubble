@@ -7,7 +7,9 @@
 # (//wubble), the store (crates/wubble-core) to <src>/wubble/core and the shell's build (shell/dist, with its
 # files.json) to <src>/wubble/shell, then applies
 # engine/patches/series in order, strictly (exact context, no fuzz; line offsets are fine), then brands the tree
-# (engine/brand.py: wubble's name in the UI strings, its icons). --check
+# (engine/brand.py: wubble's name in the UI strings, its icons). Each patch applied is stamped by name and hash in
+# <src>/.wubble-patches: a patch whose context a later patch changed no longer reverses cleanly, so the stamp is what
+# says it is in. --check
 # changes nothing and reports, per item, whether it is applied, would apply, or has drifted.
 #
 # Modelled on Ardia v0.2.50 engine/ardiacore-linux/apply.sh (copy the layer, --check reports drift), Copyright 2026
@@ -25,6 +27,8 @@ mode=${2:-}
 
 drift=0
 strict=(-p1 -F0 -N -s --no-backup-if-mismatch -d "$src")
+stamp=$src/.wubble-patches
+touch "$stamp"
 
 if [[ $mode == --check ]]; then
   { diff -rq -x shell -x core "$here/src/wubble" "$src/wubble" && diff -rq "$shell" "$src/wubble/shell" &&
@@ -41,8 +45,12 @@ fi
 while read -r patch; do
   [[ -z $patch || $patch == \#* ]] && continue
   file=$here/patches/$patch
-  if patch "${strict[@]}" -R --dry-run <"$file" >/dev/null 2>&1; then
+  sum="$patch $(sha256sum <"$file" | cut -d' ' -f1)"
+  if grep -qxF "$sum" "$stamp"; then
     echo "applied: $patch"
+  elif patch "${strict[@]}" -R --dry-run <"$file" >/dev/null 2>&1; then
+    echo "applied: $patch"
+    [[ $mode == --check ]] || echo "$sum" >>"$stamp"
   elif ! patch "${strict[@]}" --dry-run <"$file" >/dev/null 2>&1; then
     echo "drift:   $patch" >&2
     drift=1
@@ -51,6 +59,7 @@ while read -r patch; do
     echo "applies: $patch"
   else
     patch "${strict[@]}" <"$file"
+    echo "$sum" >>"$stamp"
     echo "patched: $patch"
   fi
 done <"$here/patches/series"
