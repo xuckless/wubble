@@ -265,6 +265,7 @@ source_set("wubble") {
     "//chrome/browser/devtools",
     "//chrome/browser/download",
     "//chrome/browser/external_protocol",
+    "//chrome/browser/ui/bookmarks",
     "//chrome/browser/ui/login",
     "//chrome/browser/extensions/api/passwords_private",
     "//chrome/browser/history",
