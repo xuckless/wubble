@@ -477,11 +477,15 @@ void Follow(base::WeakPtr<content::WebContents> contents) {
 void StartAutofill() {
   g_wubble_autofill_popup =
       [](base::WeakPtr<AutofillPopupController> controller) -> base::WeakPtr<autofill::AutofillPopupView> {
-    // passwords, and a <datalist>'s suggestions (a field's own options, first, before any of Chrome's: lane pickers, as
-    // 0.6.6's datalist.rs listed them under the field): Chrome's addresses, cards and the rest keep its own popup (their
-    // sub-popups, their own rules)
-    static constexpr autofill::FillingProduct kDrawn[] = {autofill::FillingProduct::kPassword,
-                                                          autofill::FillingProduct::kDataList};
+    // The products wubble's dropdown draws, sub-popups included (autofill.rs): passwords, a <datalist>'s options (a
+    // field's own, first, before any of Chrome's, as 0.6.6's datalist.rs listed them under the field), addresses, cards,
+    // IBANs and past entries. The rest (promo codes, Autofill AI, passkeys...) and any popup with a search bar or tabs
+    // (autofill-popup.patch) keep Chrome's own.
+    static constexpr autofill::FillingProduct kDrawn[] = {
+        autofill::FillingProduct::kPassword, autofill::FillingProduct::kDataList,
+        autofill::FillingProduct::kAddress,  autofill::FillingProduct::kCreditCard,
+        autofill::FillingProduct::kIban,     autofill::FillingProduct::kAutocomplete,
+    };
     WubbleHostView* host = controller && std::ranges::contains(kDrawn, controller->GetMainFillingProduct())
                                ? DrawnHost(controller->GetWebContents())
                                : nullptr;
