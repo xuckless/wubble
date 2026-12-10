@@ -636,6 +636,26 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
                     };
                     return Some(());
                 }
+                Shortcut::NewSpace => {
+                    let n = state.saved.spaces.len();
+                    let look = default_space(n, SpaceId::default());
+                    let create = Action::CreateSpace {
+                        window,
+                        name: format!("Space {}", n + 1),
+                        icon: look.icon,
+                        theme: look.theme,
+                        container: ContainerId::default(),
+                    };
+                    return apply(state, create, fx);
+                }
+                Shortcut::NewFolder => {
+                    let create = Action::CreateFolder {
+                        to: Place::Pinned(space),
+                        index: usize::MAX,
+                        name: tabs::NEW_FOLDER.into(),
+                    };
+                    return apply(state, create, fx);
+                }
             };
             let row = *rows.get(index?)?;
             activate(state, window, row, fx);

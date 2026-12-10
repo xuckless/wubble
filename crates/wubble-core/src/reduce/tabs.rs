@@ -16,7 +16,7 @@ use crate::tabmenu::{self, Entry, Menu, Point, Run, Target};
 use crate::tidy;
 
 /// The name of a folder the menu's "New Folder with Tab" makes (the design's `newFolder`).
-const NEW_FOLDER: &str = "New folder";
+pub(super) const NEW_FOLDER: &str = "New folder";
 
 /// A tab was hidden at `wall` (unix ms; 0: unknown): its unpinned row's last visit.
 pub(super) fn visited(state: &mut State, holder: Holder, now: u64, wall: u64) {

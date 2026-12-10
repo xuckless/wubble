@@ -72,6 +72,11 @@ pub enum Shortcut {
     /// Hide the sidebar, or bring a hidden one back extended (the design's Ctrl+S; Chrome's Save
     /// page gives way).
     Sidebar,
+    /// A Space after the last, in the design's look next in turn (`state::default_space`), named
+    /// for its place; the window shows it (the sidebar's menu, the command bar, the Spaces menu).
+    NewSpace,
+    /// A folder at the end of the window's Space's pinned rows.
+    NewFolder,
 }
 
 /// Where Chrome shows a new tab.

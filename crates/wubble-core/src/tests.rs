@@ -1867,6 +1867,40 @@ fn shortcuts_close_reopen_and_open_lazily() {
 }
 
 #[test]
+fn shortcuts_make_a_space_and_a_folder() {
+    let key = |window, shortcut| A::Shortcut { window, shortcut };
+    // New Space, twice: after the last, in the design's look next in turn, named for its place,
+    // and the window shows it.
+    let (mut s, _) = world();
+    for n in [3, 4] {
+        reduce(&mut s, key(W, Shortcut::NewSpace));
+        let space = s.saved.spaces.last().unwrap();
+        let look = default_space(n, space.id);
+        assert_eq!(
+            (s.saved.spaces.len(), &space.name, &space.icon, &space.theme),
+            (n + 1, &format!("Space {}", n + 1), &look.icon, &look.theme),
+        );
+        assert_eq!(s.session.windows[&W], space.id, "the window shows it");
+    }
+    // New Folder: at the end of the window's Space's pinned rows.
+    let (mut s, _) = world();
+    let pin = add(&mut s, Place::Pinned(S1), "https://pin.test/", true);
+    reduce(&mut s, key(W, Shortcut::NewFolder));
+    let pinned = &s.saved.space(S1).unwrap().pinned;
+    let [first, Node::Folder(f)] = pinned[..] else {
+        panic!("{pinned:?}")
+    };
+    assert_eq!(first, Node::Row(pin));
+    assert_eq!(s.saved.folders[&f].name, "New folder");
+    // A window the store does not know: neither.
+    let before = s.clone();
+    for shortcut in [Shortcut::NewSpace, Shortcut::NewFolder] {
+        assert_eq!(reduce(&mut s, key(W2, shortcut)), [], "{shortcut:?}");
+    }
+    assert_eq!(s, before);
+}
+
+#[test]
 fn tab_updates_move_unpinned_rows_only() {
     let (mut s, [a, ..]) = world();
     let pin = add(&mut s, Place::Pinned(S1), "https://pin.test/", true);
