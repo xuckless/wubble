@@ -17,6 +17,7 @@
 
 #include "base/auto_reset.h"
 #include "base/containers/span.h"
+#include "base/memory/weak_ptr.h"
 #include "content/public/browser/devtools_manager_delegate.h"
 #include "ui/gfx/geometry/rect.h"
 #include "ui/views/bubble/bubble_border.h"
@@ -26,6 +27,11 @@ class BrowserWindowInterface;
 class GURL;
 class Profile;
 struct StartupTab;
+
+namespace autofill {
+class AutofillPopupController;
+class AutofillPopupView;
+}  // namespace autofill
 
 namespace base {
 class CommandLine;
@@ -162,5 +168,20 @@ extern void (*g_wubble_media_factory)(content::BrowserContext* browser_context,
 // page. Called for every cursor a page asks for: it allocates nothing for those it lets by. Defined in
 // content/browser/renderer_host/render_widget_host_view_aura.cc.
 extern bool (*g_wubble_cursor)(content::WebContents* contents, const ui::Cursor& cursor);
+
+// Password autofill (engine/patches/autofill-popup.patch). Chrome is about to make the view of `controller`'s popup, a
+// plain one (no search bar, no tabs): //wubble's, which draws its suggestions in TOP, or null for Chrome's own. Defined
+// in chrome/browser/ui/views/autofill/popup/popup_view_views.cc.
+extern base::WeakPtr<autofill::AutofillPopupView> (*g_wubble_autofill_popup)(
+    base::WeakPtr<autofill::AutofillPopupController> controller);
+
+// Chrome's save bubble (engine/patches/password-prompt.patch). Chrome is about to show its passwords bubble for
+// `web_contents` (`automatic`: by itself, not from the user's click): true when //wubble shows its own (an offer to
+// save or update a login, in a window it draws). Defined in chrome/browser/ui/views/passwords/password_bubble_view_base.cc.
+extern bool (*g_wubble_password_bubble)(content::WebContents* web_contents, bool automatic);
+// The passwords state of `web_contents` may have changed (ManagePasswordsUIController::UpdateBubbleAndIconVisibility:
+// a form with saved logins, an offer to save, an offer taken back). Defined in
+// chrome/browser/ui/passwords/manage_passwords_ui_controller.cc.
+extern void (*g_wubble_passwords_changed)(content::WebContents* web_contents);
 
 #endif  // WUBBLE_HOOKS_H_

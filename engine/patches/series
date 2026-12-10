@@ -39,3 +39,5 @@ frame-resize.patch
 middle-click-autoscroll.patch
 caption-buttons.patch
 middle-click-cursor.patch
+autofill-popup.patch
+password-prompt.patch
