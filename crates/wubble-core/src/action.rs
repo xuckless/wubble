@@ -60,6 +60,9 @@ pub enum Shortcut {
     Index(usize),
     /// The space's last row (Ctrl+9).
     Last,
+    /// Hide the sidebar, or bring a hidden one back extended (the design's Ctrl+S; Chrome's Save
+    /// page gives way).
+    Sidebar,
 }
 
 /// Where Chrome shows a new tab.

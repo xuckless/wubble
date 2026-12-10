@@ -28,8 +28,8 @@ use crate::sleep::Liveness;
 use crate::split::{Split, even};
 use crate::state::{
     AGENT_SPACE, Ask, Closed, ContainerId, Folder, Holder, ItemId, MAX_CLOSED, MAX_ESSENTIALS,
-    MAX_FOLDER_DEPTH, NEW_TAB, Node, Page, Peek, Place, RequestId, SIDEBAR_MAX, SIDEBAR_MIN, Space,
-    SpaceId, State, Tab, TabId, WindowId, default_space,
+    MAX_FOLDER_DEPTH, NEW_TAB, Node, Page, Peek, Place, RequestId, SIDEBAR_MAX, SIDEBAR_MIN,
+    SidebarMode, Space, SpaceId, State, Tab, TabId, WindowId, default_space,
 };
 use crate::surface::{LAYERS, Phase, Surface, SurfaceEvent, transition};
 use crate::video::{self, Fold, Slot, VideoEffect, VideoInput, VideoState};
@@ -81,6 +81,7 @@ pub fn reduce(state: &mut State, action: Action) -> Vec<Effect> {
         close_sheet(state, window, &mut fx);
     }
     state.session.touch = crate::touch::is_touch(state.saved.appearance.touch, state.session.input);
+    hidden_sidebar(state, &mut fx);
     if std::mem::replace(&mut state.session.hosting, on) != on {
         fx.push(Effect::Hosting { on });
     }
@@ -88,6 +89,29 @@ pub fn reduce(state: &mut State, action: Action) -> Vec<Effect> {
         fx.push(Effect::Persist);
     }
     fx
+}
+
+/// The hidden sidebar's surfaces live only while it is hidden: its button shows in every window
+/// then, and its peek only when the window's left edge asks for it; any other mode closes both.
+fn hidden_sidebar(state: &mut State, fx: &mut Vec<Effect>) {
+    let hidden = state.saved.sidebar.mode == SidebarMode::Hidden;
+    let windows: Vec<WindowId> = state.session.windows.keys().copied().collect();
+    for window in windows {
+        for surface in [Surface::SidebarButton, Surface::SidebarPeek] {
+            let phase = state
+                .session
+                .surfaces
+                .get(&window)
+                .and_then(|s| s.get(&surface));
+            let shown = matches!(phase, Some(Phase::Opening | Phase::Open));
+            let event = match (hidden, shown, surface) {
+                (true, false, Surface::SidebarButton) => SurfaceEvent::Open,
+                (false, true, _) => SurfaceEvent::Close,
+                _ => continue,
+            };
+            step(state, window, surface, event, fx);
+        }
+    }
 }
 
 /// Each window's strip: the live tabs of its space in sidebar order. A space shown by two
@@ -583,6 +607,14 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
                 Shortcut::Previous => at.map_or(last, |i| Some((i + rows.len() - 1) % rows.len())),
                 Shortcut::Index(n) => Some(n),
                 Shortcut::Last => last,
+                Shortcut::Sidebar => {
+                    let sidebar = &mut state.saved.sidebar.mode;
+                    *sidebar = match sidebar {
+                        SidebarMode::Hidden => SidebarMode::Extended,
+                        _ => SidebarMode::Hidden,
+                    };
+                    return Some(());
+                }
             };
             let row = *rows.get(index?)?;
             activate(state, window, row, fx);
@@ -897,6 +929,14 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
             event,
         } => {
             state.session.windows.get(&window)?;
+            // the hidden sidebar's surfaces open only over a hidden sidebar (`hidden_sidebar`)
+            let sidebar = matches!(surface, Surface::SidebarButton | Surface::SidebarPeek);
+            if sidebar
+                && event == SurfaceEvent::Open
+                && state.saved.sidebar.mode != SidebarMode::Hidden
+            {
+                return None;
+            }
             step(state, window, surface, event, fx);
         }
         Action::SetSidebarMode { mode } => {

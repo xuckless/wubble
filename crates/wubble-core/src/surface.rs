@@ -30,6 +30,12 @@ pub enum Surface {
     StatusBubble,
     /// A brief notice, the one toast of the window (`Notices::toast`).
     Toast,
+    /// The hidden sidebar's button over the page's top left corner: it shows while the sidebar is
+    /// hidden (`reduce` decides from `Sidebar::mode`).
+    SidebarButton,
+    /// The hidden sidebar slid in over the page as a card, asked for at the window's left edge;
+    /// only while the sidebar is hidden.
+    SidebarPeek,
 }
 
 /// Surfaces of one layer show one at a time.
@@ -46,6 +52,10 @@ pub enum Layer {
     /// Notices over the page, side by side: each opens and closes by its own hover machine
     /// (`notices.rs`), never because another surface opened.
     Notice,
+    /// The hidden sidebar's button: takes the pointer only over itself.
+    Float,
+    /// The hidden sidebar's peek: takes the pointer only over its card.
+    Edge,
 }
 
 impl Layer {
@@ -56,7 +66,7 @@ impl Layer {
 }
 
 /// Each surface's layer. Add a surface as a row; a new layer is a new [`Layer`].
-pub const LAYERS: [(Surface, Layer); 11] = [
+pub const LAYERS: [(Surface, Layer); 13] = [
     (Surface::CommandBar, Layer::Transient),
     (Surface::Menu, Layer::Transient),
     (Surface::Spaces, Layer::Transient),
@@ -68,6 +78,8 @@ pub const LAYERS: [(Surface, Layer); 11] = [
     (Surface::Tooltip, Layer::Notice),
     (Surface::StatusBubble, Layer::Notice),
     (Surface::Toast, Layer::Notice),
+    (Surface::SidebarButton, Layer::Float),
+    (Surface::SidebarPeek, Layer::Edge),
 ];
 
 impl Surface {

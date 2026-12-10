@@ -2582,6 +2582,120 @@ fn little_windows() {
 // ----- surfaces
 
 #[test]
+fn the_hidden_sidebar_has_a_button_and_a_peek() {
+    use Surface::{SidebarButton as Button, SidebarPeek as Peek};
+    let (mut s, _) = world();
+    let mode = |mode| A::SetSidebarMode { mode };
+    let at = |window, surface, step| E::Overlay {
+        window,
+        surface,
+        step,
+    };
+    let edge = |event| surface(Peek, event);
+    let sidebar = A::Shortcut {
+        window: W,
+        shortcut: Shortcut::Sidebar,
+    };
+    let cases: Vec<(&str, A, Vec<E>)> = vec![
+        (
+            "the edge over a shown sidebar",
+            edge(SurfaceEvent::Open),
+            vec![],
+        ),
+        ("rail: no button", mode(SidebarMode::Rail), vec![]),
+        (
+            "hidden: the button",
+            mode(SidebarMode::Hidden),
+            vec![overlay(Button, Step::Show)],
+        ),
+        ("hidden again", mode(SidebarMode::Hidden), vec![]),
+        (
+            "the button is on screen",
+            surface(Button, SurfaceEvent::Presented),
+            vec![overlay(Button, Step::Glass)],
+        ),
+        (
+            "the shell cannot close it",
+            surface(Button, SurfaceEvent::Close),
+            vec![
+                overlay(Button, Step::ClearGlass),
+                overlay(Button, Step::Show),
+            ],
+        ),
+        (
+            "on screen again",
+            surface(Button, SurfaceEvent::Presented),
+            vec![overlay(Button, Step::Glass)],
+        ),
+        (
+            "the edge: the peek",
+            edge(SurfaceEvent::Open),
+            vec![overlay(Peek, Step::Show)],
+        ),
+        ("the edge again", edge(SurfaceEvent::Open), vec![]),
+        (
+            "the card is on screen",
+            edge(SurfaceEvent::Presented),
+            vec![overlay(Peek, Step::Glass)],
+        ),
+        (
+            "the pointer leaves the card",
+            edge(SurfaceEvent::Close),
+            vec![overlay(Peek, Step::ClearGlass)],
+        ),
+        (
+            "the card is out",
+            edge(SurfaceEvent::Closed),
+            vec![overlay(Peek, Step::Hide)],
+        ),
+        (
+            "a window opens: its button",
+            A::WindowOpened { window: W2 },
+            vec![at(W2, Button, Step::Show)],
+        ),
+        (
+            "the edge once more",
+            edge(SurfaceEvent::Open),
+            vec![overlay(Peek, Step::Show)],
+        ),
+        (
+            "Ctrl+S: extended, both go everywhere",
+            sidebar.clone(),
+            vec![
+                overlay(Button, Step::ClearGlass),
+                overlay(Peek, Step::Hide),
+                at(W2, Button, Step::Hide),
+            ],
+        ),
+        (
+            "Ctrl+S: hidden again",
+            sidebar,
+            vec![overlay(Button, Step::Show), at(W2, Button, Step::Show)],
+        ),
+        (
+            "extended from the button",
+            mode(SidebarMode::Extended),
+            vec![overlay(Button, Step::Hide), at(W2, Button, Step::Hide)],
+        ),
+    ];
+    for (name, action, want) in cases {
+        let fx = reduce(&mut s, action);
+        let overlays: Vec<E> = fx
+            .into_iter()
+            .filter(|e| matches!(e, E::Overlay { .. }))
+            .collect();
+        assert_eq!(overlays, want, "{name}");
+    }
+    assert_eq!(s.saved.sidebar.mode, SidebarMode::Extended);
+    // the closing button still says when it is out
+    assert_eq!(
+        reduce(&mut s, surface(Button, SurfaceEvent::Closed)),
+        [],
+        "already closed by the mode"
+    );
+}
+
+#[test]
 fn surfaces_of_a_layer_show_one_at_a_time() {
     use Phase::{Closed, Closing, Open, Opening};
     let (mut s, _) = world();
@@ -2600,9 +2714,9 @@ fn surfaces_of_a_layer_show_one_at_a_time() {
     };
     open(&mut s, Surface::Peek);
     open(&mut s, Surface::CommandBar);
-    // LAYERS' order: CommandBar, Menu, Spaces, Extensions, Peek, AgentSheet, VideoStrip, and the
-    // notices: TabCard, Tooltip, StatusBubble, Toast
-    let n = [Closed; 4];
+    // LAYERS' order: CommandBar, Menu, Spaces, Extensions, Peek, AgentSheet, VideoStrip, the
+    // notices (TabCard, Tooltip, StatusBubble, Toast), SidebarButton, SidebarPeek
+    let n = [Closed; 6];
     assert_eq!(
         phases(&s, W).as_slice(),
         [
