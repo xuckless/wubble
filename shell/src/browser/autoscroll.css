@@ -1,0 +1,12 @@
+/* Middle-click autoscroll's pointer (wubble 0.6.6 components/autoscroll-cursor.slint, kit/overlay/b/b-autoscroll.slint; the
+   design has none). Drawn only: it takes no pointer. Sizes are 0.6.6's Shell.autoscroll-*. */
+.wb-as-ring, .wb-as-dot, .wb-as-arrow { position: fixed; pointer-events: none; }
+/* where autoscroll began: the film rim (lit) round a small ink centre */
+.wb-as-ring { width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; }
+.wb-as-ring::after { content: ""; position: absolute; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px 0 0 -2px; border-radius: 50%; background: var(--wb-ink); }
+/* the page holds still: the slider's knob (pages/touch.css .tp-sl-knob: ink, shadow 0 6 14 / .5 at 26) in small */
+.wb-as-dot { width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; border-radius: 50%; background: var(--wb-ink); box-shadow: 0 2.1px 4.8px rgb(0 0 0 / .5); }
+/* the page scrolls: the chevron in mist, turned toward the scroll (set per frame: its length and width) */
+.wb-as-arrow { width: 0; height: 0; }
+.wb-as-arrow svg { position: absolute; left: 0; top: 0; overflow: visible; translate: -50% -50%; color: var(--wb-mist); }
+.wb-as-arrow path { vector-effect: non-scaling-stroke; }

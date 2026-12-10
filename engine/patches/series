@@ -38,3 +38,4 @@ hosted-anchors.patch
 frame-resize.patch
 middle-click-autoscroll.patch
 caption-buttons.patch
+middle-click-cursor.patch

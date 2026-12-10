@@ -16,6 +16,7 @@ rust_static_library("wubble_core") {
     "core/src/action.rs",
     "core/src/arc.rs",
     "core/src/archive.rs",
+    "core/src/autoscroll.rs",
     "core/src/boost.rs",
     "core/src/boosting.rs",
     "core/src/click_guard.rs",
@@ -146,6 +147,8 @@ source_set("wubble") {
   sources = [
     "agents.cc",
     "agents.h",
+    "autoscroll.cc",
+    "autoscroll.h",
     "boost.cc",
     "boost.h",
     "busy.cc",

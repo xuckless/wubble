@@ -21,6 +21,7 @@ mod tabs;
 use crate::action::{Action, Effect, Host, ImportReport, OpenMode, Shortcut, Transition};
 use crate::arc::{Bookmark, ImportedSpace};
 use crate::archive::{Archived, MAX_ARCHIVED};
+use crate::autoscroll;
 use crate::boosting;
 use crate::media::downloader;
 use crate::notices;
@@ -469,6 +470,7 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
             state.session.surfaces.remove(&window);
             state.session.strips.remove(&window);
             state.session.notices.remove(&window);
+            state.session.autoscroll.remove(&window);
             state.session.swipes.remove(&window);
             let tabs = &state.session.tabs;
             state.session.videos.retain(|t, _| tabs.contains_key(t));
@@ -917,6 +919,13 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
                 .filter(|t| t.window == window)?;
             video_input(state, tab, VideoInput::Command { cmd, over }, now, fx)?;
         }
+
+        Action::AutoscrollInput {
+            window,
+            input,
+            at,
+            zoom,
+        } => autoscroll::apply(state, window, input, at, zoom, fx)?,
 
         Action::SetArchive { after } => state.saved.archive.after = after,
         Action::Unarchive { window, row } => tabs::unarchive(state, window, row, fx)?,

@@ -20,11 +20,18 @@
 #include "ui/events/event.h"
 #include "url/gurl.h"
 #include "url/third_party/mozilla/url_parse.h"
+#include "wubble/autoscroll.h"
 #include "wubble/hooks.h"
 #include "wubble/host_view.h"
 #include "wubble/store.h"
 
 namespace wubble {
+
+std::pair<tabs::TabInterface*, WubbleHostView*> HostOf(content::WebContents* contents) {
+  tabs::TabInterface* tab = contents ? tabs::TabInterface::MaybeGetFromContents(contents) : nullptr;
+  BrowserWindowInterface* browser = tab ? tab->GetBrowserWindowInterface() : nullptr;
+  return {tab, browser ? WubbleHostView::ForBrowser(browser) : nullptr};
+}
 
 namespace {
 
@@ -35,13 +42,6 @@ constexpr float kBubbleInset = 6;
 constexpr float kBubbleHeight = 24;
 constexpr float kBubblePadding = 20;
 constexpr float kMousePadding = 20;
-
-// The page's tab and the host whose window shows it, when a hosted window has it.
-std::pair<tabs::TabInterface*, WubbleHostView*> HostOf(content::WebContents* contents) {
-  tabs::TabInterface* tab = contents ? tabs::TabInterface::MaybeGetFromContents(contents) : nullptr;
-  BrowserWindowInterface* browser = tab ? tab->GetBrowserWindowInterface() : nullptr;
-  return {tab, browser ? WubbleHostView::ForBrowser(browser) : nullptr};
-}
 
 // The link as Chrome's status bubble words it (url_formatter::ElideUrl's FormatUrl: defaults omitted, an IDN host in
 // Unicode only where it is safe to), cut after its host and port (after the scheme without a host: mailto:).
@@ -91,6 +91,7 @@ void StartNotices() {
       // the page's own coordinates: its view fills the window Chrome gives the event to
       const gfx::PointF at = event.AsLocatedEvent()->location_f();
       const gfx::Size page = source->GetSize();
+      AutoscrollMoved(source);
       host->AvoidPointer(at.y() > page.height() - kBubbleInset - kBubbleHeight - kMousePadding &&
                          at.x() < kBubbleInset + page.width() / 3.f + kBubblePadding + kMousePadding);
     }

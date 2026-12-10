@@ -2966,8 +2966,8 @@ fn surfaces_of_a_layer_show_one_at_a_time() {
     open(&mut s, Surface::CommandBar);
     // LAYERS' order: CommandBar, Menu, Spaces, Extensions, Peek, AgentSheet, VideoStrip, then
     // TabCard, Tooltip, StatusBubble, Toast, SidebarButton, SidebarPeek, SiteMenu, Boost,
-    // ReaderDock, ShotPicker
-    let rest = [Closed; 10];
+    // ReaderDock, ShotPicker, Autoscroll
+    let rest = [Closed; 11];
     let with = |first: [Phase; 7]| [first.as_slice(), &rest].concat();
     assert_eq!(
         phases(&s, W).to_vec(),

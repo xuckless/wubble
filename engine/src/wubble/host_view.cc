@@ -117,6 +117,7 @@
 #include "url/gurl.h"
 #include "url/origin.h"
 #include "wubble/agents.h"
+#include "wubble/autoscroll.h"
 #include "wubble/extensions.h"
 #include "wubble/notices.h"
 #include "wubble/omnibox.h"
@@ -179,20 +180,21 @@ constexpr float kLittleShare = 2.f / 3;
 
 // The surfaces of TOP the shell may name (overlay.open, overlay.close): surface.rs Surface, as serde writes it. Those
 // over the page come last, from the video controls on (kOverPage: the video controls, the notices, the hidden
-// sidebar's button and peek, the Boost editor, the reader's dock take TOP's pointer only over their panels); the others
+// sidebar's button and peek, the Boost editor, the reader's dock take TOP's pointer only over their panels, the
+// autoscroll's pointer none: it has no panel); the others
 // take all of it (kTakeAll).
 constexpr std::string_view kSurfaceNames[] = {
     "CommandBar",   "Peek",  "AgentSheet",    "Spaces",      "Extensions", "Menu",      "SiteMenu",
     "ShotPicker",   "VideoStrip", "TabCard",  "Tooltip",     "StatusBubble", "Toast",   "SidebarButton",
-    "SidebarPeek",  "Boost", "ReaderDock"};
+    "SidebarPeek",  "Boost", "ReaderDock",    "Autoscroll"};
 constexpr size_t kFirstOverPage = 8;
 static_assert(kSurfaceNames[kFirstOverPage] == "VideoStrip");
 constexpr auto kTakeAll = base::span(kSurfaceNames).first<kFirstOverPage>();
 constexpr auto kOverPage = base::span(kSurfaceNames).subspan<kFirstOverPage>();
 // The surfaces only the store closes: the sheet with its answer, the notices by their own timing (notices.rs), the
-// page tools' surfaces with their tools (PageTool).
+// page tools' surfaces with their tools (PageTool), the autoscroll's pointer with its autoscroll.
 constexpr std::string_view kStoreCloses[] = {"AgentSheet", "TabCard",    "Tooltip",   "StatusBubble",
-                                             "Toast",      "ReaderDock", "ShotPicker"};
+                                             "Toast",      "ReaderDock", "ShotPicker", "Autoscroll"};
 // The page tools' keys (wubble 0.6.6's keymap, crates/wubble-core/src/keymap.rs: Mod+Alt+R reader mode, Mod+Shift+S a
 // region's screenshot; Alt+F, link hints, is Chrome's app menu key: Command takes it), each with its tool
 // (pagetools.rs Tool, as serde writes it). A window registers them as it is made.
@@ -333,6 +335,10 @@ class TabWatch : public content::WebContentsObserver {
 
   // content::WebContentsObserver:
   void OnVisibilityChanged(content::Visibility visibility) override {
+    // the page out of view ends its autoscroll
+    if (visibility != content::Visibility::VISIBLE) {
+      AutoscrollEnds(web_contents());
+    }
     store_->Dispatch(visibility == content::Visibility::VISIBLE
                          ? Action("TabShown").Set("tab", tab_)
                          : Action("TabHidden").Set("tab", tab_).Set("now", NowMs()).Set("wall", WallMs()));
@@ -356,8 +362,13 @@ class TabWatch : public content::WebContentsObserver {
       media_.Run();
     }
   }
-  // A press, not a wheel or a key: scrolling a pane beside the focused one leaves the focus where it is.
+  // A press, not a wheel or a key: scrolling a pane beside the focused one leaves the focus where it is. A button or a
+  // key ends the page's autoscroll (Chromium's EventHandler does), which the store hears of too.
   void DidGetUserInteraction(const blink::WebInputEvent& event) override {
+    if (event.GetType() == blink::WebInputEvent::Type::kMouseDown ||
+        event.GetType() == blink::WebInputEvent::Type::kRawKeyDown) {
+      AutoscrollEnds(web_contents());
+    }
     if (event.GetType() == blink::WebInputEvent::Type::kMouseDown ||
         event.GetType() == blink::WebInputEvent::Type::kTouchStart) {
       pressed_.Run(tab_);
@@ -1554,6 +1565,9 @@ void WubbleHostView::Overlay(std::string_view surface, std::string_view step) {
       // So does the reader's dock.
       {"ReaderDock", "Show", kShowTop},
       {"ReaderDock", "Hide", kHideOver},
+      // The autoscroll's pointer: drawn only, it takes no pointer or focus.
+      {"Autoscroll", "Show", kShowTop},
+      {"Autoscroll", "Hide", kHideOver},
       // Show it and focus it.
       {{}, "Show",
        [](WubbleHostView& host) {
