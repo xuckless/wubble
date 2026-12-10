@@ -9,10 +9,13 @@
 // Under them, after the menu's rule, the sticky New Space row. One highlight follows the pointer and the keys (Up/Down
 // wrap over both parts, Enter or Space picks, Escape and Tab close). A pick is the store's (ActivateSpace,
 // CreateSpace), then the popup closes through it.
+// A row dragged out of the sidebar (tab-drag.tsx) opens it after a rest on the switcher: BOTTOM holds the pointer, so
+// the line under it is found here from the store's pointer, lit, and told to the store (tabs.drag {Popup}), whose drop
+// moves the row there (0.6.6's tabdrag.rs).
 // Left out: 0.6.6's dustbin on an agent Space's row (the store has no shell action that deletes a Space), the design's
-// scroll thumb (the list scrolls natively), a tab dragged onto a row, and following a window resize while open.
+// scroll thumb (the list scrolls natively), and following a window resize while open.
 import type { RefObject } from 'preact';
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import { request } from '../bridge';
 import { clamp } from '../core/physics';
 import { popover } from '../core/tokens';
@@ -21,6 +24,7 @@ import { Icon } from './icons';
 import { act, type Store } from './model';
 import { Popover, type Rect } from './popover';
 import { SpaceGlyph } from './tabs';
+import type { OnPopup } from './tab-drag';
 
 export function SpacesMenu({ store, anchor, leaving, panel, onDone }: {
   store: Store; anchor: Rect; leaving: boolean; panel: RefObject<HTMLDivElement>; onDone(): void;
@@ -46,6 +50,18 @@ export function SpacesMenu({ store, anchor, leaving, panel, onDone }: {
   const tile = anchor.width > anchor.height ? anchor.height : anchor.width;
   const from = { x: anchor.x + anchor.width - tile / 2, y: anchor.y + anchor.height - tile / 2 };
   const lit = (on: boolean) => `tp-menu-hl${on ? ' on' : ''}${hl.jump ? ' jump' : ''}`;
+  // a dragged row over the popup: the line under the store's pointer
+  const d = s.drag, at = d && d.popup !== 'Closed' ? d.at : null;
+  useEffect(() => {
+    const list = panel.current;
+    if (!d || !at || !list) return;
+    const el = document.elementFromPoint(at.x, at.y);
+    const row = el?.closest('.tp-mrow');
+    const i = row ? [...list.querySelectorAll('.tp-mrow')].indexOf(row) : -1;
+    const on: OnPopup | null = i < 0 ? (el && list.contains(el) ? 'Panel' : null) : i < sticky ? { Space: s.spaces[i].id } : 'NewSpace';
+    setHl(h => h.i === i ? h : { i, jump: h.i < 0 });
+    if (JSON.stringify(on) !== JSON.stringify(d.on)) request('tabs.drag', { input: { Popup: { on } } });
+  }, [at?.x, at?.y]);
   return <Popover surface="Spaces" label="Switch Space" anchor={anchor} from={from} leaving={leaving} panel={panel} onDone={onDone}
     onKeyDown={e => { const run = KEYS[e.key]; if (!run) return; if (e.key !== 'Tab') e.preventDefault(); run(); }}
     onPointerLeave={() => setHl(h => ({ ...h, i: -1 }))}>
