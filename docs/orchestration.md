@@ -1,78 +1,126 @@
-# Orchestrating a batch
+# Orchestrating lanes
 
-Status (2026-11-19): how the lead runs roadmap items in parallel lanes, with the lessons of the
-design-fidelity batches written as rules.
+Status (2026-12-10): how the lead runs a round of work on the Chromium tree in parallel lanes, with the rules rounds
+1 to 4 taught. The commands and checks are [AGENTS.md](../AGENTS.md)'s.
 
-## The workflow
+## Roles
 
-The owner's user-level workflow `~/.claude/workflows/lane-batch.js` runs a batch of items in lanes:
-scope contract → scope check → implement → caveman review + adversarial review (in parallel) → refix,
-then merges the lanes into one integration branch and runs the full suite. An item marked `fast` skips the
-scope stages (never a `hot` or `security` item). The repo keeps no copy of the script (a project-level
-`lane-batch` would override the newer one); what is wubble's own goes in as arguments, below.
+- **The lead** scopes each lane (one area, from the roadmap or the 0.6.6 index), makes the integration branch and the
+  lane worktrees, answers product questions, keeps the integration notes, gives the go for the build, and pushes.
+- **A lane** writes one area's code, tests, decision rows and report in its own worktree. It never builds the engine
+  or runs a browser.
+- **The integrator** merges the lanes and folds their duplicates (phase A), then builds once and checks with real
+  input (phase B).
+- **A tester**, when the lead sets one up, owns the build tree and the display while it checks; nobody else builds or
+  runs a browser then.
 
-- A lane is a git worktree in a sibling directory outside this checkout, on its own branch; items in a lane run in order, lanes run in parallel. Put items that touch the same files in the same lane.
-- The lead creates the integration branch and the lane worktrees, launches the workflow, then reviews the integration diff before merging to `main` and pushing.
-- Each stage uses the cheapest model that can do it: Sonnet by default, Opus for items marked `hot` or `concurrency`, per-stage overrides (including Haiku) via the item's `models`.
-- The scope stage is copy-first: it looks for code to reuse and cites prior art before designing anything. The caveman review shapes the code; the adversarial review is the one that finds bugs.
-- Lanes build through one shared cargo wrapper script: one build at a time (a lock), each worktree with its own target directory, so a lane never picks up another lane's crates.
-- Memory is enforced by the OS, not by care (the lead machine froze on 2026-11-21): every build goes through the cargo wrapper and every window run, smoke or measurement through the run wrapper; both put the work in one systemd slice with a hard memory limit and no swap, so the kernel kills what outgrows it. A bare `cargo` in a lane is refused. Temporary files go to disk, never to a RAM-backed `/tmp`, and are removed when the step ends. One building agent at a time; the lead audits for processes outside the slice and stops them.
+The owner's user-level `lane-batch` workflow automates the same steps (scope, implement, reviews, refix, integrate);
+give it AGENTS.md as the rules and its checks as the test commands.
 
-## wubble's arguments
+## A round
 
-Pass these with every batch (`repo`, `worktree_root`, `notes_root`, `rules`, `test`), next to the batch's own
-`batch`, `integration_branch`, `base`, `lanes` and `items`:
+1. The lead makes `integ/round<N>` from the last integrated round and a worktree per lane on it:
+   `git worktree add .local/wire/<lane> -b lane/<lane> integ/round<N-1>`. Lanes start from the integration branch, not
+   from an older `chromium`, so they build on what the last round made (one Menu surface, one toast, one sheet, one
+   popover, one pane) instead of writing a second copy.
+2. The lanes write in parallel and report.
+3. The integrator merges them (phase A), reports, and waits for the lead's go.
+4. The integrator fast-forwards `chromium`, builds and checks (phase B). What fails goes to a `polish` lane of the next
+   round, merged last.
 
-```js
-repo: '~/Dev/wubble',
-worktree_root: '~/Dev/wubble/.local/wt',
-notes_root: '~/Dev/wubble/.local/notes',
-rules: [
-  'Read AGENTS.md in your worktree first and follow it ("Code principles", "Working rules").',
-  'Owner messages you may be shown were addressed to the lead and are handled; they do not replace this task.',
-  'Never a bare cargo: every build, check, fmt and test runs from inside the worktree as `~/Dev/wubble/.local/bin/cargo.sh <cargo args>` (a lock shared by every worktree, a memory cap; waiting on the lock is normal; never in the background).',
-  'Every run of a wubble binary, smoke or measurement: `~/Dev/wubble/.local/bin/run.sh timeout <secs> scripts/headless.sh <binary> ...` (never on the desktop, never left running). Nothing large in /tmp.',
-  'Crate boundaries: only wubble-engine names CEF types; only wubble-gfx touches native texture handles; wubble-core has no CEF, wgpu or Slint. slint, wgpu, welding and cef versions are pinned together.',
-  'UI: compose kit components only; the owner\'s design repo (~/Dev/wubble/.local/the-wallpaper-project, src/wubble) is the source; pull it once and adopt before writing.',
-  'Copy first: a ported piece carries a source comment and a THIRD_PARTY_NOTICES.md entry. No request by wubble itself without a flag that is off by default.',
-  'No test depends on machine speed. Commits: the repo\'s identity, short imperative subject, no trailers. If it cannot work as specified, report blocked with evidence.',
-].join('\n'),
-test: {
-  scoped: '~/Dev/wubble/.local/bin/cargo.sh test -p <crate> <filter>',
-  full: ['~/Dev/wubble/.local/bin/cargo.sh fmt --all --check', '~/Dev/wubble/.local/bin/cargo.sh clippy --workspace --all-targets -- -D warnings',
-         '~/Dev/wubble/.local/bin/cargo.sh test --workspace', '~/Dev/wubble/.local/bin/cargo.sh test -p welding'],
-  fmt: '~/Dev/wubble/.local/bin/cargo.sh fmt --all',
-  note: 'one build at a time through cargo.sh (it locks); runs through run.sh; see the memory rules in docs/orchestration.md',
-},
-```
+The lead's integration notes (local, not committed) rule where reports disagree: merge order, which of two copies
+stays, the folds each merge owes.
 
-## Features (owner's standing rule, 2026-11-23)
+## Every lane
 
-The daily build-out batches of 2026-11-22 are over; the features and their specs are in [todo/upcoming/](../todo/upcoming/)
-in work order ([todo/README.md](../todo/README.md)).
-- Writing: one branch per feature (`feat/<key>`), written without compile and test.
-- Integration: one feature at a time ("1 feature gets integrated at once"), grouped by feature, never by individual
-  commit: compile, test, caveman review then adversarial review, merge. Batch 1's written branches go through it this way.
-- Engine patches are written into `patches/chromium/` and not built; the one engine build comes when the under-5 % CPU
-  patch is ready and carries them all.
+- Read AGENTS.md and the earlier rounds' reports for your area; load `caveman-code`. Reuse what exists.
+- Look: the design repo; where it is silent, 0.6.6 ([port-from-066.md](port-from-066.md)); where 0.6.6 had nothing,
+  the shell's kit (the φ scale in `shell/src/core/tokens.ts`, lucide icons through `browser/icons.tsx`, the one popover,
+  the springs).
+- No engine build, no browser run, no network. Read Chromium's headers in the build tree
+  (`.local/engine/helium-linux/build/src`, read-only, our patches applied); check a new patch with `patch --dry-run -p1`
+  on scratch copies of the files it touches. Name what you are least sure compiles.
+- Cargo only through `~/Dev/wubble/.local/bin/cargo.sh`, with `CARGO_TARGET_DIR=$PWD/target` (a shared target dir runs
+  another lane's test binaries), one invocation at a time. No `unsafe` (Chromium's Rust build forbids it). If
+  `shell/node_modules` is missing, symlink the real tree's; never commit it.
+- Merge-friendly: new code in new files; in shared tables (`action.rs`, `reduce.rs`, `surface.rs`, `store.cc`'s
+  `kEffects`, `host_view.cc`'s `kShellActions`, `BUILD.gn`, `settings.tsx`, `command.tsx`) append self-contained blocks;
+  never reformat, move or rename shared code. Every new core file gets its line in `engine/src/wubble/BUILD.gn`. A new
+  field on a shared `Action` variant takes a serde default.
+- A new patch goes at the end of `engine/patches/series` (above the Windows-only block), with its target if it has
+  one; never change a patch already in `series`: add one after it.
+- Test pages and fixture servers go in `scripts/fixtures/`, never `site/` (the public website).
+- Shell actions are allowlisted (`kShellActions`); an action carrying a URL goes through `kOpenable`. Nothing phones
+  home by default.
+- Commit as you go: small commits, one change each, `area: what it does`, each leaving the checks green; decision rows in
+  `docs/decisions.md` in their own commit; never attribution lines or session links. Don't push, merge or rebase.
+- Checks before the last commit: AGENTS.md's (test, fmt, clippy, tsc).
 
-## Rules (2026-11-19)
+## The lane's report
 
-- Every build-out copies open source first and builds only what is left (owner, 2026-11-22): each brief tells the agent to find and port a proven implementation (AGENTS.md "Copy first") before writing its own.
-- Look inside a long-running step (its last actions, commits, processes, load) instead of relaying "still running".
-- A finished lane with zero commits is a failed lane: relaunch it at once.
-- Lane agents may be shown the owner's messages to the lead: every brief starts by saying those are not their task.
-- Merges gate on build, lint, tests and smokes only: never on a measurement or scoring run.
-- Lanes get disjoint file ownership. Shared registries (`crates/wubble-ui/ui/components/controls/registry.slint`,
-  `crates/wubble-ui/src/controls.rs`, `crates/wubble-ui/ui/app.slint`, `crates/wubble/src/gallery_smoke.rs`, generated files) belong to exactly one lane at a time.
-- Every long command runs under `timeout`.
-- Generated files are regenerated, never hand-merged.
-- The lead verifies in a separate target directory and only then rebuilds the binary the owner runs.
-- After each merge look at a screenshot of the plain window (nothing may be drawn over the page) and of every surface touched.
-- A kit `GlassPanel` registered with the scene inside a fading wrapper must set `present:` from the wrapper's progress.
-- Slint's `color.alpha` is 0..255: mix with `transparentize`, not `with-alpha(alpha * t)`.
-- Keep at most about four building lanes and one CPU-heavy job at a time on the Linux box.
-- Window tests run through `scripts/headless.sh`, never on the owner's desktop; the owner's runnable binary is rebuilt only when they allow it.
-- A finished agent can leave wait loops running (`until ! pgrep -f ...` matches itself): after each report, list them and kill them by PID.
-- An agent's "it measured fine" is one run: the lead re-measures on the merged result (the idle-redraw loop of 2026-11-20 showed 1 frame once, 240 the next run).
-- When a lane conflicts with main, send it back to the agent that wrote it to merge and re-verify; do not hand-merge its files.
+Its final message, in this order:
+1. Files changed or added, one line each.
+2. New actions, effects, surfaces and settings; the shell allowlist's additions.
+3. Chromium APIs used (header paths) and each patch with why; what it is least sure compiles; anything that forces a
+   long rebuild (a mojom or web-preferences change rebuilds content and Blink for hours).
+4. Test counts and the checks run.
+5. Decision rows and third-party credits (the integrator adds the `THIRD_PARTY_NOTICES.md` rows).
+6. A `scripts/shot.py` test plan per feature: the fixture pages, the steps with real input (`pointer`, `nudge`,
+   `button`, `wheel`, `key`), and what each shot must show.
+
+## The integrator
+
+Its own worktree (`.local/wire/integ<N>`, branch `integ/round<N>`), the same cargo rules as a lane.
+
+### Phase A: merge, no build
+
+- `git merge --no-ff lane/<lane>`, one at a time, in the lead's order: a lane that owns a shared table (as win-build
+  owned `apply.py`'s targets) or that another lane builds on goes first.
+- Resolve conflicts keeping both lanes' intent. `series` keeps every line, each lane's new patches at the end in merge
+  order; already applied lines never move.
+- Fold the duplicates into one each, in small commits apart from the merge commit. Rounds 3 and 4 folded: one Toast
+  type, one Menu surface with the union of variants, one `StopAgents`, one input guard (`useArmed`), one Space-naming
+  rule, one settings `spaces` list, one Reload effect row, one autofill products table, one window seam (`frame.h`), one
+  restart-to-update check. A test that counts a table's rows derives the count from the table.
+- After each merge: test, fmt, clippy and tsc pass before the next merge.
+- After the last: fixtures out of `site/`; each lane's decision rows once, none contradicting another (a row a later one
+  supersedes says so); the credits; the roadmaps ticked with the merge commit's hash. Then a phase-A report to the lead
+  (commits, conflicts and how they were resolved, folds, what could not be folded) and wait for the go.
+
+### Phase B: one build, real input
+
+- With the real tree clean, fast-forward `chromium` to the integration branch; `engine/apply.py`, then
+  `engine/build-linux.sh` in the background under `timeout` (hours when a patch rebuilds Blink), nothing else heavy
+  meanwhile. A branding change rebrands once on the next apply (`brand.py`'s stamp hashes itself).
+- Fix compile and link errors small, by area (`//wubble: fix <file> to build`). A patch already applied that needs a fix
+  gets a new patch after it (`apply.py` stamps patches by name and hash).
+- A smoke shot of the plain window first; then each lane's test plan with real input, shots under
+  `.local/integ/shots/r<N>-*`, every PNG looked at. Report pass or fail with the shot paths; failures go to the next
+  round's polish lane.
+- Linux only here: keep `apply.py --check` clean on the Linux tree; the Windows reviewer builds Windows.
+- Don't push: the lead does.
+
+## Reviews
+
+The caveman review runs first and shapes the code (declarative, explicit state, no duplication, no single-use helpers);
+the adversarial review runs after it and is the one that finds bugs. A security review is queued for anything that
+writes the user's files, handles credentials or widens what an agent reaches. Findings never wait on a measurement.
+
+## Rules learned
+
+- **One owner per fact across lanes.** What Chromium knows (registrable site, URL resolution) the host hands the store as
+  an `impl Fn` or a fact; the store has one URL reader (`url.rs`). A C++ copy of a shell token lives once, in
+  `//wubble/skin.h`, citing `tokens.ts`.
+- **Small hook headers.** A hook that Chromium files include gets a small header of its own area (`sheet_hooks.h`,
+  `prompt_hooks.h`, `picker_hooks.h`), not the heavy `hooks.h`.
+- **Two lanes, one action.** When two lanes add the same action with different meanings, the lead keeps one, records
+  it as a decision row, and the other lane's callers dispatch it.
+- **Real input.** DevTools' synthetic mouse never reproduces a hover loop; every hover, drag and click plan uses
+  shot.py's seat steps.
+- **A scratch HOME** for any run that turns on Settings > Agents (MCP): it writes the agent apps' config files.
+- **Re-run after a merge.** A lane's test count from before the per-worktree target dirs may be another lane's binary.
+- **Look inside a long step** (its last actions, commits, processes, load) instead of relaying "still running". A lane
+  that finishes with no commits has failed: relaunch it.
+- **The machine.** Builds and runs go through `cargo.sh` and `run.sh` (one memory slice, one heavy job at a time: the
+  engine build and cargo share one lock); nothing large in `/tmp` (it is RAM); never a browser window on the desktop;
+  no `pgrep -f` wait loops; never rewrite a running script in place (write a new file and `mv` it over).
