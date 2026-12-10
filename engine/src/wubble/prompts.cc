@@ -124,6 +124,12 @@ constexpr Act kActs[] = {
 
 class Prompt;
 
+// `contents`' tab, while a normal window wubble draws has it (a little window's page keeps Chrome's prompt).
+tabs::TabInterface* InWindow(content::WebContents* contents) {
+  const auto [tab, host] = HostOf(contents);
+  return host && host->kind() == WubbleHostView::Kind::kWindow ? tab : nullptr;
+}
+
 // Every prompt by its id while Chrome holds it: an answer reaches only a prompt that is still there.
 std::map<int, Prompt*>& Live() {
   static base::NoDestructor<std::map<int, Prompt*>> live;
@@ -189,7 +195,7 @@ class Prompt : public permissions::PermissionPrompt {
 
   // permissions::PermissionPrompt:
   // The tab moved: kept while a window wubble draws has it, else Chrome makes its own prompt.
-  bool UpdateAnchor() override { return HostOf(contents_).second != nullptr; }
+  bool UpdateAnchor() override { return InWindow(contents_) != nullptr; }
   TabSwitchingBehavior GetTabSwitchingBehavior() override { return kDestroyPromptButKeepRequestPending; }
   permissions::PermissionPromptDisposition GetPromptDisposition() const override {
     return quiet_ ? permissions::PermissionPromptDisposition::LOCATION_BAR_RIGHT_STATIC_ICON
@@ -218,9 +224,8 @@ void StartPrompts() {
   // page) stays Chrome's.
   g_wubble_permission_prompt = [](content::WebContents* contents,
                                   Delegate* delegate) -> std::unique_ptr<permissions::PermissionPrompt> {
-    const auto [tab, host] = HostOf(contents);
-    if (!tab || !host || host->kind() != WubbleHostView::Kind::kWindow ||
-        permissions::PermissionUtil::ShouldCurrentRequestUsePermissionElementSecondaryUI(delegate, contents)) {
+    tabs::TabInterface* tab = InWindow(contents);
+    if (!tab || permissions::PermissionUtil::ShouldCurrentRequestUsePermissionElementSecondaryUI(delegate, contents)) {
       return nullptr;
     }
     return std::make_unique<Prompt>(contents, delegate, tab->GetHandle().raw_value());
