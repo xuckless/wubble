@@ -55,6 +55,14 @@ test("the browser's install locations", () => {
   assert.deepEqual(find.onPath({ PATH: "/a::/b" }, "linux", "wubble"), ["/a/wubble", "/b/wubble"]);
 });
 
+test("macOS: the relay beside the app bundle's executable", () => {
+  const app = "Wubble.app/Contents/MacOS";
+  assert.deepEqual(find.installLocations("darwin", "/Users/u"), [`/Applications/${app}/Wubble`, `/Users/u/Applications/${app}/Wubble`]);
+  assert.equal(relay([`/Applications/${app}/Wubble`, `/Applications/${app}/wubble-mcp`], { platform: "darwin", home: "/Users/u" }), `/Applications/${app}/wubble-mcp`);
+  const mine = `/Users/u/Applications/${app}`;
+  assert.equal(relay([`${mine}/Wubble`, `${mine}/wubble-mcp`], { platform: "darwin", home: "/Users/u" }), `${mine}/wubble-mcp`, "a user's own Applications");
+});
+
 test("Windows: the relay beside the user-level install's chrome.exe", () => {
   const dir = "/Users/u/AppData/Local/Wubble/Application";
   assert.deepEqual(find.installLocations("win32", "/Users/u", {}), [`${dir}/chrome.exe`]);

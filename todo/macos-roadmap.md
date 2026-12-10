@@ -40,7 +40,18 @@ The Preact shell, the store (`wubble-core`), the agent relay (`wubble-mcp`, alre
   - paths under `~/Library/Application Support/Wubble`; agent app files at their macOS homes;
   - Chrome password import through the Keychain's "Chrome Safe Storage" (Chromium's `os_crypt` Mac, BSD-3);
   - the restart-to-update check against the bundle; ffmpeg constants.
+
+  **2026-12-10 (mac-seams):** written, unbuilt: the `is_mac` block; `agents_socket_posix.cc` and
+  `agent_apps_file_posix.cc` as they are (net's `getpeereid` check); `import_keys_mac.mm` over the sealing Linux now
+  shares (`import_keys_posix.cc`); `updates_mac.cc` (`proc_pidinfo` of the main image against `FILE_EXE`); Homebrew's
+  folder for ffmpeg; the relay's default profile is Chrome's default user-data directory everywhere; the agent apps'
+  macOS homes were already in `harness.rs` (now tested); the relay (`socket_path`) and the npm finder
+  (`Wubble.app/Contents/MacOS`) know macOS. `frame_mac.mm` is mac-frame's.
 - [ ] **[L]** Branding: bundle id, Info.plist, helper apps (Renderer/GPU/Plugin), `.icns` from `scripts/make-icons.py`.
+  **2026-12-10 (mac-seams):** written, unbuilt: `mac-branding.patch` (`mac` target: the data folder `Wubble`, the
+  Keychain item `Wubble Safe Storage`, no Helium `Assets.car`); bundle id and helper names come from BRANDING
+  (`branding.patch`); `brand-resources.txt` lays `macos/mac/wubble.icns` over `app.icns`. Left: a wubble `Assets.car`
+  (Xcode `actool`, on the Mac).
 - [ ] **[M]** Build stock helium-macos first (toolchain smoke, ~2 h `[g]`), then wubble (~2 h), then 2–4 compile-fix
   passes (10–30 min each; round 3 needed eight fix commits on Linux `[m]`). Gate: the setup page draws in the composed
   window, `wubble-core` linked, `cargo test` green on the Mac.

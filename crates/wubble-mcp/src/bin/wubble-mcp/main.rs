@@ -27,6 +27,7 @@ usage: wubble-mcp [--profile DIR]
 
   --profile DIR  the browser's user-data directory, when not the default
                  ($WUBBLE_CONFIG_HOME/wubble, $XDG_CONFIG_HOME/wubble or ~/.config/wubble;
+                 macOS: ~/Library/Application Support/Wubble;
                  Windows: %LOCALAPPDATA%\\Wubble\\User Data)
 
 The running Wubble must host agent sessions: Settings > Agents (MCP) > Host Wubble's MCP server.

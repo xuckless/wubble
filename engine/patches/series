@@ -70,3 +70,7 @@ win-layer.patch win
 win-branding.patch win
 win-borderless-frame.patch win
 native-font-win.patch win
+
+# macOS only (the `mac` target). New patches for every target go above the Windows block.
+mac-branding.patch mac
+mac-hooks.patch mac

@@ -1,8 +1,9 @@
 // Copyright 2026 The wubble Authors. Licensed under GPL-3.0-only.
 //
 // The agents socket's one platform seam (agents.h): the DevTools server's socket at a path in the user-data directory,
-// reachable by this user only. agents_socket_posix.cc: a Unix domain socket, mode 0600, every peer of another uid
-// dropped at accept. agents_socket_win.cc: a Windows AF_UNIX socket, every peer of another user, or one that cannot be checked, dropped at accept; the
+// reachable by this user only. agents_socket_posix.cc (Linux and macOS): a Unix domain socket, mode 0600, every peer of
+// another uid, or one whose uid cannot be read (SO_PEERCRED on Linux, getpeereid on macOS, by net's
+// UnixDomainServerSocket), dropped at accept. agents_socket_win.cc: a Windows AF_UNIX socket, every peer of another user, or one that cannot be checked, dropped at accept; the
 // folder's ACL (the user's alone under %LOCALAPPDATA%) stands where the mode does.
 
 #ifndef WUBBLE_AGENTS_SOCKET_H_

@@ -26,6 +26,7 @@
 #include "base/task/thread_pool.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/common/chrome_paths.h"
+#include "chrome/common/chrome_paths_internal.h"
 #include "wubble/agent_apps_file.h"
 #include "wubble/agents.h"
 #include "wubble/paths.h"
@@ -268,9 +269,11 @@ std::vector<std::string> Command() {
   const base::FilePath relay = exe.Append(RelayName());
   std::vector<std::string> command = base::PathExists(relay) ? std::vector<std::string>{relay.AsUTF8Unsafe()}
                                                              : std::vector<std::string>{"npx", "-y", "wubble-mcp"};
-  // The relay looks in its default user-data directory unless told.
-  base::FilePath dir;
-  if (base::PathService::Get(chrome::DIR_USER_DATA, &dir) && dir != RelayDefaultProfile()) {
+  // The relay looks in wubble's default user-data directory unless told (crates/wubble-mcp session.rs socket_path:
+  // where Chrome puts it, as wubble's branding names it on each platform).
+  base::FilePath dir, default_dir;
+  if (base::PathService::Get(chrome::DIR_USER_DATA, &dir) &&
+      !(chrome::GetDefaultUserDataDirectory(&default_dir) && dir == default_dir)) {
     command.insert(command.end(), {"--profile", dir.AsUTF8Unsafe()});
   }
   return command;

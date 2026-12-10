@@ -243,20 +243,45 @@ pub fn allowed(sites: &[String], url: &str) -> Result<(), String> {
     ))
 }
 
+/// Where Chrome keeps wubble's default user-data directory, by platform: its own layout with
+/// the names wubble's branding patches give it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Layout {
+    /// `$WUBBLE_CONFIG_HOME/wubble`, `$XDG_CONFIG_HOME/wubble`, `~/.config/wubble`:
+    /// chrome_paths_linux.cc as engine/patches/branding.patch makes it.
+    Linux,
+    /// `~/Library/Application Support/Wubble`: chrome_paths_mac.mm as
+    /// engine/patches/mac-branding.patch makes it.
+    Mac,
+    /// `%LOCALAPPDATA%\Wubble\User Data`: chrome_paths_win.cc as engine/patches/win-branding.patch
+    /// makes it.
+    Windows,
+}
+
+impl Layout {
+    fn current() -> Layout {
+        if cfg!(windows) {
+            Layout::Windows
+        } else if cfg!(target_os = "macos") {
+            Layout::Mac
+        } else {
+            Layout::Linux
+        }
+    }
+}
+
 /// Where the browser listens: in `profile` (the user-data directory) when given, else in
-/// wubble's default one (`$WUBBLE_CONFIG_HOME/wubble`, `$XDG_CONFIG_HOME/wubble`,
-/// `~/.config/wubble`: chrome_paths_linux.cc as engine/patches/branding.patch makes it; on Windows `%LOCALAPPDATA%\Wubble\User Data`,
-/// Chrome's own layout with the product name branding makes it).
+/// wubble's default one ([`Layout`]).
 pub fn socket_path(
     profile: Option<&Path>,
     env: impl Fn(&str) -> Option<String>,
 ) -> Option<PathBuf> {
-    socket_path_on(cfg!(windows), profile, env)
+    socket_path_on(Layout::current(), profile, env)
 }
 
-/// [`socket_path`] for Windows or not.
+/// [`socket_path`] in `layout`.
 fn socket_path_on(
-    windows: bool,
+    layout: Layout,
     profile: Option<&Path>,
     env: impl Fn(&str) -> Option<String>,
 ) -> Option<PathBuf> {
@@ -264,18 +289,15 @@ fn socket_path_on(
         return Some(p.join(SOCKET));
     }
     let set = |k: &str| env(k).filter(|v| !v.is_empty()).map(PathBuf::from);
-    if windows {
-        return Some(
-            set("LOCALAPPDATA")?
-                .join("Wubble")
-                .join("User Data")
-                .join(SOCKET),
-        );
-    }
-    let config = set("WUBBLE_CONFIG_HOME")
-        .or_else(|| set("XDG_CONFIG_HOME"))
-        .or_else(|| set("HOME").map(|h| h.join(".config")))?;
-    Some(config.join("wubble").join(SOCKET))
+    let dir = match layout {
+        Layout::Linux => set("WUBBLE_CONFIG_HOME")
+            .or_else(|| set("XDG_CONFIG_HOME"))
+            .or_else(|| set("HOME").map(|h| h.join(".config")))?
+            .join("wubble"),
+        Layout::Mac => set("HOME")?.join("Library/Application Support/Wubble"),
+        Layout::Windows => set("LOCALAPPDATA")?.join("Wubble").join("User Data"),
+    };
+    Some(dir.join(SOCKET))
 }
 
 #[cfg(test)]
@@ -456,32 +478,41 @@ mod tests {
                     .map(|(_, v)| v.to_string())
             }
         };
-        let at = |p: &str| Some(PathBuf::from(p));
-        assert_eq!(
-            socket_path(Some(Path::new("/p")), env(&[])),
-            at("/p/mcp.sock")
-        );
-        let all = &[
+        use Layout::*;
+        type Vars = &'static [(&'static str, &'static str)];
+        let all: Vars = &[
             ("WUBBLE_CONFIG_HOME", "/w"),
             ("XDG_CONFIG_HOME", "/x"),
             ("HOME", "/h"),
+            ("LOCALAPPDATA", "C:/L"),
         ];
-        assert_eq!(socket_path(None, env(all)), at("/w/wubble/mcp.sock"));
-        let xdg = &[
+        let xdg: Vars = &[
             ("WUBBLE_CONFIG_HOME", ""),
             ("XDG_CONFIG_HOME", "/x"),
             ("HOME", "/h"),
         ];
-        assert_eq!(socket_path(None, env(xdg)), at("/x/wubble/mcp.sock"));
-        assert_eq!(
-            socket_path(None, env(&[("HOME", "/h")])),
-            at("/h/.config/wubble/mcp.sock")
-        );
-        assert_eq!(socket_path(None, env(&[])), None);
-        assert_eq!(
-            socket_path_on(true, None, env(&[("LOCALAPPDATA", "C:/L"), ("HOME", "/h")])),
-            at("C:/L/Wubble/User Data/mcp.sock")
-        );
-        assert_eq!(socket_path_on(true, None, env(&[("HOME", "/h")])), None);
+        let home: Vars = &[("HOME", "/h")];
+        let local: Vars = &[("LOCALAPPDATA", "C:/L")];
+        let mac = "/h/Library/Application Support/Wubble/mcp.sock";
+        // (layout, profile, environment, socket)
+        let cases: &[(Layout, Option<&str>, Vars, Option<&str>)] = &[
+            (Linux, Some("/p"), &[], Some("/p/mcp.sock")),
+            (Mac, Some("/p"), all, Some("/p/mcp.sock")),
+            (Linux, None, all, Some("/w/wubble/mcp.sock")),
+            (Linux, None, xdg, Some("/x/wubble/mcp.sock")),
+            (Linux, None, home, Some("/h/.config/wubble/mcp.sock")),
+            (Linux, None, &[], None),
+            (Mac, None, all, Some(mac)),
+            (Mac, None, local, None),
+            (Windows, None, all, Some("C:/L/Wubble/User Data/mcp.sock")),
+            (Windows, None, home, None),
+        ];
+        for (layout, profile, vars, want) in cases {
+            assert_eq!(
+                socket_path_on(*layout, profile.map(Path::new), env(vars)),
+                want.map(PathBuf::from),
+                "{layout:?} {profile:?} {vars:?}"
+            );
+        }
     }
 }

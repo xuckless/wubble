@@ -14,7 +14,8 @@ configuration and makes no network request. Turn hosting on in Wubble: Settings 
 The first connection waits for you to allow it in Wubble, so the first call (start_session) can
 block for minutes: give the server a long tool timeout.
 
-  --profile DIR   the browser's user-data directory, when not the default (~/.config/wubble; Windows: %LOCALAPPDATA%\\Wubble\\User Data)
+  --profile DIR   the browser's user-data directory, when not the default (~/.config/wubble; macOS:
+                  ~/Library/Application Support/Wubble; Windows: %LOCALAPPDATA%\\Wubble\\User Data)
   -h, --help      this text
   -v, --version   this package's version
 

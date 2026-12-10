@@ -767,20 +767,40 @@ mod tests {
     }
 
     #[test]
-    fn windows_rows_sit_under_the_home_directory() {
-        let home = Path::new("C:/Users/u");
+    fn each_os_rows_sit_under_the_home_directory() {
+        let home = Path::new("/h");
         let none = |_: &Path| false;
-        let file = |id: &str| find(id).unwrap().file(Os::Windows, home, &none);
-        assert_eq!(
-            file("claude-desktop"),
-            Some(home.join("AppData/Roaming/Claude/claude_desktop_config.json"))
-        );
-        assert_eq!(
-            file("zed"),
-            Some(home.join("AppData/Roaming/Zed/settings.json"))
-        );
-        assert_eq!(file("cursor"), Some(home.join(".cursor/mcp.json")));
-        assert_eq!(file("windsurf"), None, "Linux only");
+        let claude = "Library/Application Support/Claude/claude_desktop_config.json";
+        let code = "Library/Application Support/Code/User/mcp.json";
+        // (os, app, its file under the home directory; None: not on that OS)
+        let cases: &[(Os, &str, Option<&str>)] = &[
+            (
+                Os::Windows,
+                "claude-desktop",
+                Some("AppData/Roaming/Claude/claude_desktop_config.json"),
+            ),
+            (
+                Os::Windows,
+                "zed",
+                Some("AppData/Roaming/Zed/settings.json"),
+            ),
+            (Os::Windows, "cursor", Some(".cursor/mcp.json")),
+            (Os::Windows, "windsurf", None),
+            (Os::Mac, "claude-desktop", Some(claude)),
+            (Os::Mac, "vscode", Some(code)),
+            (Os::Mac, "zed", Some(".config/zed/settings.json")),
+            (Os::Mac, "goose", Some(".config/goose/config.yaml")),
+            (Os::Mac, "opencode", Some(".config/opencode/opencode.jsonc")),
+            (Os::Mac, "claude-code", Some(".claude.json")),
+            (Os::Mac, "windsurf", None),
+        ];
+        for (os, id, want) in cases {
+            assert_eq!(
+                find(id).unwrap().file(*os, home, &none),
+                want.map(|rel| home.join(rel)),
+                "{os:?} {id}"
+            );
+        }
     }
 
     #[test]

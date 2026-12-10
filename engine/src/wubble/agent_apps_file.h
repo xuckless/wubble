@@ -1,7 +1,7 @@
 // Copyright 2026 The wubble Authors. Licensed under GPL-3.0-only.
 //
 // What agent_apps.cc needs from the OS beyond Chromium's portable file API: the platform seam, agent_apps_file_posix.cc
-// and agent_apps_file_win.cc.
+// (Linux and macOS) and agent_apps_file_win.cc.
 
 #ifndef WUBBLE_AGENT_APPS_FILE_H_
 #define WUBBLE_AGENT_APPS_FILE_H_
@@ -17,9 +17,6 @@ base::File CreateNew(const base::FilePath& path, int mode);
 
 // The mode a rewritten `path` keeps: its own (POSIX), else 0600.
 int ModeOf(const base::FilePath& path);
-
-// Where the relay (crates/wubble-mcp) looks for the profile when told nothing: its default user-data directory.
-base::FilePath RelayDefaultProfile();
 
 // The relay's file name beside the browser.
 base::FilePath RelayName();
