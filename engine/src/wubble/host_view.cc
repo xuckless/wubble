@@ -902,7 +902,6 @@ Result WubbleHostView::Call(std::string_view op, const base::DictValue& args) {
              "Activate",       "ActivateSpace", "AgentAnswered", "Close",     "CreateFolder", "CreateSpace",
              "ExpandPeek",     "Move",          "SetSidebarMode", "SetSplitStops", "SplitNext",   "SplitWith",
              "SetSidebarWidth", "StopAgents",
-             "SetSidebarWidth",
              // the extension panel pane's close button (extpanel.rs)
              "CloseExtPanel", "SetExtPanelWidth",
              // the docked DevTools pane's seam and buttons (devtools.rs)
