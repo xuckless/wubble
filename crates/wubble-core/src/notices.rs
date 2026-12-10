@@ -47,6 +47,8 @@ pub struct Toast {
     pub text: String,
     pub button: Option<ToastButton>,
     pub sticky: bool,
+    /// What its close button asks for (a sticky toast with a button has one).
+    pub close: Option<Box<Action>>,
 }
 
 /// The hovered link of `tab`'s page: its address as Chrome formats it, cut after the host.
@@ -223,13 +225,11 @@ pub(crate) fn apply(
             if hovercard::shown(n.toast.hover) != Some(toast) || n.toast.of.id != toast {
                 return None;
             }
-            let then = n
-                .toast
-                .of
-                .button
-                .as_ref()
-                .filter(|_| acted)
-                .map(|b| *b.then.clone());
+            let then = if acted {
+                n.toast.of.button.as_ref().map(|b| *b.then.clone())
+            } else {
+                n.toast.of.close.as_deref().cloned()
+            };
             let event = n.toast.feed(Surface::Toast, Event::Dismiss);
             run(state, window, Surface::Toast, event, fx);
             return then;
@@ -276,6 +276,7 @@ pub fn toast(
         text,
         button,
         sticky,
+        close: None,
     };
     let event = match ms {
         Some(ms) => Event::ShowFor { key: id, now, ms },
@@ -283,6 +284,21 @@ pub fn toast(
     };
     let event = n.toast.feed(Surface::Toast, event);
     run(state, window, Surface::Toast, event, fx);
+}
+
+/// `window`'s toast goes if it is one that waits for an answer (`offers.rs`: it has a close).
+pub(crate) fn dismiss_offer_toast(
+    state: &mut State,
+    window: WindowId,
+    fx: &mut Vec<crate::Effect>,
+) {
+    let Some(n) = state.session.notices.get_mut(&window) else {
+        return;
+    };
+    if n.toast.of.close.is_some() {
+        let event = n.toast.feed(Surface::Toast, Event::Dismiss);
+        run(state, window, Surface::Toast, event, fx);
+    }
 }
 
 /// A press, a menu, a gesture or another surface in `window` (every window: `None`): no tab peek or

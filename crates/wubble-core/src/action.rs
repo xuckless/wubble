@@ -19,6 +19,7 @@ use crate::media::detect::Candidate;
 use crate::media::downloader::{JobCmd, JobId, JobInput, MediaFx, MediaPrefs};
 use crate::media::{Refusal, Resolution};
 use crate::notices::{Hovered, ToastButton};
+use crate::offers::Origin;
 use crate::pagetools::{HintCall, Notice, PageToolPrefs, ReaderCall, Tool};
 use crate::prompts::{Asked, Indicator, PermissionCall, SiteAct};
 use crate::reader::ReaderEvent;
@@ -992,6 +993,31 @@ pub enum Action {
         window: WindowId,
         now: u64,
     },
+    // ----- Chrome's questions that wait (offers.rs)
+    /// Chrome asks something that hung from a view wubble hides (the crash-restore bubble, an
+    /// infobar): `text` and the button's `label` say it in `window`'s toast until answered.
+    /// Only the host reports it.
+    Offered {
+        window: WindowId,
+        origin: Origin,
+        id: u64,
+        text: String,
+        label: String,
+        now: u64,
+    },
+    /// The question went by itself (its infobar was removed): nothing to answer.
+    OfferGone {
+        window: WindowId,
+        origin: Origin,
+        id: u64,
+    },
+    /// The user pressed the question's button (`accept`) or its close: a toast's `then`.
+    OfferAnswered {
+        window: WindowId,
+        origin: Origin,
+        id: u64,
+        accept: bool,
+    },
     /// Settings: warn before quitting, or quit at once.
     SetWarnQuit {
         on: bool,
@@ -1297,6 +1323,13 @@ pub enum Effect {
     Relaunch,
     /// Quit the browser as Chrome's Exit does (`quit.rs`).
     Quit,
+    /// Chrome's answer to the question `origin`/`id` (`Action::Offered`): its restore, or the
+    /// infobar's accept (`accept`), else its dismissal.
+    AnswerOffer {
+        origin: Origin,
+        id: u64,
+        accept: bool,
+    },
     /// A new window, for a row the store put in the Space the next window shows (`WindowOpened`):
     /// Chrome moves `tab` into it (`TabMoved`), or, for a row without one, opens it with its start
     /// page, which gives way to the row (`StartPage`).

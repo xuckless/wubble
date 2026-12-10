@@ -28,6 +28,7 @@ pub mod hovercard;
 pub mod jsonc;
 pub mod media;
 pub mod notices;
+pub mod offers;
 pub mod pagetheme;
 pub mod pagetools;
 pub mod prefs;
