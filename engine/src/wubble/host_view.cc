@@ -65,6 +65,7 @@
 #include "content/public/browser/devtools_agent_host.h"
 #include "content/public/browser/host_zoom_map.h"
 #include "content/public/browser/navigation_controller.h"
+#include "content/public/browser/navigation_entry.h"
 #include "content/public/browser/render_frame_host.h"
 #include "content/public/browser/visibility.h"
 #include "content/public/browser/web_contents.h"
@@ -696,6 +697,7 @@ Result WubbleHostView::Call(std::string_view op, const base::DictValue& args) {
       {"tab.back", IDC_BACK},
       {"tab.forward", IDC_FORWARD},
       {"tab.reload", IDC_RELOAD},
+      {"tab.stop", IDC_STOP},
   };
   for (const auto& [name, command] : kChromeCommands) {
     if (name == op) {
@@ -886,6 +888,8 @@ Result WubbleHostView::Call(std::string_view op, const base::DictValue& args) {
              "PageTool",       "SetPageTools",
              // the video controls' save button and menu (media/downloader.rs)
              "MediaPress",     "MediaSave",     "MediaSaveSubtitle", "MediaCommand",
+             // the back and forward buttons' history menu (listed by tab.history)
+             "OpenHistory",
          };
          ASSIGN_OR_RETURN(base::DictValue action, ActionOf(args, kShellActions));
          // the time is the store's clock, whatever the page says (the video controls' hold)
@@ -928,6 +932,24 @@ Result WubbleHostView::Call(std::string_view op, const base::DictValue& args) {
                ->Classify(base::UTF8ToUTF16(*text), false, false, metrics::OmniboxEventProto::OTHER, &match, nullptr);
          }
          return host.Open(match, mode ? *mode : "Here");
+       }},
+      // {forward}: the active tab's history before (or after) the current entry, nearest first, as [{title, offset}]:
+      // the shell hands it back as Action::OpenHistory (at most 12, as Chrome's own back button menu lists).
+      {"tab.history",
+       [](WubbleHostView& host, const base::DictValue& args) -> Result {
+         content::WebContents* contents = host.browser_->GetTabStripModel()->GetActiveWebContents();
+         if (!contents) {
+           return base::unexpected("no page");
+         }
+         const content::NavigationController& controller = contents->GetController();
+         const int step = args.FindBool("forward").value_or(false) ? 1 : -1;
+         base::ListValue list;
+         for (int offset = step; list.size() < 12 && controller.GetEntryAtOffset(offset); offset += step) {
+           list.Append(base::DictValue()
+                           .Set("title", base::UTF16ToUTF8(controller.GetEntryAtOffset(offset)->GetTitleForDisplay()))
+                           .Set("offset", offset));
+         }
+         return base::Value(std::move(list));
        }},
       // {text, mode: Here | NewTab | Beside}: the command bar's text; Chrome's suggestions for it come as `suggestions`
       // events ({id, text, matches}), as they arrive. Over the page in Here, as on a new tab page otherwise.
