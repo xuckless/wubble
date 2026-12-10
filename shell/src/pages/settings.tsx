@@ -215,6 +215,10 @@ const SETTINGS = {
   calm: { part: 'appearance', get: (s: Saved) => s.appearance.calm, put: (s: Saved, v: boolean) => ({ ...s, appearance: { ...s.appearance, calm: v } }) },
   archive: { part: 'archive', get: (s: Saved) => s.archive.after, put: (s: Saved, v: ArchiveAfter) => ({ ...s, archive: { ...s.archive, after: v } }) },
   touch: { part: 'appearance', get: (s: Saved) => s.appearance.touch, put: (s: Saved, v: Saved['appearance']['touch']) => ({ ...s, appearance: { ...s.appearance, touch: v } }) },
+  // the Space's colours on pages (wubble-core theme.rs) and the light or dark pages are told
+  scheme: { part: 'appearance', get: (s: Saved) => s.appearance.scheme, put: (s: Saved, v: Saved['appearance']['scheme']) => ({ ...s, appearance: { ...s.appearance, scheme: v } }) },
+  selectionTint: { part: 'appearance', get: (s: Saved) => s.appearance.selection_tint, put: (s: Saved, v: boolean) => ({ ...s, appearance: { ...s.appearance, selection_tint: v } }) },
+  pageColour: { part: 'appearance', get: (s: Saved) => s.appearance.page_colour, put: (s: Saved, v: boolean) => ({ ...s, appearance: { ...s.appearance, page_colour: v } }) },
   mcp: { part: 'agents', get: (s: Saved) => s.agents.host, put: (s: Saved, v: boolean) => ({ ...s, agents: { ...s.agents, host: v } }) },
   boosting: { part: 'boosting', get: (s: Saved) => s.boosting, put: (s: Saved, v: boolean) => ({ ...s, boosting: v }) },
   sponsor: { part: 'sponsor', get: (s: Saved) => s.sponsor.enabled, put: (s: Saved, v: boolean) => ({ ...s, sponsor: { ...s.sponsor, enabled: v } }) },
@@ -307,6 +311,9 @@ const ROWS: RowDef[] = [
   { id: 'fullUrls', sec: 'appearance', key: 'fullUrls', kind: 'toggle', title: 'Always show full URLs', note: 'The address field shows the scheme, the whole host and the path, not only the site.', find: 'address bar url https www path' },
 
   // 0.6.6's page rows: what Wubble does on the pages themselves
+  { id: 'scheme', sec: 'appearance', group: 'On pages', key: 'scheme', title: 'Light or dark', note: 'What pages are told to use when they have both. System follows your desktop. The window stays dark.', find: 'light dark mode theme scheme prefers-color-scheme system night' },
+  { id: 'selectionTint', sec: 'appearance', group: 'On pages', key: 'selectionTint', kind: 'toggle', title: 'Selection in the Space’s colour', note: 'Text you select on a page is highlighted in the Space’s colour, unless the page styles it itself.', find: 'selection highlight select text colour color accent space tint' },
+  { id: 'pageColour', sec: 'appearance', group: 'On pages', key: 'pageColour', kind: 'toggle', title: 'Page colour around the page', note: 'A band in the page’s own colour (its theme colour, else its top edge) frames it. Off, the Space’s liquid does.', find: 'page colour color theme-color frame band border tint site' },
   { id: 'motion', sec: 'appearance', group: 'On pages', key: 'motion', title: 'Reduce motion on pages', note: 'What pages are told about animation: Auto follows your system, Reduce asks for less, Allow asks for none to be cut.', find: 'prefers-reduced-motion animation accessibility' },
   { id: 'contrast', sec: 'appearance', group: 'On pages', key: 'contrast', title: 'Contrast on pages', note: 'More asks pages for stronger contrast; Forced colours also has Chromium draw them in the system’s colours.', find: 'prefers-contrast forced colors high contrast accessibility' },
   { id: 'minfont', sec: 'appearance', group: 'On pages', title: 'Minimum font size', note: 'Chromium’s fonts page, and the size no text goes below.', href: 'chrome://settings/fonts', find: 'font text size smallest zoom' },
@@ -622,7 +629,7 @@ function SpacesCard({ list }: { list: Editable[] }) {
   const ops = (id: number): SpaceOps => ({
     rename: name => dispatch({ type: 'RenameSpace', space: id, name }),
     icon: icon => dispatch({ type: 'SetSpaceIcon', space: id, icon }),
-    tint: accent => dispatch({ type: 'SetSpaceTheme', space: id, theme: { accent } }),
+    edit: edit => dispatch({ type: 'EditSpaceTheme', space: id, edit }),
   });
   return <div class="st-card">
     <ListEditor label="Spaces" thing="a Space" columns={[{ title: 'Space', placeholder: 'Name' }, { title: 'Colour' }]} editColumns={1} swatch={1}
@@ -779,7 +786,7 @@ export function SettingsPage() {
     }
     if (r.href) return { ctl: <a class="tp-btn wb-press" href={r.href}><span class="tp-btn-body wb-thin wb-film">Open</span></a> };
     if (r.kind === 'toggle') {
-      const k = r.key as 'breathe' | 'calm' | 'boosting' | 'sponsor' | 'mediaOn' | 'askQuality' | 'youtube' | 'peek' | 'fullUrls' | 'keepPinned' | 'videoControls' | 'readerDetect' | 'updates' | 'warnQuit', on = !!value(k);
+      const k = r.key as 'breathe' | 'calm' | 'boosting' | 'sponsor' | 'mediaOn' | 'askQuality' | 'youtube' | 'peek' | 'fullUrls' | 'keepPinned' | 'videoControls' | 'readerDetect' | 'updates' | 'warnQuit' | 'selectionTint' | 'pageColour', on = !!value(k);
       // SponsorBlock's data asks for its attribution beside the setting
       const note = k === 'sponsor' && st.sponsorAttribution ? `${r.note} ${st.sponsorAttribution}.` : undefined;
       return { ctl: <Toggle size="sm" on={on} onChange={v => set(k, v)} label={r.title} />, flip: () => set(k, !on), note };
@@ -834,6 +841,7 @@ export function SettingsPage() {
       }
       case 'sidebar': return { ctl: cur && seg(r.id, r.title, [{ id: 'Extended', label: 'Full' }, { id: 'Rail', label: 'Icons' }, { id: 'Hidden', label: 'Hidden' }], cur.sidebar.mode, x => set('sidebar', x as Saved['sidebar']['mode'])) };
       case 'touch': return { ctl: cur && seg(r.id, r.title, [{ id: 'Auto', label: 'Auto' }, { id: 'Touch', label: 'Always' }, { id: 'Mouse', label: 'Never' }], cur.appearance.touch, x => set('touch', x as Saved['appearance']['touch'])) };
+      case 'scheme': return { ctl: cur && seg(r.id, r.title, [{ id: 'System', label: 'System' }, { id: 'Light', label: 'Light' }, { id: 'Dark', label: 'Dark' }], cur.appearance.scheme, x => set('scheme', x as Saved['appearance']['scheme'])) };
       case 'freeze': case 'discard': {
         const k = r.id;
         return { ctl: cur && seg(r.id, r.title, DELAYS[k], delayId(SETTINGS[k].get(cur)), x => set(k, delayOf(x))) };

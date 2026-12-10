@@ -64,6 +64,7 @@ page-anchor.patch
 crash-bubble.patch
 picker-skin.patch
 select-popups.patch
+page-scheme.patch
 
 # Windows only: the target column keeps them out of Linux trees. New patches for every target go above this block.
 win-layer.patch win

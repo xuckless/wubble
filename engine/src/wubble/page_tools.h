@@ -54,6 +54,10 @@ class PageTools : public content::WebContentsObserver, public content::RenderWid
   static void Save(Profile* profile, const std::u16string& title, int window, int tab, std::string_view output);
   // PageTheme: Chrome computes the page's web preferences again, its theme among them (page_hooks.h).
   static void Retheme(content::WebContents* contents);
+  // SamplePageColour: the colour of tab `tab`'s page, reported as Action::PageColour: its theme-color, else the commonest
+  // colour of its top row of pixels (Phi's page colour, sampled as its detector does: the top of the page); none on an
+  // error page or a page not on screen (nothing to copy).
+  static void SampleColour(content::WebContents* contents, int tab);
 
   // Sets the click guard's and the page theme's hooks (page_hooks.h); once, as wubble starts.
   static void Hook();

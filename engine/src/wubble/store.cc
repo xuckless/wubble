@@ -371,6 +371,15 @@ const Store::EffectRow Store::kEffects[] = {
          boost::ShowCss(tab->GetContents(), *css);
        }
      }},
+    // {tab, css}: the tab's document's selection tint (theme.rs follow), in the page kit's "tint" sheet.
+    {"SelectionTint",
+     [](Store& store, const base::DictValue& effect) {
+       tabs::TabInterface* tab = TabOf(store.profile_, effect);
+       const std::string* css = effect.FindString("css");
+       if (tab && css) {
+         boost::ShowCss(tab->GetContents(), *css, "tint");
+       }
+     }},
     // {tab, on}: the element picker; it answers with BoostZapped.
     {"Zap",
      [](Store& store, const base::DictValue& effect) {
@@ -723,6 +732,13 @@ const Store::EffectRow Store::kEffects[] = {
        const std::string* output = effect.FindString("output");
        if (window && id && output) {
          PageTools::Save(store.profile_, tab ? tab->GetContents()->GetTitle() : std::u16string(), *window, *id, *output);
+       }
+     }},
+    // {tab}: the colour of the tab's page, answered with Action::PageColour (theme.rs page_loaded).
+    {"SamplePageColour",
+     [](Store& store, const base::DictValue& effect) {
+       if (tabs::TabInterface* tab = TabOf(store.profile_, effect)) {
+         PageTools::SampleColour(tab->GetContents(), tab->GetHandle().raw_value());
        }
      }},
     {"PageTheme",

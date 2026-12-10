@@ -1,5 +1,10 @@
 // Ported 1:1 from the design: xuckless/the-wallpaper-project, branch pixl-playroom, commit d0dada2,
 // src/wubble/core/gl/scene.ts. Part of wubble, GPL-3.0-only.
+//
+// Changed (wubble): a Space's strength and grain (setTint, the theme's: wubble-core theme.rs); the grain is Phi
+// Browser's stationary noise, phibrowser-mac Sources/UserInterface/Common/ColoredVisualEffectView.swift
+// NavigationPaletteNoiseLayer (Apache-2.0, Copyright 2026 Phinomenon Inc.): per pixel black or white at a random alpha,
+// the whole at 0.28 x grain.
 /**
  * The Wubble scene: one WebGL2 canvas that draws, back to front,
  *   1. the fluid backdrop (stable fluids carrying Space-coloured dye, with tap ripples),
@@ -79,7 +84,7 @@ export interface SceneOptions {
 const COMPOSITE = `#version 300 es
 precision highp float;
 in vec2 vUv; out vec4 o;
-uniform sampler2D uDye; uniform vec3 uGround; uniform vec2 uView; uniform float uTime, uMute;
+uniform sampler2D uDye; uniform vec3 uGround; uniform vec2 uView; uniform float uTime, uMute, uGrain;
 uniform vec4 uRip[8]; uniform int uRipN;
 ${FILM}
 ${NOISE}
@@ -101,6 +106,9 @@ void main() {
   lit = max(mix(vec3(l), lit, 0.85), 0.0);
   vec3 col = uGround + lit * uMute;
   col += thinFilm(300.0 + 120.0 * band, 0.9) * band * 0.05;
+  // wubble: the Space's grain, still: each pixel black or white at its own alpha
+  vec2 cell = floor(px);
+  col = mix(col, vec3(step(0.5, hash1(cell + 17.0))), hash1(cell) * 0.28 * uGrain);
   // ±0.5/255 noise only to break 8-bit banding on the dark ground
   col += (hash1(px + fract(uTime)) - 0.5) / 255.0;
   o = vec4(col, 1.0);
@@ -546,6 +554,8 @@ export class Scene {
   private pointer: { x: number; y: number; px: number; py: number; has: boolean } = { x: 0, y: 0, px: 0, py: 0, has: false };
   private palette: [number, number, number][];
   private paletteTarget: [number, number, number][];
+  /** wubble: the Space's grain (setTint) */
+  private grain = 0;
   private ground: [number, number, number];
   private emitters: Emitter[];
   opts: Required<Omit<SceneOptions, 'fluid' | 'palette' | 'ground'>>;
@@ -574,6 +584,8 @@ export class Scene {
   }
 
   setPalette(colors: string[]) { this.paletteTarget = colors.map(hex); }
+  /** wubble: a Space's strength (the liquid's intensity over the default 0.3) and grain, 0..1 (wubble-core theme.rs) */
+  setTint(strength: number, grain: number) { this.opts.intensity = 0.3 * strength; this.grain = grain; }
 
   resize(w: number, h: number, dpr = Math.min(devicePixelRatio, 2)) {
     if (w === this.w && h === this.h && dpr === this.dpr) return;
@@ -681,6 +693,7 @@ export class Scene {
     bindTex(gl, 0, this.fluid.dye.read.tex, C.u.uDye);
     gl.uniform3f(C.u.uGround, ...this.ground);
     gl.uniform1f(C.u.uMute, this.opts.intensity);
+    gl.uniform1f(C.u.uGrain, this.grain);
     gl.uniform2f(C.u.uView, this.w, this.h);
     gl.uniform1f(C.u.uTime, t);
     this.ripples = this.ripples.filter(r => (r.age += dt) < r.life);

@@ -123,12 +123,56 @@ impl Page {
     }
 }
 
-/// A space's tint: its accent and the three dyes of its backdrop, `#rrggbb`.
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+/// A space's tint: its accent and the three dyes of its backdrop on wubble's dark shell (`#rrggbb`), the same for the
+/// light appearance, how strongly the tint shows and its grain, and the colour editor's record once the Space has
+/// colours of its own (`palette`, else its accent is a Space colour's or Arc's). The store derives `dye` (from the
+/// accent or the palette), `light`, `strength` and `handles` (theme.rs `Theme::edited`, `Theme::shaded`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Theme {
     pub accent: String,
     pub dye: [String; 3],
+    pub light: Shade,
+    /// How strongly the tint shows, 0..1 (`palette::alpha`): 0.5 is the design's.
+    pub intensity: f64,
+    /// The tint's alpha at `intensity` over the design's (theme.rs `shaded`): what the liquid's strength is multiplied by.
+    pub strength: f64,
+    /// The grain over the tint, 0..1: none by default.
+    pub grain: f64,
+    pub palette: Option<crate::palette::Palette>,
+    /// Where the editor's field shows the colours (its handles, the palette's or the accent's), dark.
+    pub handles: Vec<Handle>,
+}
+
+impl Default for Theme {
+    fn default() -> Self {
+        Theme {
+            accent: String::new(),
+            dye: Default::default(),
+            light: Shade::default(),
+            intensity: 0.5,
+            strength: 1.0,
+            grain: 0.0,
+            palette: None,
+            handles: Vec::new(),
+        }
+    }
+}
+
+/// An appearance's accent and dyes, `#rrggbb`.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Shade {
+    pub accent: String,
+    pub dye: [String; 3],
+}
+
+/// A handle of the colour editor's field: where it sits (0..1, y down) and its colour.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct Handle {
+    pub x: f64,
+    pub y: f64,
+    pub colour: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
@@ -210,13 +254,44 @@ impl Default for Sidebar {
 /// How the shell moves (wubble's settings page, Appearance): `breathe` keeps the liquid behind the window and the start
 /// page's bubble drifting at rest, as the design's do, where by default they stop and cost nothing; `calm` is the
 /// design's Calmer motion (controls settle at once, without stretch or overshoot).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Appearance {
     pub breathe: bool,
     pub calm: bool,
     /// Touch-sized rows (44 px): under a finger (`Auto`), always or never (0.6.6's `ui.touch_sizing`).
     pub touch: crate::touch::Sizing,
+    /// Light or dark, or the device's: what pages are told to prefer.
+    pub scheme: Scheme,
+    /// Text selected in pages takes the Space's accent (theme.rs `selection_css`): on, as Phi has it.
+    pub selection_tint: bool,
+    /// The page's own colour (its theme-color, else its top row) rings the page instead of the Space's tint: off.
+    pub page_colour: bool,
+}
+
+impl Default for Appearance {
+    fn default() -> Self {
+        Appearance {
+            breathe: false,
+            calm: false,
+            touch: crate::touch::Sizing::default(),
+            scheme: Scheme::default(),
+            selection_tint: true,
+            page_colour: false,
+        }
+    }
+}
+
+/// The appearance asked for (Settings > Appearance, Phi's System/Light/Dark): the device's, light or dark. Pages are
+/// told it (`prefers-color-scheme`) where their site has no theme of its own (`pagetheme.rs`); wubble's own window
+/// stays dark until it has a light look (docs/decisions.md, "Light and dark").
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum Scheme {
+    /// Pages follow the device, as they did before the setting (engine/patches/native-dark.patch).
+    #[default]
+    System,
+    Light,
+    Dark,
 }
 
 /// Agent sessions (wubble's settings page, Agents (MCP)): `host` lets an agent app reach the browser
@@ -239,7 +314,7 @@ pub struct McpApps {
 }
 
 /// A closed tab, for undo: the row it was, where it was and what it showed.
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Closed {
     /// `None` in a document saved before rows came back as themselves.
@@ -253,7 +328,7 @@ pub struct Closed {
 
 /// What a closed folder or Space keeps of itself, to come back as a whole (Chromium's
 /// `TabRestoreService` group entries; 0.6.6's `closed::Entry::Folder` and `Space`).
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Group {
     pub kind: GroupKind,
@@ -340,41 +415,28 @@ pub struct Saved {
     pub warn_quit: bool,
 }
 
-/// The design's spaces (`tokens.ts` `spaces`): name, icon id, accent, dyes.
-pub const DEFAULT_SPACES: [(&str, &str, &str, [&str; 3]); 3] = [
-    (
-        "Personal",
-        "personal",
-        "#7CC8FF",
-        ["#2F5FC4", "#7563D8", "#237E69"],
-    ),
-    ("Work", "work", "#B8A6FF", ["#6A4FD0", "#A84886", "#2F5FC4"]),
-    (
-        "Study",
-        "study",
-        "#8AF2D0",
-        ["#1F8A72", "#2F5FC4", "#5E8F3A"],
-    ),
-];
-
-/// The `n`th default space (the design's, in turn) with id `id`.
+/// The `n`th default space (`theme::TABLE`'s, in turn) with id `id`.
 pub fn default_space(n: usize, id: SpaceId) -> Space {
-    let (name, icon, accent, dye) = DEFAULT_SPACES[n % DEFAULT_SPACES.len()];
+    let spaces = &crate::theme::TABLE.spaces;
+    let space = &spaces[n % spaces.len()];
+    let colour = crate::theme::TABLE.colour(&space.colour);
     Space {
         id,
-        name: name.into(),
-        icon: icon.into(),
+        name: space.name.clone(),
+        icon: space.icon.clone(),
         theme: Theme {
-            accent: accent.into(),
-            dye: dye.map(String::from),
-        },
+            accent: colour.accent.clone(),
+            dye: colour.dye.clone().unwrap_or_default(),
+            ..Theme::default()
+        }
+        .shaded(),
         ..Space::default()
     }
 }
 
 impl Default for Saved {
     fn default() -> Self {
-        let spaces: Vec<Space> = (0..DEFAULT_SPACES.len())
+        let spaces: Vec<Space> = (0..crate::theme::TABLE.spaces.len())
             .map(|n| default_space(n, SpaceId(n as u64 + 1)))
             .collect();
         Saved {
@@ -518,6 +580,12 @@ pub struct Session {
     pub sponsor: BTreeMap<TabId, SponsorTab>,
     /// The host has the page scripts (`Effect::PageScripts`) since the store loaded.
     pub scripted: bool,
+    /// The selection tint each tab's document was given (`Effect::SelectionTint`, theme.rs `follow`): a document
+    /// Chrome started (`Action::PageStarted`) is here, with none at first.
+    pub tints: BTreeMap<TabId, String>,
+    /// Each web page's colour as Chrome found it (`Action::PageColour`), while Settings shows it around the page;
+    /// kept across a navigation until the new page's.
+    pub page_colours: BTreeMap<TabId, String>,
     /// Reader mode, link hints, screenshots and toasts (`pagetools.rs`).
     pub pagetools: Tools,
     /// The media downloader: each tab's streams, the downloads, what the controls show.
@@ -716,6 +784,10 @@ impl State {
         let mut saved: Saved = serde_json::from_slice(json)?;
         if saved.spaces.is_empty() {
             saved.spaces = Saved::default().spaces;
+        }
+        // what the store derives of a theme, as this version derives it
+        for space in &mut saved.spaces {
+            space.theme = std::mem::take(&mut space.theme).shaded();
         }
         if saved.space(saved.last_space).is_none() {
             saved.last_space = saved.spaces[0].id;

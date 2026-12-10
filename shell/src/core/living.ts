@@ -128,6 +128,8 @@ export function mountLiving(target: HTMLElement, o: LivingOptions = {}) {
   return {
     scene, body, minis, poke,
     setPalette: (p: string[]) => { scene.setPalette(p); wake(); },
+    /** wubble: a Space's strength and grain (Scene.setTint) */
+    setTint: (strength: number, grain: number) => { scene.setTint(strength, grain); wake(); },
     /** pause when the page is covered */
     setActive(v: boolean) { if (v) wake(); else loop.stop(); },
     /** wubble: something changed the policy (breathe): look again */

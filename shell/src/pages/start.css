@@ -33,3 +33,6 @@
 .wb-start-site:hover { color: var(--wb-ink); }
 .wb-start-site-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-height: 560px) { .wb-start-front { top: 50%; gap: var(--wb-s-5); } .wb-start-sites { display: none; } }
+
+/* wubble: text selected here takes the Space's accent, as on web pages (wubble-core theme.rs selection_css) */
+.wb-start ::selection { background: color-mix(in srgb, var(--wb-start-accent) 35%, transparent); }

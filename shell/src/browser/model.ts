@@ -25,13 +25,24 @@ import type { Finding } from './find-bar';
 import type { BoostDraft } from './boost-panel';
 import type { Drag } from './tab-drag';
 import type { Indicator, Prompting } from './prompt';
+import type { ThemeEdit } from './space-edit';
 
 /* wubble-core's state as serde writes it (crates/wubble-core/src/state.rs), the parts the shell reads. */
 export type Node = { Row: number } | { Folder: number };
 export type Place = { Pinned: number } | { Tabs: number } | { Folder: number } | { Essentials: string };
 interface Page { url: string; title: string }
+/** The colour editor's harmonies (wubble-core palette.rs Harmony). */
+export const HARMONIES = ['Single', 'Analogous', 'Complementary', 'Three'] as const;
+/** A Space's look (state.rs Theme): its colours dark (the shell's) and light, how strongly the tint shows and the
+ *  liquid's strength from it, its grain, and the editor's palette (palette.rs Palette) with its field's handles. */
+export interface Theme {
+  accent: string; dye: string[]; light: { accent: string; dye: string[] };
+  intensity: number; strength: number; grain: number;
+  palette: { hue: number; radius: number; saturation: number; harmony: typeof HARMONIES[number] } | null;
+  handles: { x: number; y: number; colour: string }[];
+}
 interface CoreSpace {
-  id: number; name: string; icon: string; theme: { accent: string; dye: string[] }; container: string; agent?: boolean;
+  id: number; name: string; icon: string; theme: Theme; container: string; agent?: boolean;
   pinned: Node[]; tabs: Node[]; active: number | null; split: { rows: number[]; stops: number[] } | null;
 }
 interface CoreState {
@@ -68,6 +79,8 @@ interface CoreState {
     pagetools?: { readers: Record<string, Record<string, unknown>>; finds?: Record<string, Finding> };
     /** each window's drag of a row out of its tab list (tabdrag.rs Drag) */
     drags?: Record<string, Drag>;
+    /** each web page's own colour while Settings shows it around the page (theme.rs page_colour) */
+    page_colours?: Record<string, string>;
     /* permission prompts and the location bar's icons (prompts.rs): each window's prompt, each tab's icons */
     prompting?: Record<string, Prompting>; indicators?: Record<string, Indicator[]>;
     /** where each window's command bar has its field (startbar.rs Placement), and each start page's search capsule */
@@ -122,7 +135,13 @@ export type ReaderMode = 'none' | 'available' | 'on';
 export type Surfaces = Partial<Record<string, 'Opening' | 'Open' | 'Closing'>>;
 
 /** How the shell moves (state.rs Appearance; wubble's settings page, Appearance). */
-export interface Appearance { breathe: boolean; calm: boolean; touch: 'Auto' | 'Touch' | 'Mouse' }
+export interface Appearance {
+  breathe: boolean; calm: boolean; touch: 'Auto' | 'Touch' | 'Mouse';
+  /** what pages are told: the device's, light or dark (state.rs Scheme); the shell stays dark */
+  scheme: 'System' | 'Light' | 'Dark';
+  /** text selected in pages takes the Space's accent; the page's own colour rings it */
+  selection_tint: boolean; page_colour: boolean;
+}
 
 /** What only Chrome knows of a tab, by its id (the host's `tabs` event). `favicon` is a PNG data: URL, or empty. */
 interface ChromeTab {
@@ -150,6 +169,8 @@ export type Item = { place: Place; index: number; depth: number; pinned: boolean
 export interface SplitGroup { ids: number[]; stops: number[] }
 export interface Space {
   id: number; name: string; icon: string; accent: string; dye: readonly string[]; container: string;
+  /** its whole look (the colour editor's) */
+  theme: Theme;
   /** an agent session made it (it has the dustbin in the Spaces popup) */
   agent: boolean;
   /** the pinned tree (open folders' rows under them), then the unpinned rows */
@@ -216,6 +237,8 @@ export interface State {
   prompt: Prompting | null;
   /** the selected page's location bar icons (the address field's badges) */
   indicators: Indicator[];
+  /** the selected page's own colour, around it (Settings > Appearance), else null */
+  pageColour: string | null;
   /** a private window (an incognito profile's store): 0.6.6's tint and Private chip, no Space switcher */
   private?: boolean;
   /** the start page's search capsule (window px) this window's command bar has its field in (startbar.rs
@@ -233,10 +256,11 @@ export type Lights = 'Drawn' | 'Native';
 export interface Pane { kind: 'extension' | 'devtools'; id: string; name: string; width: number }
 
 const NO_AUTOFILL: Autofill = { dropdown: null, sub: null, in_sub: false, prompt: null };
-const EMPTY: Space = { id: 0, name: SPACES[0].name, icon: SPACES[0].id, accent: SPACES[0].accent, dye: SPACES[0].dye, container: '', agent: false, items: [], essentials: [], active: null, selected: null, split: null };
+const FIRST: Theme = { accent: SPACES[0].accent, dye: SPACES[0].dye, light: { accent: SPACES[0].accent, dye: SPACES[0].dye }, intensity: 0.5, strength: 1, grain: 0, palette: null, handles: [] };
+const EMPTY: Space = { id: 0, name: SPACES[0].name, icon: SPACES[0].id, accent: SPACES[0].accent, dye: SPACES[0].dye, theme: FIRST, container: '', agent: false, items: [], essentials: [], active: null, selected: null, split: null };
 
 function view(window: number, core: CoreState | null, chrome: ChromeTab[]): State {
-  if (!core) return { window, little: null, spaces: [EMPTY], space: 0, sidebar: 'extended', width: 252, appearance: { ...appearance, touch: 'Auto' }, fullUrls: false, surfaces: {}, autoscroll: null, panel: null, autofill: NO_AUTOFILL, pip: null, menu: null, renaming: null, notices: null, touch: false, editor: null, site: null, reader: 'none', closed: [], find: null, drag: null, prompt: null, indicators: [] };
+  if (!core) return { window, little: null, spaces: [EMPTY], space: 0, sidebar: 'extended', width: 252, appearance: { ...appearance, touch: 'Auto', scheme: 'System', selection_tint: true, page_colour: false }, fullUrls: false, surfaces: {}, autoscroll: null, panel: null, autofill: NO_AUTOFILL, pip: null, menu: null, renaming: null, notices: null, touch: false, editor: null, site: null, reader: 'none', closed: [], find: null, drag: null, prompt: null, indicators: [], pageColour: null };
   const { saved, session } = core;
   const tabOf = new Map<number, string>();
   for (const [id, t] of Object.entries(session.tabs)) if (typeof t.holder === 'object') tabOf.set(t.holder.Row, id);
@@ -260,7 +284,7 @@ function view(window: number, core: CoreState | null, chrome: ChromeTab[]): Stat
     return [{ ...at, kind: 'folder', id: n.Folder, name: f.name, collapsed: f.collapsed, tabs: under(f.children) }, ...inside];
   });
   const spaces = saved.spaces.map((sp): Space => ({
-    id: sp.id, name: sp.name, icon: sp.icon, accent: sp.theme.accent, dye: sp.theme.dye, container: sp.container, agent: !!sp.agent, active: sp.active,
+    id: sp.id, name: sp.name, icon: sp.icon, accent: sp.theme.accent, dye: sp.theme.dye, theme: sp.theme, container: sp.container, agent: !!sp.agent, active: sp.active,
     selected: sp.active !== null ? row(sp.active) : null,
     split: sp.split && { ids: sp.split.rows, stops: sp.split.stops },
     items: [...flat(sp.pinned, { Pinned: sp.id }, 0, true), ...flat(sp.tabs, { Tabs: sp.id }, 0, false)],
@@ -293,6 +317,7 @@ function view(window: number, core: CoreState | null, chrome: ChromeTab[]): Stat
     find: session.pagetools?.finds?.[window] ?? null,
     drag: session.drags?.[window] ?? null,
     prompt: session.prompting?.[window] ?? null, indicators: session.indicators?.[tabOf.get(active ?? -1) ?? ''] ?? [],
+    pageColour: session.page_colours?.[tabOf.get(active ?? -1) ?? ''] ?? null,
     private: core.private,
     inPage: bar && bar !== 'Overlay' ? session.capsules?.[bar.InPage] ?? null : null,
     lights: session.lights,
@@ -432,11 +457,12 @@ export const act = {
   newSpace(s: State) {
     return dispatch({ type: 'CreateSpace', window: s.window });
   },
-  /** A Space's menu: rename, icon, colour (the store derives the dyes), delete with its tabs (the store keeps the last). */
+  /** A Space's menu: rename, icon, its look (the store derives the dyes: theme.rs Edit), delete with its tabs (the store
+   *  keeps the last). */
   spaceOps: (id: number) => ({
     rename: (name: string) => dispatch({ type: 'RenameSpace', space: id, name }),
     icon: (icon: string) => dispatch({ type: 'SetSpaceIcon', space: id, icon }),
-    tint: (accent: string) => dispatch({ type: 'SetSpaceTheme', space: id, theme: { accent } }),
+    edit: (edit: ThemeEdit) => dispatch({ type: 'EditSpaceTheme', space: id, edit }),
     remove: () => dispatch({ type: 'DeleteSpace', space: id }),
   }),
   /** The selected row to the end of the pinned list, or back to the top of the unpinned rows. */

@@ -474,7 +474,7 @@ fn setters_change_one_field_and_persist() {
     let never = Some(SleepPolicy::NEVER);
     let theme = Theme {
         accent: "#fff".into(),
-        dye: Default::default(),
+        ..Theme::default()
     };
     let routes = vec![Route {
         pattern: "a".into(),
@@ -508,10 +508,18 @@ fn setters_change_one_field_and_persist() {
                 space: S1,
                 theme: Theme {
                     accent: "#B8A6FF".into(),
-                    dye: Default::default(),
+                    ..Theme::default()
                 },
             },
             |s| s.spaces[0].theme.dye[0] == "#6A4FD0",
+        ),
+        (
+            "theme edit",
+            A::EditSpaceTheme {
+                space: S1,
+                edit: crate::theme::Edit::Intensity(0.25),
+            },
+            |s| s.spaces[0].theme.intensity == 0.25,
         ),
         (
             "space sleep",
@@ -590,6 +598,17 @@ fn setters_change_one_field_and_persist() {
         name: "N".into(),
     };
     assert_eq!(reduce(&mut s, rename), [], "a missing space");
+    for (space, accent) in [(SpaceId(9), "#7CC8FF"), (S1, "sky")] {
+        let edit = A::EditSpaceTheme {
+            space,
+            edit: crate::theme::Edit::Colour(accent.into()),
+        };
+        assert_eq!(
+            reduce(&mut s, edit),
+            [],
+            "{accent}: a missing space or no colour"
+        );
+    }
     for name in ["", "  "] {
         let blank = A::RenameSpace {
             space: S1,
@@ -617,6 +636,218 @@ fn setters_change_one_field_and_persist() {
         [],
         "the same appearance: nothing to save"
     );
+}
+
+#[test]
+fn a_new_scheme_has_every_page_told_again() {
+    let (mut s, rows) = world();
+    let scheme = |scheme| A::SetAppearance {
+        appearance: Appearance {
+            scheme,
+            ..Appearance::default()
+        },
+    };
+    let mut all: Vec<TabId> = rows
+        .iter()
+        .filter_map(|r| s.session.tab_of(Holder::Row(*r)))
+        .collect();
+    all.sort();
+    assert_eq!(
+        Appearance::default().scheme,
+        Scheme::System,
+        "pages follow the device at first"
+    );
+    for (name, to, want) in [
+        (
+            "dark",
+            Scheme::Dark,
+            vec![E::PageTheme { tabs: all.clone() }, E::Persist],
+        ),
+        ("the same", Scheme::Dark, vec![]),
+        (
+            "the device's",
+            Scheme::System,
+            vec![E::PageTheme { tabs: all.clone() }, E::Persist],
+        ),
+    ] {
+        assert_eq!(reduce(&mut s, scheme(to)), want, "{name}");
+    }
+}
+
+#[test]
+fn started_pages_take_their_space_s_selection_tint() {
+    use crate::theme::{Edit, selection_css};
+    let (mut s, [a, b, _, d]) = world();
+    type Tints = Vec<(TabId, String)>;
+    let tints = |fx: Vec<E>| -> Tints {
+        let tints = fx.into_iter().filter_map(|e| match e {
+            E::SelectionTint { tab, css } => Some((tab, css)),
+            _ => None,
+        });
+        tints.collect()
+    };
+    let accent = |s: &State, space| s.saved.space(space).unwrap().theme.accent.clone();
+    let (sky, mine) = (selection_css(&accent(&s, S1)), selection_css("#123456"));
+    let lilac = selection_css(&accent(&s, S2));
+    let appearance = |on| A::SetAppearance {
+        appearance: Appearance {
+            selection_tint: on,
+            ..Appearance::default()
+        },
+    };
+    let recolour = A::EditSpaceTheme {
+        space: S1,
+        edit: Edit::Colour("#123456".into()),
+    };
+    let started = |row| A::PageStarted { tab: tab(row) };
+    let cases: Vec<(&str, A, Tints)> = vec![
+        (
+            "a started page: its Space's",
+            started(a),
+            vec![(tab(a), sky.clone())],
+        ),
+        ("another Space's", started(d), vec![(tab(d), lilac.clone())]),
+        (
+            "a new document of the same tab",
+            started(a),
+            vec![(tab(a), sky.clone())],
+        ),
+        (
+            "the accent changes: started pages only",
+            recolour,
+            vec![(tab(a), mine.clone())],
+        ),
+        (
+            "off: taken away",
+            appearance(false),
+            vec![(tab(a), String::new()), (tab(d), String::new())],
+        ),
+        ("a page started while off: nothing", started(b), vec![]),
+        (
+            "on again",
+            appearance(true),
+            vec![
+                (tab(a), mine.clone()),
+                (tab(b), mine.clone()),
+                (tab(d), lilac),
+            ],
+        ),
+        ("the same again: nothing", appearance(true), vec![]),
+        (
+            "a tab gone: forgotten",
+            A::TabClosed { tab: tab(b) },
+            vec![],
+        ),
+    ];
+    for (name, action, want) in cases {
+        assert_eq!(tints(reduce(&mut s, action)), want, "{name}");
+    }
+    assert!(!s.session.tints.contains_key(&tab(b)));
+    // a page that is not on the web gets none
+    let c = add(&mut s, Place::Tabs(S1), "chrome://settings/", true);
+    assert_eq!(tints(reduce(&mut s, started(c))), vec![]);
+}
+
+#[test]
+fn the_page_colour_is_read_only_while_settings_shows_it() {
+    let (mut s, [a, b, c, d]) = world();
+    let colour = |on| A::SetAppearance {
+        appearance: Appearance {
+            page_colour: on,
+            ..Appearance::default()
+        },
+    };
+    let found = |row, colour: Option<&str>| A::PageColour {
+        tab: tab(row),
+        colour: colour.map(String::from),
+    };
+    let sample = |rows: &[ItemId]| -> Vec<E> {
+        let tabs = rows.iter().map(|r| E::SamplePageColour { tab: tab(*r) });
+        tabs.collect()
+    };
+    let kept = |s: &State| -> Vec<(TabId, String)> {
+        s.session.page_colours.clone().into_iter().collect()
+    };
+    type Kept<'a> = Vec<(TabId, &'a str)>;
+    let cases: Vec<(&str, A, Vec<E>, Kept)> = vec![
+        (
+            "off: a load reads nothing",
+            A::PageLoaded { tab: tab(a) },
+            vec![],
+            vec![],
+        ),
+        (
+            "off: an answer is refused",
+            found(a, Some("#abcdef")),
+            vec![],
+            vec![],
+        ),
+        (
+            "on: every web page is read",
+            colour(true),
+            [sample(&[a, b, c, d]), vec![E::Persist]].concat(),
+            vec![],
+        ),
+        (
+            "an answer is kept",
+            found(a, Some("#abcdef")),
+            vec![],
+            vec![(tab(a), "#ABCDEF")],
+        ),
+        (
+            "another",
+            found(b, Some("#000000")),
+            vec![],
+            vec![(tab(a), "#ABCDEF"), (tab(b), "#000000")],
+        ),
+        (
+            "none: an error page",
+            found(b, None),
+            vec![],
+            vec![(tab(a), "#ABCDEF")],
+        ),
+        (
+            "no colour: none",
+            found(b, Some("red")),
+            vec![],
+            vec![(tab(a), "#ABCDEF")],
+        ),
+        (
+            "a load reads it again",
+            A::PageLoaded { tab: tab(a) },
+            sample(&[a]),
+            vec![(tab(a), "#ABCDEF")],
+        ),
+        (
+            "a tab gone",
+            A::TabClosed { tab: tab(c) },
+            vec![E::Persist],
+            vec![(tab(a), "#ABCDEF")],
+        ),
+        (
+            "an answer for a tab gone",
+            found(c, Some("#111111")),
+            vec![],
+            vec![(tab(a), "#ABCDEF")],
+        ),
+        ("off: forgotten", colour(false), vec![E::Persist], vec![]),
+    ];
+    for (name, action, fx, want) in cases {
+        let got: Vec<E> = reduce(&mut s, action)
+            .into_iter()
+            .filter(|e| matches!(e, E::SamplePageColour { .. } | E::Persist))
+            .collect();
+        assert_eq!(got, fx, "{name}");
+        let want: Vec<(TabId, String)> = want.into_iter().map(|(t, c)| (t, c.into())).collect();
+        assert_eq!(kept(&s), want, "{name}");
+    }
+    // a page off the web has none
+    reduce(&mut s, colour(true));
+    reduce(&mut s, found(a, Some("#abcdef")));
+    s.session.tabs.get_mut(&tab(a)).unwrap().page.url = "chrome://settings/".into();
+    let fx = reduce(&mut s, A::PageLoaded { tab: tab(a) });
+    assert!(!fx.iter().any(|e| matches!(e, E::SamplePageColour { .. })));
+    assert!(s.session.page_colours.is_empty());
 }
 
 #[test]
@@ -4289,7 +4520,7 @@ fn import_takes_a_spaces_colours_where_arc_kept_them() {
         dyes: dyes.iter().map(|d| d.to_string()).collect(),
         ..ImportedSpace::default()
     };
-    let fallback = default_space(DEFAULT_SPACES.len(), SpaceId(0)).theme;
+    let fallback = default_space(crate::theme::TABLE.spaces.len(), SpaceId(0)).theme;
     let cases = [
         ("no colours: wubble's", space(None, &[]), fallback.clone()),
         (
@@ -4298,7 +4529,8 @@ fn import_takes_a_spaces_colours_where_arc_kept_them() {
             Theme {
                 accent: "#112233".into(),
                 ..fallback.clone()
-            },
+            }
+            .shaded(),
         ),
         (
             "one dye fills all three",
@@ -4306,7 +4538,8 @@ fn import_takes_a_spaces_colours_where_arc_kept_them() {
             Theme {
                 dye: ["#AAAAAA", "#AAAAAA", "#AAAAAA"].map(String::from),
                 ..fallback.clone()
-            },
+            }
+            .shaded(),
         ),
         (
             "two dyes take turns",
@@ -4314,7 +4547,9 @@ fn import_takes_a_spaces_colours_where_arc_kept_them() {
             Theme {
                 accent: "#010203".into(),
                 dye: ["#AAAAAA", "#BBBBBB", "#AAAAAA"].map(String::from),
-            },
+                ..Theme::default()
+            }
+            .shaded(),
         ),
     ];
     for (name, imported, want) in cases {

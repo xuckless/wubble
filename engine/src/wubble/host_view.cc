@@ -1018,6 +1018,8 @@ Result WubbleHostView::Call(std::string_view op, const base::DictValue& args) {
              "AutofillUse",
              // the permission prompt, its quiet badge and the site menu's indicator rows (prompts.rs)
              "AnswerPermission", "ShowQuietPermission", "SiteAct",
+             // the Space colour editor (theme.rs Edit): swatches, the field, the harmony, intensity and grain
+             "EditSpaceTheme",
          };
          ASSIGN_OR_RETURN(base::DictValue action, ActionOf(args, kShellActions));
          // the time is the store's clock, whatever the page says (the video controls' hold)

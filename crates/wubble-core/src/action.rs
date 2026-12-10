@@ -259,6 +259,12 @@ pub enum Action {
         space: SpaceId,
         theme: Theme,
     },
+    /// A change of the space's colours from its editor (theme.rs `Edit`): a Space colour, the field's handles, the
+    /// harmony, the intensity or the grain.
+    EditSpaceTheme {
+        space: SpaceId,
+        edit: crate::theme::Edit,
+    },
     /// Moves the space's live tabs into the partition.
     SetSpaceContainer {
         space: SpaceId,
@@ -761,6 +767,12 @@ pub enum Action {
     PageLoaded {
         tab: TabId,
     },
+    /// The colour of `tab`'s page (`Effect::SamplePageColour`): its theme-color, else the commonest colour of its top
+    /// row of pixels, `#rrggbb`; none on an error page or when it could not be read.
+    PageColour {
+        tab: TabId,
+        colour: Option<String>,
+    },
     /// A reader script went out in `tab` (`ProbeSent`, `ExtractSent`, `LeaveSent`), or its
     /// answer (`Probed`, `Extracted`, `Left`).
     Reader {
@@ -1250,6 +1262,16 @@ pub enum Effect {
     /// change, and with the first action of a store that has some.
     PageScripts {
         scripts: [String; 2],
+    },
+    /// Chrome reads the colour of `tab`'s page and answers with `Action::PageColour`.
+    SamplePageColour {
+        tab: TabId,
+    },
+    /// `tab`'s document shows its selection tint as this CSS (theme.rs `selection_css`; empty: none), in a sheet of
+    /// the page kit's own beside the Boosts'.
+    SelectionTint {
+        tab: TabId,
+        css: String,
     },
     /// `tab`'s page shows this Boost CSS now (the editor's preview, or the stored Boosts' again).
     BoostCss {

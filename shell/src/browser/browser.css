@@ -218,6 +218,9 @@
 /* The page's place: the host draws the active tab here (layout.content) and clips it to these radii, the design's
    web view clip (window 21 − inset 8 = 13). This is what shows while no page covers it. */
 .wb-main-in { border-radius: var(--wb-r-lg); }
+/* wubble: the page's own colour around it (Settings > Appearance, off by default; ported from Phi Browser's page
+   colour, Apache-2.0): a band half the inset wide, the liquid still showing between it and the sidebar */
+.wb-main-in.wb-page-ringed { box-shadow: 0 0 0 calc(var(--wb-inset) / 2) var(--wb-page-ring); }
 /* TOP lays the command bar over the page's rect (the host's), clipped as the design's web view clips it. */
 .wb-top .wb-page { position: absolute; border-radius: var(--wb-r-lg); overflow: hidden; }
 /* TOP: a separate surface, so CSS backdrop-filter can't see the page. Every thick panel there (popovers, menus, the

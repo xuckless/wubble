@@ -40,6 +40,12 @@ extern WubbleDownload (*g_wubble_download)(content::WebContents* contents,
 // chrome/browser/chrome_content_browser_client.cc.
 extern std::optional<bool> (*g_wubble_page_dark)(content::WebContents* contents);
 
+// The scheme the page `contents` shows is told to prefer where its theme leaves it (wubble-core state.rs Scheme,
+// Settings > Appearance): true dark, false light, nullopt the device's. Never Blink's forced dark: that is the page
+// theme's (g_wubble_page_dark, which wins). Defined in chrome/browser/chrome_content_browser_client.cc
+// (engine/patches/page-scheme.patch).
+extern std::optional<bool> (*g_wubble_page_scheme)(content::WebContents* contents);
+
 // The motion and contrast Settings asks pages to be shown with (wubble-core prefs.rs, engine/patches/page-media.patch):
 // sets `prefs`' prefers_reduced_motion, preferred_contrast and in_forced_colors for the page `contents` shows, true when
 // it changed one. Defined in chrome/browser/chrome_content_browser_client.cc.

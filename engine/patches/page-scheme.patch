@@ -1,0 +1,33 @@
+Light or dark pages from Settings > Appearance (wubble-core state.rs Scheme, ported from Phi Browser's appearance
+choice, which sets every profile's browser color scheme). native-dark.patch has web pages follow the device's color
+mode; g_wubble_page_scheme (//wubble/page_hooks.h) says light or dark instead when the setting does (nullopt: the
+device's, as before). It sets prefers-color-scheme only, never Blink's forced dark, and a site's own page theme
+(g_wubble_page_dark, page-theme.patch) still wins after it. //wubble has the preferences computed again when the
+setting changes (Effect::PageTheme). Unset (--wubble-stock), stock.
+--- a/chrome/browser/chrome_content_browser_client.cc
++++ b/chrome/browser/chrome_content_browser_client.cc
+@@ -886,6 +886,8 @@
+     nullptr;
+ bool (*g_wubble_page_media)(content::WebContents* contents,
+                            blink::web_pref::WebPreferences* prefs) = nullptr;
++std::optional<bool> (*g_wubble_page_scheme)(content::WebContents* contents) =
++    nullptr;
+ 
+ #include "wubble/picker_hooks.h"  // nogncheck
+ 
+@@ -4183,6 +4185,15 @@
+     if (!security_principal.IsWebUI()) {
+       preferred_color_scheme = ToBlinkPreferredColorScheme(
+           ui::NativeTheme::GetInstanceForWeb()->preferred_color_scheme());
++      // wubble: Settings > Appearance's light or dark, if not the device's.
++      if (const std::optional<bool> dark =
++              web_contents && g_wubble_page_scheme
++                  ? g_wubble_page_scheme(web_contents)
++                  : std::nullopt) {
++        preferred_color_scheme =
++            *dark ? blink::mojom::PreferredColorScheme::kDark
++                  : blink::mojom::PreferredColorScheme::kLight;
++      }
+     } else {
+       // WebUI and regular pages follow the browser theme color mode, provided
+       // by the color provider.

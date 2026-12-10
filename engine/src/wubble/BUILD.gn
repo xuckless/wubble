@@ -46,6 +46,7 @@ rust_static_library("wubble_core") {
     "core/src/offers.rs",
     "core/src/pagetheme.rs",
     "core/src/pagetools.rs",
+    "core/src/palette.rs",
     "core/src/prefs.rs",
     "core/src/private.rs",
     "core/src/prompts.rs",
@@ -69,6 +70,7 @@ rust_static_library("wubble_core") {
     "core/src/tabdrag.rs",
     "core/src/tabmarks.rs",
     "core/src/tabmenu.rs",
+    "core/src/theme.rs",
     "core/src/tests.rs",
     "core/src/tests/drag.rs",
     "core/src/tests/tabs.rs",
@@ -78,6 +80,8 @@ rust_static_library("wubble_core") {
     "core/src/url.rs",
     "core/src/video.rs",
   ]
+  # theme.rs reads the Space colours' table with include_str!.
+  inputs = [ "core/src/spaces.json" ]
   deps = [
     "//third_party/rust/serde/v1:lib",
     "//third_party/rust/serde_json/v1:lib",

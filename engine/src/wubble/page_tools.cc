@@ -24,6 +24,7 @@
 #include "base/no_destructor.h"
 #include "base/numerics/safe_conversions.h"
 #include "base/strings/string_view_util.h"
+#include "base/strings/stringprintf.h"
 #include "base/strings/utf_string_conversions.h"
 #include "base/supports_user_data.h"
 #include "base/task/bind_post_task.h"
@@ -53,6 +54,7 @@
 #include "third_party/blink/public/common/web_preferences/web_preferences.h"
 #include "third_party/blink/public/mojom/css/preferred_contrast.mojom-shared.h"
 #include "third_party/skia/include/core/SkBitmap.h"
+#include "third_party/skia/include/core/SkColor.h"
 #include "ui/base/clipboard/clipboard_buffer.h"
 #include "ui/base/clipboard/scoped_clipboard_writer.h"
 #include "ui/base/page_transition_types.h"
@@ -118,6 +120,26 @@ void Report(base::WeakPtr<Profile> profile, base::DictValue action) {
   if (profile) {
     Store::Of(profile.get()).Dispatch(std::move(action));
   }
+}
+
+// Action::PageColour of tab `tab`: `colour` as #RRGGBB (its alpha dropped), or none.
+void ReportColour(base::WeakPtr<Profile> profile, int tab, std::optional<SkColor> colour) {
+  base::DictValue action = Action("PageColour").Set("tab", tab);
+  if (colour) {
+    action.Set("colour", base::StringPrintf("#%02X%02X%02X", SkColorGetR(*colour), SkColorGetG(*colour),
+                                            SkColorGetB(*colour)));
+  }
+  Report(profile, std::move(action));
+}
+
+// The colour most of `row`'s pixels have (its first row), or none for an empty bitmap.
+std::optional<SkColor> Commonest(const SkBitmap& row) {
+  std::map<SkColor, int> counts;
+  for (int x = 0; x < row.width() && row.height() > 0; ++x) {
+    ++counts[SkColorSetA(row.getColor(x, 0), SK_AlphaOPAQUE)];
+  }
+  const auto most = std::ranges::max_element(counts, {}, &std::map<SkColor, int>::value_type::second);
+  return most == counts.end() ? std::nullopt : std::optional(most->first);
 }
 
 // The tab `contents` is while it is in a window wubble hosts: the click guard judges only those.
@@ -516,6 +538,35 @@ void PageTools::Retheme(content::WebContents* contents) {
 }
 
 // static
+void PageTools::SampleColour(content::WebContents* contents, int tab) {
+  const base::WeakPtr<Profile> profile = ProfileOf(contents)->GetWeakPtr();
+  if (contents->GetPrimaryMainFrame()->IsErrorDocument()) {
+    ReportColour(profile, tab, std::nullopt);
+    return;
+  }
+  if (const std::optional<SkColor> theme = contents->GetThemeColor()) {
+    ReportColour(profile, tab, theme);
+    return;
+  }
+  content::RenderWidgetHostView* view = contents->GetRenderWidgetHostView();
+  const gfx::Size size = view ? view->GetViewBounds().size() : gfx::Size();
+  if (!view || !view->IsSurfaceAvailableForCopy() || size.IsEmpty()) {
+    ReportColour(profile, tab, std::nullopt);
+    return;
+  }
+  view->CopyFromSurface(gfx::Rect(0, 0, size.width(), 1), /*output_size=*/gfx::Size(), base::TimeDelta(),
+                        base::BindPostTask(base::SequencedTaskRunner::GetCurrentDefault(),
+                                           base::BindOnce(
+                                               [](base::WeakPtr<Profile> profile, int tab,
+                                                  const content::CopyFromSurfaceResult& result) {
+                                                 ReportColour(profile, tab,
+                                                              result.has_value() ? Commonest(result->bitmap)
+                                                                                 : std::nullopt);
+                                               },
+                                               profile, tab)));
+}
+
+// static
 void PageTools::Hook() {
   g_wubble_hold_popup = [](content::WebContents* opener, const GURL& from, const GURL& to) {
     const std::optional<int> tab = HostedTab(opener);
@@ -571,6 +622,17 @@ void PageTools::Hook() {
     // pagetheme.rs PageTheme, as serde writes it
     const std::string theme = store->PageTheme(url.spec());
     return theme == "dark" ? std::optional(true) : theme == "light" ? std::optional(false) : std::nullopt;
+  };
+  g_wubble_page_scheme = [](content::WebContents* contents) -> std::optional<bool> {
+    // web pages only, as the page theme: never the shell's or Chrome's own pages
+    const GURL& url = contents->GetLastCommittedURL();
+    Store* store = url.SchemeIsHTTPOrHTTPS() ? Store::Find(ProfileOf(contents)) : nullptr;
+    if (!store) {
+      return std::nullopt;
+    }
+    // state.rs Scheme, as serde writes it
+    const std::string scheme = store->PageScheme();
+    return scheme == "Dark" ? std::optional(true) : scheme == "Light" ? std::optional(false) : std::nullopt;
   };
   // prefs.rs motion ("auto", "reduce", "allow") and contrast ("auto", "more", "forced"), for web pages only
   g_wubble_page_media = [](content::WebContents* contents, blink::web_pref::WebPreferences* prefs) {

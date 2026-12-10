@@ -44,7 +44,8 @@ using extensions::mojom::ExecutionWorld;
 // //wubble/video.cc's). One object per world under Symbol.for("wubble.kit"), defined once, so running it again changes
 // nothing; the two page scripts (boost.rs page_scripts) and every call of the host start with it.
 //
-// - css: one adopted style sheet, so no style-src policy blocks it; ready: DOMContentLoaded; matches: whether this
+// - css(text, name): an adopted style sheet per name ("boost" when none: the Boosts'; "tint": the Space's selection
+//   tint, theme.rs selection_css), so no style-src policy blocks them; ready: DOMContentLoaded; matches: whether this
 //   document is one of a Boost's pattern (boost.rs Pattern::js, the same rules as Pattern::matches: the top document
 //   only, http(s), the host exact or a domain and its subdomains, a glob over path and query).
 // - zap(on): the element picker. On, a promise of the picked element's selector, or null when it ends otherwise
@@ -61,11 +62,13 @@ constexpr char kKit[] = R"JS((function () {
   const k = {};
   Object.defineProperty(window, KEY, { value: k });
 
-  let sheet = null;
-  k.css = function (text) {
+  const sheets = {};
+  k.css = function (text, name) {
     try {
+      const key = name || "boost";
+      let sheet = sheets[key];
       if (!sheet) {
-        sheet = new CSSStyleSheet();
+        sheet = sheets[key] = new CSSStyleSheet();
         document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
       }
       sheet.replaceSync(String(text || ""));
@@ -313,8 +316,9 @@ void SetPageScripts(Profile* profile, std::string css, std::string js) {
   loader->AddScripts(std::move(scripts), /*render_process_id=*/0, /*render_frame_id=*/0, base::DoNothing());
 }
 
-void ShowCss(content::WebContents* contents, std::string_view css) {
-  Tell(contents, base::StrCat({"window[Symbol.for('wubble.kit')].css(", Json(base::Value(css)), ")"}));
+void ShowCss(content::WebContents* contents, std::string_view css, std::string_view sheet) {
+  Tell(contents, base::StrCat({"window[Symbol.for('wubble.kit')].css(", Json(base::Value(css)), ",",
+                               Json(base::Value(sheet)), ")"}));
 }
 
 void Zap(Profile* profile, content::WebContents* contents, int tab, bool on) {

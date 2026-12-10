@@ -481,7 +481,8 @@ export function Chrome({ store }: { store: Store }) {
 
     <div class="wb-main" ref={main}>
       <svg class="wb-bulge" ref={bulge} aria-hidden="true">{Array.from({ length: SPLIT.maxPanes }, (_, i) => <path key={i} />)}</svg>
-      <div class={`wb-main-in${seams > 0 ? ' wb-split' : ''}${heldSeam >= 0 ? ' wb-split-held' : ''}`} ref={page}
+      <div class={`wb-main-in${seams > 0 ? ' wb-split' : ''}${heldSeam >= 0 ? ' wb-split-held' : ''}${s.pageColour ? ' wb-page-ringed' : ''}`} ref={page}
+        style={s.pageColour ? { '--wb-page-ring': s.pageColour } : undefined}
         onPointerMove={e => { if (split.held >= 0) { const q = at(e); split.drag(q.x, q.y); } }} onPointerUp={letGo} onPointerCancel={letGo}>
         {shown && <svg class="wb-split-svg" aria-hidden="true"><path class="wb-split-ring" style={{ stroke: sp.accent, translate: `0 ${-RING}px` }} /><path class="wb-split-line" /></svg>}
         {Array.from({ length: seams }, (_, j) => <Fragment key={j}>

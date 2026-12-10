@@ -64,6 +64,9 @@ mod ffi {
         /// The theme the page at `url` is shown as (`pagetools::theme_of`): `auto`, `dark` or
         /// `light`. Chromium asks as it computes a page's web preferences.
         fn page_theme(self: &Store, url: &[u8]) -> String;
+        /// What pages whose theme leaves it are told to prefer (`state::Scheme`, Settings > Appearance): `Light`,
+        /// `Dark`, or `System` (the device's).
+        fn page_scheme(self: &Store) -> String;
         /// `click_guard::opened` for a `Guard` (JSON): `Unseen` or `NotTheLink` when the window is
         /// held, empty when it opens (or the JSON does not parse).
         fn guard_opened(guard: &[u8]) -> String;
@@ -411,6 +414,10 @@ impl Store {
     fn page_theme(&self, url: &[u8]) -> String {
         let url = String::from_utf8_lossy(url);
         word(wubble_core::pagetools::theme_of(&self.0, &url))
+    }
+
+    fn page_scheme(&self) -> String {
+        word(self.0.saved.appearance.scheme)
     }
 
     fn next_deadline(&self) -> i64 {

@@ -61,6 +61,7 @@ pub fn reduce(state: &mut State, action: Action) -> Vec<Effect> {
     let mut fx = Vec::new();
     apply(state, action, &mut fx);
     boosting::follow(state, &saved, &mut fx);
+    crate::theme::follow(state, &mut fx);
     crate::pagetools::settle(state, &mut fx);
     crate::find::settle(state, &mut fx);
     crate::prompts::settle(state, &mut fx);
@@ -622,7 +623,11 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
             if let Some(dye) = crate::dye::dye(&theme.accent) {
                 theme.dye = dye;
             }
-            state.saved.space_mut(space)?.theme = theme;
+            state.saved.space_mut(space)?.theme = theme.shaded();
+        }
+        Action::EditSpaceTheme { space, edit } => {
+            let theme = &mut state.saved.space_mut(space)?.theme;
+            *theme = theme.clone().edited(edit)?;
         }
         Action::SetSpaceContainer { space, container } => {
             let s = state.saved.space_mut(space)?;
@@ -1193,8 +1198,16 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
         Action::PageTool { window, tool, now } => {
             crate::pagetools::use_tool(state, window, tool, now, fx)?
         }
-        Action::PageStarted { tab } => crate::pagetools::page_started(state, tab, fx),
-        Action::PageLoaded { tab } => crate::pagetools::page_loaded(state, tab, fx),
+        Action::PageStarted { tab } => {
+            // a new document, with no selection tint yet (theme.rs follow gives it its own)
+            state.session.tints.insert(tab, String::new());
+            crate::pagetools::page_started(state, tab, fx)
+        }
+        Action::PageLoaded { tab } => {
+            crate::theme::page_loaded(state, tab, fx);
+            crate::pagetools::page_loaded(state, tab, fx)
+        }
+        Action::PageColour { tab, colour } => crate::theme::page_colour(state, tab, colour)?,
         Action::Reader { tab, event, now } => {
             crate::pagetools::reader_event(state, tab, event, now, fx)?
         }
@@ -1363,7 +1376,7 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
         Action::SetSidebarWidth { width } => {
             state.saved.sidebar.width = width.clamp(SIDEBAR_MIN, SIDEBAR_MAX)
         }
-        Action::SetAppearance { appearance } => state.saved.appearance = appearance,
+        Action::SetAppearance { appearance } => crate::theme::set_appearance(state, appearance, fx),
         Action::SetAgents { agents } => {
             // Not hosting, no agent app is connected for this profile (Chrome closes them).
             if !agents.host {
@@ -1638,6 +1651,7 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
                                 dye.clone_from(c);
                             }
                         }
+                        s.theme = s.theme.shaded();
                         s.pinned = saved.plant(space.pinned);
                         s.tabs = space
                             .open
