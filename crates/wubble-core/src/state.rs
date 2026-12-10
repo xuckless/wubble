@@ -251,7 +251,7 @@ impl Default for Sidebar {
 /// How the shell moves (wubble's settings page, Appearance): `breathe` keeps the liquid behind the window and the start
 /// page's bubble drifting at rest, as the design's do, where by default they stop and cost nothing; `calm` is the
 /// design's Calmer motion (controls settle at once, without stretch or overshoot).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Appearance {
     pub breathe: bool,
@@ -260,6 +260,20 @@ pub struct Appearance {
     pub touch: crate::touch::Sizing,
     /// Light or dark, or the device's: what pages are told to prefer.
     pub scheme: Scheme,
+    /// Text selected in pages takes the Space's accent (theme.rs `selection_css`): on, as Phi has it.
+    pub selection_tint: bool,
+}
+
+impl Default for Appearance {
+    fn default() -> Self {
+        Appearance {
+            breathe: false,
+            calm: false,
+            touch: crate::touch::Sizing::default(),
+            scheme: Scheme::default(),
+            selection_tint: true,
+        }
+    }
 }
 
 /// The appearance asked for (Settings > Appearance, Phi's System/Light/Dark): the device's, light or dark. Pages are
@@ -560,6 +574,9 @@ pub struct Session {
     pub sponsor: BTreeMap<TabId, SponsorTab>,
     /// The host has the page scripts (`Effect::PageScripts`) since the store loaded.
     pub scripted: bool,
+    /// The selection tint each tab's document was given (`Effect::SelectionTint`, theme.rs `follow`): a document
+    /// Chrome started (`Action::PageStarted`) is here, with none at first.
+    pub tints: BTreeMap<TabId, String>,
     /// Reader mode, link hints, screenshots and toasts (`pagetools.rs`).
     pub pagetools: Tools,
     /// The media downloader: each tab's streams, the downloads, what the controls show.

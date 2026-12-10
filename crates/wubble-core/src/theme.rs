@@ -10,13 +10,16 @@
 //! Pure, whose dark overlay is its dyes (a grey liquid). Phi's `mint`, `coral` and `amber` clash with the design's
 //! names: its coral and amber fold into the design's (theirs give the light accent), its mint is `lime`.
 
+use std::collections::BTreeMap;
 use std::sync::LazyLock;
 
 use serde::{Deserialize, Serialize};
 
+use crate::action::Effect;
 use crate::dye::{dye, hex, rgb};
 use crate::palette::{Harmony, Palette};
-use crate::state::{Handle, Shade, Theme};
+use crate::state::{Handle, Holder, Node, Shade, State, TabId, Theme};
+use crate::url::is_web;
 
 /// A Space colour: a swatch of the editor.
 #[derive(Debug, Deserialize)]
@@ -154,6 +157,53 @@ impl Theme {
         self.palette
             .unwrap_or_else(|| Palette::from_colour(rgb(&self.dye[0]).unwrap_or_default(), true))
     }
+}
+
+/// A page's selected text in its Space's accent (Phi's selection tint, phibrowser-mac
+/// `Sources/UserInterface/Preferences/PhiPreferences.swift` `PhiSelectionTintEnabled`: the accent at 35 %). In a cascade
+/// layer, so a page's own `::selection` and a Boost's still win: it only replaces the default highlight.
+pub fn selection_css(accent: &str) -> String {
+    format!(
+        "@layer wubble-tint{{::selection{{background:color-mix(in srgb,{accent} 35%,transparent)}}}}"
+    )
+}
+
+/// After every action: each document Chrome started since the store loaded (`Session::tints`, from
+/// `Action::PageStarted`) has its Space's selection tint, or none on a page that is not on the web or while Settings has
+/// it off; told again only when that changes. A row's tab takes its row's Space; an essential's, the peek's and a
+/// little window's, the Space their window shows.
+pub(crate) fn follow(state: &mut State, fx: &mut Vec<Effect>) {
+    let (saved, session) = (&state.saved, &state.session);
+    let wanted = |tab: &TabId| -> Option<String> {
+        let t = session
+            .tabs
+            .get(tab)
+            .filter(|t| saved.appearance.selection_tint && is_web(&t.page.url))?;
+        let row = match t.holder {
+            Holder::Row(row) => saved
+                .locate(Node::Row(row))
+                .and_then(|(place, _)| saved.space_of(&place)),
+            _ => None,
+        };
+        let space = row.or_else(|| session.windows.get(&t.window).copied())?;
+        Some(selection_css(&saved.space(space)?.theme.accent))
+    };
+    let tints: BTreeMap<TabId, String> = session
+        .tints
+        .iter()
+        .filter(|(tab, _)| session.tabs.contains_key(tab))
+        .map(|(tab, told)| {
+            let css = wanted(tab).unwrap_or_default();
+            if *told != css {
+                fx.push(Effect::SelectionTint {
+                    tab: *tab,
+                    css: css.clone(),
+                });
+            }
+            (*tab, css)
+        })
+        .collect();
+    state.session.tints = tints;
 }
 
 #[cfg(test)]

@@ -371,6 +371,15 @@ const Store::EffectRow Store::kEffects[] = {
          boost::ShowCss(tab->GetContents(), *css);
        }
      }},
+    // {tab, css}: the tab's document's selection tint (theme.rs follow), in the page kit's "tint" sheet.
+    {"SelectionTint",
+     [](Store& store, const base::DictValue& effect) {
+       tabs::TabInterface* tab = TabOf(store.profile_, effect);
+       const std::string* css = effect.FindString("css");
+       if (tab && css) {
+         boost::ShowCss(tab->GetContents(), *css, "tint");
+       }
+     }},
     // {tab, on}: the element picker; it answers with BoostZapped.
     {"Zap",
      [](Store& store, const base::DictValue& effect) {

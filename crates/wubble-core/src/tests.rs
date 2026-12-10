@@ -661,6 +661,80 @@ fn a_new_scheme_has_every_page_told_again() {
 }
 
 #[test]
+fn started_pages_take_their_space_s_selection_tint() {
+    use crate::theme::{Edit, selection_css};
+    let (mut s, [a, b, _, d]) = world();
+    type Tints = Vec<(TabId, String)>;
+    let tints = |fx: Vec<E>| -> Tints {
+        let tints = fx.into_iter().filter_map(|e| match e {
+            E::SelectionTint { tab, css } => Some((tab, css)),
+            _ => None,
+        });
+        tints.collect()
+    };
+    let accent = |s: &State, space| s.saved.space(space).unwrap().theme.accent.clone();
+    let (sky, mine) = (selection_css(&accent(&s, S1)), selection_css("#123456"));
+    let lilac = selection_css(&accent(&s, S2));
+    let appearance = |on| A::SetAppearance {
+        appearance: Appearance {
+            selection_tint: on,
+            ..Appearance::default()
+        },
+    };
+    let recolour = A::EditSpaceTheme {
+        space: S1,
+        edit: Edit::Colour("#123456".into()),
+    };
+    let started = |row| A::PageStarted { tab: tab(row) };
+    let cases: Vec<(&str, A, Tints)> = vec![
+        (
+            "a started page: its Space's",
+            started(a),
+            vec![(tab(a), sky.clone())],
+        ),
+        ("another Space's", started(d), vec![(tab(d), lilac.clone())]),
+        (
+            "a new document of the same tab",
+            started(a),
+            vec![(tab(a), sky.clone())],
+        ),
+        (
+            "the accent changes: started pages only",
+            recolour,
+            vec![(tab(a), mine.clone())],
+        ),
+        (
+            "off: taken away",
+            appearance(false),
+            vec![(tab(a), String::new()), (tab(d), String::new())],
+        ),
+        ("a page started while off: nothing", started(b), vec![]),
+        (
+            "on again",
+            appearance(true),
+            vec![
+                (tab(a), mine.clone()),
+                (tab(b), mine.clone()),
+                (tab(d), lilac),
+            ],
+        ),
+        ("the same again: nothing", appearance(true), vec![]),
+        (
+            "a tab gone: forgotten",
+            A::TabClosed { tab: tab(b) },
+            vec![],
+        ),
+    ];
+    for (name, action, want) in cases {
+        assert_eq!(tints(reduce(&mut s, action)), want, "{name}");
+    }
+    assert!(!s.session.tints.contains_key(&tab(b)));
+    // a page that is not on the web gets none
+    let c = add(&mut s, Place::Tabs(S1), "chrome://settings/", true);
+    assert_eq!(tints(reduce(&mut s, started(c))), vec![]);
+}
+
+#[test]
 fn a_space_container_moves_its_live_tabs() {
     let (mut s, [a, b, c, _]) = world();
     let unloaded = add(&mut s, Place::Pinned(S1), "https://p.test/", false);

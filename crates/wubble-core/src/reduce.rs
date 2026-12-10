@@ -61,6 +61,7 @@ pub fn reduce(state: &mut State, action: Action) -> Vec<Effect> {
     let mut fx = Vec::new();
     apply(state, action, &mut fx);
     boosting::follow(state, &saved, &mut fx);
+    crate::theme::follow(state, &mut fx);
     crate::pagetools::settle(state, &mut fx);
     crate::find::settle(state, &mut fx);
     crate::prompts::settle(state, &mut fx);
@@ -1195,7 +1196,11 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
         Action::PageTool { window, tool, now } => {
             crate::pagetools::use_tool(state, window, tool, now, fx)?
         }
-        Action::PageStarted { tab } => crate::pagetools::page_started(state, tab, fx),
+        Action::PageStarted { tab } => {
+            // a new document, with no selection tint yet (theme.rs follow gives it its own)
+            state.session.tints.insert(tab, String::new());
+            crate::pagetools::page_started(state, tab, fx)
+        }
         Action::PageLoaded { tab } => crate::pagetools::page_loaded(state, tab, fx),
         Action::Reader { tab, event, now } => {
             crate::pagetools::reader_event(state, tab, event, now, fx)?

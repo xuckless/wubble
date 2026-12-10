@@ -29,8 +29,9 @@ namespace wubble::boost {
 
 // Effect::PageScripts: every new document of `profile` starts with `css` (isolated world) and `js` (main world).
 void SetPageScripts(Profile* profile, std::string css, std::string js);
-// Effect::BoostCss: `contents`' page shows this Boost CSS now.
-void ShowCss(content::WebContents* contents, std::string_view css);
+// Effect::BoostCss: `contents`' page shows this Boost CSS now; Effect::SelectionTint: its selection tint (`sheet`
+// "tint"), in a sheet of its own.
+void ShowCss(content::WebContents* contents, std::string_view css, std::string_view sheet = "boost");
 // Effect::Zap: the element picker on `contents`' page (tab `tab` of `profile`'s store) on or off. Its end, a pick or
 // not, is Action::BoostZapped.
 void Zap(Profile* profile, content::WebContents* contents, int tab, bool on);

@@ -1247,6 +1247,12 @@ pub enum Effect {
     PageScripts {
         scripts: [String; 2],
     },
+    /// `tab`'s document shows its selection tint as this CSS (theme.rs `selection_css`; empty: none), in a sheet of
+    /// the page kit's own beside the Boosts'.
+    SelectionTint {
+        tab: TabId,
+        css: String,
+    },
     /// `tab`'s page shows this Boost CSS now (the editor's preview, or the stored Boosts' again).
     BoostCss {
         tab: TabId,
