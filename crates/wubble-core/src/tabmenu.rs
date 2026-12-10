@@ -16,7 +16,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::state::{ItemId, SpaceId};
+use crate::state::{ItemId, SpaceId, WindowId};
 use crate::url::is_web;
 
 /// One kind of row. Order in [`ROWS`] is the menu's order.
@@ -33,6 +33,8 @@ pub enum Row {
     Folders,
     /// One entry per other Space.
     MoveToSpace,
+    /// A new window, and each other window (0.6.6's `window_entries`).
+    Windows,
     /// Beside the selected row, or out of the split.
     Split,
     Mute,
@@ -80,6 +82,7 @@ pub const ROWS: &[MenuRow] = &[
     SEPARATOR,
     row(Row::Folders, "folder", false),
     row(Row::MoveToSpace, "move", false),
+    row(Row::Windows, "move", false),
     row(Row::Split, "split", false),
     SEPARATOR,
     row(Row::Mute, "muted", false),
@@ -112,6 +115,11 @@ pub enum Run {
     MoveToSpace {
         tab: ItemId,
         space: SpaceId,
+    },
+    /// Into the Space window `to` shows, there selected; `None`: a new window's.
+    MoveToWindow {
+        tab: ItemId,
+        to: Option<WindowId>,
     },
     /// Flip the tab's mute (Chrome owns it).
     ToggleMute(ItemId),
@@ -167,6 +175,10 @@ pub struct Tab {
     pub folders: Vec<(ItemId, String)>,
     /// The other Spaces it may move to: empty for a private window's tab, which never crosses.
     pub spaces: Vec<(SpaceId, String)>,
+    /// Whether it may go to another window at all (an essential stays), and the other windows
+    /// with the name of the Space each shows.
+    pub movable: bool,
+    pub windows: Vec<(WindowId, String)>,
     /// The unpinned tabs under it in its Space.
     pub below: Vec<ItemId>,
     /// Any other unpinned tab in its Space.
@@ -231,6 +243,23 @@ fn tab_rows(r: Row, t: &Tab) -> Vec<(String, Run)> {
                 )
             })
             .collect(),
+        Row::Windows if !t.movable => vec![],
+        Row::Windows => {
+            let mut out = one(
+                "Move to New Window",
+                Run::MoveToWindow { tab: id, to: None },
+            );
+            out.extend(t.windows.iter().map(|(w, name)| {
+                (
+                    format!("Move to Window: {name}"),
+                    Run::MoveToWindow {
+                        tab: id,
+                        to: Some(*w),
+                    },
+                )
+            }));
+            out
+        }
         Row::Split => match t.split {
             None => vec![],
             Some(true) => one("Remove from Split View", Run::Unsplit(id)),
@@ -483,6 +512,18 @@ mod tests {
                 "Close Tab",
                 "New Folder with Tab",
             ),
+            (
+                "movable, the only window",
+                |t| t.movable = true,
+                "Move to New Window",
+                "Move to Window: Work",
+            ),
+            (
+                "an essential, other windows",
+                |t| t.windows = vec![(WindowId(2), "Work".into())],
+                "Close Tab",
+                "Move to New Window",
+            ),
         ] {
             let mut t = tab();
             edit(&mut t);
@@ -524,6 +565,22 @@ mod tests {
         // a private window's tab has no Space to cross to
         t.spaces.clear();
         assert!(!labels(&t).iter().any(|l| l == "Move to Work"));
+        // a new window, then each other window by the Space it shows
+        t.movable = true;
+        t.windows = vec![(WindowId(2), "Work".into())];
+        let runs: Vec<(String, Run)> = entries(&t)
+            .into_iter()
+            .filter(|e| matches!(e.run, Run::MoveToWindow { .. }))
+            .map(|e| (e.label, e.run))
+            .collect();
+        let to = |to| Run::MoveToWindow { tab: ItemId(1), to };
+        assert_eq!(
+            runs,
+            [
+                ("Move to New Window".into(), to(None)),
+                ("Move to Window: Work".into(), to(Some(WindowId(2)))),
+            ]
+        );
     }
 
     #[test]

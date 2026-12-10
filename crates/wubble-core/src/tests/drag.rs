@@ -1,9 +1,9 @@
 //! A sidebar row dragged out of the tab list through `reduce` (`reduce/drag.rs`): the ghost, a new
-//! window, a split, the Spaces popup.
+//! window, a split, the Spaces popup; and the tab menu's Move to Window.
 
 use super::*;
 use crate::tabdrag::{Input, OnPopup, Over, SPACE_HOVER, Side};
-use crate::tabmenu::Point;
+use crate::tabmenu::{Point, Target};
 
 const AT: Point = Point { x: 900.0, y: 300.0 };
 
@@ -298,4 +298,70 @@ fn new_space_on_the_popup_takes_the_row_into_a_new_space() {
     reduce(&mut s, drag(Input::Drop, 2_200));
     assert_eq!(space_of(&s, b), Some(new));
     assert_eq!(tabs_of(&s, new), [Node::Row(b)]);
+}
+
+#[test]
+fn move_to_window_from_the_tab_menu() {
+    let (mut s, [a, b, ..]) = world();
+    s.session.windows.insert(W2, S2);
+    reduce(
+        &mut s,
+        A::OpenMenu {
+            window: W,
+            target: Target::Row(b),
+            at: AT,
+        },
+    );
+    let labels: Vec<String> = s.session.menus[&W]
+        .entries
+        .iter()
+        .map(|e| e.label.clone())
+        .collect();
+    let index = labels
+        .iter()
+        .position(|l| l == "Move to Window: Work")
+        .unwrap_or_else(|| panic!("{labels:?}"));
+    assert!(labels.contains(&"Move to New Window".to_string()));
+    let fx = reduce(&mut s, A::MenuPick { window: W, index });
+    assert!(
+        fx.contains(&E::MoveTab {
+            tab: tab(b),
+            window: W2
+        }),
+        "{fx:?}"
+    );
+    assert!(fx.contains(&E::ActivateTab { tab: tab(b) }), "{fx:?}");
+    assert_eq!(s.session.tabs[&tab(b)].window, W2);
+    assert_eq!(
+        (space_of(&s, b), s.saved.space(S2).unwrap().active),
+        (Some(S2), Some(b))
+    );
+    assert_eq!(shown(&s), (S1, Some(a)));
+    // Chrome reports the move it made: nothing more
+    let moved = A::TabMoved {
+        tab: tab(b),
+        window: W2,
+    };
+    assert_eq!(reduce(&mut s, moved), []);
+    // an essential stays in its container: no window entries
+    let e = add(
+        &mut s,
+        Place::Essentials(ContainerId::default()),
+        "https://e.test/",
+        true,
+    );
+    reduce(
+        &mut s,
+        A::OpenMenu {
+            window: W,
+            target: Target::Row(e),
+            at: AT,
+        },
+    );
+    let entries = &s.session.menus[&W].entries;
+    assert!(
+        !entries
+            .iter()
+            .any(|e| e.label.starts_with("Move to New Window"))
+    );
 }
