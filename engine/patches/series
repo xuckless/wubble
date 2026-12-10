@@ -60,8 +60,8 @@ location-bar-indicators.patch
 sheets.patch
 private-windows.patch
 
-# Windows only (lane win-compile). Named win-* so that the apply step of lane win-build can leave them out of Linux trees.
-win-layer.patch
-win-branding.patch
-win-borderless-frame.patch
-native-font-win.patch
+# Windows only: the target column keeps them out of Linux trees. New patches for every target go above this block.
+win-layer.patch win
+win-branding.patch win
+win-borderless-frame.patch win
+native-font-win.patch win
