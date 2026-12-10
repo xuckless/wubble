@@ -28,6 +28,7 @@
 #include "third_party/rust/cxx/v1/cxx.h"
 #include "ui/base/page_transition_types.h"
 #include "wubble/bridge.rs.h"
+#include "wubble/busy.h"
 
 class GURL;
 class Profile;
@@ -165,6 +166,8 @@ class Store : public base::SupportsUserData::Data,
   scoped_refptr<MediaStreamCaptureIndicator> indicator_;
   // Chrome's muted sites, reported as they change (//wubble/sites.h).
   std::unique_ptr<MutedSites> muted_sites_;
+  // Running downloads keep their tabs awake (TabBusy Download).
+  busy::Downloads downloads_{profile_, *this};
   base::WeakPtrFactory<Store> weak_factory_{this};
 };
 

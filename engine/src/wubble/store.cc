@@ -451,11 +451,13 @@ const Store::EffectRow Store::kEffects[] = {
      [](Store& store, const base::DictValue& effect) {
        agents::SetHosting(store.profile_, effect.FindBool("on").value_or(false));
      }},
-    // {ask, allow}: the user's answer to an agent app's connection.
+    // {ask, allow, login}: the user's answer to an agent app's connection or fill (login: the saved login it may use).
     {"AnswerAgent",
      [](Store&, const base::DictValue& effect) {
+       const std::optional<int> login = effect.FindInt("login");
        agents::Answer(static_cast<int64_t>(effect.FindDouble("ask").value_or(0)),
-                      effect.FindBool("allow").value_or(false));
+                      effect.FindBool("allow").value_or(false),
+                      login && *login >= 0 ? std::optional<size_t>(*login) : std::nullopt);
      }},
     // {tab, muted}: the page's sound (sitesound.rs: the store keeps why).
     {"SetMuted",

@@ -42,6 +42,7 @@
 #include "ui/views/widget/widget.h"
 #include "wubble/agents.h"
 #include "wubble/notices.h"
+#include "wubble/busy.h"
 #include "wubble/hooks.h"
 #include "wubble/host_view.h"
 #include "wubble/pages.h"
@@ -226,6 +227,7 @@ void Start() {
   };
   agents::Start();
   StartNotices();
+  busy::Start();
   RegisterWebUI(command_line.GetSwitchValuePath(kShellDirSwitch));
   static base::NoDestructor<HostRegistry> registry;
 }
