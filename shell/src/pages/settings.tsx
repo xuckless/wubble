@@ -209,7 +209,7 @@ const ROWS: RowDef[] = [
 
   { id: 'sidebar', sec: 'appearance', key: 'sidebar', title: 'Sidebar', find: 'rail icons hidden full' },
   { id: 'breathe', sec: 'appearance', key: 'breathe', kind: 'toggle', title: 'Liquid at rest', note: 'The liquid behind the window and the start page’s bubble keep drifting when nothing moves. Off, they settle and cost nothing.', find: 'background backdrop liquid wallpaper breathe animation battery' },
-  { id: 'touch', sec: 'appearance', key: 'touch', title: 'Touch-sized rows', note: 'Tab rows grow to 44 px while you use a finger, or always, or never.', find: 'touch screen finger tablet rows size' },
+  { id: 'touch', sec: 'appearance', key: 'touch', title: 'Touch-sized rows', note: `Tab rows grow to ${size.rowTall} px while you use a finger, or always, or never.`, find: 'touch screen finger tablet rows size' },
   { id: 'boosting', sec: 'appearance', key: 'boosting', kind: 'toggle', title: 'Boosts', note: 'Your own CSS and scripts for sites. Make one from the site button beside the address. Off, no page gets any.', find: 'boost css script style userstyle userscript custom site zap' },
   // wubble 0.6.6's page theme default (pagetheme.rs; a site's own, from the command bar, wins)
   { id: 'pageTheme', sec: 'appearance', key: 'pageTheme', title: 'Websites', note: 'Auto follows each site’s own choice. “Dark mode for this site” in the command bar sets one site.', find: 'dark mode light theme page site night colours colors' },

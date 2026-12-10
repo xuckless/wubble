@@ -157,7 +157,7 @@ export interface State {
   menu: Menu | null; renaming: number | null;
   /** what this window's notices show (notices.tsx), until the first */
   notices: { [K in keyof Notices]: { of: Notices[K] } } | null;
-  /** the chrome is touch-sized (rows 44 px: the store's, from Settings and the pointer last used) */
+  /** the chrome is touch-sized (rows size.rowTall, 43 px: the store's, from Settings and the pointer last used) */
   touch: boolean;
   /** this window's Boost editor (Surface::Boost), else null */
   editor: BoostDraft | null;
