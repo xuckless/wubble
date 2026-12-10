@@ -25,11 +25,13 @@ The Preact shell, the store (`wubble-core`), the agent relay (`wubble-mcp`, alre
 
 ## M0: the first build draws a window (~4–5 h `[g]`: ~45 min of code, then builds)
 
-- [ ] **[L]** Vendor Helium for macOS ([imputnet/helium-macos](https://github.com/imputnet/helium-macos), GPL-3.0) as
+- [x] **[L]** Vendor Helium for macOS ([imputnet/helium-macos](https://github.com/imputnet/helium-macos), GPL-3.0) as
   `engine/helium-macos/`, as win-build vendored helium-windows; credit it; add the `mac` value to the `series` target
   column and to `engine/apply.py`. Helium began on macOS, so its Mac patches are its most exercised `[u]`.
-- [ ] **[L]** `engine/build-macos.py`: fetch, apply, `gn gen`, build, as `build-linux.sh` / `build-windows.py`; arm64
-  first (x86_64 and universal [D]).
+  Done 2026-12-10, written and unbuilt: tag 0.23.0.1 (pins helium 1d1ed34, Chromium 159.0.8154.58, the same as
+  `engine/helium-linux`); `apply.py --target mac` (prefers Homebrew's `gpatch`).
+- [x] **[L]** `engine/build-macos.py`: fetch, apply, `gn gen`, build, as `build-linux.sh` / `build-windows.py`; arm64
+  first (x86_64 and universal [D]). Done 2026-12-10, written and unbuilt (`--arch x86_64` is there, untried).
 - [ ] **[L]** `//wubble` `BUILD.gn`: an `is_mac` block beside `is_linux` and `is_win`; the `_mac` seam files:
   - `frame_mac.mm`: a borderless full-size-content window, macOS's own traffic lights moved to where wubble draws them
     (native hover, full screen and tiling for free), the sidebar drag through `performWindowDragWithEvent:`, native

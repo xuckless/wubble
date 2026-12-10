@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 # Copyright 2026 The wubble Authors. Licensed under GPL-3.0-only.
-"""usage: engine/apply.py <chromium-src> [--check] [--target linux|win]
+"""usage: engine/apply.py <chromium-src> [--check] [--target linux|win|mac]
 
-Puts wubble into a Chromium tree that already has Helium's series, on Linux and Windows alike: copies engine/src/wubble
-to <src>/wubble (//wubble), the store (crates/wubble-core) to <src>/wubble/core and the shell's build (shell/dist, with
+Puts wubble into a Chromium tree that already has Helium's series (Linux, Windows or macOS): copies engine/src/wubble to
+<src>/wubble (//wubble), the store (crates/wubble-core) to <src>/wubble/core and the shell's build (shell/dist, with
 its files.json) to <src>/wubble/shell, then applies engine/patches/series in order, strictly (exact context, no fuzz;
 line offsets are fine), then brands the tree (engine/brand.py: wubble's name in the UI strings, its icons).
 
@@ -14,8 +14,9 @@ says it is in. A series line may name the targets it is for after the patch (`wi
 none is for every target. --target is the tree's (default: this machine's, so the cross build passes win).
 --check changes nothing and reports, per item, whether it is applied, would apply, or has drifted.
 
-GNU patch does the applying on both platforms: the system's, or on Windows the one in the tree's Git for Windows
-(third_party/git, Helium for Windows' own patch tool).
+GNU patch does the applying everywhere: the system's, on Windows the one in the tree's Git for Windows (third_party/git,
+Helium for Windows' own patch tool), on macOS Homebrew's gpatch before Apple's older patch (brew install gpatch;
+engine/build-macos.py asks for it).
 
 Modelled on Ardia v0.2.50 engine/ardiacore-linux/apply.sh (copy the layer, --check reports drift), Copyright 2026
 Mantra Patel, Apache-2.0.
@@ -39,7 +40,7 @@ LAYER = (
     (SHELL, "wubble/shell", set()),
     (ROOT / "crates" / "wubble-core", "wubble/core", {"target", "VERSION"}),
 )
-TARGETS = {"linux": "linux", "win32": "win"}
+TARGETS = {"linux": "linux", "win32": "win", "darwin": "mac"}
 STRICT = ["-p1", "-F0", "-N", "-s", "--no-backup-if-mismatch"]
 
 
@@ -104,7 +105,7 @@ def main():
             version_file.write_text(version + "\n", newline="\n")
         print("copied:  //wubble")
 
-    patch = shutil.which("patch") or src / "third_party" / "git" / "usr" / "bin" / "patch.exe"
+    patch = shutil.which("gpatch") or shutil.which("patch") or src / "third_party" / "git" / "usr" / "bin" / "patch.exe"
     strict = [str(patch), *STRICT, "-d", str(src)]
     stamp = src / ".wubble-patches"
     stamped = set(stamp.read_text().splitlines()) if stamp.exists() else set()
