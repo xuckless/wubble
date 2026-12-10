@@ -86,9 +86,9 @@ extern bool (*g_wubble_command)(BrowserWindowInterface* browser, int id);
 // chrome/browser/ui/views/frame/find_bar_owner_views.cc.
 extern std::optional<gfx::Rect> (*g_wubble_page_box)(const BrowserView* browser_view);
 // Whether //wubble draws `browser`. Its pages are in //wubble's views, never in Chrome's contents view: BrowserView
-// attaches none there (nor a split of Chrome's) and leaves the focus among them to //wubble; DevTools opens in a window
-// of its own (docked, it would sit in that contents view); the page's menu has no "Open link in split view" (the split
-// is //wubble's). Defined in chrome/browser/devtools/devtools_window.cc.
+// attaches none there (nor a split of Chrome's) and leaves the focus among them to //wubble; DevTools docks in
+// //wubble's pane (engine/patches/devtools-pane.patch); the page's menu has no "Open link in split view" (the split is
+// //wubble's). Defined in chrome/browser/devtools/devtools_window.cc.
 extern bool (*g_wubble_hosted)(const BrowserWindowInterface* browser);
 
 // Extension popups (engine/patches/extension-popup.patch). The view an action's popup in `browser` hangs from where
@@ -109,6 +109,11 @@ extern std::unique_ptr<views::View> (*g_wubble_panel_view)(BrowserWindowInterfac
 extern void (*g_wubble_panel_shown)(BrowserWindowInterface* browser,
                                     const extensions::Extension& extension,
                                     bool shown);
+
+// Docked DevTools (engine/patches/devtools-pane.patch). Chrome docked, closed or undocked the DevTools of the page
+// `inspected` (DevtoolsUIController::UpdateDevtools): in a window //wubble draws, its pane shows the page's
+// DevToolsWindow::GetInTabWebContents. Defined in chrome/browser/devtools/devtools_ui_controller.cc.
+extern void (*g_wubble_devtools)(content::WebContents* inspected);
 
 // Chrome's UI placed by its hidden location bar and contents view (engine/patches/hosted-anchors.patch). The view on the
 // site icon of the shell's address field in `browser`'s window, where Chrome's location-icon bubbles hang from (page
