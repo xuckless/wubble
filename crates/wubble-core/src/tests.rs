@@ -1114,23 +1114,6 @@ fn agent_tabs_open_in_the_agent_space() {
 }
 
 #[test]
-fn stop_agents_turns_hosting_off_only() {
-    let mut s = State::default();
-    assert_eq!(reduce(&mut s, A::StopAgents), [], "already off");
-    reduce(
-        &mut s,
-        A::SetAgents {
-            agents: Agents { host: true },
-        },
-    );
-    assert_eq!(
-        reduce(&mut s, A::StopAgents),
-        [E::Hosting { on: false }, E::Persist]
-    );
-    assert!(!s.saved.agents.host);
-}
-
-#[test]
 fn hosting_follows_the_setting() {
     let host = |on| A::SetAgents {
         agents: Agents { host: on },
@@ -3713,7 +3696,9 @@ fn an_agent_tabs_pages_are_the_agents() {
 #[test]
 fn stop_agents_ends_connections_and_refuses_asks() {
     let (mut s, _) = world();
+    // the shell's only agent action never turns hosting on
     assert_eq!(reduce(&mut s, A::StopAgents), [], "not hosting");
+    assert!(!s.saved.agents.host && !s.session.hosting);
     reduce(
         &mut s,
         A::SetAgents {
@@ -3754,6 +3739,7 @@ fn stop_agents_ends_connections_and_refuses_asks() {
         ]
     );
     assert!(s.session.connections.is_empty() && s.session.asks.is_empty());
+    assert!(s.saved.agents.host, "the setting stays on");
 }
 
 #[test]

@@ -969,8 +969,8 @@ Result WubbleHostView::Call(std::string_view op, const base::DictValue& args) {
              "DeleteSpace",    "RenameSpace",   "SetSpaceIcon",   "SetSpaceTheme",
              // the back and forward buttons' history menu (listed by tab.history)
              "OpenHistory",
-             // the command bar's recently closed rows and "Stop all agents" (hosting off only)
-             "ReopenClosed",   "StopAgents",
+             // the command bar's recently closed rows
+             "ReopenClosed",
              // the command bar's Undo tidy tabs (the toast's own button is the store's)
              "UndoTidyTabs",
          };

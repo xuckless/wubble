@@ -414,8 +414,6 @@ export const act = {
   tool: (s: State, tool: string | object) => dispatch({ type: 'PageTool', window: s.window, tool }),
   /** A recently closed tab brought back where it was (the command bar's rows). */
   reopen: (s: State, row: number) => dispatch({ type: 'ReopenClosed', window: s.window, row }),
-  /** Hosting off: every agent session ends (Settings > Agents (MCP) turns it back on). */
-  stopAgents: () => dispatch({ type: 'StopAgents' }),
   back: () => request('tab.back'),
   forward: () => request('tab.forward'),
   reload: () => request('tab.reload'),

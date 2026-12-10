@@ -759,8 +759,6 @@ pub enum Action {
     SetAgents {
         agents: Agents,
     },
-    /// The command bar's "Stop all agents": `SetAgents` with hosting off, the only agent change the shell's overlay may ask for.
-    StopAgents,
     /// An agent app asks (`ask`, the host's id for it; `client`, the name it gave) for what
     /// `asking` says: the user allows or denies it in `window`'s `Surface::AgentSheet`. Denied at
     /// once while not hosting.
@@ -791,8 +789,10 @@ pub enum Action {
         connection: String,
         open: bool,
     },
-    /// The kill switch (the row's agent mark, "Stop all agents"): every agent app's connection ends and
-    /// the asks waiting for the user are refused (`Effect::StopAgents`). Nothing while not hosting.
+    /// The kill switch (the row's agent mark, the command bar's "Stop all agents"): every agent app's
+    /// connection ends and the asks waiting for the user are refused (`Effect::StopAgents`); hosting
+    /// stays as Settings has it. Nothing while not hosting. The shell's only agent action: it never
+    /// turns hosting on (`SetAgents` is Settings').
     StopAgents,
     /// Task manager's Discard: `tab` unloads now (`Effect::Discard`), as the sleep policy would
     /// later. Not a tab the window shows.
