@@ -54,6 +54,8 @@ function overOf(x: number, y: number): Over {
 export function dragOut(store: Store) {
   let started = false, over: Over = 'List', frame = 0;
   let next: object | null = null;
+  // BOTTOM owns the drag: one the store still holds from before BOTTOM (re)loaded is over
+  request('tabs.drag', { input: 'Cancel' });
   const flush = () => {
     cancelAnimationFrame(frame);
     frame = 0;
