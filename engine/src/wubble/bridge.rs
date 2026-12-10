@@ -32,6 +32,8 @@ mod ffi {
         fn defaults_json() -> String;
         /// The speeds the video controls offer, slowest first (`video::RATES`), as a JSON list.
         fn video_rates_json() -> String;
+        /// Each surface's place in TOP's stack (`surface::stack`), as a JSON object by name.
+        fn surface_stack_json() -> String;
         /// The attribution SponsorBlock's data licence asks for, beside its setting (`sponsor::ATTRIBUTION`).
         fn sponsor_attribution() -> String;
         /// Wubble's version (`update::current`), for Settings > Updates.
@@ -130,6 +132,10 @@ fn defaults_json() -> String {
 
 fn video_rates_json() -> String {
     serde_json::to_string(&wubble_core::video::RATES).expect("numbers are plain data")
+}
+
+fn surface_stack_json() -> String {
+    serde_json::to_string(&wubble_core::surface::stack()).expect("names and numbers are plain data")
 }
 
 fn sponsor_attribution() -> String {

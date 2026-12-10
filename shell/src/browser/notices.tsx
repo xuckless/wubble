@@ -11,7 +11,8 @@
 // The tab peek is the design's (xuckless/the-wallpaper-project, pixl-playroom, src/wubble/browser/peek.tsx TabPeek and
 // browser.css .wb-peek, the owner's own): one card that travels from row to row on the follow spring, stretching, its
 // contents swapping; its intent and warm times are the store's (hovercard.rs TAB_PEEK). Changed: the page's picture is
-// Chrome's thumbnail of the row's tab (the host's), its address model.ts `address`.
+// Chrome's thumbnail of the row's tab (the host's: notices.h PeekThumb, PreviewWant), its address model.ts `address`;
+// a page with none shows the design's empty picture (a wubble page's glyph, else the globe).
 // The tooltip, toast and status bubble are wubble 0.6.6's (tag v0.6.6, crates/wubble-ui/ui/components/{tooltip,toast,
 // status-bubble}.slint and their kit bodies, the owner's own; the design has none of them): the motion is the design's
 // touch tooltip (pages/touch.css .tp-tip), the timing the store's (TOOLTIP, STATUS_BUBBLE, notices.rs TOAST_TIMES).
@@ -23,6 +24,7 @@ import { size, space } from '../core/tokens';
 import { Favicon, Icon } from './icons';
 import { address, dispatch, type Rect4, type State, type Tab } from './model';
 import { titleOf } from './tabs';
+import '../pages/touch.css';
 import './notices.css';
 
 const cls = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(' ');
@@ -90,16 +92,19 @@ export function useGone(el: RefObject<Element>, closing: boolean, gone: () => vo
 }
 
 /** Says the surface shows, with its panels (none: it takes no pointer), once it renders open: panels once their
- *  entrance has played (it starts them smaller and lower than they stay). */
+ *  entrance has played (it starts them smaller and lower than they stay), and again whenever one's size changes after
+ *  (a window resize rewraps a toast's message). */
 export function usePresent(surface: string, on: boolean, panels: () => Element[], deps: unknown[] = []) {
   useEffect(() => {
     if (!on) return;
     let live = true;
     const send = () => { if (live) request('overlay.open', { surface, panels: panels().map(p => box(p)) }); };
+    const resized = new ResizeObserver(send);
+    const watch = () => { send(); panels().forEach(p => resized.observe(p)); };
     const entrance = panels().flatMap(p => p.getAnimations({ subtree: true }).map(a => a.finished));
-    if (entrance.length) Promise.allSettled(entrance).then(send);
-    else send();
-    return () => { live = false; };
+    if (entrance.length) Promise.allSettled(entrance).then(() => { if (live) watch(); });
+    else watch();
+    return () => { live = false; resized.disconnect(); };
   }, [on, ...deps]);
 }
 export const closed = (surface: string) => () => request('overlay.close', { surface, done: true });
@@ -177,7 +182,8 @@ export function TabPeek({ s, phase, thumb }: { s: State; phase: Phase; thumb: { 
   return <div class="wb-peek-pos" ref={card} aria-hidden="true">
     <div class={cls('wb-peek wb-thick wb-glass', phase === 'Closing' && 'wb-peek-out')}>
       {withThumb && <div key={`t${n.key}`} class="wb-peek-thumb wb-in" style={src ? { backgroundImage: `url(${src})` } : undefined}>
-        {!src && <Favicon tab={tab} size={size.row} />}
+        {/* no picture yet (a page never loaded): the design's empty picture, the page's glyph in mist, not its favicon */}
+        {!src && <Favicon tab={{ url: tab.url, favicon: '' }} size={size.row} />}
       </div>}
       <div key={n.key} class="wb-peek-text wb-in">
         <span class="wb-peek-title wb-round"><Favicon tab={tab} size="sm" />{titleOf(tab)}</span>
@@ -218,7 +224,9 @@ export function Tooltip({ s, phase }: { s: State; phase: Phase }) {
   </div>;
 }
 
-/** A brief notice, centred on the page (`page`: its box), or the window. With a button it takes the pointer over itself; a sticky one has a close button too. */
+/** A brief notice, centred on the page (`page`: its box), or the window. With a button it takes the pointer over itself;
+ *  a sticky one has a close button too. 0.6.6's toast (a-toast.slint): the message, then its text buttons and the close
+ *  glyph in a group of their own, which goes under the message, at the end, when both do not fit on one line. */
 export function Toast({ s, phase, page }: { s: State; phase: Phase; page?: { x: number; y: number; width: number; height: number } | null }) {
   const el = useRef<HTMLDivElement>(null);
   const t = s.notices?.toast.of;
@@ -230,11 +238,14 @@ export function Toast({ s, phase, page }: { s: State; phase: Phase; page?: { x: 
   if (!phase || !t) return null;
   const answer = (acted: boolean, alt = false) => () => dispatch({ type: 'ToastAnswered', toast: t.id, acted, alt });
   return <div ref={el} class={cls('wb-note wb-toast wb-glass wb-thick', shown && 'shown', t.button && 'wb-toast-act')} role="status"
-    style={page && page.width > 0 ? { left: page.x + page.width / 2, bottom: `calc(100vh - ${page.y + page.height}px + var(--wb-s-7))` } : undefined}>
-    <span key={t.id} class="wb-in">{t.text}</span>
-    {t.button && <button class="wb-toast-btn wb-press" disabled={!shown} onClick={answer(true)}>{t.button.label}</button>}
-    {t.button && t.alt && <button class="wb-toast-btn wb-press" disabled={!shown} onClick={answer(false, true)}>{t.alt.label}</button>}
-    {t.button && t.sticky && <button class="wb-ib wb-press" aria-label="Close" disabled={!shown} onClick={answer(false)}><Icon name="close" /></button>}
+    style={page && page.width > 0 ? { left: page.x + page.width / 2, bottom: `calc(100vh - ${page.y + page.height}px + var(--wb-s-7))`,
+      ['--wb-toast-room' as string]: `${page.width}px` } : undefined}>
+    <span key={t.id} class="wb-toast-text wb-in">{t.text}</span>
+    {t.button && <span class="wb-toast-acts">
+      <button class="tp-btn wb-press" disabled={!shown} onClick={answer(true)}><span class="tp-btn-body ghost">{t.button.label}</span></button>
+      {t.alt && <button class="tp-btn wb-press" disabled={!shown} onClick={answer(false, true)}><span class="tp-btn-body ghost">{t.alt.label}</span></button>}
+      {t.sticky && <button class="wb-ib wb-press" aria-label="Close" disabled={!shown} onClick={answer(false)}><Icon name="close" /></button>}
+    </span>}
   </div>;
 }
 

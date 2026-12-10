@@ -55,7 +55,7 @@ import './core/type.css';
 import './core/wubble.css';
 import './browser/browser.css';
 import { signal } from '@preact/signals';
-import { render } from 'preact';
+import { render, type ComponentChildren } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
 import { box, on, request, watch } from './bridge';
 import { squeeze } from './core/squeeze';
@@ -102,6 +102,8 @@ interface OverlayState {
   tools: PageTools;
   /** the address field's site icon, where the permission prompt hangs; null while it is not on screen */
   siteIcon?: Rect | null;
+  /** each surface's place in TOP's stack, by name (surface.rs STACK) */
+  z?: Record<string, number>;
 }
 /** The reader's dock's and the screenshot picker's phases, the page tools' settings and the selected page's box in the
  *  window. */
@@ -212,64 +214,118 @@ function Overlay() {
   const tool = (tool: unknown) => request('store.dispatch', { action: { type: 'PageTool', tool } });
   const leaving = o.state === 'closing';
   const { x, y, width, height } = o.content;
+  // a wrapper's place in TOP's stack: the highest of its surfaces' (surface.rs STACK, the host's `z`)
+  const z = (...surfaces: string[]) => Math.max(0, ...surfaces.map(n => o.z?.[n] ?? 0));
   return <>
-    <TabPeek s={s} phase={s.surfaces.TabCard} thumb={o.notices?.thumb ?? { row: -1, src: '' }} />
-    <StatusBubble s={s} phase={s.surfaces.StatusBubble} page={o.notices?.status.box ?? null} mirrored={!!o.notices?.status.mirrored} />
-    {o.button !== 'closed' && <SidebarButton leaving={o.button === 'closing'} panel={floatButton}
-      onDone={() => o.button === 'closing' ? close('SidebarButton') : present('SidebarButton', floatButton.current)} />}
-    {(o.sidebarPeek === 'opening' || o.sidebarPeek === 'open') && <SidebarPeek store={store} panel={sidePeek} onIn={() => present('SidebarPeek', sidePeek.current)} />}
-    {o.boost !== 'closed' && editor.current && <BoostEditor store={store} draft={editor.current} content={o.content} leaving={o.boost === 'closing'} panel={boost}
-      onDone={() => o.boost === 'closing' ? close('Boost') : present('Boost', boost.current)} />}
-    {o.find !== 'closed' && found.current && <FindBar s={s} find={found.current} content={o.content} leaving={o.find === 'closing'} panel={findBar}
-      onDone={() => o.find === 'closing' ? close('Find') : findBar.current && inWith('Find', findBar.current)} />}
-    {o.site !== 'closed' && <SiteMenu store={store} anchor={o.anchor} leaving={o.site === 'closing'} panel={site}
-      onDone={() => o.site === 'closing' ? close('SiteMenu') : present('SiteMenu', site.current)} />}
-    {t.reader !== 'closed' && t.prefs && <ReaderDock prefs={t.prefs} page={t.page} leaving={t.reader === 'closing'} panel={dock}
-      onClose={() => tool('Reader')} onDone={() => t.reader === 'closing' ? close('ReaderDock') : dock.current && inWith('ReaderDock', dock.current)} />}
-    {t.shot !== 'closed' && <div onAnimationEnd={e => { if (t.shot === 'closing' && e.animationName === 'wb-fade-out') close('ShotPicker'); }}>
-      <ShotOverlay pane={{ x: t.page.x, width: t.page.width }} leaving={t.shot === 'closing'}
-        onPick={(a, b) => request('shot.pick', { a, b })} onCapture={full => tool({ Shot: full ? 'FullPage' : 'Visible' })}
-        onCancel={() => tool('CancelShot')} />
-    </div>}
-    {o.strip !== 'closed' && v && stripUi && <VideoStrip key={v.tab} v={v} leaving={o.strip === 'closing'} strip={strip} tab={tab} speeds={speeds}
-      onDone={() => o.strip === 'closing' ? close('VideoStrip') : present('VideoStrip', strip.current, tab.current, speeds.current)} />}
-    {o.extensions !== 'closed' && <div class={extsGlass ? 'wb-native-glass' : ''}>
-      <ExtensionsPopover anchor={o.anchor} leaving={o.extensions === 'closing'} panel={exts}
-        onDone={() => o.extensions === 'closing' ? close('Extensions') : present('Extensions', exts.current)} />
-    </div>}
-    {o.downloads !== 'closed' && <div class={dlsGlass ? 'wb-native-glass' : ''} style={{ ['--tp-accent' as string]: current(store.state.value).sp.accent }}>
-      <DownloadsPopover anchor={o.downloadsAnchor} leaving={o.downloads === 'closing'} panel={dls}
-        onDone={() => o.downloads === 'closing' ? close('Downloads') : present('Downloads', dls.current)} />
-    </div>}
-    {o.menu !== 'closed' && m && <div class={tabMenuGlass ? 'wb-native-glass' : ''}>
-      <TabMenu key={JSON.stringify(m.target)} at={m.at} items={m.entries} open={m.open} list={m.list ?? null} root={root} panel={tabMenu} leaving={o.menu === 'closing'}
-        onPick={index => act.pickMenu(s, index)} onSub={open => act.subMenu(s, open)}
-        onDismiss={() => request<OverlayState>('overlay.close', { surface: 'Menu' }).then(follow)}
-        onIn={panels => present('Menu', ...panels)} onDone={() => close('Menu')} />
-    </div>}
-    {o.spaces !== 'closed' && <div class={menuGlass ? 'wb-native-glass' : ''}>
-      <SpacesMenu store={store} anchor={o.anchor} leaving={o.spaces === 'closing'} panel={menu}
-        onDone={() => o.spaces === 'closing' ? request<OverlayState>('overlay.close', { surface: 'Spaces', done: true }).then(follow) : present('Spaces', menu.current)} />
-    </div>}
-    {(o.state !== 'closed' || o.peek !== 'closed' || o.sheet !== 'closed') && <div class={`wb-page${glassOn ? ' wb-native-glass' : ''}`} style={{ left: x, top: y, width, height }}>
-    {o.peek !== 'closed' && <Glance store={store} leaving={o.peek === 'closing'} onState={follow} />}
-    {o.state !== 'closed' && <CommandBar key={o.n} store={store} command={o.command} leaving={leaving} bar={bar} content={o.content}
-      onDone={() => leaving ? request('overlay.close', { done: true }) : present('CommandBar', bar.current)} />}
-    {o.sheet !== 'closed' && o.ask && <div style={{ ['--tp-accent' as string]: current(store.state.value).sp.accent }}>
-      <Sheet key={o.ask.ask} ask={o.ask} leaving={o.sheet === 'closing'} panel={sheet}
-        onDone={() => request<OverlayState>(o.sheet === 'closing' ? 'overlay.close' : 'overlay.open',
-          o.sheet === 'closing' ? { surface: 'Sheet', done: true } : { surface: 'Sheet', panels: sheet.current ? [box(sheet.current)] : [] }).then(follow)} />
-    </div>}
-    </div>}
-    <Tooltip s={s} phase={s.surfaces.Tooltip} />
-    <Toast s={s} phase={s.surfaces.Toast} page={o.content} />
-    <PermissionPrompt s={s} phase={s.surfaces.Permission} icon={o.siteIcon ?? null} page={o.content} />
-    <AutoscrollCursor s={s} />
-    <TabDragGhost s={s} content={o.content} />
-    <PasswordDropdown s={s} />
-    {s.surfaces.PasswordChip && <PasswordChip s={s} page={t.page.width ? t.page : o.content} />}
-    <PasswordPrompt s={s} page={t.page.width ? t.page : o.content} />
+    <Stacked z={z('TabCard')}>
+      <TabPeek s={s} phase={s.surfaces.TabCard} thumb={o.notices?.thumb ?? { row: -1, src: '' }} />
+    </Stacked>
+    <Stacked z={z('StatusBubble')}>
+      <StatusBubble s={s} phase={s.surfaces.StatusBubble} page={o.notices?.status.box ?? null} mirrored={!!o.notices?.status.mirrored} />
+    </Stacked>
+    <Stacked z={z('SidebarButton')}>
+      {o.button !== 'closed' && <SidebarButton leaving={o.button === 'closing'} panel={floatButton}
+        onDone={() => o.button === 'closing' ? close('SidebarButton') : present('SidebarButton', floatButton.current)} />}
+    </Stacked>
+    <Stacked z={z('SidebarPeek')}>
+      {(o.sidebarPeek === 'opening' || o.sidebarPeek === 'open') && <SidebarPeek store={store} panel={sidePeek} onIn={() => present('SidebarPeek', sidePeek.current)} />}
+    </Stacked>
+    <Stacked z={z('Boost')}>
+      {o.boost !== 'closed' && editor.current && <BoostEditor store={store} draft={editor.current} content={o.content} leaving={o.boost === 'closing'} panel={boost}
+        onDone={() => o.boost === 'closing' ? close('Boost') : present('Boost', boost.current)} />}
+    </Stacked>
+    <Stacked z={z('Find')}>
+      {o.find !== 'closed' && found.current && <FindBar s={s} find={found.current} content={o.content} leaving={o.find === 'closing'} panel={findBar}
+        onDone={() => o.find === 'closing' ? close('Find') : findBar.current && inWith('Find', findBar.current)} />}
+    </Stacked>
+    <Stacked z={z('SiteMenu')}>
+      {o.site !== 'closed' && <SiteMenu store={store} anchor={o.anchor} leaving={o.site === 'closing'} panel={site}
+        onDone={() => o.site === 'closing' ? close('SiteMenu') : present('SiteMenu', site.current)} />}
+    </Stacked>
+    <Stacked z={z('ReaderDock')}>
+      {t.reader !== 'closed' && t.prefs && <ReaderDock prefs={t.prefs} page={t.page} leaving={t.reader === 'closing'} panel={dock}
+        onClose={() => tool('Reader')} onDone={() => t.reader === 'closing' ? close('ReaderDock') : dock.current && inWith('ReaderDock', dock.current)} />}
+    </Stacked>
+    <Stacked z={z('ShotPicker')}>
+      {t.shot !== 'closed' && <div onAnimationEnd={e => { if (t.shot === 'closing' && e.animationName === 'wb-fade-out') close('ShotPicker'); }}>
+        <ShotOverlay pane={{ x: t.page.x, width: t.page.width }} leaving={t.shot === 'closing'}
+          onPick={(a, b) => request('shot.pick', { a, b })} onCapture={full => tool({ Shot: full ? 'FullPage' : 'Visible' })}
+          onCancel={() => tool('CancelShot')} />
+      </div>}
+    </Stacked>
+    <Stacked z={z('VideoStrip')}>
+      {o.strip !== 'closed' && v && stripUi && <VideoStrip key={v.tab} v={v} leaving={o.strip === 'closing'} strip={strip} tab={tab} speeds={speeds}
+        onDone={() => o.strip === 'closing' ? close('VideoStrip') : present('VideoStrip', strip.current, tab.current, speeds.current)} />}
+    </Stacked>
+    <Stacked z={z('Extensions')}>
+      {o.extensions !== 'closed' && <div class={extsGlass ? 'wb-native-glass' : ''}>
+        <ExtensionsPopover anchor={o.anchor} leaving={o.extensions === 'closing'} panel={exts}
+          onDone={() => o.extensions === 'closing' ? close('Extensions') : present('Extensions', exts.current)} />
+      </div>}
+    </Stacked>
+    <Stacked z={z('Downloads')}>
+      {o.downloads !== 'closed' && <div class={dlsGlass ? 'wb-native-glass' : ''} style={{ ['--tp-accent' as string]: current(store.state.value).sp.accent }}>
+        <DownloadsPopover anchor={o.downloadsAnchor} leaving={o.downloads === 'closing'} panel={dls}
+          onDone={() => o.downloads === 'closing' ? close('Downloads') : present('Downloads', dls.current)} />
+      </div>}
+    </Stacked>
+    <Stacked z={z('Menu')}>
+      {o.menu !== 'closed' && m && <div class={tabMenuGlass ? 'wb-native-glass' : ''}>
+        <TabMenu key={JSON.stringify(m.target)} at={m.at} items={m.entries} open={m.open} list={m.list ?? null} root={root} panel={tabMenu} leaving={o.menu === 'closing'}
+          onPick={index => act.pickMenu(s, index)} onSub={open => act.subMenu(s, open)}
+          onDismiss={() => request<OverlayState>('overlay.close', { surface: 'Menu' }).then(follow)}
+          onIn={panels => present('Menu', ...panels)} onDone={() => close('Menu')} />
+      </div>}
+    </Stacked>
+    <Stacked z={z('Spaces')}>
+      {o.spaces !== 'closed' && <div class={menuGlass ? 'wb-native-glass' : ''}>
+        <SpacesMenu store={store} anchor={o.anchor} leaving={o.spaces === 'closing'} panel={menu}
+          onDone={() => o.spaces === 'closing' ? request<OverlayState>('overlay.close', { surface: 'Spaces', done: true }).then(follow) : present('Spaces', menu.current)} />
+      </div>}
+    </Stacked>
+    <Stacked z={z(...([['Peek', o.peek], ['CommandBar', o.state], ['Sheet', o.sheet]] as const).filter(([, p]) => p !== 'closed').map(([n]) => n))}>
+      {(o.state !== 'closed' || o.peek !== 'closed' || o.sheet !== 'closed') && <div class={`wb-page${glassOn ? ' wb-native-glass' : ''}`} style={{ left: x, top: y, width, height }}>
+      {o.peek !== 'closed' && <Glance store={store} leaving={o.peek === 'closing'} onState={follow} />}
+      {o.state !== 'closed' && <CommandBar key={o.n} store={store} command={o.command} leaving={leaving} bar={bar} content={o.content}
+        onDone={() => leaving ? request('overlay.close', { done: true }) : present('CommandBar', bar.current)} />}
+      {o.sheet !== 'closed' && o.ask && <div style={{ ['--tp-accent' as string]: current(store.state.value).sp.accent }}>
+        <Sheet key={o.ask.ask} ask={o.ask} leaving={o.sheet === 'closing'} panel={sheet}
+          onDone={() => request<OverlayState>(o.sheet === 'closing' ? 'overlay.close' : 'overlay.open',
+            o.sheet === 'closing' ? { surface: 'Sheet', done: true } : { surface: 'Sheet', panels: sheet.current ? [box(sheet.current)] : [] }).then(follow)} />
+      </div>}
+      </div>}
+    </Stacked>
+    <Stacked z={z('Tooltip')}>
+      <Tooltip s={s} phase={s.surfaces.Tooltip} />
+    </Stacked>
+    <Stacked z={z('Toast')}>
+      <Toast s={s} phase={s.surfaces.Toast} page={o.content} />
+    </Stacked>
+    <Stacked z={z('Permission')}>
+      <PermissionPrompt s={s} phase={s.surfaces.Permission} icon={o.siteIcon ?? null} page={o.content} />
+    </Stacked>
+    <Stacked z={z('Autoscroll')}>
+      <AutoscrollCursor s={s} />
+    </Stacked>
+    <Stacked z={z('TabDrag')}>
+      <TabDragGhost s={s} content={o.content} />
+    </Stacked>
+    <Stacked z={z('Autofill')}>
+      <PasswordDropdown s={s} />
+    </Stacked>
+    <Stacked z={z('PasswordChip')}>
+      {s.surfaces.PasswordChip && <PasswordChip s={s} page={t.page.width ? t.page : o.content} />}
+    </Stacked>
+    <Stacked z={z('PasswordPrompt')}>
+      <PasswordPrompt s={s} page={t.page.width ? t.page : o.content} />
+    </Stacked>
   </>;
+}
+
+/** One surface (or the page's three) at its place in TOP's stack, the store's (surface.rs STACK): a full-window layer
+ *  that takes no pointer itself, so a toast stays under a menu and the reader's dock whatever order they render in. */
+function Stacked({ z, children }: { z: number; children: ComponentChildren }) {
+  return <div class="wb-z" style={{ zIndex: z }}>{children}</div>;
 }
 
 /** The reader's controls at the page's foot (no design: placed as the video controls' strip is); a change writes the

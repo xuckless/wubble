@@ -15,7 +15,9 @@
 #include <utility>
 
 #include "base/functional/callback.h"
+#include "base/memory/weak_ptr.h"
 #include "chrome/browser/ui/thumbnails/thumbnail_image.h"
+#include "content/public/browser/web_contents_observer.h"
 
 namespace content {
 class WebContents;
@@ -61,6 +63,33 @@ class PeekThumb {
   // held while subscribed, as Chrome's hover card does (TabHoverCardThumbnailObserver): the subscription goes first
   scoped_refptr<ThumbnailImage> image_;
   std::unique_ptr<ThumbnailImage::Subscription> subscription_;
+};
+
+// Asks Chrome for the picture of a page that has not been in front. Chrome takes a tab's picture as the tab leaves the
+// front (TabStripModel::ActivateTabAt, ThumbnailTabHelper::CaptureThumbnailOnTabBackgrounded); a page that loaded
+// behind (opened in the background, a pane taken out of the split) has none until something watches its picture, which
+// Chrome's background capturer then takes (ThumbnailCaptureDriver), as for its own hover card. This watches it while
+// the page is ready, hidden and without one, and lets go once it has one: before the store's sleep freezes the page
+// (a frozen page draws nothing to take). Chrome keeps the picture (ThumbnailImage), through a discard too. One per tab,
+// in its watch.
+class PreviewWant : public content::WebContentsObserver {
+ public:
+  explicit PreviewWant(content::WebContents* contents);
+  PreviewWant(const PreviewWant&) = delete;
+  PreviewWant& operator=(const PreviewWant&) = delete;
+  ~PreviewWant() override;
+
+ private:
+  // Watches the picture, or lets it go, as the page now is.
+  void Update();
+
+  // content::WebContentsObserver:
+  void OnVisibilityChanged(content::Visibility visibility) override;
+  void DocumentOnLoadCompletedInPrimaryMainFrame() override;
+
+  std::unique_ptr<ThumbnailImage::Subscription> subscription_;
+  // a subscription let go lives on until its task deletes it
+  base::WeakPtrFactory<PreviewWant> weak_{this};
 };
 
 }  // namespace wubble

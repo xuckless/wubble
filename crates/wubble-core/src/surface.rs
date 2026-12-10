@@ -154,6 +154,44 @@ pub const LAYERS: [(Surface, Layer); 25] = [
     (Surface::Downloads, Layer::Transient),
 ];
 
+/// TOP's stack, bottom to top: a surface draws over every surface of the layers before its own.
+/// The notices sit under everything (a toast never covers a menu or the reader's dock), what
+/// follows the pointer over everything. A new layer is a row here.
+pub const STACK: [Layer; 16] = [
+    Layer::Notice,
+    Layer::Video,
+    Layer::Dock,
+    Layer::Float,
+    Layer::Panel,
+    Layer::Find,
+    Layer::Passwords,
+    Layer::Prompt,
+    Layer::Edge,
+    Layer::Peek,
+    Layer::Suggestions,
+    Layer::Transient,
+    Layer::Context,
+    Layer::Modal,
+    Layer::Picker,
+    Layer::Pointer,
+];
+
+impl Layer {
+    /// The layer's place in [`STACK`], from 1 at the bottom (TOP's z-index).
+    pub fn z(self) -> usize {
+        STACK
+            .iter()
+            .position(|l| *l == self)
+            .expect("STACK lists every layer")
+            + 1
+    }
+}
+
+/// Each surface's place in TOP's stack, by name (`Layer::z`): what TOP stacks its surfaces by.
+pub fn stack() -> std::collections::BTreeMap<Surface, usize> {
+    LAYERS.iter().map(|(s, l)| (*s, l.z())).collect()
+}
+
 impl Surface {
     pub fn layer(self) -> Layer {
         LAYERS
@@ -275,6 +313,36 @@ mod tests {
         ] {
             assert_eq!(layer.closes(other), closes, "{layer:?} → {other:?}");
         }
+    }
+
+    #[test]
+    fn the_stack_lists_every_layer_once_and_the_notices_lowest() {
+        for (surface, layer) in LAYERS {
+            assert_eq!(
+                STACK.iter().filter(|l| **l == layer).count(),
+                1,
+                "{surface:?}'s {layer:?}"
+            );
+        }
+        assert_eq!(Layer::Notice.z(), 1);
+        for (under, over) in [
+            (Surface::Toast, Surface::Menu),
+            (Surface::Toast, Surface::ReaderDock),
+            (Surface::Toast, Surface::Spaces),
+            (Surface::TabCard, Surface::CommandBar),
+            (Surface::Peek, Surface::Menu),
+            (Surface::Peek, Surface::Autofill),
+            (Surface::SidebarPeek, Surface::Spaces),
+            (Surface::CommandBar, Surface::Menu),
+            (Surface::Menu, Surface::Sheet),
+            (Surface::Sheet, Surface::TabDrag),
+        ] {
+            assert!(
+                under.layer().z() < over.layer().z(),
+                "{under:?} under {over:?}"
+            );
+        }
+        assert_eq!(stack().len(), LAYERS.len());
     }
 
     #[test]
