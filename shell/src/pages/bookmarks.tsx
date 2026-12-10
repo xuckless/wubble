@@ -47,7 +47,7 @@ export function BookmarksPage() {
   const lines = q ? all.filter(l => l.node.url && matches(q, l.node.title, l.node.url)) : walk(tree, isOpen);
   const folders = all.filter(l => l.node.folder && !l.node.managed);
   const editable = !!st?.editable;
-  return <PageFrame title="Bookmarks" search="Search bookmarks" q={q} onQ={setQ}
+  return <PageFrame space={st?.space} title="Bookmarks" search="Search bookmarks" q={q} onQ={setQ}
     toolbar={<>
       <Button label="Chrome’s bookmark manager" href="chrome://bookmarks/" />
       {editable && tree.length > 0 && <Button label="New folder" onClick={() => setEdit({ kind: 'folder' })} />}

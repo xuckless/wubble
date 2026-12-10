@@ -43,7 +43,7 @@ export function HistoryPage() {
   }, [q]);
   const closed = (st?.closed ?? []).filter(c => matches(q, c.page.title, c.page.url)).reverse();
   const rows = st?.q === q.slice(0, 256) ? st.rows : [];
-  return <PageFrame title="History" search="Search history" q={q} onQ={setQ}
+  return <PageFrame space={st?.space} title="History" search="Search history" q={q} onQ={setQ}
     toolbar={st?.canDelete && <Button label="Clear history" onClick={() => { setRange('hour'); setClearing(c => !c); }} />}>
     {clearing && <Card>
       <div class="st-row">

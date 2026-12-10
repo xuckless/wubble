@@ -35,7 +35,7 @@ export function DownloadsPage() {
   const [q, setQ] = useState('');
   const items = (st?.items ?? []).filter(d => matches(q, d.name, d.url));
   const finished = (st?.items ?? []).some(d => !active(d));
-  return <PageFrame title="Downloads" search="Search downloads" q={q} onQ={setQ}
+  return <PageFrame space={st?.space} title="Downloads" search="Search downloads" q={q} onQ={setQ}
     toolbar={<>
       {(st?.items ?? []).some(d => d.dangerous || d.insecure) && <Button label="Chrome’s downloads" href="chrome://downloads/" />}
       {st?.canDelete && <Button label="Clear finished" disabled={!finished} onClick={() => run('downloads.clear')} />}

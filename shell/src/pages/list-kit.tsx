@@ -18,10 +18,13 @@ import '../browser/browser.css';
 import './settings.css';
 import './list.css';
 
+/** The Space of the window a page shows in, which every page's slice carries (//wubble/pages.cc PageHandler::State). */
+export interface PageSpace { space?: { name: string; theme: { accent: string } } }
+
 /** The page's slice of state from its handler, kept as the host sends it. */
-export function usePage<T>(): T | undefined {
-  const [state, setState] = useState<T>();
-  useEffect(() => watch<T>('page.state', 'state', setState), []);
+export function usePage<T>(): (T & PageSpace) | undefined {
+  const [state, setState] = useState<T & PageSpace>();
+  useEffect(() => watch<T & PageSpace>('page.state', 'state', setState), []);
   return state;
 }
 
@@ -72,13 +75,15 @@ export function runs<T>(items: T[], key: (item: T) => string) {
  * 0.6.6's PageFrame: the settings page's pinned column stacked into one, centred: the title, the search capsule
  * under it (left out when the page has no search), then the page's toolbar line and its parts.
  */
-export function PageFrame({ title, search, q = '', onQ, toolbar, note, children }: {
+export function PageFrame({ title, search, q = '', onQ, toolbar, note, space, children }: {
   title: string; search?: string; q?: string; onQ?(q: string): void; toolbar?: ComponentChildren; note?: string; children: ComponentChildren;
+  /** the window's Space: its accent is the page's */
+  space?: PageSpace['space'];
 }) {
   const [focused, setFocused] = useState(false);
   const field = useRef<HTMLInputElement>(null);
   useEffect(() => { document.title = title; }, [title]);
-  return <div class="wb tp-page st-page lp-page" style={pageVars(spaces[0].accent)}>
+  return <div class="wb tp-page st-page lp-page" style={pageVars(space?.theme.accent ?? spaces[0].accent)}>
     <div class="lp-col">
       <h1 class="wb-display lp-title">{title}</h1>
       {search && onQ && <label class={`st-search wb-thin wb-film ${focused || q ? 'wb-on' : ''}`}>

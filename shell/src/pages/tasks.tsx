@@ -27,7 +27,7 @@ export function TasksPage() {
   const st = usePage<{ rows: Task[] }>();
   const rows = st?.rows ?? [];
   const total = rows.reduce((sum, t) => sum + (t.memory ?? 0), 0);
-  return <PageFrame title="Task manager" note={rows.length ? `${rows.length} tasks · ${bytes(total)} memory` : undefined}>
+  return <PageFrame space={st?.space} title="Task manager" note={rows.length ? `${rows.length} tasks · ${bytes(total)} memory` : undefined}>
     {st && rows.length === 0 && <Empty text="No tasks" />}
     {rows.length > 0 && <>
       <div class="lp-cells lp-head st-row-note"><span class="lp-open" />
