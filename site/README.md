@@ -27,7 +27,7 @@ if the asset names change, `ASSETS` beside it.
 | `assets/js/site.js` | Version and links, OS detection, copy, the download button's stretch, the card row's arrows, section entrances |
 | `assets/js/hero.js` | Mounts the living bubble where the mark is laid out; skipped under `prefers-reduced-motion` or without WebGL2; paused off-screen |
 | `assets/js/living.js` | The design's living bubble, bundled (below) |
-| `assets/img/start-*`, `settings-*`, `command-bar-*`, `agent-*` | Shot from the app: `--shot-dir DIR --smoke gallery` at `SLINT_SCALE_FACTOR=2` (scenes 77, 58, 56, 93), resized to WebP and JPEG |
+| `assets/img/start-*`, `settings-*`, `command-bar-*`, `agent-*` | Shot from wubble 0.6.6 (`--shot-dir DIR --smoke gallery` at `SLINT_SCALE_FACTOR=2`, scenes 77, 58, 56, 93), resized to WebP and JPEG; new shots come from `scripts/shot.py` |
 | `assets/img/sidebar.svg`, `sleep.svg`, `split.svg` | Copies of `docs/readme/` (the README keeps the engine diagrams; the site does not show them) |
 | `assets/img/liquid.webp` | A still of the liquid (the design's fluid, 1100 frames, no bubble): the hero's backdrop before the shader starts, without WebGL2 and under reduced motion |
 | `assets/img/social-preview.png` | Copy of `docs/readme/social-preview.png` (Open Graph): the headline and tagline beside the app windows |
