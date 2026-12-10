@@ -42,13 +42,13 @@ interface RowAnim { y: Spring; s: Spring; el: HTMLElement | null }
 /** A line's key: rows and folders have ids of their own kind. */
 const keyOf = (item: Item) => item.kind === 'row' ? `r${item.tab.id}` : `f${item.id}`;
 
-export function TabList({ items, active, rail, touch, onPick, onClose, onDrop, onToggle, onMenu, onMute, onRename, onHover, renaming, accent, split }: {
+export function TabList({ items, active, rail, touch, onPick, onClose, onDrop, onToggle, onMenu, onMute, onStopAgents, onRename, onHover, renaming, accent, split }: {
   /** the rows of the Space's split, marked */
   split?: number[]; items: Item[]; active: number | null; rail: boolean; touch: boolean; accent: string;
   /** the folder whose name is being edited */
   renaming: number | null;
   onPick(row: number): void; onClose(row: number): void; onDrop(item: Item, target: Item, down: boolean): void; onToggle(folder: number): void;
-  onMenu(target: { Row: number } | { Folder: number }, at: { x: number; y: number }): void; onMute(tab: Tab): void; onRename(folder: number, name: string): void;
+  onMenu(target: { Row: number } | { Folder: number }, at: { x: number; y: number }): void; onMute(tab: Tab): void; onStopAgents(): void; onRename(folder: number, name: string): void;
   /** the pointer is on row `id` (`el`), on none, or pressed (`'press'`: a drag, a pick, a menu take the peek away) */
   onHover?(t: { id: number; el: Element } | null | 'press'): void;
 }) {
@@ -191,6 +191,8 @@ export function TabList({ items, active, rail, touch, onPick, onClose, onDrop, o
           : <span class="wb-tab-title">{title}</span>)}
         {!rail && sound && <button class="wb-tab-sound" tabIndex={-1} aria-label={marks!.label ?? undefined} title={marks!.label ?? undefined}
           onClick={e => { e.stopPropagation(); onMute(row!); }}><Icon name={sound} /></button>}
+        {!rail && marks?.agent && <button class="wb-tab-agent" tabIndex={-1} aria-label="Stop all agents" title="An agent is using this tab. Stop all agents"
+          onClick={e => { e.stopPropagation(); onStopAgents(); }}><Icon name="agent" /></button>}
         {!rail && item.kind === 'row' && split?.includes(item.tab.id) && <span class="wb-tab-split" title="In split view"><Icon name="split" size="sm" /></span>}
         {!rail && item.kind === 'row' && (item.tab.live || !item.pinned) && <button class="wb-tab-x" tabIndex={-1} aria-label={`Close ${title}`} onClick={e => { e.stopPropagation(); close(item.tab.id); }}><Icon name="close" size="sm" /></button>}
       </div>;

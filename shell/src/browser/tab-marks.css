@@ -5,6 +5,9 @@
 .wb-tab-sound { width: var(--wb-controlSm); height: var(--wb-controlSm); flex: none; display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--wb-r-sm);
   background: transparent; color: var(--wb-haze); cursor: pointer; }
 .wb-tab-sound:hover { background: rgb(255 255 255 / .1); color: var(--wb-ink); }
+.wb-tab-agent { width: var(--wb-controlSm); height: var(--wb-controlSm); flex: none; display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--wb-r-sm);
+  background: transparent; color: var(--wb-sky); cursor: pointer; }
+.wb-tab-agent:hover { background: rgb(255 255 255 / .1); color: var(--wb-coral); }
 .wb-tab-badge { position: absolute; width: var(--wb-iconSm); height: var(--wb-iconSm); display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%;
   background: var(--wb-ink); color: var(--wb-shell); pointer-events: none; }
 .wb-tab-badge-sound { top: calc(-1 * var(--wb-s-3)); right: calc(-1 * var(--wb-s-3)); pointer-events: auto; cursor: pointer; }
