@@ -12,7 +12,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { request, watch } from '../bridge';
 import { clamp, spring, squashOf } from '../core/physics';
 import { space, spaces } from '../core/tokens';
-import { Icon } from '../browser/icons';
+import { Icon, faviconOf } from '../browser/icons';
 import { Swap, pageVars, spr, useLoop } from './touch-kit';
 import '../browser/browser.css';
 import './settings.css';
@@ -152,7 +152,7 @@ export const RowAction = ({ icon, label, onClick, danger, always }: { icon: stri
 export function Lead({ url, icon = 'globe', tint }: { url?: string; icon?: string; tint?: string }) {
   const [broken, setBroken] = useState(false);
   return url && !broken
-    ? <img class="lp-fav" src={`chrome://favicon2/?size=16&scaleFactor=${devicePixelRatio}x&allowGoogleServerFallback=0&pageUrl=${encodeURIComponent(url)}`} width={16} height={16} alt="" onError={() => setBroken(true)} />
+    ? <img class="lp-fav" src={faviconOf(url, 16)} width={16} height={16} alt="" onError={() => setBroken(true)} />
     : <Icon name={icon} style={tint ? { color: tint } : undefined} />;
 }
 

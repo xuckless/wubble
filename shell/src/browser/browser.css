@@ -13,7 +13,11 @@
 .wb-desk-gl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 
 /* @source chrome-layout */
-.wb-chrome { position: absolute; inset: 0; }
+.wb-chrome { position: absolute; inset: 0; user-select: none; -webkit-user-select: none; }
+/* Nothing in the sidebar (rows, essentials, folders, the rail) selects or drags natively, a row drag moves it by the store's
+   own drag; a text field (rename) stays editable. */
+.wb-chrome :is(img, svg) { user-select: none; -webkit-user-select: none; -webkit-user-drag: none; }
+.wb-chrome :is(input, textarea) { user-select: text; -webkit-user-select: text; }
 .wb-frame-drag { position: absolute; inset: 0; }
 
 /* sidebar: inset 8, rows 34, gap 8 between groups.

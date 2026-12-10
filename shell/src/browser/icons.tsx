@@ -85,5 +85,12 @@ export function Favicon({ tab, size = 'md' }: { tab: Pick<Tab, 'favicon'> & { ur
   const page = tab?.url ? pageOf(tab.url) : undefined, n = px(size);
   if (page) return page === 'start' ? <Mark size={n} /> : <Icon name={PAGE_ICON[page]} size={n} />;
   if (!tab?.favicon) return <Icon name="globe" size={n} />;
-  return <img src={tab.favicon} width={n} height={n} alt="" style={{ borderRadius: radius.xs, display: 'block' }} />;
+  // A tab's own favicon is the host's 1x picture (a data: URL): the favicon store is asked for the size shown instead
+  // (at the screen's scale), the host's picture kept for a page the store has none of. An icon smaller than the tile
+  // (a site with only 16 px) is drawn at its own size, centred (padding), never stretched.
+  const own = tab.favicon.startsWith('data:') && tab.url;
+  return <img src={own ? faviconOf(tab.url!, n) : tab.favicon} width={n} height={n} alt="" draggable={false}
+    style={{ borderRadius: radius.xs, display: 'block', boxSizing: 'border-box' }}
+    onLoad={e => { const i = e.currentTarget, native = Math.round(i.naturalWidth / devicePixelRatio); i.style.padding = native > 0 && native < n ? `${(n - native) / 2}px` : ''; }}
+    onError={e => { if (own && e.currentTarget.src !== tab.favicon) e.currentTarget.src = tab.favicon; }} />;
 }
