@@ -1,0 +1,209 @@
+wubble's sheet for a page's questions (//wubble/sheets.h, //wubble/sheet_hooks.h, //wubble/install_hooks.h): the
+questions Chrome asks in dialogs of its own go to wubble's sheet in TOP, a row of the store (Action::SheetAsked,
+Surface::Sheet), when the page is in a window wubble draws: alert/confirm/prompt (the tab's dialog manager's view),
+the app-modal dialogs (beforeunload), HTTP sign-in (the login handler's view; the password manager does not fill it),
+a link to another app (the external protocol dialog: wubble opens it as the dialog does), more automatic downloads
+(the download limiter's prompt: Allow as Chrome's, the rest not this time) and adding an extension (the install
+dialog). Each hook hands the question back where no wubble window shows the page, and Chrome asks as stock. Without
+the hooks (--wubble-stock) all run as stock.
+--- a/chrome/browser/download/download_request_limiter.cc
++++ b/chrome/browser/download/download_request_limiter.cc
+@@ -34,6 +34,11 @@
+ #include "ui/base/page_transition_types.h"
+ #include "url/gurl.h"
+ #include "wubble/page_hooks.h"  // nogncheck
++#include "wubble/sheet_hooks.h"  // nogncheck
++
++bool (*g_wubble_downloads)(content::WebContents* contents,
++                           const url::Origin& origin,
++                           base::OnceCallback<void(bool)>& allow) = nullptr;
+ 
+ WubbleDownload (*g_wubble_download)(content::WebContents* contents,
+                                     const GURL& url,
+@@ -220,6 +225,25 @@
+   if (is_showing_prompt())
+     return;
+ 
++  // wubble: a hosted window's page asks in wubble's sheet. Allow is Chrome's
++  // (kept for the site); the rest denies this time only. The prompt shows
++  // while the answer holds a weak pointer (is_showing_prompt).
++  if (g_wubble_downloads) {
++    base::OnceCallback<void(bool)> allow = base::BindOnce(
++        [](base::WeakPtr<DownloadRequestLimiter::TabDownloadState> state,
++           const url::Origin& origin, bool allow) {
++          if (state && allow) {
++            state->Accept(origin);
++          } else if (state) {
++            state->CancelOnce(origin);
++          }
++        },
++        factory_.GetWeakPtr(), request_origin);
++    if (g_wubble_downloads(web_contents_, request_origin, allow)) {
++      return;
++    }
++  }
++
+   permissions::PermissionRequestManager* permission_request_manager =
+       permissions::PermissionRequestManager::FromWebContents(web_contents_);
+   if (permission_request_manager) {
+--- a/chrome/browser/ui/views/chrome_javascript_app_modal_view_factory_views.cc
++++ b/chrome/browser/ui/views/chrome_javascript_app_modal_view_factory_views.cc
+@@ -17,6 +17,11 @@
+ #include "ui/display/screen.h"
+ #include "ui/gfx/native_ui_types.h"
+ #include "ui/views/widget/widget.h"
++#include "wubble/sheet_hooks.h"  // nogncheck
++
++javascript_dialogs::AppModalDialogView* (*g_wubble_app_modal_dialog)(
++    std::unique_ptr<javascript_dialogs::AppModalDialogController>&
++        controller) = nullptr;
+ 
+ #if BUILDFLAG(IS_OZONE)
+ #include "ui/base/ui_base_features.h"
+@@ -102,6 +107,13 @@
+ 
+ javascript_dialogs::AppModalDialogView* CreateViewsJavaScriptDialog(
+     std::unique_ptr<javascript_dialogs::AppModalDialogController> controller) {
++  // wubble: a hosted window's page asks in wubble's sheet (beforeunload).
++  if (g_wubble_app_modal_dialog) {
++    if (javascript_dialogs::AppModalDialogView* dialog =
++            g_wubble_app_modal_dialog(controller)) {
++      return dialog;
++    }
++  }
+   content::WebContents* web_contents = controller->web_contents();
+   javascript_dialogs::AppModalDialogViewViews* dialog =
+       new ChromeJavaScriptAppModalDialogViews(std::move(controller));
+--- a/chrome/browser/ui/views/extensions/extension_install_dialog_view.cc
++++ b/chrome/browser/ui/views/extensions/extension_install_dialog_view.cc
+@@ -58,6 +58,12 @@
+ #include "ui/views/metadata/view_factory.h"
+ #include "ui/views/widget/widget.h"
+ #include "ui/views/widget/widget_delegate.h"
++#include "wubble/install_hooks.h"  // nogncheck
++
++bool (*g_wubble_extension_install)(
++    std::unique_ptr<ExtensionInstallPromptShowParams>& params,
++    ExtensionInstallPrompt::DoneCallback& done,
++    std::unique_ptr<extensions::InstallPromptData>& prompt) = nullptr;
+ #include "ui/views/window/dialog_delegate.h"
+ 
+ using content::OpenURLParams;
+@@ -88,6 +94,12 @@
+     std::unique_ptr<InstallPromptData> prompt) {
+   CHECK_CURRENTLY_ON(content::BrowserThread::UI, base::NotFatalUntil::M162);
+ 
++  // wubble: a hosted window asks in wubble's sheet.
++  if (g_wubble_extension_install &&
++      g_wubble_extension_install(show_params, done_callback, prompt)) {
++    return;
++  }
++
+   // If the dialog has to be parented to WebContents, force activate the
+   // contents. See crbug.com/40059470.
+   content::WebContents* web_contents = show_params->GetParentWebContents();
+--- a/chrome/browser/ui/views/external_protocol_dialog.cc
++++ b/chrome/browser/ui/views/external_protocol_dialog.cc
+@@ -35,6 +35,13 @@
+ #include "ui/views/layout/fill_layout.h"
+ #include "ui/views/widget/widget.h"
+ #include "ui/views/window/dialog_client_view.h"
++#include "wubble/sheet_hooks.h"  // nogncheck
++
++bool (*g_wubble_open_app)(const GURL& url,
++                          content::WebContents* contents,
++                          const std::optional<url::Origin>& initiating_origin,
++                          const content::WeakDocumentPtr& initiator_document,
++                          const std::u16string& program) = nullptr;
+ 
+ using content::WebContents;
+ 
+@@ -108,6 +115,13 @@
+     return;
+   }
+ 
++  // wubble: a hosted window's page asks in wubble's sheet.
++  if (g_wubble_open_app &&
++      g_wubble_open_app(url, web_contents, initiating_origin,
++                        initiator_document, program_name)) {
++    return;
++  }
++
+   // Windowing system takes ownership.
+   new ExternalProtocolDialog(web_contents, url, program_name, initiating_origin,
+                              std::move(initiator_document));
+--- a/chrome/browser/ui/views/javascript_tab_modal_dialog_view_views.cc
++++ b/chrome/browser/ui/views/javascript_tab_modal_dialog_view_views.cc
+@@ -22,6 +22,16 @@
+ #include "ui/views/controls/message_box_view.h"
+ #include "ui/views/controls/textfield/textfield.h"
+ #include "ui/views/layout/fill_layout.h"
++#include "wubble/sheet_hooks.h"  // nogncheck
++
++base::WeakPtr<javascript_dialogs::TabModalDialogView> (*g_wubble_js_dialog)(
++    content::WebContents* contents,
++    const std::u16string& title,
++    content::JavaScriptDialogType type,
++    const std::u16string& message,
++    const std::u16string& default_prompt,
++    base::OnceCallback<void(bool, const std::u16string&)>& answered,
++    base::OnceClosure& closed) = nullptr;
+ 
+ JavaScriptTabModalDialogViewViews::~JavaScriptTabModalDialogViewViews() =
+     default;
+@@ -175,6 +185,15 @@
+     const std::u16string& default_prompt_text,
+     content::JavaScriptDialogManager::DialogClosedCallback dialog_callback,
+     base::OnceClosure dialog_force_closed_callback) {
++  // wubble: a hosted window's page asks in wubble's sheet.
++  if (g_wubble_js_dialog) {
++    if (base::WeakPtr<javascript_dialogs::TabModalDialogView> dialog =
++            g_wubble_js_dialog(web_contents_, title, dialog_type, message_text,
++                               default_prompt_text, dialog_callback,
++                               dialog_force_closed_callback)) {
++      return dialog;
++    }
++  }
+   return (new JavaScriptTabModalDialogViewViews(
+               web_contents_, alerting_web_contents, title, dialog_type,
+               message_text, default_prompt_text, std::move(dialog_callback),
+--- a/chrome/browser/ui/views/login_handler_views.cc
++++ b/chrome/browser/ui/views/login_handler_views.cc
+@@ -21,6 +21,13 @@
+ #include "ui/base/mojom/ui_base_types.mojom-shared.h"
+ #include "ui/views/widget/widget.h"
+ #include "ui/views/window/dialog_delegate.h"
++#include "wubble/sheet_hooks.h"  // nogncheck
++
++bool (*g_wubble_sign_in)(LoginHandler* handler,
++                         content::WebContents* contents,
++                         const std::u16string& authority,
++                         const std::u16string& explanation) = nullptr;
++void (*g_wubble_sign_in_closed)(LoginHandler* handler) = nullptr;
+ 
+ class LoginHandlerViewsDialog;
+ 
+@@ -118,6 +125,13 @@
+   CHECK_CURRENTLY_ON(content::BrowserThread::UI, base::NotFatalUntil::M162);
+   CHECK(!dialog_, base::NotFatalUntil::M162);
+ 
++  // wubble: a hosted window's page asks in wubble's sheet (without the
++  // password manager's fill of Chrome's dialog).
++  if (g_wubble_sign_in &&
++      g_wubble_sign_in(this, web_contents(), authority, explanation)) {
++    return true;
++  }
++
+   // A WebContentsModalDialogManager is necessary to show the Dialog. A manager
+   // may not be available during the shutdown process of the WebContents, which
+   // can trigger DidFinishNavigation events. See https://crbug.com/328462789.
+@@ -133,6 +147,9 @@
+ }
+ 
+ void LoginHandlerViews::CloseDialog() {
++  if (g_wubble_sign_in_closed) {
++    g_wubble_sign_in_closed(this);
++  }
+   // The hosting widget may have been freed.
+   if (dialog_) {
+     dialog_->CloseDialog();

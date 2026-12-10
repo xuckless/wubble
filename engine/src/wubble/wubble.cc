@@ -56,6 +56,7 @@
 #include "wubble/page_tools.h"
 #include "wubble/pages.h"
 #include "wubble/prompts.h"
+#include "wubble/sheets.h"
 #include "wubble/store.h"
 #include "wubble/webui.h"
 
@@ -265,6 +266,7 @@ void Start() {
     return true;
   };
   agents::Start();
+  sheets::Start();
   StartNotices();
   StartAutoscroll();
   StartMenus();

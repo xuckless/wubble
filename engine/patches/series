@@ -54,3 +54,4 @@ autofill-popup.patch
 password-prompt.patch
 hosted-permission-prompt.patch
 location-bar-indicators.patch
+sheets.patch

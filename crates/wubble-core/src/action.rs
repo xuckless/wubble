@@ -26,8 +26,8 @@ use crate::routing::Route;
 use crate::shot::{Capture, ShotEvent, ShotOutput};
 use crate::sleep::{Busy, SleepPolicy};
 use crate::state::{
-    Agents, Appearance, Asking, ContainerId, ItemId, Node, Page, Place, RequestId, SidebarMode,
-    SpaceId, TabId, Theme, WindowId,
+    Agents, Appearance, Asking, ContainerId, ItemId, Node, Page, Place, Question, RequestId,
+    SidebarMode, SpaceId, TabId, Theme, WindowId,
 };
 use crate::surface::{Step, Surface, SurfaceEvent};
 use crate::tabmenu::{Entry, Point, Target};
@@ -894,7 +894,7 @@ pub enum Action {
         entry: Option<serde_json::Value>,
     },
     /// An agent app asks (`ask`, the host's id for it; `client`, the name it gave) for what
-    /// `asking` says: the user allows or denies it in `window`'s `Surface::AgentSheet`. Denied at
+    /// `asking` says: the user allows or denies it in `window`'s `Surface::Sheet`. Denied at
     /// once while not hosting.
     AgentAsked {
         ask: u64,
@@ -904,8 +904,9 @@ pub enum Action {
         asking: Asking,
     },
     /// The user's answer to the ask `window`'s sheet shows (Allow; Deny or Escape); `login`, the
-    /// saved login picked for a fill (an index into `Asking::Fill::logins`).
-    AgentAnswered {
+    /// saved login picked for an agent's fill (an index into `Asking::Fill::logins`). From the host
+    /// alone (`sheet.answer`), which keeps what a page's answer carries (`Effect::AnswerSheet`).
+    SheetAnswered {
         ask: u64,
         window: WindowId,
         allow: bool,
@@ -915,6 +916,18 @@ pub enum Action {
     /// What ask `ask` waited for went (its connection closed, its tab closed or left the page):
     /// its sheet stops asking, with nothing to answer.
     AgentAskGone {
+        ask: u64,
+    },
+    /// A page asks `question` (`ask`, the host's id for it) in `window`'s sheet: the host holds
+    /// what asked until `Effect::AnswerSheet`. Refused at once in a window the store does not show.
+    SheetAsked {
+        ask: u64,
+        window: WindowId,
+        question: Question,
+    },
+    /// What page question `ask` waited for went (its dialog closed, its page went): its sheet
+    /// stops asking, with nothing to answer.
+    SheetGone {
         ask: u64,
     },
     /// An agent app's connection to the browser opened (`open`) or closed (`connection`, the
@@ -1108,6 +1121,12 @@ pub enum Effect {
         ask: u64,
         allow: bool,
         login: Option<usize>,
+    },
+    /// Accept a page's question (`allow`) or cancel it (`Action::SheetAsked`), with what the user
+    /// gave the host (`sheet.answer`).
+    AnswerSheet {
+        ask: u64,
+        allow: bool,
     },
     /// Run `cmd` on the main video of `tab`'s page.
     PlayerCommand {

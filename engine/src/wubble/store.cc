@@ -64,6 +64,7 @@
 #include "wubble/import.h"
 #include "wubble/motion.h"
 #include "wubble/prompts.h"
+#include "wubble/sheets.h"
 #include "wubble/sites.h"
 #include "wubble/sponsor.h"
 #include "wubble/updates.h"
@@ -595,6 +596,11 @@ const Store::EffectRow Store::kEffects[] = {
        agents::Answer(static_cast<int64_t>(effect.FindDouble("ask").value_or(0)),
                       effect.FindBool("allow").value_or(false),
                       login && *login >= 0 ? std::optional<size_t>(*login) : std::nullopt);
+     }},
+    // {ask, allow}: the user's answer to a page's question in the sheet (//wubble/sheets.h).
+    {"AnswerSheet",
+     [](Store&, const base::DictValue& effect) {
+       sheets::Answer(static_cast<int64_t>(effect.FindDouble("ask").value_or(0)), effect.FindBool("allow").value_or(false));
      }},
     // {tab, muted}: the page's sound (sitesound.rs: the store keeps why).
     {"SetMuted",
