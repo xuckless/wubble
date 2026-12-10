@@ -1,0 +1,37 @@
+Links from other apps. When another app opens a URL with the browser (a mail client, xdg-open), the running browser
+gets the command line through its process singleton and launches it with StartupBrowserCreatorImpl::Launch, not as a
+process startup. g_wubble_external_urls (//wubble/hooks.h) gets the launch's tabs from the command line (read once,
+as the launch reads them: a temporary container is made once) and, in a profile wubble draws, opens each in a little
+window (wubble's small window, as Arc's Little Arc and Zen's little window) with the launch's activation token;
+otherwise, and at process startup, the launch is stock.
+--- a/chrome/browser/ui/startup/startup_browser_creator_impl.cc
++++ b/chrome/browser/ui/startup/startup_browser_creator_impl.cc
+@@ -100,6 +100,12 @@
+ #include "chrome/browser/ui/webui/whats_new/whats_new_fetcher.h"
+ #endif  // BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
+ 
++#include "wubble/hooks.h"  // nogncheck
++
++bool (*g_wubble_external_urls)(Profile* profile,
++                               const base::CommandLine& command_line,
++                               const std::vector<StartupTab>& tabs) = nullptr;
++
+ namespace {
+ 
+ // Utility functions ----------------------------------------------------------
+@@ -563,6 +569,15 @@
+       is_post_crash_launch, promotions_enabled, whats_new_enabled);
+   StartupTabs tabs = std::move(result.tabs);
+ 
++  // wubble: another app asked the running browser to open links; //wubble
++  // opens them in little windows.
++  if (process_startup == chrome::startup::IsProcessStartup::kNo &&
++      result.launch_result == LaunchResult::kWithGivenUrls &&
++      g_wubble_external_urls &&
++      g_wubble_external_urls(profile_, *command_line_, tabs)) {
++    return;
++  }
++
+   // Return immediately if we start an async restore, since the remainder of
+   // that process is self-contained.
+   if (MaybeAsyncRestore(tabs, process_startup, is_post_crash_launch)) {
