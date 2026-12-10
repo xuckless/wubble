@@ -17,3 +17,4 @@ wubble-scheme.patch
 onboarding-logo.patch
 agent-hosting.patch
 agent-sheet.patch
+auto-pip.patch

@@ -1,0 +1,18 @@
+Picture in picture on switching away from a playing video, as wubble 0.6.6 had (its `pip.on_tab_switch`): Chrome's own
+AutoPictureInPictureTabHelper does it for any page with a playing video ("browser initiated") once this runtime
+feature is on. Whether it may stays Chrome's: its AUTO_PICTURE_IN_PICTURE content setting (whose default wubble's
+Settings switch "Picture in picture on tab switch" sets) and its other checks (media engagement, audio focus, a secure
+page). Experimental upstream in Chromium 159; this turns it on, also with --wubble-stock.
+--- a/third_party/blink/renderer/platform/runtime_enabled_features.json5
++++ b/third_party/blink/renderer/platform/runtime_enabled_features.json5
+@@ -1023,7 +1023,9 @@
+     {
+       name: "BrowserInitiatedAutomaticPictureInPicture",
+       public: true,
+-      status: "experimental",
++      // wubble: on, so Chrome's auto picture in picture tab helper takes a playing video along when its tab is left
++      // (engine/patches/auto-pip.patch).
++      status: "stable",
+     },
+     {
+       name: "BufferedBytesConsumerLimitSize",
