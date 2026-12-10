@@ -90,8 +90,13 @@ export const glass = {
   thick: { blur: 48, saturate: 1.7, brightness: 0.55, fill: 'rgba(70,74,86,.42)', shadow: [20, 50] },
 } as const;
 
-/** Thick glass over live web content: the same frost (its brightness .55 keeps white text legible on a bright site). */
-export const thickOverContent = glass.thick.fill;
+/** Thick glass over live web content the host blurs (TOP over the page): the native blur has no brightness, so the
+ *  frost's .55, which keeps white text legible on a bright site, is folded into the fill. Over a page p the frost is
+ *  (1 − a)·b·p + a·c; one layer of alpha 1 − (1 − a)·b and colour a·c / that alpha draws the same. */
+export const thickOverContent = (() => {
+  const [r, g, b, a] = glass.thick.fill.match(/[\d.]+/g)!.map(Number), keep = (1 - a) * glass.thick.brightness;
+  return `rgba(${[r, g, b].map(c => Math.round(a * c / (1 - keep))).join(',')},${+(1 - keep).toFixed(3)})`;
+})();
 
 export const font = {
   // Geist Plus in two voices: Rounded for display and for what you touch, neutral for what you read
@@ -124,6 +129,7 @@ export function tokenCss() {
   for (const [k, s] of Object.entries(size)) v.push(`--wb-${k}:${s}px`);
   for (const [k, s] of Object.entries(popover)) v.push(`--wb-pop-${k}:${s}px`);
   for (const [k, [px]] of Object.entries(type)) v.push(`--wb-t-${k}:${px}px`);
+  v.push(`--wb-thick-over-content:${thickOverContent}`);
   v.push(`--wb-inset:${chrome.inset}px`, `--wb-rail:${chrome.rail}px`, `--wb-sidebar:${chrome.sidebarDefault}px`, `--wb-stroke:${stroke}`);
   for (const [k, e] of Object.entries(motion.ease)) v.push(`--wb-ease-${k}:cubic-bezier(${e.join(',')})`);
   v.push(`--wb-font-display:${font.display}`, `--wb-font-ui:${font.ui}`);
