@@ -43,6 +43,7 @@ const COMMANDS: [string, string, (s: State) => unknown, boolean?][] = [
   ['Pin or unpin tab', 'pin', act.pin],
   ['Add tab to essentials', 'pin', act.essential],
   ['New folder', 'folder', act.newFolder],
+  ['Copy link', 'link', act.copyLink],
   // wubble 0.6.6's command-bar actions (tidy.rs)
   ['Tidy tabs by site', 'folder', act.tidy],
   ['Undo tidy tabs', 'folder', act.undoTidy],
@@ -114,7 +115,16 @@ export function CommandBar({ store, command, leaving, bar, content, onDone }: {
 }) {
   const s = store.state.value;
   const input = useRef<HTMLInputElement>(null);
-  const [q, setQ] = useState(command.q ?? '');
+  // wubble 0.6.6's address (Ctrl+L, host.rs open_bar on the URL): over a web page the field opens on its address, all of
+  // it selected, so typing replaces it and Ctrl+C copies it; untouched, it asks for nothing (the rows of an empty field,
+  // under a Copy link row)
+  const [url] = useState(() => {
+    const tab = current(s).tab;
+    return (command.mode ?? 'here') === 'here' && !command.q && tab?.url.startsWith('http') ? tab.url : '';
+  });
+  const [q, setQ] = useState(command.q || url);
+  const untouched = !!url && q === url;
+  const text = untouched ? '' : q;
   const [sel, setSel] = useState(0);
   // "Open beside…" turns this bar's picks to the split; otherwise the mode is what opened it (a key may change it)
   const [beside, setBeside] = useState(false);
@@ -128,11 +138,12 @@ export function CommandBar({ store, command, leaving, bar, content, onDone }: {
 
   const close = () => request('overlay.close');
   const items = useMemo<Item[]>(() => {
-    const t = q.trim().toLowerCase();
+    const t = text.trim().toLowerCase();
     const sp = s.spaces[s.space];
     const out: Item[] = [], offered = new Set<string>();
+    if (untouched) out.push({ key: 'copy', label: 'Copy link', hint: url, icon: <Icon name="link" />, run: () => act.copyLink(s) });
     // a calculation first; a conversion goes below the first row
-    const math = answer && answer.text === q && answer.kind === 'Math' ? answer : null;
+    const math = answer && answer.text === text && answer.kind === 'Math' ? answer : null;
     if (math) out.push({ key: 'answer', label: math.title, hint: 'Copy the answer', icon: <Icon name="plus" />, run: () => navigator.clipboard.writeText(math.copy).catch(() => {}) });
     // a site that is already open is offered once, as its row: this Space's tabs, then every other Space's
     [sp, ...s.spaces.filter(o => o !== sp)].forEach(space => space.items.forEach(item => {
@@ -148,14 +159,14 @@ export function CommandBar({ store, command, leaving, bar, content, onDone }: {
       if (offered.has(c.page.url) || !(c.page.title.toLowerCase().includes(t) || c.page.url.toLowerCase().includes(t))) return;
       out.push({ key: `c${c.row}`, label: c.page.title || c.page.url, hint: 'Reopen closed tab', icon: <Favicon tab={{ favicon: faviconOf(c.page.url) }} />, run: () => act.reopen(s, c.row) });
     });
-    if (t && found.text === q) {
+    if (t && found.text === text) {
       found.matches.forEach((m, index) => {
         if (offered.has(m.url)) return;
         const row = ROWS[SEARCHES.has(m.type) ? 'search' : 'site'](m);
         out.push({ key: `s:${m.url}`, ...row, run: () => request('omnibox.open', { id: found.id, index, mode: OPEN[mode] }) });
       });
     } else if (t) {
-      out.push({ key: 'go', label: q.trim(), hint: 'Search or go to address', icon: <Icon name="globe" />, run: () => act.open(q.trim(), mode) });
+      out.push({ key: 'go', label: text.trim(), hint: 'Search or go to address', icon: <Icon name="globe" />, run: () => act.open(text.trim(), mode) });
     }
     (Object.keys(PAGE_TITLES) as PageId[]).forEach(p => {
       if (!t || PAGE_TITLES[p].toLowerCase().includes(t) || p.includes(t)) out.push({ key: p, label: PAGE_TITLES[p], hint: `wubble://${p}`, icon: <Favicon tab={{ favicon: '', url: PAGE_URLS[p] }} />, run: () => act.open(PAGE_URLS[p], mode) });
@@ -168,23 +179,23 @@ export function CommandBar({ store, command, leaving, bar, content, onDone }: {
       ];
       out.push(...split.filter(it => !t || it.label.toLowerCase().includes(t)));
     }
-    COMMANDS.forEach(([label, icon, run, after]) => { if (!t || label.toLowerCase().includes(t)) out.push({ key: label, label, hint: '', icon: <Icon name={icon} />, run: () => run(s), after }); });
+    COMMANDS.forEach(([label, icon, run, after]) => { if (untouched && run === act.copyLink) return; if (!t || label.toLowerCase().includes(t)) out.push({ key: label, label, hint: '', icon: <Icon name={icon} />, run: () => run(s), after }); });
     CHROME.forEach(([label, icon, op, words]) => { if (!t || `${label} ${words}`.toLowerCase().includes(t)) out.push({ key: op, label, hint: keys[op] ?? '', icon: <Icon name={icon} />, run: () => request(op), after: true }); });
     // the conversion: under the first row (Chrome's search or address), as 0.6.6 ranked it
-    const unit = answer && answer.text === q && answer.kind === 'Unit' ? answer : null;
+    const unit = answer && answer.text === text && answer.kind === 'Unit' ? answer : null;
     if (unit) out.splice(Math.min(1, out.length), 0, { key: 'answer', label: unit.title, hint: 'Copy the answer', icon: <Icon name="arrow" />, run: () => navigator.clipboard.writeText(unit.copy).catch(() => {}) });
     return out.slice(0, CMD.rows);
-  }, [q, s, found, mode, beside, answer, keys]);
+  }, [text, untouched, s, found, mode, beside, answer, keys]);
   const later = useRef<Item>();
   const run = (it: Item) => { if (it.after) later.current = it; else it.run(); if (!it.stay) close(); };
 
   // Chrome's suggestions for the text, as it changes (one query a keystroke, as in Chrome's omnibox)
-  useEffect(() => { request('omnibox.query', { text: q, mode: OPEN[mode] }); }, [q, mode]);
+  useEffect(() => { request('omnibox.query', { text, mode: OPEN[mode] }); }, [text, mode]);
   useEffect(() => {
     let stale = false;
-    request<{ kind: string; title: string; copy: string } | null>('answer.query', { text: q.trim() }).then(a => { if (!stale) setAnswer(a && { ...a, text: q }); }, () => {});
+    request<{ kind: string; title: string; copy: string } | null>('answer.query', { text: text.trim() }).then(a => { if (!stale) setAnswer(a && { ...a, text }); }, () => {});
     return () => { stale = true; };
-  }, [q]);
+  }, [text]);
 
   // the keys the start page took while the bar was opening arrive with what opened it (pages/start.tsx), later than the
   // keys the host held for the field (typed after them): the new seed takes the old one's place before what follows it
@@ -196,7 +207,7 @@ export function CommandBar({ store, command, leaving, bar, content, onDone }: {
   }, [command.q]);
   useEffect(() => { setSel(0); }, [q]);
   // the field has the focus: the keys typed since the bar was asked for follow (the host held them)
-  useEffect(() => { const i = input.current; if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); request('overlay.focused'); } }, []);
+  useEffect(() => { const i = input.current; if (i) { i.focus(); i.setSelectionRange(url ? 0 : i.value.length, i.value.length); request('overlay.focused'); } }, []);
 
   // @source command-select
   // the selection is one body: it rides the follow spring between rows and stretches along its travel
@@ -212,7 +223,7 @@ export function CommandBar({ store, command, leaving, bar, content, onDone }: {
   useEffect(() => { selWant.current = sel * size.row; selLoop.kick(); }, [sel]);
   useEffect(() => () => selLoop.stop(), []);
   const mark = (label: string) => {
-    const t = q.trim().toLowerCase(), i = t ? label.toLowerCase().indexOf(t) : -1;
+    const t = text.trim().toLowerCase(), i = t ? label.toLowerCase().indexOf(t) : -1;
     return i < 0 ? label : <>{label.slice(0, i)}<mark>{label.slice(i, i + t.length)}</mark>{label.slice(i + t.length)}</>;
   };
 

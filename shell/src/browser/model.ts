@@ -478,6 +478,8 @@ export const act = {
     if (sp.active !== null) return move({ Row: sp.active }, { Essentials: sp.container }, END);
   },
   newFolder: (s: State) => dispatch({ type: 'Shortcut', window: s.window, shortcut: 'NewFolder' }),
+  /** the selected page's address on the clipboard, with the store's toast (Ctrl+Shift+C's, reduce.rs Shortcut::CopyUrl) */
+  copyLink: (s: State) => dispatch({ type: 'Shortcut', window: s.window, shortcut: 'CopyUrl' }),
   /* the design's split actions, the store's */
   splitWith: (s: State, row: number) => dispatch({ type: 'SplitWith', window: s.window, row }),
   splitNext: (s: State) => dispatch({ type: 'SplitNext', window: s.window }),
