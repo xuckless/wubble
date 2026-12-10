@@ -1,0 +1,15 @@
+<!doctype html>
+<!-- Asks for Widevine as a DRM site does, so Helium's consent prompt (kWidevineInstall, handed back to Chrome by
+     //wubble/prompts.cc) shows. Loopback only: with no consent given nothing is downloaded. -->
+<title>Widevine request</title>
+<p id="out">asking…</p>
+<script>
+  const config = [{
+    initDataTypes: ["cenc"],
+    videoCapabilities: [{ contentType: 'video/mp4; codecs="avc1.42E01E"' }],
+  }];
+  navigator.requestMediaKeySystemAccess("com.widevine.alpha", config).then(
+    () => (document.getElementById("out").textContent = "granted"),
+    (e) => (document.getElementById("out").textContent = "refused: " + e.name),
+  );
+</script>
