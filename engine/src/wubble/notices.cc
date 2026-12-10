@@ -183,7 +183,9 @@ void StartNotices() {
     if (WubbleHostView::ForContents(contents)) {
       return true;
     }
-    auto [tab, host] = HostOf(contents);
+    // an inner page (a PDF's viewer) has its tab's
+    content::WebContents* page_contents = contents->GetOutermostWebContents();
+    auto [tab, host] = HostOf(page_contents);
     if (!host || host->kind() != WubbleHostView::Kind::kWindow) {
       return false;
     }
@@ -194,7 +196,7 @@ void StartNotices() {
     said = text;
     gfx::Point at = display::Screen::Get()->GetCursorScreenPoint();
     views::View::ConvertPointFromScreen(host, &at);
-    gfx::Rect page = contents->GetContainerBounds();
+    gfx::Rect page = page_contents->GetContainerBounds();
     gfx::Point origin = page.origin();
     views::View::ConvertPointFromScreen(host, &origin);
     page.set_origin(origin);
