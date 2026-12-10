@@ -21,6 +21,9 @@ pub enum Surface {
     Sheet,
     /// The extensions popover over the sidebar's puzzle button: every action, with its pin.
     Extensions,
+    /// The downloads popover over the sidebar's download button: Chrome's downloads, newest first, each with the
+    /// buttons its state allows.
+    Downloads,
     /// The video controls over a page's main video (`video.rs`, `Session::strips`).
     VideoStrip,
     /// The tab peek beside a hovered sidebar row (`notices.rs`, `Notices::card`).
@@ -123,7 +126,7 @@ impl Layer {
 }
 
 /// Each surface's layer. Add a surface as a row; a new layer is a new [`Layer`].
-pub const LAYERS: [(Surface, Layer); 24] = [
+pub const LAYERS: [(Surface, Layer); 25] = [
     (Surface::CommandBar, Layer::Transient),
     (Surface::Menu, Layer::Context),
     (Surface::Spaces, Layer::Transient),
@@ -148,6 +151,7 @@ pub const LAYERS: [(Surface, Layer); 24] = [
     (Surface::PasswordChip, Layer::Passwords),
     (Surface::PasswordPrompt, Layer::Passwords),
     (Surface::Permission, Layer::Prompt),
+    (Surface::Downloads, Layer::Transient),
 ];
 
 impl Surface {

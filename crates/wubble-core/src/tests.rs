@@ -3451,6 +3451,24 @@ fn the_hidden_sidebar_has_a_button_and_a_peek() {
 }
 
 #[test]
+fn the_downloads_popover_is_a_transient_popover() {
+    let (mut s, _) = world();
+    reduce(&mut s, surface(Surface::Extensions, SurfaceEvent::Open));
+    let fx = reduce(&mut s, surface(Surface::Downloads, SurfaceEvent::Open));
+    assert_eq!(
+        fx,
+        [
+            overlay(Surface::Downloads, Step::Show),
+            overlay(Surface::Extensions, Step::Hide)
+        ],
+        "it replaces another popover, as each does"
+    );
+    reduce(&mut s, surface(Surface::Downloads, SurfaceEvent::Close));
+    reduce(&mut s, surface(Surface::Downloads, SurfaceEvent::Closed));
+    assert!(s.session.surfaces.is_empty(), "closed, it leaves the table");
+}
+
+#[test]
 fn surfaces_of_a_layer_show_one_at_a_time() {
     use Phase::{Closed, Closing, Open, Opening};
     let (mut s, _) = world();
