@@ -22,6 +22,7 @@ use crate::archive::{Archive, Archived};
 use crate::autoscroll::Pointer;
 use crate::boost::Boost;
 use crate::boosting::{Editor, SiteRows, SponsorTab};
+use crate::extpanel::ExtPanel;
 use crate::media::downloader::{Downloader, MediaPrefs};
 use crate::notices::Notices;
 use crate::pagetheme::ThemeTable;
@@ -425,6 +426,9 @@ pub struct Session {
     /// Each window's middle-click autoscroll while it runs (`Surface::Autoscroll`).
     #[serde(default)]
     pub autoscroll: BTreeMap<WindowId, Pointer>,
+    /// Each window's extension side panel while Chrome shows one (`extpanel.rs`).
+    #[serde(default)]
+    pub panels: BTreeMap<WindowId, ExtPanel>,
 }
 
 /// A tab's video controls, and the site its page is on (for the site's speed and hiding).
