@@ -3,7 +3,7 @@
 // Agent sessions (docs/decisions.md "Agent hosting"). While a profile's store says so (Effect::Hosting, the setting
 // Settings > Agents (MCP) > Host wubble's MCP server), Chrome's own remote debugging server listens on one Unix socket in
 // the user-data directory (kSocketName, mode 0600, every peer of another uid dropped at accept) in Chrome's approval
-// mode: each connection waits for the user's answer in wubble's sheet (Action::AgentAsked, Surface::AgentSheet, in the
+// mode: each connection waits for the user's answer in wubble's sheet (Action::AgentAsked, Surface::Sheet, in the
 // last active window; Chrome's "Allow remote debugging?" dialog where no wubble window can ask), and Chrome's infobar
 // shows while one is open. No TCP port, no /json listing. The agent app's side is the relay (crates/wubble-mcp, `wubble-mcp`): MCP on
 // stdio, DevTools' protocol on this socket. A tab DevTools' Target.createTarget opens meanwhile is an agent's

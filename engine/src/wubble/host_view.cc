@@ -121,6 +121,7 @@
 #include "wubble/extensions.h"
 #include "wubble/notices.h"
 #include "wubble/omnibox.h"
+#include "wubble/sheets.h"
 #include "wubble/sites.h"
 #include "wubble/page_tools.h"
 #include "wubble/store.h"
@@ -184,7 +185,7 @@ constexpr float kLittleShare = 2.f / 3;
 // autoscroll's pointer none: it has no panel); the others
 // take all of it (kTakeAll).
 constexpr std::string_view kSurfaceNames[] = {
-    "CommandBar",   "Peek",  "AgentSheet",    "Spaces",      "Extensions", "Menu",      "SiteMenu",
+    "CommandBar",   "Peek",  "Sheet",         "Spaces",      "Extensions", "Menu",      "SiteMenu",
     "ShotPicker",   "VideoStrip", "TabCard",  "Tooltip",     "StatusBubble", "Toast",   "SidebarButton",
     "SidebarPeek",  "Boost", "ReaderDock",    "Autoscroll"};
 constexpr size_t kFirstOverPage = 8;
@@ -193,7 +194,7 @@ constexpr auto kTakeAll = base::span(kSurfaceNames).first<kFirstOverPage>();
 constexpr auto kOverPage = base::span(kSurfaceNames).subspan<kFirstOverPage>();
 // The surfaces only the store closes: the sheet with its answer, the notices by their own timing (notices.rs), the
 // page tools' surfaces with their tools (PageTool), the autoscroll's pointer with its autoscroll.
-constexpr std::string_view kStoreCloses[] = {"AgentSheet", "TabCard",    "Tooltip",   "StatusBubble",
+constexpr std::string_view kStoreCloses[] = {"Sheet",      "TabCard",    "Tooltip",   "StatusBubble",
                                              "Toast",      "ReaderDock", "ShotPicker", "Autoscroll"};
 // The page tools' keys (wubble 0.6.6's keymap, crates/wubble-core/src/keymap.rs: Mod+Alt+R reader mode, Mod+Shift+S a
 // region's screenshot; Alt+F, link hints, is Chrome's app menu key: Command takes it), each with its tool
@@ -790,7 +791,7 @@ Result WubbleHostView::Call(std::string_view op, const base::DictValue& args) {
            return base::unexpected("no such surface");
          }
          const bool done = args.FindBool("done").value_or(false);
-         // the sheet goes with its answer (AgentAnswered), a notice when its time is up, never by themselves
+         // the sheet goes with its answer (SheetAnswered), a notice when its time is up, never by themselves
          if (std::ranges::find(kStoreCloses, surface) != std::end(kStoreCloses) && !done) {
            return base::unexpected("the store closes it");
          }
@@ -831,6 +832,27 @@ Result WubbleHostView::Call(std::string_view op, const base::DictValue& args) {
                          .Set("now", NowMs()));
          return base::Value();
        }},
+      // {ask, allow, login, text, username, password, remember}: TOP's sheet answers the ask it shows (the window's
+      // first): a page's question keeps what the user gave (//wubble/sheets.h), and the store hears the answer
+      // (SheetAnswered; an agent's fill with the login picked).
+      {"sheet.answer",
+       [](WubbleHostView& host, const base::DictValue& args) -> Result {
+         const base::DictValue* shown = host.Ask();
+         const std::optional<double> ask = args.FindDouble("ask");
+         if (!shown || !ask || shown->FindDouble("ask") != ask) {
+           return base::unexpected("not the sheet's question");
+         }
+         const base::DictValue* asking = shown->FindDict("asking");
+         if (asking && asking->contains("Page")) {
+           sheets::Give(static_cast<int64_t>(*ask), args);
+         }
+         host.Report(Action("SheetAnswered")
+                         .Set("ask", *ask)
+                         .Set("window", host.window_)
+                         .Set("allow", args.FindBool("allow").value_or(false))
+                         .Set("login", std::max(0, args.FindInt("login").value_or(0))));
+         return base::Value();
+       }},
       // {action}: a shell request into the store (an Action, serde-tagged by `type`), one of kShellActions; its window
       // is this one, whatever the page says. What follows comes back as `state` events.
       {"store.dispatch",
@@ -839,7 +861,7 @@ Result WubbleHostView::Call(std::string_view op, const base::DictValue& args) {
          // which only the host reports, nor an action that carries a URL: the shell opens pages through the host
          // (tab.navigate, omnibox.open). A request the shell gains is a row here.
          static constexpr std::string_view kShellActions[] = {
-             "Activate",       "ActivateSpace", "AgentAnswered", "Close",     "CreateFolder", "CreateSpace",
+             "Activate",       "ActivateSpace", "Close",         "CreateFolder", "CreateSpace",
              "ExpandPeek",     "Move",          "SetSidebarMode", "SetSplitStops", "SplitNext",   "SplitWith",
              "SetSidebarWidth",
              "ToggleFolder",   "Unsplit",       "VideoCommand",   "VideoPointer",
@@ -1430,9 +1452,9 @@ std::string WubbleHostView::Phase(std::string_view surface) const {
 }
 
 void WubbleHostView::Escape() {
-  // Escape denies the agent app the sheet asks about, over all else.
+  // Escape cancels the sheet's question (denies an agent app), over all else.
   if (const base::DictValue* ask = Ask()) {
-    Report(Action("AgentAnswered")
+    Report(Action("SheetAnswered")
                .Set("ask", ask->FindDouble("ask").value_or(0))
                .Set("window", window_)
                .Set("allow", false));
@@ -1648,7 +1670,7 @@ void WubbleHostView::StateChanged() {
   thumb_->Follow(row.value_or(-1), card ? tabs::TabInterface::MaybeGetFromContents(card) : nullptr);
   // the sheet's ask changes without a step when the next one shows; the video under the controls with each snapshot;
   // the status bubble's page with the link
-  if (Phase("AgentSheet") != "closed" || Phase("VideoStrip") != "closed" || Phase("StatusBubble") != "closed" ||
+  if (Phase("Sheet") != "closed" || Phase("VideoStrip") != "closed" || Phase("StatusBubble") != "closed" ||
       Phase("ReaderDock") != "closed") {
     Emit("overlay", OverlayState());
   }
@@ -1692,7 +1714,7 @@ base::Value WubbleHostView::OverlayState() const {
   return base::Value(base::DictValue()
                          .Set("state", Phase())
                          .Set("peek", Phase("Peek"))
-                         .Set("sheet", Phase("AgentSheet"))
+                         .Set("sheet", Phase("Sheet"))
                          .Set("spaces", Phase("Spaces"))
                          .Set("extensions", Phase("Extensions"))
                          .Set("menu", Phase("Menu"))
