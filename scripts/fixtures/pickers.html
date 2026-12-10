@@ -1,0 +1,62 @@
+<!doctype html>
+<!-- Lane pickers' test page (scripts/shot.py, served on 127.0.0.1:8765): a <select> list drawn by wubble in TOP, Blink's
+     restyled date, time and colour pickers, and a <datalist> in wubble's dropdown. `#out` says the last change. -->
+<meta charset="utf-8">
+<title>Pickers</title>
+<style>
+  body { font: 14px system-ui; margin: 24px; display: grid; grid-template-columns: 160px 240px; gap: 12px 16px; align-items: center; }
+  #low { position: fixed; left: 24px; bottom: 12px; }
+  #out { grid-column: 1 / 3; color: #555; }
+</style>
+<label for="fruit">select</label>
+<select id="fruit">
+  <option>Apple</option>
+  <option selected>Banana &amp; Kiwi</option>
+  <option disabled>Cherry (none left)</option>
+  <hr>
+  <optgroup label="Citrus">
+    <option>Lemon</option>
+    <option>Lime</option>
+    <option>Orange</option>
+  </optgroup>
+  <option>Peach</option>
+  <option>Pear</option>
+</select>
+<label for="country">long select</label>
+<select id="country"></select>
+<label for="date">date</label>
+<input id="date" type="date" value="2026-12-09">
+<label for="time">time</label>
+<input id="time" type="time" value="09:30">
+<label for="local">datetime-local</label>
+<input id="local" type="datetime-local" value="2026-12-09T09:30">
+<label for="month">month</label>
+<input id="month" type="month" value="2026-12">
+<label for="week">week</label>
+<input id="week" type="week" value="2026-W50">
+<label for="colour">colour</label>
+<input id="colour" type="color" value="#7cc8ff">
+<label for="swatch">colour with list</label>
+<input id="swatch" type="color" list="swatches" value="#ff8f7f">
+<datalist id="swatches"><option value="#7cc8ff"><option value="#ff8f7f"><option value="#a3e4a1"></datalist>
+<label for="browser">datalist</label>
+<input id="browser" list="browsers" autocomplete="off">
+<datalist id="browsers">
+  <option value="Wubble">The calm one</option>
+  <option value="Chromium"></option>
+  <option value="Firefox"></option>
+  <option value="Zen"></option>
+</datalist>
+<label for="range">range with list</label>
+<input id="range" type="range" list="marks" min="0" max="100">
+<datalist id="marks"><option value="0"><option value="50"><option value="100"></datalist>
+<div id="out">-</div>
+<select id="low"><option>Low one</option><option>Low two</option><option selected>Low three</option></select>
+<script>
+  const country = document.getElementById('country');
+  for (let n = 1; n <= 60; n++) country.add(new Option(`Country ${String(n).padStart(2, '0')}`));
+  country.selectedIndex = 41;
+  for (const el of document.querySelectorAll('select, input')) {
+    el.addEventListener('change', () => { document.getElementById('out').textContent = `${el.id} = ${el.value}`; });
+  }
+</script>
