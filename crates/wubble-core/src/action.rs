@@ -256,6 +256,16 @@ pub enum Action {
     Reopen {
         window: WindowId,
     },
+    /// History's "Recently closed": bring back the closed `row` (any on the undo list, not only the
+    /// last) where it was, as Reopen does.
+    ReopenClosed {
+        window: WindowId,
+        row: ItemId,
+    },
+    /// History's "Recently closed": forget the closed `row`, or (`None`) the whole undo list.
+    ForgetClosed {
+        row: Option<ItemId>,
+    },
     Shortcut {
         window: WindowId,
         shortcut: Shortcut,

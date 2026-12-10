@@ -787,6 +787,67 @@ fn reopen_brings_the_last_closed_tab_back_where_it_was() {
 }
 
 #[test]
+fn history_reopens_or_forgets_any_closed_tab() {
+    let (mut s, [a, b, c, _]) = world();
+    for row in [a, b, c] {
+        reduce(&mut s, A::Close { row });
+    }
+    let urls =
+        |s: &State| -> Vec<String> { s.saved.closed.iter().map(|c| c.page.url.clone()).collect() };
+    let before = urls(&s);
+
+    // Not on the list, or no such window: nothing happens, nothing is lost.
+    let unknown = ItemId(999);
+    assert_eq!(
+        reduce(
+            &mut s,
+            A::ReopenClosed {
+                window: W,
+                row: unknown
+            }
+        ),
+        []
+    );
+    assert_eq!(
+        reduce(&mut s, A::ReopenClosed { window: W2, row: a }),
+        [],
+        "no window"
+    );
+    assert_eq!(reduce(&mut s, A::ForgetClosed { row: Some(unknown) }), []);
+    assert_eq!(urls(&s), before);
+
+    // The oldest comes back as itself, where it was; the others stay in order.
+    let fx = reduce(&mut s, A::ReopenClosed { window: W, row: a });
+    assert_eq!(selected(&s), a, "the row it was");
+    assert!(fx.contains(&E::Persist));
+    assert_eq!(urls(&s), before[1..], "only that one leaves the list");
+    assert_eq!(
+        reduce(&mut s, A::ReopenClosed { window: W, row: a }),
+        [],
+        "twice"
+    );
+
+    // Forget one, then all.
+    assert_eq!(
+        reduce(&mut s, A::ForgetClosed { row: Some(c) }),
+        [E::Persist]
+    );
+    assert_eq!(urls(&s), before[1..2]);
+    assert_eq!(reduce(&mut s, A::ForgetClosed { row: None }), [E::Persist]);
+    assert!(s.saved.closed.is_empty());
+    assert_eq!(
+        reduce(&mut s, A::ForgetClosed { row: None }),
+        [],
+        "already empty"
+    );
+    assert_eq!(
+        reduce(&mut s, A::Reopen { window: W }),
+        [],
+        "nothing left to reopen"
+    );
+}
+
+#[test]
 fn open_modes() {
     let url = "https://n.test/".to_owned();
     let (mut s, [a, ..]) = world();

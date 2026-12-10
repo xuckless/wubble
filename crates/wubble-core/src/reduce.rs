@@ -589,20 +589,17 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
         }
         Action::Close { row } => close_row(state, row, None, fx)?,
         Action::Reopen { window } => {
-            let shown = *state.session.windows.get(&window)?;
-            let closed = state.saved.closed.pop()?;
-            let space = match state.saved.space(closed.space) {
-                Some(_) => closed.space,
-                None => shown,
-            };
-            // The row it was (ids are never handed out twice), so a tab Chrome brings back with
-            // that row's stamp finds it.
-            let row = match closed.row.filter(|r| !state.saved.rows.contains_key(r)) {
-                Some(row) => put_row(state, space, closed.index, row, closed.page)?,
-                None => add_row(state, space, closed.index, closed.page)?,
-            };
-            activate(state, window, row, fx);
+            let last = state.saved.closed.len().checked_sub(1)?;
+            return reopen(state, window, last, fx);
         }
+        Action::ReopenClosed { window, row } => {
+            let at = state.saved.closed.iter().position(|c| c.row == Some(row))?;
+            return reopen(state, window, at, fx);
+        }
+        Action::ForgetClosed { row } => state
+            .saved
+            .closed
+            .retain(|c| row.is_some_and(|row| c.row != Some(row))),
         Action::Shortcut { window, shortcut } => {
             let space = *state.session.windows.get(&window)?;
             let selected = state.saved.space(space)?.active;
@@ -1462,6 +1459,25 @@ fn add_row(state: &mut State, space: SpaceId, index: usize, page: Page) -> Optio
     state.saved.space(space)?;
     let row = ItemId(state.saved.fresh_id());
     put_row(state, space, index, row, page)
+}
+
+/// Brings back the undo list's entry `at` where it was, in `window`: in its space when that still
+/// exists, else in the window's.
+fn reopen(state: &mut State, window: WindowId, at: usize, fx: &mut Vec<Effect>) -> Option<()> {
+    let shown = *state.session.windows.get(&window)?;
+    let closed = state.saved.closed.remove(at);
+    let space = match state.saved.space(closed.space) {
+        Some(_) => closed.space,
+        None => shown,
+    };
+    // The row it was (ids are never handed out twice), so a tab Chrome brings back with that
+    // row's stamp finds it.
+    let row = match closed.row.filter(|r| !state.saved.rows.contains_key(r)) {
+        Some(row) => put_row(state, space, closed.index, row, closed.page)?,
+        None => add_row(state, space, closed.index, closed.page)?,
+    };
+    activate(state, window, row, fx);
+    Some(())
 }
 
 /// Puts `row`, showing `page`, at `index` of `space`'s unpinned rows.
