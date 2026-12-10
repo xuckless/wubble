@@ -1,0 +1,41 @@
+wubble's type in Helium's onboarding (wubble://setup): Geist Plus for the page, Geist Plus Rounded for headings and
+buttons, as the design's .wb-display / .wb-round rules. The two woff2 files are the shell's own (shell/src/fonts),
+laid into the page's public files by engine/brand-resources.txt, so the page serves them from 'self' (the data source's
+default font-src already allows that). The page's --font is Helium's Instrument Sans; html:root outranks its :root.
+--- a/components/helium_onboarding/src/app.css
++++ b/components/helium_onboarding/src/app.css
+@@ -1,3 +1,23 @@
++@font-face {
++    font-family: "Geist Plus";
++    src: url("/GeistPlus-VF.woff2") format("woff2");
++    font-weight: 100 900;
++    font-stretch: 75% 125%;
++    font-display: swap;
++}
++
++@font-face {
++    font-family: "Geist Plus Rounded";
++    src: url("/GeistPlusRounded-VF.woff2") format("woff2");
++    font-weight: 100 900;
++    font-display: swap;
++}
++
++html:root {
++    --font: "Geist Plus", system-ui, sans-serif;
++    --font-round: "Geist Plus Rounded", "Geist Plus", system-ui, sans-serif;
++}
++
+ :root {
+     --page-scroll-gradient-mask: linear-gradient(
+         to bottom,
+@@ -25,6 +45,10 @@
+     white-space: pre-line;
+ }
+ 
++h1, h2, h3, button {
++    font-family: var(--font-round);
++}
++
+ h1 {
+     font-size: 38px;
+ }

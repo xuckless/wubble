@@ -45,3 +45,7 @@ linux/chromium/product_logo.icon ui/message_center/vector_icons/product_old.icon
 
 linux/hicolor/128x128/apps/wubble.png components/helium_onboarding/public/favicon.png
 wubble-linux.svg components/helium_onboarding/public/wubble.svg
+
+# Helium's onboarding types in wubble's fonts (engine/patches/onboarding-font.patch), the shell's own files
+../../shell/src/fonts/GeistPlus-VF.woff2 components/helium_onboarding/public/GeistPlus-VF.woff2
+../../shell/src/fonts/GeistPlusRounded-VF.woff2 components/helium_onboarding/public/GeistPlusRounded-VF.woff2
