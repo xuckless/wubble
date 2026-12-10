@@ -36,8 +36,8 @@ import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } fro
 import { request, watch } from '../bridge';
 import { K, Stretch, appearance, clamp, reducedMotion, spring, squashOf } from '../core/physics';
 import { motion, spaces } from '../core/tokens';
-import { Icon, Mark } from '../browser/icons';
-import type { Appearance, PageToolPrefs } from '../browser/model';
+import { Icon, Mark, PAGE_ICON } from '../browser/icons';
+import { PAGE_LINKS, PAGE_TITLES, PAGE_URLS, type Appearance, type PageToolPrefs } from '../browser/model';
 import { ScrollCtx } from '../browser/scroller';
 import { RM, Segmented, Swap, Toggle, pageVars, spr, stretchOf, useLoop } from './touch-kit';
 import './settings.css';
@@ -178,7 +178,7 @@ const SECTIONS: { id: SecId; title: string; icon: string }[] = [
   { id: 'tabs', title: 'Tabs and split view', icon: 'split' },
   { id: 'extensions', title: 'Extensions', icon: 'puzzle' },
   { id: 'privacy', title: 'Privacy', icon: 'M12 3.5 19 6v5.5c0 4.2-2.9 7.4-7 9-4.1-1.6-7-4.8-7-9V6z' },
-  { id: 'agents', title: 'Agents (MCP)', icon: 'M6.5 8.5h11v9h-11zM12 8.5V5.5M12 5.5h.01M9.5 12.5h.01M14.5 12.5h.01M4 12v2M20 12v2' },
+  { id: 'agents', title: 'Agents (MCP)', icon: 'agent' },
   { id: 'downloads', title: 'Downloads', icon: 'download' },
   { id: 'shortcuts', title: 'Shortcuts', icon: 'M3.5 6.5h17v11h-17zM7 10h.01M10.3 10h.01M13.7 10h.01M17 10h.01M8 14h8' },
   { id: 'about', title: 'About Wubble', icon: 'bubble' },
@@ -228,7 +228,7 @@ const ROWS: RowDef[] = [
   { id: 'permissions', sec: 'privacy', title: 'Site permissions', note: 'Camera, microphone, location and notifications, site by site.', href: 'chrome://settings/content', find: 'permissions site camera webcam video microphone audio voice location gps notifications alerts' },
   { id: 'sponsor', sec: 'privacy', key: 'sponsor', kind: 'toggle', title: 'Skip sponsor segments on YouTube', note: 'Off, nothing is asked. On, Wubble asks SponsorBlock about each YouTube video you watch (by a short hash of its id) and skips its sponsor segments.', find: 'sponsorblock sponsor youtube skip ads segments intro outro' },
   { id: 'clear', sec: 'privacy', title: 'Clear browsing data', note: 'History, cookies and cached files.', href: 'chrome://settings/clearBrowserData', find: 'delete history cookies cache' },
-  { id: 'passwords', sec: 'privacy', title: 'Passwords and passkeys', href: 'chrome://password-manager/passwords', find: 'password passkey autofill' },
+  { id: 'passwords', sec: 'privacy', title: 'Passwords and passkeys', href: PAGE_URLS.passwords, find: 'password passkey autofill' },
 
   // Ported from wubble 0.6.6's Agents (MCP) group (crates/wubble-ui/ui/components/agents-section.slint, its rows from
   // host/harness.rs): the switch and its status, the agent apps found here, the relay command and the entry to copy,
@@ -242,7 +242,7 @@ const ROWS: RowDef[] = [
 
   { id: 'downloads', sec: 'downloads', title: 'Where files go', note: 'The folder, and whether to ask each time.', href: 'chrome://settings/downloads', find: 'folder location directory save ask' },
   { id: 'shotOutput', sec: 'downloads', key: 'shotOutput', title: 'Screenshots', note: 'Where a screenshot goes: the Downloads folder, the clipboard, or both.', find: 'screenshot capture image png clipboard copy save' },
-  { id: 'history', sec: 'downloads', title: 'Your downloads', href: 'chrome://downloads', find: 'files list' },
+  { id: 'history', sec: 'downloads', title: 'Your downloads', href: PAGE_URLS.downloads, find: 'files list' },
   // Ported from wubble 0.6.6's media settings (crates/wubble-core/src/settings.rs MEDIA_*, their labels): the video
   // controls' save button and its menu (media/downloader.rs).
   { id: 'mediaOn', sec: 'downloads', group: 'Saving videos', key: 'mediaOn', kind: 'toggle', title: 'Offer to save videos and audio', note: 'The video controls get a save button for the streams a page plays.', find: 'media video audio save download stream hls dash' },
@@ -380,6 +380,19 @@ function Nav({ active, open, onPick }: { active: SecId; open: Record<string, boo
       onClick={() => onPick(sec.id)}>
       <Icon name={sec.icon} size={16} /><span>{sec.title}</span>
     </button>)}
+  </nav>;
+}
+
+/** 0.6.6's "Pages" nav group (tag v0.6.6, components/settings.slint SettingsNavList, core pages.rs PAGE_LINKS): each
+ *  built-in page as a nav row that opens it in this tab, in its order; a search keeps those it matches. */
+function PageNav({ q }: { q: string }) {
+  const t = q.trim().toLowerCase();
+  const links = PAGE_LINKS.filter(l => !t || `${PAGE_TITLES[l.id]} ${l.note} ${l.find}`.toLowerCase().includes(t));
+  return links.length > 0 && <nav class="st-pages" aria-label="Pages">
+    <h3 class="st-group">Pages</h3>
+    {links.map(l => <a key={l.id} class="st-nav-btn" href={PAGE_URLS[l.id]} title={l.note}>
+      <Icon name={PAGE_ICON[l.id]} size={16} /><span>{PAGE_TITLES[l.id]}</span>
+    </a>)}
   </nav>;
 }
 
@@ -669,6 +682,7 @@ export function SettingsPage() {
           </label>
           <div class="st-count" aria-live="polite"><Swap k={q ? shown : 'all'}>{q ? (shown ? `${shown} ${shown === 1 ? 'setting' : 'settings'}` : 'No matches') : ' '}</Swap></div>
           <Nav active={active} open={open} onPick={goTo} />
+          <PageNav q={q} />
         </div>
       </aside>
 

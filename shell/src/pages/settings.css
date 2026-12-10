@@ -30,6 +30,10 @@
 .wb .st-nav-btn { position: relative; display: flex; align-items: center; gap: 11px; height: 36px; padding: 0 12px; border: 0; border-radius: 12px; background: transparent; color: var(--wb-mist); font-size: 13.5px; text-align: left; cursor: pointer; transition: color .15s, opacity .2s var(--wb-ease-out); }
 .st-nav-btn svg { flex: none; transition: color .24s var(--wb-ease-out); }
 .st-nav-btn:hover, .st-nav-btn.on { color: var(--wb-ink); }
+/* wubble: the Pages group (0.6.6 SettingsNavList), links styled as the nav's rows; kept when the nav folds away */
+.st-pages { display: flex; flex-direction: column; gap: 2px; margin-top: 10px; }
+.st-pages .st-group { margin: 12px 12px 6px; }
+.wb a.st-nav-btn { text-decoration: none; }
 .st-nav-btn.on svg { color: var(--tp-accent); }
 
 .wb .st-nav-btn:disabled { opacity: .32; cursor: default; }
