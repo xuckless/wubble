@@ -1,0 +1,39 @@
+Motion and contrast for pages (wubble-core prefs.rs, Settings > "Reduce motion on pages", "Contrast on pages"; 0.6.6 had
+them over DevTools' Emulation.setEmulatedMedia). They are web preferences: prefers_reduced_motion, preferred_contrast
+and in_forced_colors. g_wubble_page_media (//wubble/page_hooks.h) sets them where Chrome computes a page's preferences
+and again after each navigation (whose forced colors Chrome recomputes); it says whether it changed any. //wubble has
+the preferences computed again when the setting changes (Effect::PageTheme). Unset (--wubble-stock), stock.
+--- a/chrome/browser/chrome_content_browser_client.cc
++++ b/chrome/browser/chrome_content_browser_client.cc
+@@ -882,6 +882,8 @@
+ 
+ std::optional<bool> (*g_wubble_page_dark)(content::WebContents* contents) =
+     nullptr;
++bool (*g_wubble_page_media)(content::WebContents* contents,
++                           blink::web_pref::WebPreferences* prefs) = nullptr;
+ 
+ namespace {
+ 
+@@ -5094,6 +5096,10 @@
+ 
+   std::tie(web_prefs->in_forced_colors, web_prefs->is_forced_colors_disabled) =
+       GetForcedColorsForWebContent(web_contents, *prefs);
++  // wubble: Settings' motion and contrast for pages.
++  if (g_wubble_page_media) {
++    g_wubble_page_media(web_contents, web_prefs);
++  }
+ 
+   std::tie(web_prefs->preferred_color_scheme,
+            web_prefs->preferred_root_scrollbar_color_scheme) =
+@@ -5232,6 +5238,11 @@
+       web_prefs->in_forced_colors != old_in_forced_colors ||
+       web_prefs->is_forced_colors_disabled != old_is_forced_colors_disabled;
+ 
++  // wubble: the forced colors above are Chrome's; Settings' contrast wins.
++  if (g_wubble_page_media) {
++    prefs_changed |= g_wubble_page_media(web_contents, web_prefs);
++  }
++
+   const auto old_preferred_color_scheme = web_prefs->preferred_color_scheme;
+   const auto old_preferred_root_scrollbar_color_scheme =
+       web_prefs->preferred_root_scrollbar_color_scheme;

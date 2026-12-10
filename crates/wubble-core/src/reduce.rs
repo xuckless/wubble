@@ -476,6 +476,13 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
             }
             let space = unshown(state, state.saved.last_space);
             state.session.windows.insert(window, space);
+            fx.extend(
+                state
+                    .saved
+                    .browse
+                    .history_days
+                    .map(|days| Effect::ExpireHistory { days }),
+            );
         }
         Action::WindowClosed { window } => {
             // Its tabs, peek and surfaces go with it: no effects for a host view that is gone. A
@@ -578,6 +585,24 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
         }
         Action::SetSpaceSleep { space, sleep } => state.saved.space_mut(space)?.sleep = sleep,
         Action::SetSleep { sleep } => state.saved.sleep = sleep,
+        Action::SetBrowse { browse } => {
+            let browse = browse.checked();
+            if state.saved.browse == browse {
+                return None;
+            }
+            fx.extend(
+                browse
+                    .history_days
+                    .map(|days| Effect::ExpireHistory { days }),
+            );
+            let media = |b: &crate::prefs::BrowsePrefs| (b.motion, b.contrast);
+            if media(&browse) != media(&state.saved.browse) {
+                let tabs = state.session.tabs.keys().copied().collect();
+                fx.push(Effect::PageTheme { tabs });
+            }
+            state.saved.browse = browse;
+        }
+        Action::ShowVideoSite { site } => _ = state.saved.video.hidden.remove(&site),
 
         Action::Activate { window, row } => {
             notices::dismiss(state, Some(window), fx);
@@ -899,6 +924,9 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
             now,
         } => {
             state.session.tabs.get(&tab)?;
+            if !state.saved.browse.video_controls {
+                return None;
+            }
             let video = video.as_ref().and_then(VideoState::from_json);
             // a page without a video is not followed until it has one
             if video.is_none() && !state.session.videos.contains_key(&tab) {

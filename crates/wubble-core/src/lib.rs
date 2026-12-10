@@ -23,6 +23,7 @@ pub mod media;
 pub mod notices;
 pub mod pagetheme;
 pub mod pagetools;
+pub mod prefs;
 pub mod reader;
 mod reduce;
 pub mod routing;

@@ -45,6 +45,7 @@
 #include "wubble/notices.h"
 #include "wubble/busy.h"
 #include "wubble/media.h"
+#include "wubble/browse.h"
 #include "wubble/hooks.h"
 #include "wubble/host_view.h"
 #include "wubble/page_tools.h"
@@ -197,7 +198,9 @@ void Start() {
                          const content::OpenURLParams& params) -> std::optional<base::AutoReset<bool>> {
     WubbleHostView* host = WubbleHostView::ForBrowser(browser);
     tabs::TabInterface* tab = tabs::TabInterface::MaybeGetFromContents(source);
+    // Settings > Shift+click peeks (prefs.rs peek): off, Chrome opens its new window
     const bool peek = host && host->kind() == WubbleHostView::Kind::kWindow && tab &&
+                      browse::Flag(Profile::FromBrowserContext(source->GetBrowserContext()), "peek", true) &&
                       tab->GetBrowserWindowInterface() == browser &&
                       params.disposition == WindowOpenDisposition::kNewWindow && params.is_renderer_initiated &&
                       params.user_gesture &&

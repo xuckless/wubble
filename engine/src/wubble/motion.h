@@ -9,6 +9,7 @@
 #ifndef WUBBLE_MOTION_H_
 #define WUBBLE_MOTION_H_
 
+#include <atomic>
 #include <cmath>
 #include <memory>
 #include <vector>
@@ -48,10 +49,15 @@ inline constexpr Entrance kDropdown{220, 176, gfx::Tween::WUBBLE_EASE_OUT, gfx::
 // Tooltips (tp-tip / tp-tip-show opacity, touch.css:104-106; ATipMotion, a-motion.slint).
 inline constexpr Entrance kTip{160, 130, gfx::Tween::WUBBLE_EASE_OUT, gfx::Tween::WUBBLE_CSS_EASE_IN, 0.95f, 4};
 
-// A duration in ms as Chrome's UI runs it: nothing while motion is reduced (the OS setting, read by gfx::Animation;
-// the design lands every curve at its end), so every native wubble animation reduces in this one place.
+// Settings' Calmer motion (appearance.calm), set by the store as the state changes (Store::Run): Chrome's own UI
+// settles at once too, as the shell does.
+inline std::atomic<bool> g_calm{false};
+
+// A duration in ms as Chrome's UI runs it: nothing while motion is reduced (the OS setting, read by gfx::Animation, or
+// Settings' Calmer motion; the design lands every curve at its end), so every native wubble animation reduces in this
+// one place.
 inline base::TimeDelta Scaled(int ms) {
-  return base::Milliseconds(gfx::Animation::PrefersReducedMotion() ? 0 : ms);
+  return base::Milliseconds(g_calm.load(std::memory_order_relaxed) || gfx::Animation::PrefersReducedMotion() ? 0 : ms);
 }
 
 // Spring presets [k, c] (motion.rs K, core/physics.ts:40-47).

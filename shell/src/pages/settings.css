@@ -113,3 +113,9 @@
 
 /* ── spaces: a row's glyph in its Space's colour ── */
 .st-space-glyph { flex: none; display: grid; place-items: center; width: var(--wb-control); height: var(--wb-control); color: var(--tp-accent); }
+/* a list of sites as chips, and the field that adds one (settings.tsx SiteList) */
+.st-sites { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--wb-s-3); max-width: 100%; }
+.st-chip { display: inline-flex; align-items: center; gap: var(--wb-s-3); height: var(--wb-row); padding: 0 var(--wb-s-4) 0 var(--wb-s-5); border: 0; border-radius: calc(var(--wb-row) / 2); color: var(--wb-ink); font: inherit; font-size: var(--wb-t-body); cursor: pointer; }
+.st-chip svg { opacity: .6; }
+.st-chip:hover svg { opacity: 1; }
+.st-site-field { width: 12em; }

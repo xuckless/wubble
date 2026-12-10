@@ -16,6 +16,10 @@ namespace content {
 class WebContents;
 }  // namespace content
 
+namespace blink::web_pref {
+struct WebPreferences;
+}  // namespace blink::web_pref
+
 // A window `opener` opens at `to`, from its page at `from`, that Chrome's popup blocker lets through: true when //wubble
 // holds it (wubble-core click_guard.rs `opened`: the click that led to it went to an invisible overlay, or to a link to
 // another site), and Chrome blocks it as abusive (its blocked pop-ups). Defined in
@@ -35,5 +39,10 @@ extern WubbleDownload (*g_wubble_download)(content::WebContents* contents,
 // Blink's forced dark), false light (neither), nullopt as the site shows it. Defined in
 // chrome/browser/chrome_content_browser_client.cc.
 extern std::optional<bool> (*g_wubble_page_dark)(content::WebContents* contents);
+
+// The motion and contrast Settings asks pages to be shown with (wubble-core prefs.rs, engine/patches/page-media.patch):
+// sets `prefs`' prefers_reduced_motion, preferred_contrast and in_forced_colors for the page `contents` shows, true when
+// it changed one. Defined in chrome/browser/chrome_content_browser_client.cc.
+extern bool (*g_wubble_page_media)(content::WebContents* contents, blink::web_pref::WebPreferences* prefs);
 
 #endif  // WUBBLE_PAGE_HOOKS_H_

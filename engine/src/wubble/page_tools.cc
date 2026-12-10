@@ -8,6 +8,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -49,6 +50,8 @@
 #include "third_party/blink/public/common/input/web_input_event.h"
 #include "third_party/blink/public/common/input/web_mouse_event.h"
 #include "third_party/blink/public/common/page/page_zoom.h"
+#include "third_party/blink/public/common/web_preferences/web_preferences.h"
+#include "third_party/blink/public/mojom/css/preferred_contrast.mojom-shared.h"
 #include "third_party/skia/include/core/SkBitmap.h"
 #include "ui/base/clipboard/clipboard_buffer.h"
 #include "ui/base/clipboard/scoped_clipboard_writer.h"
@@ -58,6 +61,7 @@
 #include "ui/gfx/geometry/rect_conversions.h"
 #include "ui/gfx/geometry/rect_f.h"
 #include "url/gurl.h"
+#include "wubble/browse.h"
 #include "wubble/host_view.h"
 #include "wubble/page_hooks.h"
 #include "wubble/page_script.h"
@@ -550,6 +554,23 @@ void PageTools::Hook() {
     // pagetheme.rs PageTheme, as serde writes it
     const std::string theme = store->PageTheme(url.spec());
     return theme == "dark" ? std::optional(true) : theme == "light" ? std::optional(false) : std::nullopt;
+  };
+  // prefs.rs motion ("auto", "reduce", "allow") and contrast ("auto", "more", "forced"), for web pages only
+  g_wubble_page_media = [](content::WebContents* contents, blink::web_pref::WebPreferences* prefs) {
+    Profile* profile = ProfileOf(contents);
+    if (!contents->GetLastCommittedURL().SchemeIsHTTPOrHTTPS()) {
+      return false;
+    }
+    const auto before = std::tuple(prefs->prefers_reduced_motion, prefs->preferred_contrast, prefs->in_forced_colors);
+    const std::string motion = browse::Word(profile, "motion"), contrast = browse::Word(profile, "contrast");
+    if (motion != "auto" && !motion.empty()) {
+      prefs->prefers_reduced_motion = motion == "reduce";
+    }
+    if (contrast == "more" || contrast == "forced") {
+      prefs->preferred_contrast = blink::mojom::PreferredContrast::kMore;
+      prefs->in_forced_colors = prefs->in_forced_colors || contrast == "forced";
+    }
+    return before != std::tuple(prefs->prefers_reduced_motion, prefs->preferred_contrast, prefs->in_forced_colors);
   };
 }
 

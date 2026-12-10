@@ -46,9 +46,11 @@
 #include "url/gurl.h"
 #include "wubble/agents.h"
 #include "wubble/boost.h"
+#include "wubble/browse.h"
 #include "wubble/hooks.h"
 #include "wubble/host_view.h"
 #include "wubble/import.h"
+#include "wubble/motion.h"
 #include "wubble/sites.h"
 #include "wubble/sponsor.h"
 #include "wubble/page_tools.h"
@@ -567,6 +569,13 @@ const Store::EffectRow Store::kEffects[] = {
          MediaHost::Of(store.profile_).Run(*media);
        }
      }},
+    // {days}: history older than that goes (prefs.rs history_days).
+    {"ExpireHistory",
+     [](Store& store, const base::DictValue& effect) {
+       if (const std::optional<int> days = effect.FindInt("days")) {
+         browse::ExpireHistory(store.profile_, *days);
+       }
+     }},
     // {source, report}: the import waiting for its Action::Import hears what the store added.
     {"Imported", [](Store& store, const base::DictValue& effect) { ProfileImport::Of(store.profile_).Imported(effect); }},
 };
@@ -678,6 +687,7 @@ void Store::Run() {
   publish();
   phase_ = Phase::kIdle;
   if (changed) {
+    motion::g_calm = state_.is_dict() && state_.GetDict().FindBoolByDottedPath("saved.appearance.calm").value_or(false);
     for (WubbleHostView* host : WubbleHostView::ForProfile(profile_)) {
       host->StateChanged();
     }
