@@ -1163,6 +1163,29 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
                 fx.push(Effect::Unfreeze { tab });
             }
         }
+        Action::StopAgents => {
+            if !state.session.hosting {
+                return None;
+            }
+            state.session.connections.clear();
+            for Ask { ask, window, .. } in std::mem::take(&mut state.session.asks) {
+                fx.push(Effect::AnswerAgent {
+                    ask,
+                    allow: false,
+                    login: None,
+                });
+                close_sheet(state, window, fx);
+            }
+            fx.push(Effect::StopAgents);
+        }
+        Action::DiscardTab { tab } => {
+            let shown = state.session.tabs.get(&tab)?;
+            if shown.hidden_since.is_none() || shown.liveness == Liveness::Discarded {
+                return None;
+            }
+            state.session.tabs.get_mut(&tab)?.liveness = Liveness::Discarded;
+            fx.push(Effect::Discard { tab });
+        }
         Action::NewBoost { .. }
         | Action::EditBoost { .. }
         | Action::ToggleBoost { .. }

@@ -715,6 +715,14 @@ pub enum Action {
         connection: String,
         open: bool,
     },
+    /// The kill switch (the row's agent mark, "Stop all agents"): every agent app's connection ends and
+    /// the asks waiting for the user are refused (`Effect::StopAgents`). Nothing while not hosting.
+    StopAgents,
+    /// Task manager's Discard: `tab` unloads now (`Effect::Discard`), as the sleep policy would
+    /// later. Not a tab the window shows.
+    DiscardTab {
+        tab: TabId,
+    },
     SetRoutes {
         routes: Vec<Route>,
     },
@@ -814,6 +822,9 @@ pub enum Effect {
     Hosting {
         on: bool,
     },
+    /// End every agent app's connection to the browser (`Action::StopAgents`): the host closes its
+    /// DevTools server and opens it again, so the apps may connect (and ask) anew.
+    StopAgents,
     /// Let an agent app have what it asked for (`allow`) or refuse it (`Action::AgentAsked`);
     /// `login`, the saved login a fill may use (allowed fills only).
     AnswerAgent {
