@@ -169,7 +169,11 @@ pub(crate) fn result(
     let find = finds.values_mut().find(|f| f.tab == tab)?;
     (!find.query.is_empty()).then_some(())?;
     // an interim report without an active match (0) keeps the one shown: Chromium sends the ordinal with the match itself
-    let active = if active == 0 && count > 0 { find.active } else { active };
+    let active = if active == 0 && count > 0 {
+        find.active
+    } else {
+        active
+    };
     (find.count, find.active, find.done) = (count, active, done);
     Some(())
 }
@@ -347,7 +351,11 @@ mod tests {
         assert_eq!((found(&s).count, found(&s).active), (3, 1));
         assert!(!found(&s).none());
         reduce(&mut s, result(T1, 5, 0, false));
-        assert_eq!((found(&s).count, found(&s).active), (5, 1), "no ordinal keeps the shown one");
+        assert_eq!(
+            (found(&s).count, found(&s).active),
+            (5, 1),
+            "no ordinal keeps the shown one"
+        );
         reduce(&mut s, result(T1, 3, 1, false));
         reduce(&mut s, result(T2, 9, 9, true));
         assert_eq!(found(&s).count, 3);
