@@ -102,7 +102,12 @@ export function ListEditor(p: Props) {
   const drafting = m.kind === 'draft' || m.kind === 'sent';
   const editing = drafting ? m.row : null;
   const refused = m.kind === 'draft' && m.refused && !!note;
-  useEffect(() => { if (m.kind === 'draft' && !m.refused) first.current?.focus(); }, [m.kind, editing]);
+  // a row edited in place opens with its text selected: typing renames it
+  useEffect(() => {
+    if (m.kind !== 'draft' || m.refused) return;
+    first.current?.focus();
+    if (first.current instanceof HTMLInputElement) first.current.select();
+  }, [m.kind, editing]);
 
   const leads = items.some(it => it.lead);
   const picked = s.selected === null ? undefined : items[s.selected];
