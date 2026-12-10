@@ -135,6 +135,8 @@ Open bugs from the round-3 checks (the tester's, most serious first; each needs 
 - [ ] From the round-4 checks, small: a toast's glass keeps its box when a window resize rewraps it; a toast draws over the menu and the reader's dock; the start page's in-capsule rows run past the window's bottom; the first launch after a crash offers hundreds of crash reports (Crashpad counts the headless runs' killed helpers); Setup's tab is still restored when Setup was never finished (persist's "no setup row" unchecked).
 - [ ] Smaller: the split seam takes a real pointer only in its 5 px gap; a site's first download waits on the prompt while later ones land; Chrome's crash, inspect, net-error and error pages stay light; the permission prompt's Allow is not the sky accent; uBlock Origin shows 512 MB in the task manager; Ctrl+H in a private window and the camera/microphone prompt are unchecked (the prompt cannot be tested headless).
 
+Later (owner, 2026-12-10: not now): port the Chrome and Helium UI still shown, starting with one Settings: [ui-port-inventory.md](ui-port-inventory.md).
+
 Left by lane polish (merged 1f21f94; its fixes are unchecked until phase B):
 - [ ] Collapsing a folder that holds the selected tab empties the address field (no static cause found; needs a run).
 - [ ] An extension popup has a white frame (probably a colour id missing from `native-colors.patch`'s mixer).
