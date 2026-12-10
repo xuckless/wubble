@@ -961,7 +961,8 @@ Result WubbleHostView::Call(std::string_view op, const base::DictValue& args) {
          }
          return base::Value();
        }},
-      // {rect}: the button a popup or the menu hangs from moved (the sidebar moved, the window resized).
+      // {rect}: the button a popup or the menu hangs from moved (the sidebar moved, the window resized); an empty
+      // rect: it is not on screen (Anchor falls back to the page's corner).
       {"extensions.anchor",
        [](WubbleHostView& host, const base::DictValue& args) -> Result {
          host.anchor_->SetBoundsRect(ParsePane(args).rect);
@@ -1305,6 +1306,14 @@ void WubbleHostView::Pressed(int tab) {
 
 views::View* WubbleHostView::Anchor(views::BubbleBorder::Arrow* arrow) const {
   *arrow = kAnchorArrow;
+  // The extensions button is not on screen (the sidebar is hidden, or the popup comes from a shortcut or the
+  // extension's own call before the button was ever pressed: the shell sent no box): the popup hangs from the page's
+  // top right corner, where Chrome puts it under its toolbar.
+  if (anchor_->bounds().IsEmpty()) {
+    const gfx::Rect page = PageBox();
+    anchor_->SetBoundsRect(gfx::Rect(page.right() - 1, page.y(), 1, 1));
+    *arrow = views::BubbleBorder::TOP_RIGHT;
+  }
   return anchor_;
 }
 
