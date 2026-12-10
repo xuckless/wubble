@@ -13,15 +13,18 @@ in the shared helium-chromium of engine/helium-linux, pointed at our tree):
   3. engine/apply.py --target mac: //wubble with the shell's build, and engine/patches/series.
   4. args.gn: Helium's flags.gn and flags.macos.gn plus WUBBLE_ARGS and the target CPU (written only when it changed),
      configure_siso, gn gen, and autoninja for the targets given (default Helium's: chrome, chromedriver).
-  5. The agent relay (crates/wubble-mcp, cargo release) beside the browser as out/Default/wubble-mcp.
+  5. The agent relay (crates/wubble-mcp, cargo release) and, if one was built, wubble-ffmpeg (out/Default/wubble-ffmpeg)
+     into Wubble.app/Contents/MacOS, beside the browser's executable, where //wubble (DIR_EXE) and the npm launcher
+     look for them.
 Not done here: Helium's PGO profile (WUBBLE_ARGS turns PGO off, as on Linux), sccache/ccache, remote execution, Sparkle
-(left off: updates are wubble's own manifest), and signing and the .dmg (engine/sign-macos.py, lane mac-release).
+(WUBBLE_ARGS keeps it off: updates come only from wubble's own manifest), and signing and the .dmg
+(engine/sign-macos.py).
 
 Needs a Mac with Xcode 26 and its Metal toolchain (xcodebuild -downloadComponent MetalToolchain), Homebrew's python@3.13
 (3.11 or later), zstd, coreutils and gpatch (apply.py prefers it to Apple's older patch), pip's requests and pillow
 (Helium's resource generator), npm and cargo; docs: engine/helium-macos/docs/building.md. The tree lives in
-WUBBLE_MAC_BUILD (default .local/engine/helium-macos/build, 100+ GB); out/Default/ holds the app bundle Chromium names
-(Helium.app until the macOS branding patch). Env: JOBS (autoninja's -j, default its own).
+WUBBLE_MAC_BUILD (default .local/engine/helium-macos/build, 100+ GB); out/Default/ holds Wubble.app (branding.patch's
+PRODUCT_FULLNAME). Env: JOBS (autoninja's -j, default its own).
 """
 import argparse
 import os
@@ -40,8 +43,9 @@ SRC = BUILD / "src"
 OUT = SRC / "out" / "Default"
 UTILS = HELIUM / "utils"
 CACHE = BUILD / "download_cache"
-# wubble's args beside Helium's, as the Linux and Windows builds have them: official, without Helium's PGO profile
-WUBBLE_ARGS = ["is_official_build=true", "chrome_pgo_phase=0"]
+# wubble's args beside Helium's, as the Linux and Windows builds have them: official, without Helium's PGO profile; and
+# no Sparkle, Helium's macOS updater (chrome/updater/sparkle.gni), which wubble's own update check replaces
+WUBBLE_ARGS = ["is_official_build=true", "chrome_pgo_phase=0", "enable_sparkle=false"]
 # the build's CPU as gn names it, and the host's CPU as Helium's downloads overlays are named (each overlay's Chromium
 # tarball serves both target CPUs, as helium-macos' shared.sh says)
 TARGET_CPU = {"arm64": "arm64", "x86_64": "x64"}
@@ -133,7 +137,10 @@ def main():
     run(sys.executable, "third_party/depot_tools/autoninja.py", *jobs, "-C", "out/Default", *args.targets, cwd=SRC)
 
     run("cargo", "build", "--release", "--locked", "-p", "wubble-mcp", "--bin", "wubble-mcp", cwd=ROOT)
-    shutil.copy2(ROOT / "target" / "release" / "wubble-mcp", OUT / "wubble-mcp")
+    # beside the app's executable, where //wubble (DIR_EXE) and the npm launcher look; wubble-ffmpeg only if built
+    for companion in [ROOT / "target" / "release" / "wubble-mcp", OUT / "wubble-ffmpeg"]:
+        if companion.exists():
+            shutil.copy2(companion, OUT / "Wubble.app" / "Contents" / "MacOS" / companion.name)
     print("build end", flush=True)
 
 
