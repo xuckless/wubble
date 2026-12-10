@@ -24,6 +24,7 @@ pub mod shot;
 pub mod sitesound;
 pub mod sleep;
 pub mod split;
+pub mod sponsor;
 pub mod state;
 pub mod surface;
 pub mod tabmarks;
