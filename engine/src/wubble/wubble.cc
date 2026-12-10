@@ -55,6 +55,7 @@
 #include "wubble/host_view.h"
 #include "wubble/page_tools.h"
 #include "wubble/pages.h"
+#include "wubble/pickers.h"
 #include "wubble/prompts.h"
 #include "wubble/sheets.h"
 #include "wubble/store.h"
@@ -276,6 +277,7 @@ void Start() {
   StartNotices();
   StartAutoscroll();
   StartMenus();
+  StartPickers();
   StartAutofill();
   StartPrompts();
   busy::Start();

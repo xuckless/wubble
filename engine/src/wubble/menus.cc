@@ -217,6 +217,8 @@ class ChromeMenu : public content::WebContentsObserver, public views::ViewObserv
     return entries;
   }
 
+  bool Shows(const ui::MenuModel& model) const { return source_.model.get() == &model; }
+
   // Runs item `item` as Chrome's menu runs a pick (none: nothing), then tells the owner the menu closed.
   void Close(std::optional<size_t> item) {
     ui::MenuModel* model = item && *item < items_.size() ? items_[*item].model.get() : nullptr;
@@ -324,8 +326,23 @@ void ShowMenu(WubbleHostView& host, gfx::Point at, MenuSource source, content::W
   if (!browser || !source.model) {
     return;
   }
+  const std::optional<gfx::Rect> field = source.field;
   auto shown = std::make_unique<ChromeMenu>(host, page, std::move(source));
   base::ListValue entries = shown->Entries();
+  // a <select> list: the entry of its checked option (IconOf's check) is the one it lights
+  base::Value list;
+  if (field) {
+    const auto chosen = std::ranges::find_if(entries, [](const base::Value& entry) {
+      const std::string* icon = entry.GetDict().FindString("icon");
+      return icon && *icon == "check";
+    });
+    list = base::Value(base::DictValue()
+                           .Set("top", field->y())
+                           .Set("width", field->width())
+                           .Set("chosen", chosen != entries.end()
+                                              ? base::Value(static_cast<int>(std::distance(entries.begin(), chosen)))
+                                              : base::Value()));
+  }
   auto& menus = ChromeMenu::Menus();
   if (auto before = menus.find(host.window()); before != menus.end()) {
     menus.extract(before).mapped().menu->Close(std::nullopt);
@@ -338,7 +355,16 @@ void ShowMenu(WubbleHostView& host, gfx::Point at, MenuSource source, content::W
                     .Set("window", host.window())
                     .Set("menu", id)
                     .Set("at", base::DictValue().Set("x", at.x()).Set("y", at.y()))
-                    .Set("entries", std::move(entries)));
+                    .Set("entries", std::move(entries))
+                    .Set("list", std::move(list)));
+}
+
+void CloseMenu(WubbleHostView& host, const ui::MenuModel& model) {
+  const auto shown = ChromeMenu::Menus().find(host.window());
+  if (shown != ChromeMenu::Menus().end() && shown->second.menu->Shows(model) && host.browser()) {
+    Store::Of(host.browser()->GetProfile())
+        .Dispatch(Action("Surface").Set("window", host.window()).Set("surface", "Menu").Set("event", "Close"));
+  }
 }
 
 void StartMenus() {
