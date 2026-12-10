@@ -43,6 +43,7 @@ rust_static_library("wubble_core") {
     "core/src/media/subtitle.rs",
     "core/src/media/youtube.rs",
     "core/src/notices.rs",
+    "core/src/offers.rs",
     "core/src/pagetheme.rs",
     "core/src/pagetools.rs",
     "core/src/prefs.rs",
