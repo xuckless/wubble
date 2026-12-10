@@ -51,7 +51,10 @@ interface Saved {
   sleep: { freeze_after: number | null; discard_after: number | null };
   appearance: Appearance;
   agents: { host: boolean };
+  /** auto-archive (wubble-core archive.rs ArchiveAfter's stored words) */
+  archive: { after: ArchiveAfter };
 }
+type ArchiveAfter = 'off' | '12h' | '24h' | '7d' | '30d';
 interface SettingsState extends Partial<Saved> {
   defaults?: Saved; version?: string; space?: { name: string; theme: { accent: string } }; import?: ImportStatus; mcp?: McpInfo;
   extensions?: Installed; autoPip?: boolean;
@@ -126,6 +129,7 @@ const WRITE = {
   sleep: (s: Saved) => ({ type: 'SetSleep', sleep: s.sleep }),
   appearance: (s: Saved) => ({ type: 'SetAppearance', appearance: s.appearance }),
   agents: (s: Saved) => ({ type: 'SetAgents', agents: s.agents }),
+  archive: (s: Saved) => ({ type: 'SetArchive', after: s.archive.after }),
 };
 type Part = keyof typeof WRITE;
 /** Each setting: the part it is in, how to read it and how to change it. */
@@ -135,6 +139,7 @@ const SETTINGS = {
   discard: { part: 'sleep', get: (s: Saved) => s.sleep.discard_after, put: (s: Saved, v: number | null) => ({ ...s, sleep: { ...s.sleep, discard_after: v } }) },
   breathe: { part: 'appearance', get: (s: Saved) => s.appearance.breathe, put: (s: Saved, v: boolean) => ({ ...s, appearance: { ...s.appearance, breathe: v } }) },
   calm: { part: 'appearance', get: (s: Saved) => s.appearance.calm, put: (s: Saved, v: boolean) => ({ ...s, appearance: { ...s.appearance, calm: v } }) },
+  archive: { part: 'archive', get: (s: Saved) => s.archive.after, put: (s: Saved, v: ArchiveAfter) => ({ ...s, archive: { ...s.archive, after: v } }) },
   mcp: { part: 'agents', get: (s: Saved) => s.agents.host, put: (s: Saved, v: boolean) => ({ ...s, agents: { ...s.agents, host: v } }) },
 } as const satisfies Record<string, { part: Part; get(s: Saved): unknown; put(s: Saved, v: never): Saved }>;
 type Key = keyof typeof SETTINGS;
@@ -181,6 +186,8 @@ const ROWS: RowDef[] = [
 
   { id: 'freeze', sec: 'tabs', key: 'freeze', title: 'Freeze tabs you leave after', note: 'A frozen page keeps its place and scroll but stops running.', find: 'sleep memory performance battery' },
   { id: 'autopip', sec: 'tabs', kind: 'toggle', title: 'Picture in picture on tab switch', note: 'A playing video follows you into a small window when you switch away from its tab, and comes back when you return. A site’s own choice in Chromium’s settings still wins.', find: 'pip picture in picture video mini player auto' },
+  // the design's settings row (`archive`, its segments 12h, 1d, 1w, never) with 0.6.6's choices (archive.after)
+  { id: 'archive', sec: 'tabs', key: 'archive', title: 'Archive tabs left unopened for', note: 'An unpinned tab you have not opened for this long closes into the archive, where you can open it again. Pinned tabs, the tabs on screen and tabs playing sound stay.', find: 'archive auto close idle old unused tabs clean' },
   { id: 'discard', sec: 'tabs', key: 'discard', title: 'Unload tabs you leave after', note: 'An unloaded page loads again when you come back to it. Pages playing sound or sharing your screen stay awake.', find: 'sleep memory performance discard' },
 
   { id: 'ext-install', sec: 'extensions', title: 'Install an extension', note: 'A .crx file asks first; an unpacked folder loads as it is and turns on developer mode.', find: 'install add crx unpacked folder developer load ublock adblock add-ons plugins' },
@@ -218,6 +225,10 @@ const DELAYS: Record<'freeze' | 'discard', { id: string; label: string }[]> = {
   freeze: [{ id: String(MINUTE), label: 'A minute' }, { id: String(5 * MINUTE), label: '5 minutes' }, { id: String(15 * MINUTE), label: '15 minutes' }, { id: 'never', label: 'Never' }],
   discard: [{ id: String(15 * MINUTE), label: '15 minutes' }, { id: String(60 * MINUTE), label: 'An hour' }, { id: String(24 * 60 * MINUTE), label: 'A day' }, { id: 'never', label: 'Never' }],
 };
+/** 0.6.6's archive choices (archive.after), labelled as the delays above. */
+const ARCHIVE: { id: ArchiveAfter; label: string }[] = [
+  { id: '12h', label: '12 hours' }, { id: '24h', label: 'A day' }, { id: '7d', label: 'A week' }, { id: '30d', label: 'A month' }, { id: 'off', label: 'Never' },
+];
 const delayId = (ms: number | null) => ms === null ? 'never' : String(ms);
 const delayOf = (id: string) => id === 'never' ? null : Number(id);
 
@@ -428,7 +439,7 @@ function ExtensionsCard({ installed, q }: { installed: Installed; q: string }) {
 export function SettingsPage() {
   const scroll = useContext(ScrollCtx);
   const st = page.value;
-  const cur: Saved | undefined = st.sidebar && st.sleep && st.appearance && st.agents ? { sidebar: st.sidebar, sleep: st.sleep, appearance: st.appearance, agents: st.agents } : undefined;
+  const cur: Saved | undefined = st.sidebar && st.sleep && st.appearance && st.agents && st.archive ? { sidebar: st.sidebar, sleep: st.sleep, appearance: st.appearance, agents: st.agents, archive: st.archive } : undefined;
   const [q, setQ] = useState('');
   const [active, setActive] = useState<SecId>('general');
   const [focused, setFocused] = useState(false);
@@ -558,6 +569,7 @@ export function SettingsPage() {
         const k = r.id;
         return { ctl: cur && seg(r.id, r.title, DELAYS[k], delayId(SETTINGS[k].get(cur)), x => set(k, delayOf(x))) };
       }
+      case 'archive': return { ctl: cur && seg(r.id, r.title, ARCHIVE, cur.archive.after, x => set('archive', x as ArchiveAfter)) };
       case 'version': return { lead: <span class="st-mark"><Mark size={40} /></span>, ctl: st.version && <span class="st-quiet wb-num">Chromium {st.version}</span> };
       case 'import-found': {
         const detecting = st.import?.detection === 'detecting', none = st.import?.detection === 'ready' && !st.import.sources.some(s => !s.picked);
