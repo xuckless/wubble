@@ -33,6 +33,7 @@
   transform-origin: 50% 100%; animation: wb-note-out .16s var(--wb-ease-in-out) both; }
 .wb-tip.shown { animation: wb-note-in .2s var(--wb-ease-out) both; }
 .wb-tip-text { min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 6; overflow: hidden; overflow-wrap: anywhere; white-space: pre-line; }
+.wb-tip.one .wb-tip-text { flex: none; white-space: nowrap; }
 .wb-tip-keys { flex: none; color: var(--wb-haze); white-space: nowrap; }
 .wb-tip-meas { position: absolute; left: 0; top: 0; width: max-content; height: auto; visibility: hidden; animation: none; }
 

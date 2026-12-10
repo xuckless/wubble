@@ -205,7 +205,7 @@ export function Tooltip({ s, phase }: { s: State; phase: Phase }) {
   const GAP = space[4], EDGE = space[2], CLEAR = space[3], AFTER = { x: space[5], y: space[6] };
   const tip = s.notices?.tip.of;
   const el = useRef<HTMLSpanElement>(null), meas = useRef<HTMLSpanElement>(null);
-  const [box, setBox] = useState({ w: 0, h: 0 });
+  const [box, setBox] = useState({ w: 0, h: 0, one: true });
   // the first of a run appears in place; the next glides from the last
   const was = useRef<Phase>(undefined);
   const jump = !was.current || was.current === 'Closing';
@@ -213,8 +213,9 @@ export function Tooltip({ s, phase }: { s: State; phase: Phase }) {
   // measured once the tooltip is drawn: words the store already holds while it is closed have no span to measure
   useLayoutEffect(() => {
     // rounded up from the true box: offsetWidth rounds down a fraction, and the last letter then wrapped below the capsule
-    const r = meas.current?.getBoundingClientRect();
-    if (r) setBox({ w: Math.ceil(r.width), h: Math.ceil(r.height) });
+    // `one`: a tip of one line keeps it while the box glides to its size, or narrower it wrapped to two and back
+    const m = meas.current, r = m?.getBoundingClientRect();
+    if (m && r) setBox({ w: Math.ceil(r.width), h: Math.ceil(r.height), one: r.height <= parseFloat(getComputedStyle(m).minHeight) + 1 });
   }, [tip?.text, tip?.keys, !phase]);
   usePresent('Tooltip', phase === 'Opening', () => []);
   useGone(el, phase === 'Closing', closed('Tooltip'));
@@ -234,7 +235,7 @@ export function Tooltip({ s, phase }: { s: State; phase: Phase }) {
   </>;
   return <div class={cls('wb-note wb-tip-pos', jump && 'jump')} aria-hidden="true"
     style={{ transform: `translate(${left}px, ${at}px)`, width: w || undefined, height: h || undefined }}>
-    <span ref={el} class={cls('wb-tip', phase !== 'Closing' && 'shown')}>{words}</span>
+    <span ref={el} class={cls('wb-tip', phase !== 'Closing' && 'shown', box.one && 'one')}>{words}</span>
     <span class="wb-tip wb-tip-meas" ref={meas}>{words}</span>
   </div>;
 }
