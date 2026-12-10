@@ -141,10 +141,11 @@ class OwnMenu : public ui::SimpleMenuModel::Delegate {
   OwnMenu(WubbleHostView& host, std::string_view name) : host_(&host) {
     content::WebContents* page = host.browser()->GetTabStripModel()->GetActiveWebContents();
     const bool devtools = page && DevToolsWindow::GetInstanceForInspectedWebContents(page);
-    for (size_t i = 0; i < std::size(kOwnRows); ++i) {
-      if (kOwnRows[i].menu == name && (!kOwnRows[i].devtools || devtools)) {
-        model_.AddItem(static_cast<int>(i) + 1, base::UTF8ToUTF16(kOwnRows[i].label));
+    for (int id = 1; const OwnRow& row : kOwnRows) {
+      if (row.menu == name && (!row.devtools || devtools)) {
+        model_.AddItem(id, base::UTF8ToUTF16(row.label));
       }
+      ++id;
     }
   }
   OwnMenu(const OwnMenu&) = delete;
@@ -170,7 +171,7 @@ class OwnMenu : public ui::SimpleMenuModel::Delegate {
   }
 
  private:
-  static const OwnRow& Row(int command_id) { return kOwnRows[command_id - 1]; }
+  static const OwnRow& Row(int command_id) { return base::span(kOwnRows)[static_cast<size_t>(command_id - 1)]; }
 
   // The menu goes with its window (ShowMenu), before the host.
   raw_ptr<WubbleHostView> host_;
