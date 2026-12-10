@@ -1,0 +1,19 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Sheets</title></head>
+<body style="font:16px sans-serif;margin:24px;background:#fff;color:#111">
+<h1>Sheets (lane sheets)</h1>
+<p>Each button asks in wubble's sheet; the answer lands in <b>out</b>.</p>
+<p>
+  <button id="alert" onclick="alert('An alert from the page.'); say('alert done')">alert</button>
+  <button id="confirm" onclick="say('confirm: ' + confirm('Go on?'))">confirm</button>
+  <button id="prompt" onclick="say('prompt: ' + JSON.stringify(prompt('Your name?', 'Ada')))">prompt</button>
+  <button id="leave" onclick="onbeforeunload = e => { e.preventDefault(); return ''; }; say('leaving asks')">ask before leaving</button>
+</p>
+<p>
+  <a id="mail" href="mailto:someone@example.test">mailto: link</a>
+  <a id="app" href="wubble-test-app:hello">custom-scheme link</a>
+</p>
+<p><button id="many" onclick="for (const n of ['a','b','c']) { const a = document.createElement('a'); a.href = 'data:text/plain,' + n; a.download = n + '.txt'; a.click(); } say('three downloads started')">three downloads at once</button></p>
+<p><a id="auth" href="http://127.0.0.1:8767/">a page behind HTTP sign-in (site/basic-auth.py: user / pass)</a></p>
+<p>out: <b id="out">nothing yet</b></p>
+<script>function say(t) { document.getElementById('out').textContent = t; }</script>
+</body></html>
