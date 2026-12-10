@@ -199,6 +199,40 @@ pub struct Closed {
     pub page: Page,
     pub space: SpaceId,
     pub index: usize,
+    /// Set for a closed folder or Space: `page` then names it (`title`) and `row` is its own id.
+    pub group: Option<Group>,
+}
+
+/// What a closed folder or Space keeps of itself, to come back as a whole (Chromium's
+/// `TabRestoreService` group entries; 0.6.6's `closed::Entry::Folder` and `Space`).
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Group {
+    pub kind: GroupKind,
+    pub name: String,
+    /// A Space's icon, theme and container; unused by a folder.
+    pub icon: String,
+    pub theme: Theme,
+    pub container: ContainerId,
+    /// The rows in their order, a folder's nested ones flattened.
+    pub members: Vec<Member>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum GroupKind {
+    #[default]
+    Folder,
+    Space,
+}
+
+/// A row of a closed group: its page, and where it sat (the pinned tree or not; in a folder of
+/// the closed Space, by name).
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Member {
+    pub page: Page,
+    pub pinned: bool,
+    pub folder: Option<String>,
 }
 
 /// The saved document. Unknown fields are ignored and missing ones defaulted ([`State::load`]).

@@ -559,6 +559,55 @@ fn each_tab_knows_its_space_and_whether_it_never_sleeps() {
 }
 
 #[test]
+fn a_closed_folder_and_a_closed_space_come_back_whole() {
+    let (mut s, _) = world();
+    let f = add_folder(&mut s, Place::Tabs(S1));
+    add(&mut s, Place::Folder(f), "https://x.test/", false);
+    add(&mut s, Place::Folder(f), "https://y.test/", false);
+    let before = s.saved.rows.len();
+    reduce(&mut s, A::DeleteFolder { folder: f });
+    let closed = s.saved.closed.last().unwrap().clone();
+    let group = closed.group.clone().unwrap();
+    assert_eq!((group.kind, group.name.as_str()), (GroupKind::Folder, "F"));
+    assert_eq!(group.members.len(), 2);
+    assert_eq!(s.saved.rows.len(), before - 2);
+    // Ctrl+Shift+T: the folder is back with fresh rows of the same pages, the first shown
+    let fx = reduce(&mut s, A::Reopen { window: W });
+    assert!(s.saved.closed.is_empty() && !fx.is_empty());
+    let (place, _) = s.saved.locate(Node::Row(selected(&s))).unwrap();
+    let Place::Folder(back) = place else { panic!("{place:?}") };
+    let urls: Vec<_> = s.saved.folders[&back]
+        .children
+        .iter()
+        .map(|n| match n {
+            Node::Row(r) => s.saved.rows[r].url.clone(),
+            Node::Folder(_) => String::new(),
+        })
+        .collect();
+    assert_eq!(urls, ["https://x.test/", "https://y.test/"]);
+    // an empty folder leaves nothing to bring back
+    let empty = add_folder(&mut s, Place::Tabs(S1));
+    reduce(&mut s, A::DeleteFolder { folder: empty });
+    assert!(s.saved.closed.is_empty());
+    // a Space: rows, a pinned one and a folder's, then the Space
+    add(&mut s, Place::Pinned(S2), "https://p.test/", false);
+    let folder = add_folder(&mut s, Place::Tabs(S2));
+    add(&mut s, Place::Folder(folder), "https://q.test/", false);
+    reduce(&mut s, A::DeleteSpace { space: S2 });
+    let group = s.saved.closed.last().unwrap().group.clone().unwrap();
+    assert_eq!(group.kind, GroupKind::Space);
+    let sat: Vec<_> = group.members.iter().map(|m| (m.pinned, m.folder.clone())).collect();
+    // S2 held d, a pinned row, and the folder's row
+    assert!(sat.contains(&(true, None)) && sat.contains(&(false, Some("F".into()))), "{sat:?}");
+    let spaces = s.saved.spaces.len();
+    reduce(&mut s, A::Reopen { window: W });
+    assert_eq!(s.saved.spaces.len(), spaces + 1);
+    let back = s.saved.spaces[1].clone();
+    assert_eq!(s.session.windows[&W], back.id, "at the index it had, shown");
+    assert_eq!((back.pinned.len(), back.tabs.len()), (1, 2));
+}
+
+#[test]
 fn new_folder_with_tab_and_the_folder_menu() {
     let (mut s, [_, b, ..]) = world();
     reduce(&mut s, menu(Target::Row(b)));

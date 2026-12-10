@@ -611,7 +611,8 @@ fn close_passes_the_selection_on() {
             row: Some(a),
             page: page("https://a.test/"),
             space: S1,
-            index: 0
+            index: 0,
+            group: None
         }]
     );
     reduce(&mut s, A::Activate { window: W, row: c });
@@ -776,6 +777,7 @@ fn reopen_brings_the_last_closed_tab_back_where_it_was() {
         page: page("https://gone.test/"),
         space: S2,
         index: 7,
+        group: None,
     });
     reduce(&mut s, A::Reopen { window: W });
     assert_eq!(
