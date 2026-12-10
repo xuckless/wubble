@@ -1507,6 +1507,11 @@ void WubbleHostView::Overlay(std::string_view surface, std::string_view step) {
       top->SetVisible(true);
     } else {
       top = host.AddSurface(SK_ColorTRANSPARENT, kOverlayUrl);
+      // Views never hit TOP: Widget::ShouldDescendIntoChildForEventHandling asks views which view is on top at a
+      // point, and TOP's view over the whole window would keep every event from BOTTOM's and the page's native views
+      // (the widget took it, they got a mouse exit, and a click landed nowhere). Its native view takes what it takes
+      // through TopTargeter.
+      top->SetCanProcessEventsWithinSubtree(false);
       top->SetOnEscCallback(base::BindRepeating(
           [](WubbleHostView* host) {
             host->Escape();
