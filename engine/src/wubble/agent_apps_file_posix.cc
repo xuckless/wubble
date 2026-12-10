@@ -34,10 +34,6 @@ int ModeOf(const base::FilePath& path) {
   return base::GetPosixFilePermissions(path, &existing) ? (existing & 0777) : 0600;
 }
 
-base::FilePath RelayDefaultProfile() {
-  return base::GetHomeDir().Append(".config/wubble");
-}
-
 base::FilePath RelayName() {
   return base::FilePath("wubble-mcp");
 }

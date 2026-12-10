@@ -7,8 +7,6 @@
 #include "wubble/agent_apps_file.h"
 
 #include "base/files/file_util.h"
-#include "base/path_service.h"
-#include "base/base_paths_win.h"
 
 namespace wubble::agent_apps {
 
@@ -18,13 +16,6 @@ base::File CreateNew(const base::FilePath& path, int) {
 
 int ModeOf(const base::FilePath&) {
   return 0600;
-}
-
-// chrome_paths_win.cc: %LOCALAPPDATA%\<product>\User Data, the product being Wubble (win-branding.patch).
-base::FilePath RelayDefaultProfile() {
-  base::FilePath local;
-  base::PathService::Get(base::DIR_LOCAL_APP_DATA, &local);
-  return local.Append(FILE_PATH_LITERAL("Wubble")).Append(FILE_PATH_LITERAL("User Data"));
 }
 
 base::FilePath RelayName() {
