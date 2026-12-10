@@ -11,7 +11,6 @@
 #include <variant>
 #include <vector>
 
-#include "base/containers/contains.h"
 #include "base/memory/raw_ptr.h"
 #include "base/no_destructor.h"
 #include "base/strings/utf_string_conversions.h"
@@ -238,7 +237,7 @@ void StartPrompts() {
                                   Delegate* delegate) -> std::unique_ptr<permissions::PermissionPrompt> {
     tabs::TabInterface* tab = InWindow(contents);
     if (!tab || permissions::PermissionUtil::ShouldCurrentRequestUsePermissionElementSecondaryUI(delegate, contents) ||
-        base::Contains(kChromesPrompt, delegate->Requests().front()->request_type())) {
+        std::ranges::contains(kChromesPrompt, delegate->Requests().front()->request_type())) {
       return nullptr;
     }
     return std::make_unique<Prompt>(contents, delegate, tab->GetHandle().raw_value());
