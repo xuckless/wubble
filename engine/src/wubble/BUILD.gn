@@ -185,6 +185,7 @@ source_set("wubble") {
     "pages_history.cc",
     "pages_passwords.cc",
     "pages_tasks.cc",
+    "prompt_hooks.h",
     "prompts.cc",
     "prompts.h",
     "script_host.h",

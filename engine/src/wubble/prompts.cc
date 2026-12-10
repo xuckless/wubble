@@ -41,6 +41,7 @@
 #include "wubble/hooks.h"
 #include "wubble/host_view.h"
 #include "wubble/notices.h"
+#include "wubble/prompt_hooks.h"
 #include "wubble/store.h"
 
 namespace wubble {
