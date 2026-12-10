@@ -41,6 +41,9 @@ const COMMANDS: [string, string, (s: State) => unknown][] = [
   ['Pin or unpin tab', 'pin', act.pin],
   ['Add tab to essentials', 'pin', act.essential],
   ['New folder', 'folder', act.newFolder],
+  // wubble 0.6.6's command-bar actions (tidy.rs)
+  ['Tidy tabs by site', 'folder', act.tidy],
+  ['Close duplicate tabs', 'duplicate', act.dedupe],
   ...([['Sidebar: icons only', 'rail', 'rail'], ['Sidebar: hide', 'sidebar', 'hidden'], ['Sidebar: full', 'sidebar', 'extended']] as const)
     .map(([label, icon, mode]): [string, string, (s: State) => unknown] => [label, icon, () => act.sidebar(mode as SidebarMode)]),
 ];

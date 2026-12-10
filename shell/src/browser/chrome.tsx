@@ -240,7 +240,8 @@ export function Chrome({ store }: { store: Store }) {
       </div>}
       <div class="wb-tabs-wrap" onDblClick={e => { if (e.target === e.currentTarget) openCommand('new')({ x: e.clientX, y: e.clientY }); }}>
         <TabList key={sp.id} items={sp.items} active={sp.active} rail={compact} accent={sp.accent} split={sp.split?.ids}
-          onPick={row => act.pick(store.get(), row)} onClose={act.close} onDrop={act.drop} onToggle={act.toggle} />
+          onPick={row => act.pick(store.get(), row)} onClose={act.close} onDrop={act.drop} onToggle={act.toggle}
+          onMenu={(target, at) => act.menu(store.get(), target, at)} onMute={act.mute} onRename={act.rename} renaming={s.renaming} />
         <button class={`wb-newtab wb-press${compact ? ' wb-newtab-rail' : ''}`} onClick={e => { const r = e.currentTarget.getBoundingClientRect(); openCommand('new')({ x: r.left + 20, y: r.top + r.height / 2 }); }}>
           <span class="wb-tab-icon"><Icon name="plus" size={15} stroke={2} /></span>{!compact && <span>New tab</span>}
         </button>

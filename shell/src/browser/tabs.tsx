@@ -4,8 +4,10 @@
 // Changed: a row is a store row (model.ts Item): a pinned row, a folder (its rows under it while open) or an unpinned
 // row, one list, so a drag across the pinned rule pins or unpins and a drop under an open folder files a row in it
 // (the store's Move). A row's icon is its tab's favicon (Favicon). A closing row stays out of the list until the store
-// drops it or unloads it (a pinned row stays, without its tab). Left out until their pieces land: the tab peek
-// (onHover) and the tab menu (onMenu, right-click).
+// drops it or unloads it (a pinned row stays, without its tab). A right-click opens the row's or folder's menu
+// (onMenu: the store's Menu surface); a row's marks (model.ts Marks) as 0.6.6 drew them (tab-marks.css), a press on
+// its sound mark mutes or unmutes it (onMute); a folder the store renames (`renaming`) shows its name in a field.
+// Left out until its piece lands: the tab peek (onHover).
 /**
  * The tab list. Every row sits on its own spring at slot·pitch, so closing, opening and reordering
  * all settle the same way. The active indicator follows on the follow spring and stretches along
@@ -17,6 +19,7 @@ import { chrome } from '../core/tokens';
 import { Favicon, Icon, SPACE_ICONS } from './icons';
 import { PAGE_TITLES, pageOf, type Item, type Space, type Tab } from './model';
 import '../pages/touch.css';
+import './tab-marks.css';
 
 /** A row's title: our pages by the design's names, else the page's, else its address. */
 export const titleOf = (tab: Tab | undefined) => {
@@ -37,10 +40,13 @@ interface RowAnim { y: Spring; s: Spring; el: HTMLElement | null }
 /** A line's key: rows and folders have ids of their own kind. */
 const keyOf = (item: Item) => item.kind === 'row' ? `r${item.tab.id}` : `f${item.id}`;
 
-export function TabList({ items, active, rail, onPick, onClose, onDrop, onToggle, accent, split }: {
+export function TabList({ items, active, rail, onPick, onClose, onDrop, onToggle, onMenu, onMute, onRename, renaming, accent, split }: {
   /** the rows of the Space's split, marked */
   split?: number[]; items: Item[]; active: number | null; rail: boolean; accent: string;
+  /** the folder whose name is being edited */
+  renaming: number | null;
   onPick(row: number): void; onClose(row: number): void; onDrop(item: Item, target: Item, down: boolean): void; onToggle(folder: number): void;
+  onMenu(target: { Row: number } | { Folder: number }, at: { x: number; y: number }): void; onMute(tab: Tab): void; onRename(folder: number, name: string): void;
 }) {
   const anim = useRef(new Map<string, RowAnim>());
   const ind = useRef<HTMLDivElement>(null);
@@ -111,7 +117,7 @@ export function TabList({ items, active, rail, onPick, onClose, onDrop, onToggle
 
   const down = (e: PointerEvent, i: number, item: Item) => {
     if (e.button === 1 && item.kind === 'row') { e.preventDefault(); close(item.tab.id); return; } // middle click closes
-    if (e.button !== 0 || (e.target as HTMLElement).closest('.wb-tab-x')) return;
+    if (e.button !== 0 || (e.target as HTMLElement).closest('.wb-tab-x, .wb-tab-sound, .wb-tab-badge-sound, .wb-tab-rename')) return;
     drag.current = { key: keyOf(item), from: i, to: i, y0: i * TABS.pitch, start: e.clientY, moved: false, pointer: e.pointerId };
   };
   const move = (e: PointerEvent) => {
@@ -143,17 +149,37 @@ export function TabList({ items, active, rail, onPick, onClose, onDrop, onToggle
     {items.map((item, i) => {
       const key = keyOf(item), on = key === activeKey, title = item.kind === 'row' ? titleOf(item.tab) : item.name;
       const indent = rail ? undefined : { paddingLeft: `${10 + item.depth * 14}px` };
+      const row = item.kind === 'row' ? item.tab : null, marks = row?.marks;
+      const sound = marks?.sound === 'Muted' ? 'muted' : marks?.sound === 'Playing' ? 'speaker' : null;
       return <div key={key} ref={el => { let a = anim.current.get(key); if (!a) { a = { y: spring(i * TABS.pitch), s: spring(1), el: null }; anim.current.set(key, a); } a.el = el; if (el) el.style.transform = `translate3d(0, ${a.y.x.toFixed(2)}px, 0)`; }}
         class={`wb-tab${on ? ' wb-tab-on' : ''}${isClosing(item) ? ' wb-tab-closing' : ''}${dragKey === key ? ' wb-tab-drag' : ''}${item.pinned ? ' wb-tab-pinned' : ''}${item.kind === 'folder' ? ' wb-tab-folder' : ''}`}
         style={indent} role="tab" aria-selected={on} aria-expanded={item.kind === 'folder' ? !item.collapsed : undefined} aria-label={rail ? title : undefined} tabIndex={on ? 0 : -1} data-squeeze=""
+        onContextMenu={e => { e.preventDefault(); onMenu(item.kind === 'row' ? { Row: item.tab.id } : { Folder: item.id }, { x: e.clientX, y: e.clientY }); }}
         onPointerDown={e => down(e, visible.indexOf(item), item)} onPointerMove={move} onPointerUp={() => up(item)} onPointerCancel={() => { drag.current = null; setDragKey(null); }}
         onKeyDown={e => {
+          if ((e.target as HTMLElement).closest('.wb-tab-rename')) return;
           if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const j = clamp(i + (e.key === 'ArrowDown' ? 1 : -1), 0, items.length - 1); press(items[j]); ((e.currentTarget.parentElement!.querySelectorAll('.wb-tab')[j]) as HTMLElement)?.focus(); }
           if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); press(item); }
           if ((e.key === 'Delete' || e.key === 'Backspace') && item.kind === 'row') close(item.tab.id);
         }}>
-        <span class="wb-tab-icon">{item.kind === 'row' ? <Favicon tab={item.tab} size={16} /> : <Icon name={item.collapsed ? 'folder' : 'folderOpen'} size={16} />}</span>
-        {!rail && <span class="wb-tab-title">{title}</span>}
+        <span class="wb-tab-icon">{item.kind === 'row' ? <Favicon tab={item.tab} size={16} /> : <Icon name={item.collapsed ? 'folder' : 'folderOpen'} size={16} />}
+          {rail && sound && <button class="wb-tab-badge wb-tab-badge-sound" tabIndex={-1} aria-label={marks!.label ?? undefined} title={marks!.label ?? undefined}
+            onClick={e => { e.stopPropagation(); onMute(row!); }}><Icon name={sound} size={9} stroke={2.2} /></button>}
+          {marks?.agent && <span class="wb-tab-badge wb-tab-badge-agent" title="An agent is using this tab"><Icon name="sparkle" size={9} stroke={2.2} /></span>}
+        </span>
+        {!rail && (item.kind === 'folder' && renaming === item.id
+          ? <input class="wb-tab-rename" value={item.name} aria-label="Folder name" ref={el => { if (el && document.activeElement !== el) { el.focus(); el.select(); } }}
+            onKeyDown={e => {
+              if (e.key !== 'Enter' && e.key !== 'Escape') return;
+              e.preventDefault();
+              // Escape keeps the name (the blur that follows reads the field)
+              if (e.key === 'Escape') e.currentTarget.value = item.name;
+              e.currentTarget.blur();
+            }}
+            onBlur={e => onRename(item.id, e.currentTarget.value)} />
+          : <span class="wb-tab-title">{title}</span>)}
+        {!rail && sound && <button class="wb-tab-sound" tabIndex={-1} aria-label={marks!.label ?? undefined} title={marks!.label ?? undefined}
+          onClick={e => { e.stopPropagation(); onMute(row!); }}><Icon name={sound} size={14} /></button>}
         {!rail && item.kind === 'row' && split?.includes(item.tab.id) && <span class="wb-tab-split" title="In split view"><Icon name="split" size={13} /></span>}
         {!rail && item.kind === 'row' && (item.tab.live || !item.pinned) && <button class="wb-tab-x" tabIndex={-1} aria-label={`Close ${title}`} onClick={e => { e.stopPropagation(); close(item.tab.id); }}><Icon name="close" size={12} stroke={2} /></button>}
       </div>;

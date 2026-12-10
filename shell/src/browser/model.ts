@@ -38,7 +38,19 @@ interface CoreState {
   session: {
     windows: Record<string, number>; tabs: Record<string, { holder: 'Peek' | 'LittleWindow' | { Row: number }; window: number; page: Page }>;
     surfaces: Record<string, Surfaces>;
+    /** each window's open tab menu (tabmenu.rs Menu) and the folder it renames */
+    menus: Record<string, Menu>; renaming: Record<string, number>;
   };
+  /** each row's marks (//wubble/bridge.rs state_json, tabmarks.rs): an agent drives it; its sound badge and what a
+   *  press on it does */
+  marks: Record<string, Marks>;
+}
+export interface Marks { agent: boolean; sound: 'Playing' | 'Muted' | null; label: string | null }
+/** A row's or folder's menu, as the store opened it (tabmenu.rs Menu): where, and its entries (`run` is the store's; the
+ *  shell picks by index, MenuPick). An entry without a label is a divider. */
+export interface Menu {
+  target: { Row: number } | { Folder: number }; at: { x: number; y: number };
+  entries: { label: string; icon: string; danger: boolean; run: unknown }[];
 }
 
 /** A window's surfaces that are not closed, by name (surface.rs Surface, Phase). */
@@ -61,6 +73,7 @@ export interface Tab {
   id: number; title: string; url: string; live: boolean; favicon: string; loading: boolean; audible: boolean;
   /** whether the tab can go back, forward */
   back: boolean; forward: boolean;
+  marks: Marks | null;
 }
 /** A line of a Space's list: a row or a folder, where the store has it (for Move) and how deep it is. */
 export type Item = { place: Place; index: number; depth: number; pinned: boolean }
@@ -100,13 +113,15 @@ export interface State {
   surfaces: Surfaces;
   /** this window's video in picture in picture, else null */
   pip: PipTab | null;
+  /** this window's tab menu while the store has it open, and the folder whose name is being edited */
+  menu: Menu | null; renaming: number | null;
 }
 
 /** Before the store's first state: the design's first Space, empty. */
 const EMPTY: Space = { id: 0, name: SPACES[0].name, icon: SPACES[0].id, accent: SPACES[0].accent, dye: SPACES[0].dye, container: '', items: [], essentials: [], active: null, split: null };
 
 function view(window: number, core: CoreState | null, chrome: ChromeTab[]): State {
-  if (!core) return { window, little: null, spaces: [EMPTY], space: 0, sidebar: 'extended', width: 252, appearance: { ...appearance }, surfaces: {}, pip: null };
+  if (!core) return { window, little: null, spaces: [EMPTY], space: 0, sidebar: 'extended', width: 252, appearance: { ...appearance }, surfaces: {}, pip: null, menu: null, renaming: null };
   const { saved, session } = core;
   const tabOf = new Map<number, string>();
   for (const [id, t] of Object.entries(session.tabs)) if (typeof t.holder === 'object') tabOf.set(t.holder.Row, id);
@@ -114,7 +129,7 @@ function view(window: number, core: CoreState | null, chrome: ChromeTab[]): Stat
   /** `page` as row (or tab) `id` shows it, with what Chrome knows of its tab, if it has one. */
   const tabView = (id: number, tab: string | undefined, page: Page): Tab => {
     const c = tab ? info.get(tab) : undefined;
-    return { id, title: page.title, url: page.url, live: !!tab, favicon: c?.favicon ?? '', loading: !!c?.loading, audible: !!c?.audible, back: !!c?.back, forward: !!c?.forward };
+    return { id, title: page.title, url: page.url, live: !!tab, favicon: c?.favicon ?? '', loading: !!c?.loading, audible: !!c?.audible, back: !!c?.back, forward: !!c?.forward, marks: core.marks?.[id] ?? null };
   };
   const row = (id: number): Tab => {
     const tab = tabOf.get(id);
@@ -144,7 +159,7 @@ function view(window: number, core: CoreState | null, chrome: ChromeTab[]): Stat
   return {
     window, spaces, little: little ? tabView(Number(little[0]), little[0], little[1].page) : null, space: Math.max(0, spaces.findIndex(s => s.id === shown)),
     sidebar: saved.sidebar.mode.toLowerCase() as SidebarMode, width: saved.sidebar.width, appearance: saved.appearance,
-    surfaces: session.surfaces[window] ?? {}, pip,
+    surfaces: session.surfaces[window] ?? {}, pip, menu: session.menus?.[window] ?? null, renaming: session.renaming?.[window] ?? null,
   };
 }
 
@@ -254,6 +269,15 @@ export const act = {
     const row = current(s).sp.items.find(i => i.kind === 'row' && pageOf(i.tab.url) === 'settings');
     return row?.kind === 'row' ? act.pick(s, row.tab.id) : act.open(PAGE_URLS.settings, 'new');
   },
+  /** The row's or folder's menu, at the pointer (window coordinates): the store opens it as a surface (OpenMenu). */
+  menu: (s: State, target: Menu['target'], at: { x: number; y: number }) => dispatch({ type: 'OpenMenu', window: s.window, target, at }),
+  pickMenu: (s: State, index: number) => dispatch({ type: 'MenuPick', window: s.window, index }),
+  rename: (folder: number, name: string) => dispatch({ type: 'RenameFolder', folder, name }),
+  /** A press on a row's sound badge: the tab's mute; a row without a tab is marked only by its site's. */
+  mute: (tab: Tab) => dispatch(tab.live ? { type: 'ToggleMute', row: tab.id } : { type: 'ToggleMuteSite', row: tab.id }),
+  /** The window's Space tidied by site (the host reads each address's site: tabs.tidy), its duplicates closed. */
+  tidy: () => request('tabs.tidy'),
+  dedupe: (s: State) => dispatch({ type: 'CloseDuplicates', window: s.window }),
   back: () => request('tab.back'),
   forward: () => request('tab.forward'),
   reload: () => request('tab.reload'),

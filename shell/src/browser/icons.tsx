@@ -44,6 +44,14 @@ const P: Record<string, string> = {
   speaker: 'M3 10h4l5-4v12l-5-4H3zM15.5 9.5q2 2.5 0 5M18 7q4.5 5 0 10',
   muted: 'M3 10h4l5-4v12l-5-4H3zM16 10l4 4m0-4-4 4',
   chevronRight: 'm9 6 6 6-6 6',
+  // the tab menu's (wubble-core tabmenu.rs icon names): the touch kit's PATH (duplicate, link, move); the design's
+  // settings `spaces` glyph as `stack` and wubble 0.6.6's `awake` and the kit's `sparkle` (the agent mark), as 0.6.6 had them
+  duplicate: 'M9 8h11v13H9zM4 16V3h11',
+  link: 'M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1',
+  move: 'M4 12h12m-4-4 4 4-4 4M20 5v14',
+  stack: 'M7 4.5h10M5.5 8h13M4 11.5h16v8H4z',
+  awake: 'M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7zM12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4',
+  sparkle: 'M12 4v4M12 16v4M4 12h4M16 12h4',
   // wubble:// pages
   settings: 'M4 7h7M17 7h3M14 4.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5zM4 17h3M13 17h7M10 14.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5z',
   bubble: 'M12 3.5c4.7 0 8.5 3.8 8.5 8.5s-3.8 8.5-8.5 8.5S3.5 16.7 3.5 12 7.3 3.5 12 3.5zM8 7.6a3.6 2 -35 0 1 2.6-1.9',
