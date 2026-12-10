@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
 Version=1.0
-Name=wubble
+Name=Wubble
 GenericName=Web Browser
 Comment=Browse with a little bounce
 Exec=wubble %U
