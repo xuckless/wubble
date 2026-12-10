@@ -13,7 +13,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { box, request } from './bridge';
 import { squeeze } from './core/squeeze';
 import { tokenCss } from './core/tokens';
-import { Lights, useWindowDrag } from './browser/chrome';
+import { Lights, maximizeBox, useWindowDrag } from './browser/chrome';
 import { Icon } from './browser/icons';
 import { act, address, createStore, type Store } from './browser/model';
 
@@ -22,7 +22,7 @@ function Little({ store }: { store: Store }) {
   const page = useRef<HTMLDivElement>(null);
   const drag = useWindowDrag();
   useLayoutEffect(() => {
-    const report = () => { if (page.current) request('layout.content', box(page.current)); };
+    const report = () => { if (page.current) request('layout.content', { ...box(page.current), ...maximizeBox() }); };
     const ro = new ResizeObserver(report);
     ro.observe(page.current!);
     report();

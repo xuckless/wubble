@@ -31,7 +31,6 @@
 #include "chrome/browser/ui/browser_window/public/global_browser_collection.h"
 #include "chrome/browser/ui/startup/startup_tab.h"
 #include "chrome/browser/ui/views/frame/browser_view.h"
-#include "chrome/browser/ui/views/frame/browser_widget.h"
 #include "chrome/common/chrome_switches.h"
 #include "chrome/common/pref_names.h"
 #include "components/prefs/pref_service.h"
@@ -39,7 +38,6 @@
 #include "content/public/browser/page_navigator.h"
 #include "third_party/blink/public/mojom/frame/triggering_event_info.mojom-shared.h"
 #include "ui/base/window_open_disposition.h"
-#include "ui/views/widget/widget.h"
 #include "wubble/agents.h"
 #include "wubble/autofill.h"
 #include "wubble/autoscroll.h"
@@ -51,6 +49,7 @@
 #include "extensions/common/extension.h"
 #include "ui/views/view.h"
 #include "wubble/extpanel.h"
+#include "wubble/frame.h"
 #include "wubble/hooks.h"
 #include "wubble/host_view.h"
 #include "wubble/page_tools.h"
@@ -167,9 +166,9 @@ void Start() {
     if (!view || !view->browser() || !WubbleHostView::Hosted(view->browser())) {
       return std::nullopt;
     }
-    const bool tiled = view->browser_widget() && view->browser_widget()->tiled();
-    return views::Widget::IsWindowCompositingSupported() && !tiled ? kWindowRadius : 0;
+    return WindowRadius(*view, kWindowRadius);
   };
+  InstallFrameHooks();
   g_wubble_hosted = &WubbleHostView::Hosted;
   // Private windows (an incognito profile's, hosted: Hosted): wubble's start page, and " (Private)" in the title as
   // 0.6.6's. Its pages on the profile's own data are the WebUI's (RegisterWebUI: g_wubble_normal_page).

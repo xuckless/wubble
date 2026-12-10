@@ -204,6 +204,7 @@ source_set("wubble") {
     "extpanel.h",
     "find.cc",
     "find.h",
+    "frame.h",
     "host_view.cc",
     "host_view.h",
     "notices.cc",
@@ -255,6 +256,13 @@ source_set("wubble") {
 
   sources += get_target_outputs(":shell_assets")
   sources += get_target_outputs(":page_scripts")
+
+  # The window's frame, one file per platform (frame.h).
+  if (is_win) {
+    sources += [ "frame_win.cc" ]
+  } else {
+    sources += [ "frame_linux.cc" ]
+  }
   data_deps = [ ":fonts" ]
   deps = [
     ":bridge",

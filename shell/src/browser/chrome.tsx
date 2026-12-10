@@ -118,11 +118,18 @@ const LIGHTS = [
 
 export function Lights() {
   return <div class="wb-lights">
-    {LIGHTS.map(([label, command, d, w]) => <button key={command} class="wb-light" data-squeeze="" aria-label={label} onClick={windowCommand(command)}>
+    {LIGHTS.map(([label, command, d, w]) => <button key={command} class="wb-light" data-light={command} data-squeeze="" aria-label={label} onClick={windowCommand(command)}>
       <svg width={size.iconXs} height={size.iconXs} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width={w} stroke-linecap="round" aria-hidden="true"><path d={d} /></svg>
     </button>)}
   </div>;
 }
+
+/** The maximize light's box, for layout.content {maximize}: Windows' frame answers there as its own maximize button, so
+ *  hovering it opens Windows 11's Snap Layouts flyout (and its click is the frame's, not this page's). */
+export const maximizeBox = () => {
+  const light = document.querySelector('.wb-light[data-light="maximize"]');
+  return light ? { maximize: box(light) } : {};
+};
 
 /** A press on a drag area moves the window once the pointer travels this far (px) with the button held. */
 const DRAG_SLOP = 4;
@@ -376,7 +383,7 @@ export function Chrome({ store }: { store: Store }) {
       }
     }
     const report = {
-      ...content, ...sideEdges, ...(panel ? { [PANES[view.current.pane ?? 'extension'].box]: panel } : {}),
+      ...content, ...sideEdges, ...maximizeBox(), ...(panel ? { [PANES[view.current.pane ?? 'extension'].box]: panel } : {}),
       panes: panes.map((q, i) => ({ row: q.id, rect: { ...content.rect, x: content.rect.x + q.x0, width: q.x1 - q.x0 }, radii: content.radii, ...edges[i] })),
     };
     const key = JSON.stringify(report);

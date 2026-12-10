@@ -70,8 +70,18 @@ class WebView;
 
 // The borderless frame //wubble draws a browser view in: its top corner radius in DIPs, or nullopt for Chrome's own
 // frame. Borderless: no border, shadow or frame painting, and a thin resize band; the client gets every other point.
-// Defined in chrome/browser/ui/views/frame/browser_frame_view_layout_linux.cc.
+// Defined in chrome/browser/ui/views/frame/browser_frame_view_layout_linux.cc, and on Windows in
+// chrome/browser/ui/views/frame/browser_frame_view_win.cc (engine/patches/win-borderless-frame.patch), where DWM rounds
+// the window and the radius is unused.
 extern std::optional<float> (*g_wubble_frame)(const BrowserView* browser_view);
+// Whether //wubble draws `browser_view`'s frame (g_wubble_frame).
+inline bool WubbleFramed(const BrowserView* browser_view) {
+  return g_wubble_frame && g_wubble_frame(browser_view).has_value();
+}
+// Windows' Snap Layouts (engine/patches/win-borderless-frame.patch): the shell's maximize light in `browser_view`'s
+// widget, empty while it is not on screen. Windows' frame answers HTMAXBUTTON there, so hovering it opens Windows 11's
+// flyout, and a click maximizes or restores the window. Defined in chrome/browser/ui/views/frame/browser_frame_view_win.cc.
+extern gfx::Rect (*g_wubble_maximize_button)(const BrowserView* browser_view);
 
 // Session restore (engine/patches/session-row.patch). The sidebar row a tab shows is kept in its session data under
 // this key (SessionService::AddTabExtraData), so Chrome's session restore brings the tab back as that row.
