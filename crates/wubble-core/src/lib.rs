@@ -11,6 +11,7 @@
 pub mod action;
 pub mod arc;
 pub mod archive;
+pub mod autoscroll;
 pub mod boost;
 pub mod boosting;
 pub mod click_guard;

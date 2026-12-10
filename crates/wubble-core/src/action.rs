@@ -9,6 +9,7 @@ use std::collections::BTreeMap;
 
 use crate::arc::Imported;
 use crate::archive::ArchiveAfter;
+use crate::autoscroll::{At, Input};
 use crate::boosting::{Edit, JumpRow};
 use crate::hints::{HintEvent, HintKey};
 use crate::media::detect::Candidate;
@@ -375,6 +376,17 @@ pub enum Action {
         cmd: VideoCmd,
         over: Over,
         now: u64,
+    },
+
+    // ----- middle-click autoscroll's pointer (autoscroll.rs)
+    /// What reached `window`'s autoscroll: the page asked for a cursor (`Cursor`), a button or a key
+    /// went down (`Pressed`), the pointer moved (`Moved`); the pointer at `at` (window logical px)
+    /// over a page at `zoom` (1 = 100 %).
+    AutoscrollInput {
+        window: WindowId,
+        input: Input,
+        at: At,
+        zoom: f64,
     },
 
     // ----- the tab list's tools (archive.rs, tidy.rs, sitesound.rs, tabmenu.rs)

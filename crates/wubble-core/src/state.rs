@@ -19,6 +19,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::arc::Bookmark;
 use crate::archive::{Archive, Archived};
+use crate::autoscroll::Pointer;
 use crate::boost::Boost;
 use crate::boosting::{Editor, SiteRows, SponsorTab};
 use crate::media::downloader::{Downloader, MediaPrefs};
@@ -418,6 +419,9 @@ pub struct Session {
     pub pagetools: Tools,
     /// The media downloader: each tab's streams, the downloads, what the controls show.
     pub media: Downloader,
+    /// Each window's middle-click autoscroll while it runs (`Surface::Autoscroll`).
+    #[serde(default)]
+    pub autoscroll: BTreeMap<WindowId, Pointer>,
 }
 
 /// A tab's video controls, and the site its page is on (for the site's speed and hiding).
