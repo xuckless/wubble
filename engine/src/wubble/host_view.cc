@@ -2336,6 +2336,12 @@ bool WubbleHostView::Command(int id) {
       {IDC_FIND, false, {}, {}, R"("Find")"},
       {IDC_FIND_NEXT, false, {}, {}, R"("FindNext")"},
       {IDC_FIND_PREVIOUS, false, {}, {}, R"("FindPrevious")"},
+      // Alt alone and F10 (Windows' menu bar keys, Chrome's on Linux too) would focus Chrome's app menu button, hidden
+      // under the host, and leave the keyboard nowhere: nothing (a row with nothing to run). Alt+F4 is not a command:
+      // it stays Windows' close. AltGr needs no row: on Windows a Ctrl+Alt that types a character arrives as
+      // EF_ALTGR_DOWN alone (ui::KeyEvent::InitializeNative, PlatformKeyMap::DomKeyFromKeyboardCode), which none of
+      // kToolKeys' Ctrl+Alt keys (Reader, the Spaces, the sidebar) match.
+      {IDC_FOCUS_MENU_BAR, true},
   };
   const auto* row = std::ranges::find(kTaken, id, &Taken::command);
   const bool fullscreen = GetWidget() && GetWidget()->IsFullscreen();
@@ -2368,6 +2374,9 @@ bool WubbleHostView::Command(int id) {
   }
   if (row->region) {
     CycleRegion(row->region);
+    return true;
+  }
+  if (row->bar.empty()) {
     return true;
   }
   const std::string phase = Phase();
