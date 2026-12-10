@@ -34,7 +34,7 @@ function Little({ store }: { store: Store }) {
   const where = address(tab?.url ?? '');
   return <div class="wb-little" {...drag}>
     <div class="wb-little-bar" data-drag="">
-      <Lights />
+      <Lights native={store.state.value.lights === 'Native'} />
       <button class="wb-ib wb-press" data-squeeze="" aria-label="Back" disabled={!tab?.back} onClick={act.back}><Icon name="back" /></button>
       <div class="wb-little-addr" data-drag="">{where.host}<span>{where.path}</span></div>
       {adoptable && <button class="wb-little-open wb-press" data-squeeze="" onClick={act.adopt}>Open in Wubble<Icon name="arrow" /></button>}

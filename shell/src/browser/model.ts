@@ -72,6 +72,8 @@ interface CoreState {
     prompting?: Record<string, Prompting>; indicators?: Record<string, Indicator[]>;
     /** where each window's command bar has its field (startbar.rs Placement), and each start page's search capsule */
     bars?: Record<string, 'Overlay' | { InPage: number }>; capsules?: Record<string, Rect4>;
+    /** who draws the windows' traffic lights (state.rs Lights) */
+    lights?: Lights;
   };
   /** each row's marks (//wubble/bridge.rs state_json, tabmarks.rs): an agent drives it; its sound badge and what a
    *  press on it does */
@@ -219,7 +221,12 @@ export interface State {
   /** the start page's search capsule (window px) this window's command bar has its field in (startbar.rs
    *  Placement::InPage), else null: the bar is the overlay */
   inPage?: Rect4 | null;
+  /** who draws the traffic lights: the system's own stand in their box on macOS (state.rs Lights); Drawn before the
+   *  store's first state */
+  lights?: Lights;
 }
+/** Who draws a window's traffic lights (state.rs Lights). */
+export type Lights = 'Drawn' | 'Native';
 
 /** Before the store's first state: the design's first Space, empty. */
 /** What the window's pane shows (ext-panel.tsx PANES). */
@@ -288,6 +295,7 @@ function view(window: number, core: CoreState | null, chrome: ChromeTab[]): Stat
     prompt: session.prompting?.[window] ?? null, indicators: session.indicators?.[tabOf.get(active ?? -1) ?? ''] ?? [],
     private: core.private,
     inPage: bar && bar !== 'Overlay' ? session.capsules?.[bar.InPage] ?? null : null,
+    lights: session.lights,
   };
 }
 
