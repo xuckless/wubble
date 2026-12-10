@@ -6,6 +6,9 @@ base (each fortnightly rebase) before wubble builds on it. Hand run, on the invi
       python3 scripts/base-check.py --chrome .local/engine/helium-linux/build/src/out/Default/chrome \\
       --clips .local/engine/cef-build/clips
 
+On Windows, in the session you are logged into (the VM's desktop, no headless.sh), with chrome.exe:
+    python scripts\\base-check.py --chrome out\\Default\\chrome.exe --clips CLIPS
+
 1. Codecs: each clip (scripts/codec-clips.sh makes them) plays: a <video>/<audio> reaches 0.5 s of
    playback, or reports its media error; plus MediaSource.isTypeSupported for the MSE types.
 2. Extensions: through the DevTools endpoint (the profile's DevToolsActivePort), uBlock Origin's
@@ -67,13 +70,13 @@ def main():
     root, prof = Path(tempfile.mkdtemp(prefix="base-check-")), Path(tempfile.mkdtemp(prefix="base-check-prof-"))
     clips = Path(a.clips).resolve()
     present = [(c, t) for c, t in CLIPS if (clips / c).exists()]
-    (root / "clips").symlink_to(clips)
+    common.link_dir(root / "clips", clips)
     (root / "index.html").write_text(PAGE % (json.dumps(present), json.dumps(MSE)))
     loop = common.Loopback(root)
     p = subprocess.Popen([a.chrome, f"--user-data-dir={prof}", "--no-first-run", "--no-default-browser-check",
                           "--remote-debugging-port=0", "--autoplay-policy=no-user-gesture-required",
                           "--password-store=basic", f"{loop.base}/index.html"],
-                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **common.NEW_GROUP)
     failed, lines = False, []
     try:
         if loop.last(0, "done", wait=120) is None:
@@ -98,11 +101,7 @@ def main():
         lines.append(f"FAIL DevTools endpoint: {err}")
         failed = True
     finally:
-        p.terminate()
-        try:
-            p.wait(15)
-        except subprocess.TimeoutExpired:
-            p.kill()
+        common.stop_tree(p, 15)
         loop.close()
         shutil.rmtree(root, ignore_errors=True)
         shutil.rmtree(prof, ignore_errors=True)
