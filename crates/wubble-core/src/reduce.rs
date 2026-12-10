@@ -556,6 +556,7 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
         // table is its profile's: decisions.md "Boosts").
         Action::ActivateSpace { .. }
         | Action::CreateSpace { .. }
+        | Action::AddSpace
         | Action::DeleteSpace { .. }
         | Action::MoveSpace { .. }
         | Action::SetSpaceContainer { .. }
@@ -571,6 +572,7 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
             let id = new_space(state, container);
             enter_space(state, window, id, fx);
         }
+        Action::AddSpace => _ = new_space(state, ContainerId::default()),
         Action::DeleteSpace { space } => {
             let i = state.saved.spaces.iter().position(|s| s.id == space)?;
             if state.saved.spaces.len() < 2 {

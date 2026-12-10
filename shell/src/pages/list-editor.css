@@ -1,0 +1,31 @@
+/* Part of wubble, GPL-3.0-only. The list editor (list-editor.tsx): 0.6.6's (list-editor.slint, derived-review.md
+   "List editor") on the φ scale. The well is the settings card's material (settings.css .st-card) at the row radius,
+   concentric in a card (13 − 5 = 8); the header is the settings group label (.st-group) a control high (the section
+   head's) over the menu's rule (browser.css .wb-mrule); the rows, their padding and the one highlight are the
+   popover's (touch.css .tp-mrow, .tp-menu-hl), the hover the tap row's (.st-row.tap:hover); + and − are the icon
+   buttons (browser.css .wb-ib); the notes are the row note's size, in coral. */
+.le { min-width: 0; display: flex; flex-direction: column; border-radius: var(--wb-r-md); background: rgb(255 255 255 / .035); box-shadow: inset 0 1px 0 rgb(255 255 255 / .06); overflow: hidden; }
+.le-head, .le-row { display: flex; align-items: center; gap: var(--wb-s-4); padding: 0 var(--wb-s-4); }
+.le-head { height: var(--wb-control); margin: 0 var(--wb-pop-pad); font-size: var(--wb-t-label); font-weight: 500; color: var(--wb-mist); }
+.le-rule { flex: none; height: 1px; background: rgb(255 255 255 / .07); }
+.le-rows { position: relative; display: flex; flex-direction: column; padding: var(--wb-pop-pad); }
+.wb .le-rows:focus-visible { outline-offset: -2px; border-radius: var(--wb-r-md); }
+.le-row { position: relative; z-index: 1; flex: none; height: var(--wb-pop-row); border-radius: var(--wb-r-md); color: var(--wb-ink); font-size: var(--wb-t-body); transition: background-color .15s; }
+.le-row:not([aria-selected=true]):not(.le-draft):not(.le-empty):hover { background: rgb(255 255 255 / .04); }
+/* equal columns whatever their text: the room is shared by stretch alone; the first in ink, the rest in mist */
+.le-cell { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: var(--wb-s-4); }
+.le-cell > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.le-row > .le-cell ~ .le-cell { font-size: var(--wb-t-label); color: var(--wb-mist); }
+.le-lead { flex: none; width: var(--wb-icon); display: grid; place-items: center; color: var(--wb-mist); }
+.le-sw { flex: none; width: var(--wb-iconSm); height: var(--wb-iconSm); border-radius: 50%; }
+.le-empty { font-size: var(--wb-t-label); color: var(--wb-mist); }
+/* the draft's field: its text starts where its column's does (the field's inset left of the column) */
+.wb .le-field { flex: none; width: 100%; height: var(--wb-pop-row); margin-left: calc(-1 * var(--wb-s-4)); padding: 0 var(--wb-s-4); gap: var(--wb-s-2); border-radius: var(--wb-r-md); }
+.le-field:focus-within::before { opacity: .8; animation: wb-film-swirl 4s linear infinite; }
+.le-field select { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; background: transparent; color: var(--wb-ink); font: inherit; font-size: var(--wb-t-body); outline: none; appearance: none; cursor: pointer; }
+.le-field select option { background: var(--wb-shell); }
+.le-field > svg { flex: none; pointer-events: none; }
+.le-note { padding: 0 calc(var(--wb-pop-pad) + var(--wb-s-4)) var(--wb-pop-pad); font-size: var(--wb-t-label); color: var(--wb-coral); }
+.le-foot { display: flex; align-items: center; gap: var(--wb-s-1); padding: var(--wb-pop-pad); }
+.le-foot .le-note { padding: 0 0 0 var(--wb-s-4); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.le-sep { align-self: stretch; width: 1px; margin: var(--wb-s-3) 0; background: rgb(255 255 255 / .07); }

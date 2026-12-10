@@ -21,7 +21,8 @@
 // may do (Chrome's warnings), Options, its switch, Remove (Chrome's confirmation) and "Allow in private windows", and
 // the two ways to install (a .crx file, which Chrome's install dialog confirms, or an unpacked folder); each change
 // applies at once, as on chrome://extensions, which stays a link with the Web Store. "Picture in picture on tab
-// switch" is Chrome's own setting's default (pip.auto).
+// switch" is Chrome's own setting's default (pip.auto). Every list the user adds to or removes from (the Spaces, the
+// routes, the sites kept awake, the sites whose video controls are hidden) is 0.6.6's list editor (./list-editor.tsx).
 /**
  * wubble://settings — the browser's settings, built from the Touch everything controls.
  *
@@ -37,11 +38,12 @@ import { request, watch } from '../bridge';
 import { K, Stretch, appearance, clamp, reducedMotion, spring, squashOf } from '../core/physics';
 import { motion, size, space, spaces } from '../core/tokens';
 import { Icon, Mark, PAGE_ICON } from '../browser/icons';
-import { SpaceEdit, type Editable, type SpaceOps } from '../browser/space-edit';
+import { SPACE_COLOURS, SpaceEdit, type Editable, type SpaceOps } from '../browser/space-edit';
 import { SpaceGlyph } from '../browser/tabs';
 import { PAGE_LINKS, PAGE_TITLES, PAGE_URLS, type Appearance, type PageToolPrefs } from '../browser/model';
 import { ScrollCtx } from '../browser/scroller';
 import { RM, Segmented, Swap, Toggle, pageVars, spr, stretchOf, useLoop } from './touch-kit';
+import { ListEditor, REFUSED } from './list-editor';
 import './settings.css';
 
 /* ───────────────────────────── the settings, as data ───────────────────────────── */
@@ -279,7 +281,7 @@ interface RowDef {
 }
 const ROWS: RowDef[] = [
   // the Spaces' own rows are SpacesCard's; this one is the section's line and what the search finds it by
-  { id: 'spaces-list', sec: 'spaces', title: 'Your Spaces', note: 'Pick a Space to rename it, change its icon and colour (the colour tints the window’s glass and the backdrop) or delete it with its tabs. New Spaces are made from the Spaces button in the sidebar.', find: 'space workspace rename icon colour color tint delete remove agent' },
+  { id: 'spaces-list', sec: 'spaces', title: 'Your Spaces', note: '+ makes a Space and names it; − deletes the selected one with its tabs (pressed twice; the last stays); Enter or a double click renames it. The selected one’s icon and colour are under the list (the colour tints the window’s glass and the backdrop).', find: 'space workspace new add make rename icon colour color tint delete remove agent' },
   { id: 'startup', sec: 'general', title: 'When Wubble opens', note: 'Wubble continues where you left off, unless you choose otherwise.', href: 'chrome://settings/onStartup', find: 'startup launch restore session' },
   { id: 'engine', sec: 'general', title: 'Search engine', note: 'Used by the command bar and the start page.', href: 'chrome://settings/search', find: 'google duckduckgo kagi bing ecosia suggestions' },
   { id: 'default', sec: 'general', title: 'Default browser', href: 'chrome://settings/defaultBrowser', find: 'make default' },
@@ -287,8 +289,8 @@ const ROWS: RowDef[] = [
   { id: 'warnQuit', sec: 'general', key: 'warnQuit', kind: 'toggle', title: 'Warn before quitting', note: 'Ctrl+Q quits only when pressed twice or held; the first press says so.', find: 'quit exit close ctrl q confirm' },
   { id: 'chrome', sec: 'general', title: 'Everything else', note: 'Chromium’s own settings.', href: 'chrome://settings', find: 'chrome chromium advanced' },
   // wubble 0.6.6's "Open sites in a Space or container" (settings.rs ROUTING_RULES) on the store's routes (Arc's Air
-  // Traffic Control, routing.rs): a row per rule, then a new one; the container is the Space's (Brave's containers,
-  // Helium's flag).
+  // Traffic Control, routing.rs) in the list editor, as 0.6.6 listed them: a site, how it matches and its Space; the
+  // container is the Space's (Brave's containers, Helium's flag).
   { id: 'routes', sec: 'general', group: 'Sites and Spaces', title: 'Open sites in a Space', note: 'A link from another app, or a tab a page or an extension opens on its own, opens in the Space of the first rule its address matches. Links you open from a page stay beside it.', find: 'routing route rules air traffic control site space link open' },
   { id: 'containers', sec: 'general', group: 'Sites and Spaces', title: 'Containers', find: 'container partition cookies site data separate identity accounts' },
 
@@ -311,7 +313,7 @@ const ROWS: RowDef[] = [
   { id: 'readerDetect', sec: 'appearance', group: 'On pages', key: 'readerDetect', kind: 'toggle', title: 'Offer reader mode on articles', note: 'A book appears beside the address when a page reads as an article. Off, the reader opens only from the command bar or its key.', find: 'reader mode article book detect' },
   { id: 'hints', sec: 'appearance', group: 'On pages', key: 'hints', title: 'Link hint letters', note: 'The letters the link hints are made of (Alt F).', find: 'link hints keyboard vimium letters home row' },
   { id: 'videoControls', sec: 'appearance', group: 'On pages', key: 'videoControls', kind: 'toggle', title: 'Video controls on pages', note: 'The strip over a page’s video: speed, picture in picture, saving. Off, none shows on any page.', find: 'video strip controls speed pip overlay' },
-  { id: 'videoHidden', sec: 'appearance', group: 'On pages', title: 'Sites where video controls are hidden', note: 'Hidden from the strip’s own menu; choose a site to show them there again.', find: 'video controls hidden sites show unhide' },
+  { id: 'videoHidden', sec: 'appearance', group: 'On pages', title: 'Sites where video controls are hidden', note: 'Hidden from the strip’s own menu; remove a site here to show them there again.', find: 'video controls hidden sites show unhide' },
 
   { id: 'peek', sec: 'tabs', key: 'peek', kind: 'toggle', title: 'Open links in a peek', note: 'Shift+click on a link shows its page in a card over this one. Off, Chromium opens its own window.', find: 'glance preview shift click link card' },
   { id: 'freeze', sec: 'tabs', key: 'freeze', title: 'Freeze tabs you leave after', note: 'A frozen page keeps its place and scroll but stops running.', find: 'sleep memory performance battery' },
@@ -473,24 +475,6 @@ function Row({ def, q, on, onFlip, lead, note = def.note, children }: { def: Row
   </Fold>;
 }
 
-/** A list of sites as chips (each a button that takes the site off), and with `onAdd` a field that adds one (Enter or Add). */
-function SiteList({ sites, label, onAdd, onRemove }: { sites: string[]; label: string; onAdd?(site: string): void; onRemove(site: string): void }) {
-  const [draft, setDraft] = useState('');
-  const add = () => { const site = draft.trim(); if (site && onAdd) { onAdd(site); setDraft(''); } };
-  return <div class="st-sites">
-    {sites.map(site => <button key={site} class="st-chip wb-press wb-thin wb-film" aria-label={`Remove ${site}`} title="Remove" onClick={() => onRemove(site)}>
-      <span>{site}</span><Icon name="close" />
-    </button>)}
-    {onAdd && <>
-      <label class="st-search wb-thin wb-film st-site-field">
-        <input type="text" value={draft} placeholder="example.com" aria-label={`${label}: add a site`} spellcheck={false}
-          onInput={e => setDraft(e.currentTarget.value)} onKeyDown={e => { if (e.key === 'Enter') add(); }} />
-      </label>
-      <button class="tp-btn wb-press" disabled={!draft.trim()} onClick={add}><span class="tp-btn-body ghost">Add</span></button>
-    </>}
-  </div>;
-}
-
 /* ───────────────────────────── nav ───────────────────────────── */
 
 // @source settings-nav
@@ -630,31 +614,23 @@ function ExtensionsCard({ installed, q }: { installed: Installed; q: string }) {
 
 /* ───────────────────────────── spaces ───────────────────────────── */
 
-/** 0.6.6's Spaces group: a row for each Space (its icon, its name; the agent's says so), the picked one open under it
- *  with the editor (browser/space-edit.tsx). The store's actions go through the settings page's own channel. */
-function SpacesCard({ list, q }: { list: Editable[]; q: string }) {
-  const [picked, setPicked] = useState<number | null>(null);
-  const ops = (id: number): SpaceOps => {
-    const send = (action: object) => request('settings.dispatch', { action }).catch(() => {});
-    return {
-      rename: name => send({ type: 'RenameSpace', space: id, name }),
-      icon: icon => send({ type: 'SetSpaceIcon', space: id, icon }),
-      tint: accent => send({ type: 'SetSpaceTheme', space: id, theme: { accent } }),
-      remove: () => send({ type: 'DeleteSpace', space: id }),
-    };
-  };
+/** 0.6.6's Spaces card (settings.slint): every Space in the list editor, its glyph leading and its colour as the
+ *  swatch; + makes one (AddSpace: "Space N" in the next looks, no window enters it) and names it in place, − deletes
+ *  the selected one with its tabs (asked twice; the last stays), Enter or a double click renames it; the selected
+ *  one's icon, name and colours under the list (browser/space-edit.tsx). */
+function SpacesCard({ list }: { list: Editable[] }) {
+  const ops = (id: number): SpaceOps => ({
+    rename: name => dispatch({ type: 'RenameSpace', space: id, name }),
+    icon: icon => dispatch({ type: 'SetSpaceIcon', space: id, icon }),
+    tint: accent => dispatch({ type: 'SetSpaceTheme', space: id, theme: { accent } }),
+  });
   return <div class="st-card">
-    {list.map(sp => {
-      const def: RowDef = { id: `space-${sp.id}`, sec: 'spaces', title: sp.name, find: 'space' };
-      const shown = picked === sp.id;
-      return <div key={sp.id} data-space={sp.name} style={{ '--tp-accent': sp.accent }}>
-        <Row def={def} q={q} on={shown} onFlip={() => setPicked(shown ? null : sp.id)} lead={<span class="st-space-glyph"><SpaceGlyph icon={sp.icon} /></span>}
-          note={sp.agent ? 'Made by an agent session' : undefined}>
-          <button class="tp-btn wb-press" aria-expanded={shown} onClick={() => setPicked(shown ? null : sp.id)}><span class="tp-btn-body ghost">{shown ? 'Close' : 'Edit'}</span></button>
-        </Row>
-        <Fold open={shown}><SpaceEdit sp={sp} ops={ops(sp.id)} last={list.length < 2} /></Fold>
-      </div>;
-    })}
+    <ListEditor label="Spaces" thing="a Space" columns={[{ title: 'Space', placeholder: 'Name' }, { title: 'Colour' }]} editColumns={1} swatch={1}
+      items={list.map(sp => ({ key: String(sp.id), cells: [sp.name, SPACE_COLOURS.find(([, hex]) => hex === sp.accent)?.[0] ?? ''], lead: <SpaceGlyph icon={sp.icon} />, tint: sp.accent }))}
+      adds="owner" confirmRemove keep={1} confirmNote={i => `Press − again to delete ${list[i].name} and close its tabs`}
+      onAskAdd={() => dispatch({ type: 'AddSpace' })} onRemove={i => dispatch({ type: 'DeleteSpace', space: list[i].id })}
+      onSubmit={([name], row) => { if (row !== null) ops(list[row].id).rename(name); return ''; }}
+      detail={i => <div data-space={list[i].name} style={{ '--tp-accent': list[i].accent }}><SpaceEdit sp={list[i]} ops={ops(list[i].id)} /></div>} />
   </div>;
 }
 
@@ -773,18 +749,10 @@ export function SettingsPage() {
   const apps = mcp?.apps ?? [], hosting = !!value('mcp');
   const appRows: RowDef[] = apps.map(a => ({ id: `mcp-app-${a.id}`, sec: 'agents', title: a.name, note: appNote(a, hosting), find: 'mcp agent app' }));
   const dispatchApp = (type: 'AgentAppAdd' | 'AgentAppRemove', id: string) => dispatch({ type, id });
-  // the routes, a row each, then the new rule; with containers on, a row per Space for its container
+  // the routes; with containers on, a row per Space for its container
   const routes = st.routes ?? [], spaceList = st.spaces ?? [];
-  const [draft, setDraft] = useState<Route>({ pattern: '', matching: 'Contains', space: 0 });
-  const draftSpace = spaceList.some(x => x.id === draft.space) ? draft.space : spaceList[0]?.id;
-  const spaceName = (id: number) => spaceList.find(x => x.id === id)?.name ?? '';
-  const sites = { sec: 'general', group: 'Sites and Spaces' } as const;
-  const routeRows: RowDef[] = [
-    ...routes.map((x, i): RowDef => ({ ...sites, id: `route-${i}`, title: x.pattern, find: `route rule ${spaceName(x.space)}` })),
-    { ...sites, id: 'route-new', title: 'New rule', find: 'route rule add' },
-  ];
-  const containerRows: RowDef[] = st.containers ? spaceList.map(x => ({ ...sites, id: `container-${x.id}`, title: x.name, find: 'container space' })) : [];
-  const more: Record<string, RowDef[]> = { 'mcp-apps': appRows, routes: routeRows, containers: containerRows };
+  const containerRows: RowDef[] = st.containers ? spaceList.map(x => ({ sec: 'general', group: 'Sites and Spaces', id: `container-${x.id}`, title: x.name, find: 'container space' })) : [];
+  const more: Record<string, RowDef[]> = { 'mcp-apps': appRows, containers: containerRows };
   const control = (r: RowDef): { lead?: ComponentChildren; ctl?: ComponentChildren; flip?: () => void; note?: string } => {
     if (r.id === 'mcp') {
       const on = !!value('mcp');
@@ -798,15 +766,6 @@ export function SettingsPage() {
       const button = (label: string, type: 'AgentAppAdd' | 'AgentAppRemove') =>
         <button class="tp-btn wb-press" onClick={() => dispatchApp(type, a.id)}><span class="tp-btn-body ghost">{label}</span></button>;
       return { ctl: !a.writable ? entry : a.added ? button('Remove', 'AgentAppRemove') : a.foreign ? undefined : button('Add', 'AgentAppAdd') };
-    }
-    if (r.id.startsWith('route-') && r.id !== 'route-new') {
-      const i = Number(r.id.slice('route-'.length)), x = routes[i];
-      return {
-        note: `${MATCHING.find(m => m.id === x.matching)?.label} · opens in ${spaceName(x.space)}`,
-        ctl: <button class="tp-btn wb-press" aria-label={`Remove the rule for ${x.pattern}`} onClick={() => dispatch({ type: 'SetRoutes', routes: routes.filter((_, j) => j !== i) })}>
-          <span class="tp-btn-body ghost">Remove</span>
-        </button>,
-      };
     }
     if (r.id.startsWith('container-')) {
       const x = spaceList.find(y => `container-${y.id}` === r.id)!;
@@ -844,8 +803,35 @@ export function SettingsPage() {
       case 'contrast': return { ctl: cur && seg(r.id, r.title, CONTRAST, cur.browse.contrast, x => set('contrast', x as BrowsePrefs['contrast'])) };
       case 'hints': return { ctl: cur && seg(r.id, r.title, HINTS, cur.pagetools.hints, x => set('hints', x)) };
       case 'historyDays': return { ctl: cur && seg(r.id, r.title, HISTORY, cur.browse.history_days === null ? 'never' : String(cur.browse.history_days), x => set('historyDays', x === 'never' ? null : Number(x))) };
-      case 'neverSleep': return { ctl: cur && <SiteList sites={cur.browse.never_sleep} label={r.title} onAdd={site => set('neverSleep', [...cur.browse.never_sleep, site])} onRemove={site => set('neverSleep', cur.browse.never_sleep.filter(x => x !== site))} /> };
-      case 'videoHidden': return { ctl: <SiteList sites={st.video?.hidden ?? []} label={r.title} onRemove={site => request('settings.dispatch', { action: { type: 'ShowVideoSite', site } }).catch(() => {})} />, note: st.video?.hidden.length === 0 ? 'None: the controls show on every site.' : undefined };
+      case 'neverSleep': {
+        if (!cur) return {};
+        // a site as the address parser reads it (the store keeps its host): '' for none
+        const list = cur.browse.never_sleep, host = (t: string) => { try { return new URL(t.includes('://') ? t : `http://${t}`).host; } catch { return ''; } };
+        return { ctl: <ListEditor label={r.title} thing="a site" columns={[{ title: 'Site', placeholder: 'example.com' }]} items={list.map(x => ({ key: x, cells: [x] }))}
+          onRemove={i => set('neverSleep', list.filter((_, j) => j !== i))}
+          onSubmit={([site], row) => {
+            const why = !site ? REFUSED.blank : !host(site) ? REFUSED.site : list.some((x, j) => j !== row && host(x) === host(site)) ? REFUSED.duplicate : '';
+            if (!why) set('neverSleep', row === null ? [...list, site] : list.map((x, j) => (j === row ? site : x)));
+            return why;
+          }} /> };
+      }
+      case 'videoHidden': {
+        const list = st.video?.hidden ?? [];
+        return { ctl: <ListEditor label={r.title} thing="a site" adds="none" columns={[{ title: 'Site' }]} items={list.map(x => ({ key: x, cells: [x] }))}
+          empty="None: the controls show on every site." onRemove={i => dispatch({ type: 'ShowVideoSite', site: list[i] })} /> };
+      }
+      case 'routes': {
+        const columns = [{ title: 'Site', placeholder: 'github.com' }, { title: 'Matches', choices: MATCHING }, { title: 'Space', choices: spaceList.map(x => ({ id: String(x.id), label: x.name })) }];
+        const put = (next: Route[]) => dispatch({ type: 'SetRoutes', routes: next });
+        return { ctl: <ListEditor label={r.title} thing="a rule" columns={columns} items={routes.map((x, i) => ({ key: String(i), cells: [x.pattern, x.matching, String(x.space)] }))}
+          empty="No rule: links open in the Space you are in." onRemove={i => put(routes.filter((_, j) => j !== i))}
+          onSubmit={([pattern, matching, space], row) => {
+            const rule: Route = { pattern, matching: matching as Matching, space: Number(space) };
+            const why = !pattern ? REFUSED.blank : routes.some((x, j) => j !== row && x.pattern === pattern && x.matching === rule.matching) ? REFUSED.duplicate : '';
+            if (!why) put(row === null ? [...routes, rule] : routes.map((x, j) => (j === row ? rule : x)));
+            return why;
+          }} /> };
+      }
       case 'sidebar': return { ctl: cur && seg(r.id, r.title, [{ id: 'Extended', label: 'Full' }, { id: 'Rail', label: 'Icons' }, { id: 'Hidden', label: 'Hidden' }], cur.sidebar.mode, x => set('sidebar', x as Saved['sidebar']['mode'])) };
       case 'touch': return { ctl: cur && seg(r.id, r.title, [{ id: 'Auto', label: 'Auto' }, { id: 'Touch', label: 'Always' }, { id: 'Mouse', label: 'Never' }], cur.appearance.touch, x => set('touch', x as Saved['appearance']['touch'])) };
       case 'freeze': case 'discard': {
@@ -853,23 +839,6 @@ export function SettingsPage() {
         return { ctl: cur && seg(r.id, r.title, DELAYS[k], delayId(SETTINGS[k].get(cur)), x => set(k, delayOf(x))) };
       }
       case 'archive': return { ctl: cur && seg(r.id, r.title, ARCHIVE, cur.archive.after, x => set('archive', x as ArchiveAfter)) };
-      case 'route-new': {
-        const pattern = draft.pattern.trim();
-        const add = () => {
-          if (!pattern || draftSpace === undefined) return;
-          dispatch({ type: 'SetRoutes', routes: [...routes, { ...draft, pattern, space: draftSpace }] });
-          setDraft({ ...draft, pattern: '' });
-        };
-        return { ctl: <>
-          <label class="st-search st-route wb-thin wb-film">
-            <input type="text" value={draft.pattern} placeholder="github.com" aria-label="Site" spellcheck={false}
-              onInput={e => setDraft({ ...draft, pattern: e.currentTarget.value })} onKeyDown={e => { if (e.key === 'Enter') add(); }} />
-          </label>
-          {seg('route-matching', 'How the address matches', MATCHING, draft.matching, x => setDraft({ ...draft, matching: x as Matching }))}
-          {draftSpace !== undefined && seg('route-space', 'Space', spaceList.map(x => ({ id: String(x.id), label: x.name })), String(draftSpace), x => setDraft({ ...draft, space: Number(x) }))}
-          <button class="tp-btn wb-press" disabled={!pattern || draftSpace === undefined} onClick={add}><span class="tp-btn-body pri">Add</span></button>
-        </> };
-      }
       case 'containers': return st.containers
         ? { note: 'Each Space keeps its tabs’ cookies and site data in its container, apart from the others. A tab that moves in loads its page again.' }
         : { note: 'Keep a Space’s cookies and site data apart from the others’. Chromium’s flag page turns containers on, and asks for a restart.',
@@ -958,7 +927,7 @@ export function SettingsPage() {
                   </div>
                 </Fold>)}
                 {sec.id === 'import' && st.import && (st.import.sources.length > 0 || st.import.job.phase !== 'idle') && <ImportCard status={st.import} />}
-                {sec.id === 'spaces' && st.spaces && st.spaces.length > 0 && <SpacesCard list={st.spaces} q={q} />}
+                {sec.id === 'spaces' && st.spaces && st.spaces.length > 0 && <SpacesCard list={st.spaces} />}
                 {sec.id === 'extensions' && st.extensions && st.extensions.list.length > 0 && <ExtensionsCard installed={st.extensions} q={q} />}
               </div>
             </Fold>

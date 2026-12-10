@@ -400,6 +400,20 @@ fn create_space_enters_it() {
 }
 
 #[test]
+fn add_space_makes_one_no_window_shows() {
+    let (mut s, _) = world();
+    let before = shown(&s);
+    assert_eq!(reduce(&mut s, A::AddSpace), [E::Persist]);
+    let made = &s.saved.spaces[3];
+    assert_eq!(
+        (s.saved.spaces.len(), made.name.as_str()),
+        (4, "Space 4"),
+        "named by the store, as CreateSpace names it"
+    );
+    assert_eq!(shown(&s), before, "the window stays where it was");
+}
+
+#[test]
 fn delete_space_closes_its_tabs_and_forgets_routes_to_it() {
     let (mut s, [a, b, c, d]) = world();
     let f = add_folder(&mut s, Place::Pinned(S1));

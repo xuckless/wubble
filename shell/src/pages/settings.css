@@ -111,14 +111,6 @@
 .st-page a.tp-btn { text-decoration: none; }
 .st-scroll { position: fixed; inset: 0; background: var(--wb-web); }
 
-/* ── spaces: a row's glyph in its Space's colour ── */
-.st-space-glyph { flex: none; display: grid; place-items: center; width: var(--wb-control); height: var(--wb-control); color: var(--tp-accent); }
-/* a list of sites as chips, and the field that adds one (settings.tsx SiteList) */
-.st-sites { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--wb-s-3); max-width: 100%; }
-.st-chip { display: inline-flex; align-items: center; gap: var(--wb-s-3); height: var(--wb-row); padding: 0 var(--wb-s-4) 0 var(--wb-s-5); border: 0; border-radius: calc(var(--wb-row) / 2); color: var(--wb-ink); font: inherit; font-size: var(--wb-t-body); cursor: pointer; }
-.st-chip svg { opacity: .6; }
-.st-chip:hover svg { opacity: 1; }
-.st-site-field { width: 12em; }
-/* the new route: its site, how it matches and its Space take the row's whole width under its title, wrapping when narrow */
-.st-row-ctl:has(.st-route) { flex: 1 1 100%; flex-wrap: wrap; }
-.st-route { flex: 1 1 160px; }
+/* a list editor (list-editor.tsx) takes its row's whole width, under its title */
+.st-row-ctl:has(> .le) { flex: 1 1 100%; }
+.st-row-ctl > .le { flex: 1; }
