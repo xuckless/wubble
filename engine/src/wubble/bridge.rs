@@ -26,6 +26,8 @@ mod ffi {
         fn defaults_json() -> String;
         /// The speeds the video controls offer, slowest first (`video::RATES`), as a JSON list.
         fn video_rates_json() -> String;
+        /// The attribution SponsorBlock's data licence asks for, beside its setting (`sponsor::ATTRIBUTION`).
+        fn sponsor_attribution() -> String;
         /// Replaces the state with a saved document (`State::load`); false leaves it as it was.
         fn load(self: &mut Store, saved: &[u8]) -> bool;
         /// Runs one action; the effects as a JSON list, or `null` when the action does not parse.
@@ -61,6 +63,10 @@ fn defaults_json() -> String {
 
 fn video_rates_json() -> String {
     serde_json::to_string(&wubble_core::video::RATES).expect("numbers are plain data")
+}
+
+fn sponsor_attribution() -> String {
+    wubble_core::sponsor::ATTRIBUTION.to_owned()
 }
 
 fn arc_profiles(sidebar: &[u8]) -> String {

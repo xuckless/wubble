@@ -45,10 +45,12 @@
 #include "ui/base/window_open_disposition.h"
 #include "url/gurl.h"
 #include "wubble/agents.h"
+#include "wubble/boost.h"
 #include "wubble/hooks.h"
 #include "wubble/host_view.h"
 #include "wubble/import.h"
 #include "wubble/sites.h"
+#include "wubble/sponsor.h"
 #include "wubble/video.h"
 
 namespace wubble {
@@ -271,6 +273,58 @@ const Store::EffectRow Store::kEffects[] = {
          PageVideo::Command(tab->GetContents(), *cmd);
        }
      }},
+    // {scripts: [css, js]}: every new document starts with them (//wubble/boost.h).
+    {"PageScripts",
+     [](Store& store, const base::DictValue& effect) {
+       const base::ListValue* scripts = effect.FindList("scripts");
+       const std::string* css = scripts && scripts->size() == 2 ? (*scripts)[0].GetIfString() : nullptr;
+       const std::string* js = scripts && scripts->size() == 2 ? (*scripts)[1].GetIfString() : nullptr;
+       if (css && js) {
+         boost::SetPageScripts(store.profile_, *css, *js);
+       }
+     }},
+    // {tab, css}: the Boost editor's preview, or the stored Boosts' CSS again.
+    {"BoostCss",
+     [](Store& store, const base::DictValue& effect) {
+       tabs::TabInterface* tab = TabOf(store.profile_, effect);
+       const std::string* css = effect.FindString("css");
+       if (tab && css) {
+         boost::ShowCss(tab->GetContents(), *css);
+       }
+     }},
+    // {tab, on}: the element picker; it answers with BoostZapped.
+    {"Zap",
+     [](Store& store, const base::DictValue& effect) {
+       tabs::TabInterface* tab = TabOf(store.profile_, effect);
+       if (tab) {
+         boost::Zap(store.profile_, tab->GetContents(), *effect.FindInt("tab"), effect.FindBool("on").value_or(false));
+       }
+     }},
+    // {tab}: load the page again (a Boost changed, the tab menu's Reload).
+    {"Reload",
+     [](Store& store, const base::DictValue& effect) {
+       if (tabs::TabInterface* tab = TabOf(store.profile_, effect)) {
+         tab->GetContents()->GetController().Reload(content::ReloadType::NORMAL, /*check_for_repost=*/true);
+       }
+     }},
+    // {tab, video, url}: SponsorBlock, while its setting is on; it answers with SponsorFound (//wubble/sponsor.h).
+    {"SponsorLookup",
+     [](Store& store, const base::DictValue& effect) {
+       const std::string* video = effect.FindString("video");
+       const std::string* url = effect.FindString("url");
+       if (TabOf(store.profile_, effect) && video && url) {
+         sponsor::Lookup(store.profile_, *effect.FindInt("tab"), *video, GURL(*url));
+       }
+     }},
+    // {tab, jumps: [[id, from, to], ...]}: the ranges the page's videos skip; each jump taken is SponsorSkipped.
+    {"Jumps",
+     [](Store& store, const base::DictValue& effect) {
+       tabs::TabInterface* tab = TabOf(store.profile_, effect);
+       const base::ListValue* jumps = effect.FindList("jumps");
+       if (tab && jumps) {
+         boost::Jumps(store.profile_, tab->GetContents(), *effect.FindInt("tab"), *jumps);
+       }
+     }},
     {"Pip",
      [](Store& store, const base::DictValue& effect) {
        tabs::TabInterface* tab = TabOf(store.profile_, effect);
@@ -416,12 +470,6 @@ const Store::EffectRow Store::kEffects[] = {
        const std::string* site = effect.FindString("site");
        if (site) {
          MuteSite(store.profile_, *site, effect.FindBool("muted").value_or(false));
-       }
-     }},
-    {"Reload",
-     [](Store& store, const base::DictValue& effect) {
-       if (tabs::TabInterface* tab = TabOf(store.profile_, effect)) {
-         tab->GetContents()->GetController().Reload(content::ReloadType::NORMAL, /*check_for_repost=*/true);
        }
      }},
     // {text}: the tab menu's Copy Link.

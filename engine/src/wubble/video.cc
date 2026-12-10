@@ -276,6 +276,9 @@ void PageVideo::MediaStartedPlaying(const MediaPlayerInfo& info, const content::
 void PageVideo::MediaMetadataChanged(const MediaPlayerInfo& info, const content::MediaPlayerId& id) {
   if (info.has_video) {
     players_.insert(id);
+    // The store learns the video's duration (and document) now, not at the first pointer move: SponsorBlock's plan
+    // needs it (//wubble/sponsor.h).
+    Snap();
   } else {
     MediaDestroyed(id);
   }

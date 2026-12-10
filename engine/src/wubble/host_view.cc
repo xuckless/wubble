@@ -163,11 +163,12 @@ constexpr float kLittleShare = 2.f / 3;
 
 // The surfaces of TOP the shell may name (overlay.open, overlay.close): surface.rs Surface, as serde writes it. Those
 // over the page come last, from the video controls on (kOverPage: the video controls, the notices, the hidden
-// sidebar's button and peek take TOP's pointer only over their panels); the others take all of it (kTakeAll).
-constexpr std::string_view kSurfaceNames[] = {"CommandBar", "Peek",         "AgentSheet", "Spaces",        "Extensions",
-                                              "Menu",       "VideoStrip",   "TabCard",    "Tooltip",       "StatusBubble",
-                                              "Toast",      "SidebarButton", "SidebarPeek"};
-constexpr size_t kFirstOverPage = 6;
+// sidebar's button and peek, the Boost editor take TOP's pointer only over their panels); the others take all of it
+// (kTakeAll).
+constexpr std::string_view kSurfaceNames[] = {
+    "CommandBar", "Peek",         "AgentSheet", "Spaces",        "Extensions",  "Menu",  "SiteMenu", "VideoStrip",
+    "TabCard",    "Tooltip",      "StatusBubble", "Toast",       "SidebarButton", "SidebarPeek", "Boost"};
+constexpr size_t kFirstOverPage = 7;
 static_assert(kSurfaceNames[kFirstOverPage] == "VideoStrip");
 constexpr auto kTakeAll = base::span(kSurfaceNames).first<kFirstOverPage>();
 constexpr auto kOverPage = base::span(kSurfaceNames).subspan<kFirstOverPage>();
@@ -175,7 +176,7 @@ constexpr auto kOverPage = base::span(kSurfaceNames).subspan<kFirstOverPage>();
 constexpr std::string_view kStoreCloses[] = {"AgentSheet", "TabCard", "Tooltip", "StatusBubble", "Toast"};
 // Those of the transient layer (surface.rs LAYERS), in the order Escape closes them: they take TOP's focus and lie over
 // the peek.
-constexpr std::string_view kTransient[] = {"CommandBar", "Spaces", "Extensions", "Menu"};
+constexpr std::string_view kTransient[] = {"CommandBar", "Spaces", "Extensions", "Menu", "SiteMenu"};
 // How long keys wait for a command bar's field (WubbleHostView::Hold) before they go where the focus is: longer than
 // TOP's first load, which a bar's field reports within (overlay.focused).
 constexpr base::TimeDelta kHoldLimit = base::Seconds(2);
@@ -641,8 +642,8 @@ Result WubbleHostView::Call(std::string_view op, const base::DictValue& args) {
            }
          }
          host.Place();
-         // TOP lays the command bar and the peek over the page: they follow its rect while they are shown
-         if (host.Phase() != "closed" || host.Phase("Peek") != "closed") {
+         // TOP lays the command bar, the peek and the Boost editor over the page: they follow its rect while shown
+         if (host.Phase() != "closed" || host.Phase("Peek") != "closed" || host.Phase("Boost") != "closed") {
            host.Emit("overlay", host.OverlayState());
          }
          // the shown pages' background colours (Place), for the bulge of a bowing string
@@ -689,6 +690,13 @@ Result WubbleHostView::Call(std::string_view op, const base::DictValue& args) {
                   const base::DictValue* anchor = given.FindDict("anchor");
                   opener.popup_anchor_ = anchor ? anchor->Clone() : base::DictValue();
                   opener.SurfaceEvent("Extensions", "Open");
+                }},
+               // {anchor}: the site button's box, where the site menu opens below
+               {"SiteMenu",
+                [](WubbleHostView& opener, const base::DictValue& given) {
+                  const base::DictValue* anchor = given.FindDict("anchor");
+                  opener.popup_anchor_ = anchor ? anchor->Clone() : base::DictValue();
+                  opener.SurfaceEvent("SiteMenu", "Open");
                 }},
            };
            const auto* opener = std::ranges::find(kOpeners, surface, &Opener::surface);
@@ -755,6 +763,8 @@ Result WubbleHostView::Call(std::string_view op, const base::DictValue& args) {
              "CloseDuplicates", "MenuPick",     "OpenMenu",       "RenameFolder",  "ToggleMute",   "ToggleMuteSite",
              // the notices and touch input (notices.rs): where the pointer is, a toast's answer
              "DismissHover",   "Hover",         "Pointer",        "SidebarScroll", "ToastAnswered",
+             // Boosts (boosting.rs)
+             "BoostEdit",      "EditBoost",     "NewBoost",       "ToggleBoost",
          };
          ASSIGN_OR_RETURN(base::DictValue action, ActionOf(args, kShellActions));
          // the time is the store's clock, whatever the page says (the video controls' hold)
@@ -1391,10 +1401,8 @@ void WubbleHostView::Overlay(std::string_view surface, std::string_view step) {
     }
   };
   // What a surface over the page no longer covers goes back to the page.
-  if (step == "ClearGlass") {
-    if (const auto found = over_panels_.find(surface); found != over_panels_.end()) {
-      over_panels_.erase(found);
-    }
+  if (step == "ClearGlass" || step == "Hide") {
+    over_panels_.erase(std::string(surface));
   }
   static constexpr Step kSteps[] = {
       // The video controls and the notices show over the page and leave the focus where it is.
@@ -1413,6 +1421,9 @@ void WubbleHostView::Overlay(std::string_view surface, std::string_view step) {
       {"SidebarButton", "Hide", kHideOver},
       {"SidebarPeek", "Show", kShowTop},
       {"SidebarPeek", "Hide", kHideOver},
+      // So does the Boost editor (a click into a field focuses it).
+      {"Boost", "Show", kShowTop},
+      {"Boost", "Hide", kHideOver},
       // Show it and focus it.
       {{}, "Show",
        [](WubbleHostView& host) {
@@ -1429,6 +1440,8 @@ void WubbleHostView::Overlay(std::string_view surface, std::string_view step) {
       {"Extensions", "ClearGlass", kClearGlass},
       {"Menu", "Glass", kGlass},
       {"Menu", "ClearGlass", kClearGlass},
+      {"SiteMenu", "Glass", kGlass},
+      {"SiteMenu", "ClearGlass", kClearGlass},
       // The peek's page in its card (Place reads the phase), focused.
       {"Peek", "Glass",
        [](WubbleHostView& host) {
@@ -1542,6 +1555,8 @@ base::Value WubbleHostView::OverlayState() const {
                          .Set("notices", NoticeState())
                          .Set("button", Phase("SidebarButton"))
                          .Set("sidebarPeek", Phase("SidebarPeek"))
+                         .Set("site", Phase("SiteMenu"))
+                         .Set("boost", Phase("Boost"))
                          .Set("video", StripVideo())
                          .Set("anchor", popup_anchor_.Clone())
                          .Set("ask", Ask() ? base::Value(Ask()->Clone()) : base::Value())
@@ -1571,6 +1586,8 @@ base::Value WubbleHostView::StripVideo() const {
   if (!view || !rect) {
     return base::Value();
   }
+  const base::ListValue* marks =
+      session->FindListByDottedPath(base::StrCat({"sponsor.", base::NumberToString(*tab), ".marks"}));
   // the speed menu's rows (video.rs RATES)
   static const base::NoDestructor<base::Value> kRates(
       base::JSONReader::Read(std::string(core::video_rates_json()), base::JSON_PARSE_RFC).value_or(base::Value()));
@@ -1593,7 +1610,9 @@ base::Value WubbleHostView::StripVideo() const {
                                            .Set("height", bounds.height())))
           .Set("video", video->Clone())
           .Set("ui", shown->Find("ui") ? shown->Find("ui")->Clone() : base::Value())
-          .Set("rates", kRates->Clone()));
+          .Set("rates", kRates->Clone())
+          // SponsorBlock's segments (boosting.rs SponsorTab::marks)
+          .Set("marks", marks ? base::Value(marks->Clone()) : base::Value(base::ListValue())));
 }
 
 bool WubbleHostView::TopTakes(const gfx::Point& point) const {
