@@ -53,11 +53,15 @@ interface Saved {
   agents: { host: boolean };
   /** auto-archive (wubble-core archive.rs ArchiveAfter's stored words) */
   archive: { after: ArchiveAfter };
+  /** Boosts apply (boosting.rs); SponsorBlock (sponsor.rs Config: only `enabled` is the page's) */
+  boosting: boolean; sponsor: { enabled: boolean };
 }
 type ArchiveAfter = 'off' | '12h' | '24h' | '7d' | '30d';
 interface SettingsState extends Partial<Saved> {
   defaults?: Saved; version?: string; space?: { name: string; theme: { accent: string } }; import?: ImportStatus; mcp?: McpInfo;
   extensions?: Installed; autoPip?: boolean;
+  /** what SponsorBlock's data licence asks to be shown beside its setting (sponsor.rs ATTRIBUTION) */
+  sponsorAttribution?: string;
 }
 /** The installed extensions (//wubble/extensions.cc InstalledExtensions::Status): `permissions` are Chrome's warnings,
  *  `locked` a policy keeps it as it is; `notice` how the last install from here went. */
@@ -130,6 +134,8 @@ const WRITE = {
   appearance: (s: Saved) => ({ type: 'SetAppearance', appearance: s.appearance }),
   agents: (s: Saved) => ({ type: 'SetAgents', agents: s.agents }),
   archive: (s: Saved) => ({ type: 'SetArchive', after: s.archive.after }),
+  boosting: (s: Saved) => ({ type: 'SetBoosting', on: s.boosting }),
+  sponsor: (s: Saved) => ({ type: 'SetSponsor', on: s.sponsor.enabled }),
 };
 type Part = keyof typeof WRITE;
 /** Each setting: the part it is in, how to read it and how to change it. */
@@ -142,6 +148,8 @@ const SETTINGS = {
   archive: { part: 'archive', get: (s: Saved) => s.archive.after, put: (s: Saved, v: ArchiveAfter) => ({ ...s, archive: { ...s.archive, after: v } }) },
   touch: { part: 'appearance', get: (s: Saved) => s.appearance.touch, put: (s: Saved, v: Saved['appearance']['touch']) => ({ ...s, appearance: { ...s.appearance, touch: v } }) },
   mcp: { part: 'agents', get: (s: Saved) => s.agents.host, put: (s: Saved, v: boolean) => ({ ...s, agents: { ...s.agents, host: v } }) },
+  boosting: { part: 'boosting', get: (s: Saved) => s.boosting, put: (s: Saved, v: boolean) => ({ ...s, boosting: v }) },
+  sponsor: { part: 'sponsor', get: (s: Saved) => s.sponsor.enabled, put: (s: Saved, v: boolean) => ({ ...s, sponsor: { ...s.sponsor, enabled: v } }) },
 } as const satisfies Record<string, { part: Part; get(s: Saved): unknown; put(s: Saved, v: never): Saved }>;
 type Key = keyof typeof SETTINGS;
 
@@ -184,6 +192,7 @@ const ROWS: RowDef[] = [
   { id: 'sidebar', sec: 'appearance', key: 'sidebar', title: 'Sidebar', find: 'rail icons hidden full' },
   { id: 'breathe', sec: 'appearance', key: 'breathe', kind: 'toggle', title: 'Liquid at rest', note: 'The liquid behind the window and the start page’s bubble keep drifting when nothing moves. Off, they settle and cost nothing.', find: 'background backdrop liquid wallpaper breathe animation battery' },
   { id: 'touch', sec: 'appearance', key: 'touch', title: 'Touch-sized rows', note: 'Tab rows grow to 44 px while you use a finger, or always, or never.', find: 'touch screen finger tablet rows size' },
+  { id: 'boosting', sec: 'appearance', key: 'boosting', kind: 'toggle', title: 'Boosts', note: 'Your own CSS and scripts for sites. Make one from the site button beside the address. Off, no page gets any.', find: 'boost css script style userstyle userscript custom site zap' },
   { id: 'calm', sec: 'appearance', key: 'calm', kind: 'toggle', title: 'Calmer motion', note: 'Controls settle at once, without stretch or overshoot.', find: 'reduce motion animation accessibility' },
 
   { id: 'freeze', sec: 'tabs', key: 'freeze', title: 'Freeze tabs you leave after', note: 'A frozen page keeps its place and scroll but stops running.', find: 'sleep memory performance battery' },
@@ -198,6 +207,7 @@ const ROWS: RowDef[] = [
 
   { id: 'privacy', sec: 'privacy', title: 'Privacy and security', href: 'chrome://settings/privacy', find: 'cookies tracking https secure safe browsing' },
   { id: 'permissions', sec: 'privacy', title: 'Site permissions', note: 'Camera, microphone, location and notifications, site by site.', href: 'chrome://settings/content', find: 'permissions site camera webcam video microphone audio voice location gps notifications alerts' },
+  { id: 'sponsor', sec: 'privacy', key: 'sponsor', kind: 'toggle', title: 'Skip sponsor segments on YouTube', note: 'Off, nothing is asked. On, Wubble asks SponsorBlock about each YouTube video you watch (by a short hash of its id) and skips its sponsor segments.', find: 'sponsorblock sponsor youtube skip ads segments intro outro' },
   { id: 'clear', sec: 'privacy', title: 'Clear browsing data', note: 'History, cookies and cached files.', href: 'chrome://settings/clearBrowserData', find: 'delete history cookies cache' },
   { id: 'passwords', sec: 'privacy', title: 'Passwords and passkeys', href: 'chrome://password-manager/passwords', find: 'password passkey autofill' },
 
@@ -441,7 +451,8 @@ function ExtensionsCard({ installed, q }: { installed: Installed; q: string }) {
 export function SettingsPage() {
   const scroll = useContext(ScrollCtx);
   const st = page.value;
-  const cur: Saved | undefined = st.sidebar && st.sleep && st.appearance && st.agents && st.archive ? { sidebar: st.sidebar, sleep: st.sleep, appearance: st.appearance, agents: st.agents, archive: st.archive } : undefined;
+  const cur: Saved | undefined = st.sidebar && st.sleep && st.appearance && st.agents && st.archive && st.boosting !== undefined && st.sponsor
+    ? { sidebar: st.sidebar, sleep: st.sleep, appearance: st.appearance, agents: st.agents, archive: st.archive, boosting: st.boosting, sponsor: st.sponsor } : undefined;
   const [q, setQ] = useState('');
   const [active, setActive] = useState<SecId>('general');
   const [focused, setFocused] = useState(false);
@@ -561,8 +572,10 @@ export function SettingsPage() {
     }
     if (r.href) return { ctl: <a class="tp-btn wb-press" href={r.href}><span class="tp-btn-body wb-thin wb-film">Open</span></a> };
     if (r.kind === 'toggle') {
-      const k = r.key as 'breathe' | 'calm', on = !!value(k);
-      return { ctl: <Toggle size="sm" on={on} onChange={v => set(k, v)} label={r.title} />, flip: () => set(k, !on) };
+      const k = r.key as 'breathe' | 'calm' | 'boosting' | 'sponsor', on = !!value(k);
+      // SponsorBlock's data asks for its attribution beside the setting
+      const note = k === 'sponsor' && st.sponsorAttribution ? `${r.note} ${st.sponsorAttribution}.` : undefined;
+      return { ctl: <Toggle size="sm" on={on} onChange={v => set(k, v)} label={r.title} />, flip: () => set(k, !on), note };
     }
     if (r.id.startsWith('kbd-')) return { ctl: <span class="st-keys">{KBD[r.id].split(/\s{2}/).map((combo, i) => <span key={i} class="st-combo">{combo.split(' ').map(k => <kbd key={k}>{k}</kbd>)}</span>)}</span> };
     switch (r.id) {
