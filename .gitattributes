@@ -1,0 +1,4 @@
+# A Windows checkout keeps the engine's bytes as they are here (Helium's setup sets core.autocrlf false for the same
+# reason): engine/apply.py applies the patches strictly and stamps each by its hash, and the container runs the scripts.
+engine/** text=auto eol=lf
+*.patch -text
