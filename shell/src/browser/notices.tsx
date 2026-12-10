@@ -94,6 +94,27 @@ export function usePresent(surface: string, on: boolean, panels: () => Element[]
 }
 export const closed = (surface: string) => () => request('overlay.close', { surface, done: true });
 
+/** Chrome's input protection (views' InputEventActivationProtector: a double-click's interval), ms. */
+export const ARM_MS = 500;
+/** Against clickjacking: a question's buttons take no click until `el`'s entrance has played and ARM_MS have passed,
+ *  each counted from when it shows (`on`) and again whenever it asks something new (`ask`). */
+export function useArmed(el: RefObject<Element>, on: boolean, ask: unknown) {
+  const [armed, setArmed] = useState(false);
+  useEffect(() => {
+    setArmed(false);
+    if (!on) return;
+    let live = true, timer = 0;
+    // the entrance starts with the render that showed it: its animations exist from the next frame
+    const raf = requestAnimationFrame(() => {
+      const entrance = (el.current?.getAnimations({ subtree: true }) ?? []).map(a => a.finished);
+      const protect = new Promise(r => { timer = window.setTimeout(r, ARM_MS); });
+      Promise.allSettled([...entrance, protect]).then(() => { if (live) setArmed(true); });
+    });
+    return () => { live = false; cancelAnimationFrame(raf); clearTimeout(timer); };
+  }, [on, ask]);
+  return armed;
+}
+
 export type Phase = 'Opening' | 'Open' | 'Closing' | undefined;
 
 // @source tab-peek

@@ -9,7 +9,8 @@
 // heading "<site> wants to", Chrome's line for each request led by the settings row's lead tile and the shield, the
 // "Remember for this site" check where Chrome can allow just this time, and Block (ghost) and Allow (primary) on the
 // right. Not modal, and it never takes the keyboard, so no keystroke meant for the page answers it (keyjacking): only
-// its buttons do, while it is open, naming the prompt they answer (AnswerPermission). The design has no prompt.
+// its buttons do, while it is open, naming the prompt they answer (AnswerPermission), and not before it has entered and
+// Chrome's input protection has passed (clickjacking: ./notices.tsx useArmed). The design has no prompt.
 // The badges (BOTTOM) sit at the address field's right end (0.6.6's chips: a small glyph, a count): a quiet request's
 // (Chrome's quiet UI), which asks it out loud when pressed (ShowQuietPermission), and Chrome's location-bar icons, which
 // open the site menu (./boosts.tsx) under them, where their rows are (KINDS).
@@ -22,7 +23,7 @@ import { box, request } from '../bridge';
 import { popover, size, space } from '../core/tokens';
 import { Icon } from './icons';
 import { dispatch, type State } from './model';
-import { closed, useGone, usePresent, type Phase } from './notices';
+import { closed, useArmed, useGone, usePresent, type Phase } from './notices';
 import type { Rect } from './popover';
 
 /** A window's prompt (prompts.rs Prompting). */
@@ -74,6 +75,8 @@ export function PermissionPrompt({ s, phase, icon, page }: { s: State; phase: Ph
   // each prompt starts with the check off (0.6.6's)
   useEffect(() => setRemember(false), [p?.prompt]);
   const open = phase === 'Opening' || phase === 'Open';
+  // a prompt that replaces another enters again (its own element) and is armed again
+  const armed = useArmed(el, open, p?.prompt);
   usePresent('Permission', open, () => el.current ? [el.current] : [], [p?.prompt, JSON.stringify(icon), JSON.stringify(page)]);
   useGone(el, phase === 'Closing', closed('Permission'));
   if (!phase || !p) return null;
@@ -81,9 +84,9 @@ export function PermissionPrompt({ s, phase, icon, page }: { s: State; phase: Ph
   const at = icon
     ? { left: icon.x - space[4], top: icon.y + (icon.height + size.row) / 2 + popover.gap }
     : { left: page.x + space[5], top: page.y + space[5] };
-  const answer = (allow: boolean) => () =>
+  const answer = (allow: boolean) => () => armed &&
     dispatch({ type: 'AnswerPermission', window: s.window, prompt: p.prompt, allow, remember: remember && !!p.text.remember });
-  return <div ref={el} class={`wb-note wb-prompt wb-glass wb-thick${open ? ' shown' : ''}`} style={at} role="dialog" aria-label={p.text.title}>
+  return <div key={p.prompt} ref={el} class={`wb-note wb-prompt wb-glass wb-thick${open ? ' shown' : ''}`} style={at} role="dialog" aria-label={p.text.title}>
     <h2 class="wb-sheet-title">{p.text.title}</h2>
     {p.text.lines.map(line => <div key={line} class="wb-prompt-line"><span class="st-lead"><Icon name="shield" /></span><span>{line}</span></div>)}
     {p.text.remember && <button role="checkbox" aria-checked={remember} class="tp-mrow wb-prompt-check" tabIndex={-1} disabled={!open}
@@ -91,8 +94,8 @@ export function PermissionPrompt({ s, phase, icon, page }: { s: State; phase: Ph
       <span class="st-mcheck">{remember && <Icon name="check" />}</span><span class="wb-pop-name">{p.text.remember}</span>
     </button>}
     <div class="wb-sheet-btns">
-      <button class="tp-btn wb-press" tabIndex={-1} disabled={!open} onClick={answer(false)}><span class="tp-btn-body ghost">{p.text.block}</span></button>
-      <button class="tp-btn wb-press" tabIndex={-1} disabled={!open} onClick={answer(true)}><span class="tp-btn-body pri">{p.text.allow}</span></button>
+      <button class="tp-btn wb-press" tabIndex={-1} disabled={!open || !armed} onClick={answer(false)}><span class="tp-btn-body ghost">{p.text.block}</span></button>
+      <button class="tp-btn wb-press" tabIndex={-1} disabled={!open || !armed} onClick={answer(true)}><span class="tp-btn-body pri">{p.text.allow}</span></button>
     </div>
   </div>;
 }
