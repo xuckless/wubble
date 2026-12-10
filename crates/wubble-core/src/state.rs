@@ -570,6 +570,10 @@ pub struct Session {
     /// Who draws the windows' traffic lights: the shell hides its own where the system's stand in.
     #[serde(default)]
     pub lights: Lights,
+    /// The system asks for a dark look (`Action::SystemScheme`). The system owns it; the store
+    /// only reads it.
+    #[serde(default)]
+    pub system_dark: bool,
 }
 
 /// Who draws a window's traffic lights. The shell lays out their box either way and tells the host

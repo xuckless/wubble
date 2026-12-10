@@ -5429,3 +5429,22 @@ fn the_shell_hears_who_draws_the_traffic_lights() {
         );
     }
 }
+
+#[test]
+fn the_system_scheme_is_the_systems() {
+    let (mut s, _) = world();
+    assert!(!s.session.system_dark, "light until the host says");
+    // as the host sends it (scheme.cc): at start, then on each change of Chrome's native theme
+    for (name, dark) in [
+        ("dark", true),
+        ("dark again", true),
+        ("light", false),
+        ("light again", false),
+        ("dark after light", true),
+    ] {
+        let action: A =
+            serde_json::from_value(json!({"type": "SystemScheme", "dark": dark})).unwrap();
+        assert_eq!(reduce(&mut s, action), [], "{name}: no effects");
+        assert_eq!(s.session.system_dark, dark, "{name}");
+    }
+}

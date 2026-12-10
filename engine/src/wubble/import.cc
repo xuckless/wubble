@@ -69,6 +69,8 @@ constexpr std::string_view kArcPasswords =
     "Passwords.";
 constexpr std::string_view kFirefoxPasswords =
     "Export them from Firefox as a CSV file, then import that in Passwords.";
+constexpr std::string_view kSafariPasswords =
+    "Safari keeps them in the Keychain. Export them from Safari as a CSV file, then import that in Passwords.";
 constexpr std::string_view kArcUnreadable =
     "Its StorableSidebar.json holds no spaces Wubble can read: it is damaged, or not Arc's.";
 
@@ -176,6 +178,12 @@ ImportSource FromProfile(const udi::SourceProfile& profile) {
     case udi::TYPE_FIREFOX:
     case udi::TYPE_ZEN:
       out.no_passwords = kFirefoxPasswords;
+      break;
+    // macOS: Chrome's Safari importer (ImporterList lists it where Safari's Bookmarks.plist is readable, which takes
+    // Full Disk Access) brings its bookmarks only; it names no folder, so the source's id is its own
+    case udi::TYPE_SAFARI:
+      out.id = "safari";
+      out.no_passwords = kSafariPasswords;
       break;
     case udi::TYPE_BOOKMARKS_FILE:
       break;

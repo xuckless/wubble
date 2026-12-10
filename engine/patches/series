@@ -75,3 +75,5 @@ native-font-win.patch win
 mac-branding.patch mac
 mac-hooks.patch mac
 mac-frame.patch mac
+mac-keys.patch mac
+mac-main-menu.patch mac

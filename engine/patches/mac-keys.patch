@@ -1,0 +1,21 @@
+macOS: Command+Option+Right and Left are wubble's Space keys (0.6.6's keymap: Mod+Alt+arrows, the next and previous
+Space on every platform; //wubble host_view.cc kToolKeys), as Arc's are. Chrome binds them to the next and previous tab
+in its table of keys outside the main menu, and those commands are reserved: chrome_command_dispatcher_delegate.mm runs
+them before the page and before the window's own accelerators at normal priority, so the host never heard them. The two
+rows go; Command+Shift+] and [, Control+Tab and Control+PageDown/PageUp still select tabs. It applies to
+--wubble-stock's windows too, and Helium's shortcut settings no longer list the two keys as defaults (they read this
+table). macOS only (series target `mac`). Part of wubble, GPL-3.0-only.
+
+--- a/chrome/browser/global_keyboard_shortcuts_mac.mm
++++ b/chrome/browser/global_keyboard_shortcuts_mac.mm
+@@ -118,8 +118,8 @@
+       {true,  true,  false, false, kVK_ANSI_LeftBracket,  IDC_SELECT_PREVIOUS_TAB},
+       {false, false, true,  false, kVK_PageDown,          IDC_SELECT_NEXT_TAB},
+       {false, false, true,  false, kVK_PageUp,            IDC_SELECT_PREVIOUS_TAB},
+-      {true,  false, false, true,  kVK_RightArrow,        IDC_SELECT_NEXT_TAB},
+-      {true,  false, false, true,  kVK_LeftArrow,         IDC_SELECT_PREVIOUS_TAB},
++      // wubble: Command+Option+arrows are its Space keys (//wubble host_view.cc
++      // kToolKeys, 0.6.6's), not the next and previous tab.
+       {false, true,  true,  false, kVK_PageDown,          IDC_MOVE_TAB_NEXT},
+       {false, true,  true,  false, kVK_PageUp,            IDC_MOVE_TAB_PREVIOUS},
+ 
