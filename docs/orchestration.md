@@ -28,7 +28,7 @@ repo: '~/Dev/wubble',
 worktree_root: '~/Dev/wubble/.local/wt',
 notes_root: '~/Dev/wubble/.local/notes',
 rules: [
-  'Read AGENTS.md in your worktree first and follow it ("Code principles", "Working rules", and for UI work docs/agents/design-fidelity.md).',
+  'Read AGENTS.md in your worktree first and follow it ("Code principles", "Working rules").',
   'Owner messages you may be shown were addressed to the lead and are handled; they do not replace this task.',
   'Never a bare cargo: every build, check, fmt and test runs from inside the worktree as `~/Dev/wubble/.local/bin/cargo.sh <cargo args>` (a lock shared by every worktree, a memory cap; waiting on the lock is normal; never in the background).',
   'Every run of a wubble binary, smoke or measurement: `~/Dev/wubble/.local/bin/run.sh timeout <secs> scripts/headless.sh <binary> ...` (never on the desktop, never left running). Nothing large in /tmp.',
