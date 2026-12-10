@@ -1867,6 +1867,48 @@ fn shortcuts_close_reopen_and_open_lazily() {
 }
 
 #[test]
+fn shortcuts_spaces_split_move_pin_and_copy() {
+    let key = |shortcut| A::Shortcut {
+        window: W,
+        shortcut,
+    };
+    let (mut s, [a, b, c, _]) = world();
+    let ids: Vec<SpaceId> = s.saved.spaces.iter().map(|sp| sp.id).collect();
+    // Spaces by number, and around, wrapping
+    reduce(&mut s, key(Shortcut::Space(1)));
+    assert_eq!(shown(&s).0, ids[1]);
+    assert_eq!(reduce(&mut s, key(Shortcut::Space(99))), []);
+    reduce(&mut s, key(Shortcut::NextSpace));
+    assert_eq!(shown(&s).0, ids[2 % ids.len()]);
+    reduce(&mut s, key(Shortcut::PreviousSpace));
+    assert_eq!(shown(&s).0, ids[1]);
+    let mut s = world().0;
+    // move the selected row down and up; the ends stay
+    assert_eq!(reduce(&mut s, key(Shortcut::MoveUp)), []);
+    reduce(&mut s, key(Shortcut::MoveDown));
+    assert_eq!(tabs_of(&s, S1), [Node::Row(b), Node::Row(a), Node::Row(c)]);
+    reduce(&mut s, key(Shortcut::MoveUp));
+    assert_eq!(tabs_of(&s, S1), [Node::Row(a), Node::Row(b), Node::Row(c)]);
+    // pin, then unpin
+    reduce(&mut s, key(Shortcut::Pin));
+    assert_eq!(s.saved.space(S1).unwrap().pinned, [Node::Row(a)]);
+    reduce(&mut s, key(Shortcut::Pin));
+    assert!(s.saved.space(S1).unwrap().pinned.is_empty());
+    // copy the address
+    assert_eq!(
+        reduce(&mut s, key(Shortcut::CopyUrl)),
+        [E::Clipboard {
+            text: "https://a.test/".into()
+        }]
+    );
+    // split with the next row, and out again
+    reduce(&mut s, key(Shortcut::Split));
+    assert!(s.saved.space(S1).unwrap().split.is_some());
+    reduce(&mut s, key(Shortcut::Unsplit));
+    assert!(s.saved.space(S1).unwrap().split.is_none());
+}
+
+#[test]
 fn tab_updates_move_unpinned_rows_only() {
     let (mut s, [a, ..]) = world();
     let pin = add(&mut s, Place::Pinned(S1), "https://pin.test/", true);

@@ -35,6 +35,7 @@ use crate::state::{
     SIDEBAR_MIN, SidebarMode, Space, SpaceId, State, Tab, TabId, WindowId, default_space,
 };
 use crate::surface::{LAYERS, Phase, Surface, SurfaceEvent, transition};
+use crate::tabmenu::Run;
 use crate::video::{
     self, Fold, Over, Slot, StripMenu, Ui, VideoCmd, VideoEffect, VideoInput, VideoState,
 };
@@ -633,6 +634,60 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
                         _ => SidebarMode::Hidden,
                     };
                     return Some(());
+                }
+                Shortcut::Space(n) => {
+                    let to = state.saved.spaces.get(n)?.id;
+                    return apply(state, Action::ActivateSpace { window, space: to }, fx);
+                }
+                Shortcut::NextSpace | Shortcut::PreviousSpace => {
+                    let n = state.saved.spaces.len();
+                    let here = state.saved.spaces.iter().position(|s| s.id == space)?;
+                    let step = if shortcut == Shortcut::NextSpace {
+                        1
+                    } else {
+                        n - 1
+                    };
+                    let to = state.saved.spaces.get((here + step) % n)?.id;
+                    return apply(state, Action::ActivateSpace { window, space: to }, fx);
+                }
+                Shortcut::Split => return apply(state, Action::SplitNext { window }, fx),
+                Shortcut::Unsplit => {
+                    return apply(
+                        state,
+                        Action::Unsplit {
+                            window,
+                            row: selected?,
+                        },
+                        fx,
+                    );
+                }
+                Shortcut::MoveUp | Shortcut::MoveDown => {
+                    let node = Node::Row(selected?);
+                    let (place, from) = state.saved.locate(node)?;
+                    let to = match shortcut {
+                        Shortcut::MoveUp => from.checked_sub(1)?,
+                        _ => from + 1,
+                    };
+                    let mv = Action::Move {
+                        node,
+                        to: place,
+                        index: to,
+                    };
+                    return apply(state, mv, fx);
+                }
+                Shortcut::Pin | Shortcut::CopyUrl => {
+                    let row = selected?;
+                    let run = match shortcut {
+                        Shortcut::CopyUrl => Run::Copy(state.page_of(row)?.url.clone()),
+                        _ => {
+                            let (place, _) = state.saved.locate(Node::Row(row))?;
+                            match state.saved.unpinned(&place) {
+                                true => Run::Pin(row),
+                                false => Run::Unpin(row),
+                            }
+                        }
+                    };
+                    return tabs::run_menu(state, window, run, fx);
                 }
             };
             let row = *rows.get(index?)?;
