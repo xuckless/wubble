@@ -9,6 +9,7 @@ use std::collections::BTreeMap;
 
 use crate::arc::Imported;
 use crate::archive::ArchiveAfter;
+use crate::autofill::{self, Answer, Command, Gesture};
 use crate::autoscroll::{At, Input};
 use crate::boosting::{Edit, JumpRow};
 use crate::hints::{HintEvent, HintKey};
@@ -387,6 +388,23 @@ pub enum Action {
         input: Input,
         at: At,
         zoom: f64,
+    },
+
+    // ----- password autofill (autofill.rs)
+    /// What Chrome's autofill popup or save bubble in `window` did (the host only).
+    AutofillInput {
+        window: WindowId,
+        input: autofill::Input,
+    },
+    /// Whether `tab`'s page has saved logins Chrome would fill (its passwords key icon).
+    PasswordLogins {
+        tab: TabId,
+        on: bool,
+    },
+    /// The user's gesture on `window`'s dropdown, key chip or prompt (TOP).
+    AutofillUse {
+        window: WindowId,
+        gesture: Gesture,
     },
 
     // ----- the tab list's tools (archive.rs, tidy.rs, sitesound.rs, tabmenu.rs)
@@ -924,5 +942,21 @@ pub enum Effect {
     Imported {
         source: String,
         report: Option<ImportReport>,
+    },
+    /// Run `command` on Chrome's autofill popup `popup` in `window`, if it still shows.
+    Autofill {
+        window: WindowId,
+        popup: u64,
+        command: Command,
+    },
+    /// Answer Chrome's offer `prompt` to save a login in `window`.
+    PasswordAnswer {
+        window: WindowId,
+        prompt: u64,
+        answer: Answer,
+    },
+    /// Show Chrome's dropdown of saved logins on `tab`'s login form (the key chip).
+    ShowLogins {
+        tab: TabId,
     },
 }

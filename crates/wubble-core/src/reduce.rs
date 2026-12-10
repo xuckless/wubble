@@ -21,6 +21,7 @@ mod tabs;
 use crate::action::{Action, Effect, Host, ImportReport, OpenMode, Shortcut, Transition};
 use crate::arc::{Bookmark, ImportedSpace};
 use crate::archive::{Archived, MAX_ARCHIVED};
+use crate::autofill;
 use crate::autoscroll;
 use crate::boosting;
 use crate::media::downloader;
@@ -94,6 +95,7 @@ pub fn reduce(state: &mut State, action: Action) -> Vec<Effect> {
     }
     state.session.touch = crate::touch::is_touch(state.saved.appearance.touch, state.session.input);
     hidden_sidebar(state, &mut fx);
+    autofill::settle(state, &mut fx);
     if std::mem::replace(&mut state.session.hosting, on) != on {
         fx.push(Effect::Hosting { on });
     }
@@ -926,6 +928,10 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
             at,
             zoom,
         } => autoscroll::apply(state, window, input, at, zoom, fx)?,
+
+        Action::AutofillInput { window, input } => autofill::apply(state, window, input, fx)?,
+        Action::PasswordLogins { tab, on } => autofill::logins(state, tab, on),
+        Action::AutofillUse { window, gesture } => autofill::gesture(state, window, gesture, fx)?,
 
         Action::SetArchive { after } => state.saved.archive.after = after,
         Action::Unarchive { window, row } => tabs::unarchive(state, window, row, fx)?,

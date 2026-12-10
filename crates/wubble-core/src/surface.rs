@@ -46,6 +46,12 @@ pub enum Surface {
     ShotPicker,
     /// The middle-click autoscroll's pointer over the page (`autoscroll.rs`, `Session::autoscroll`): drawn only.
     Autoscroll,
+    /// Chrome's autofill dropdown under the focused field (`autofill.rs`, `Session::autofill`).
+    Autofill,
+    /// The key chip over the page while its site has saved logins (`autofill.rs`).
+    PasswordChip,
+    /// Chrome's offer to save a login, in the chip's place (`autofill.rs`).
+    PasswordPrompt,
 }
 
 /// Surfaces of one layer show one at a time.
@@ -74,6 +80,12 @@ pub enum Layer {
     Picker,
     /// The pointer the shell draws in place of the system's: takes no input at all.
     Pointer,
+    /// Chrome's suggestions under a field: the pointer over their panel only, never the focus or
+    /// the keys (Chrome's popup has the field's keys).
+    Suggestions,
+    /// The key chip and the save prompt in its place: the pointer over their panels only, never the
+    /// focus (no key meant for the page answers them).
+    Passwords,
 }
 
 impl Layer {
@@ -84,7 +96,7 @@ impl Layer {
 }
 
 /// Each surface's layer. Add a surface as a row; a new layer is a new [`Layer`].
-pub const LAYERS: [(Surface, Layer); 18] = [
+pub const LAYERS: [(Surface, Layer); 21] = [
     (Surface::CommandBar, Layer::Transient),
     (Surface::Menu, Layer::Transient),
     (Surface::Spaces, Layer::Transient),
@@ -103,6 +115,9 @@ pub const LAYERS: [(Surface, Layer); 18] = [
     (Surface::ReaderDock, Layer::Dock),
     (Surface::ShotPicker, Layer::Picker),
     (Surface::Autoscroll, Layer::Pointer),
+    (Surface::Autofill, Layer::Suggestions),
+    (Surface::PasswordChip, Layer::Passwords),
+    (Surface::PasswordPrompt, Layer::Passwords),
 ];
 
 impl Surface {

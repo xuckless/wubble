@@ -16,6 +16,7 @@ rust_static_library("wubble_core") {
     "core/src/action.rs",
     "core/src/arc.rs",
     "core/src/archive.rs",
+    "core/src/autofill.rs",
     "core/src/autoscroll.rs",
     "core/src/boost.rs",
     "core/src/boosting.rs",

@@ -19,6 +19,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::arc::Bookmark;
 use crate::archive::{Archive, Archived};
+use crate::autofill::Autofill;
 use crate::autoscroll::Pointer;
 use crate::boost::Boost;
 use crate::boosting::{Editor, SiteRows, SponsorTab};
@@ -425,6 +426,12 @@ pub struct Session {
     /// Each window's middle-click autoscroll while it runs (`Surface::Autoscroll`).
     #[serde(default)]
     pub autoscroll: BTreeMap<WindowId, Pointer>,
+    /// Each window's autofill dropdown and save prompt while Chrome shows them (`autofill.rs`).
+    #[serde(default)]
+    pub autofill: BTreeMap<WindowId, Autofill>,
+    /// The tabs whose page has saved logins Chrome would fill: the key chip (`Action::PasswordLogins`).
+    #[serde(default)]
+    pub logins: BTreeSet<TabId>,
 }
 
 /// A tab's video controls, and the site its page is on (for the site's speed and hiding).
