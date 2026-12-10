@@ -1,6 +1,6 @@
 The crash-restore bubble as wubble's toast. After a crash Chrome's "Restore pages?" bubble hangs from the app menu button,
 which a window wubble draws hides: ShowSessionCrashedBubbleIfNotOffTheRecordProfile asks g_wubble_crashed first, which
-says true for a window wubble draws (//wubble/offers.cc: the notice "Restore pages? wubble did not quit properly" with
+says true for a window wubble draws (//wubble/offers.cc: the notice "Restore pages? Wubble did not quit properly" with
 "Restore", as 0.6.6 had it; the store's answer runs Chrome's SessionRestore::RestoreSessionAfterCrash, and the crashed
 lock the bubble held is held there until it is answered), so no bubble is made. Every other window runs as stock; the
 hook is null under --wubble-stock (//wubble/hooks.h).
