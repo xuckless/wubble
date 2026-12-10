@@ -28,10 +28,12 @@ use crate::surface::{Phase, Surface, SurfaceEvent};
 use crate::video::Rect;
 
 /// What a row of Chrome's dropdown is: one to choose (Chrome's `Suggestion::IsAcceptable`), one
-/// only shown (a title, a notice), or the rule between groups (`SuggestionType::kSeparator`).
+/// that only opens its sub-popup (selectable, not acceptable), one only shown (a title, a notice),
+/// or the rule between groups (`SuggestionType::kSeparator`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum RowKind {
     Choice,
+    Group,
     Inert,
     Separator,
 }
@@ -48,12 +50,86 @@ pub struct Row {
     #[serde(default)]
     pub icon: String,
     pub kind: RowKind,
+    /// The row has a sub-popup (Chrome's `Suggestion::children`: an address's fields).
+    #[serde(default)]
+    pub sub: bool,
+    /// A payment row (a card, an IBAN): its texts must be Chrome's masked ones. The host's mark,
+    /// read once as the rows come in ([`Row::scrubbed`]), never sent on.
+    #[serde(default, skip_serializing)]
+    pub pay: bool,
 }
 
 impl Row {
-    fn choice(&self) -> bool {
-        self.kind == RowKind::Choice
+    /// A row the light can rest on (and the keys move over).
+    fn lit(&self) -> bool {
+        matches!(self.kind, RowKind::Choice | RowKind::Group)
     }
+
+    /// The row with its texts scrubbed ([`scrub`]): no card number, IBAN or CVC reaches the state,
+    /// whatever the host reads from Chrome. Chrome's own texts are masked already; this is the net.
+    fn scrubbed(mut self) -> Row {
+        self.label = scrub(&self.label, self.pay);
+        self.detail = scrub(&self.detail, self.pay);
+        self.pay = false;
+        self
+    }
+}
+
+/// `text`, or nothing if it shows a payment secret: a card number (13 to 19 digits that pass the
+/// Luhn check, spaces and hyphens between them allowed), a whole IBAN (two letters, two digits and
+/// more, no mask), and in a payment row any digit run over four (the last four are Chrome's mask's
+/// visible part) or a bare 3 or 4 digits (a CVC).
+fn scrub(text: &str, pay: bool) -> String {
+    let (mut run, mut longest, mut cards) = (0, 0, false);
+    let mut joined = String::new();
+    // the sentinel ends the last group
+    for c in text.chars().chain(['\0']) {
+        match c {
+            '0'..='9' => {
+                run += 1;
+                longest = longest.max(run);
+                joined.push(c);
+            }
+            ' ' | '-' if run > 0 => run = 0,
+            _ => {
+                run = 0;
+                cards |= (13..=19).contains(&joined.len()) && luhn(&joined);
+                joined.clear();
+            }
+        }
+    }
+    let compact: String = text.chars().filter(|c| *c != ' ').collect();
+    let iban = (15..=34).contains(&compact.len())
+        && compact.chars().all(|c| c.is_ascii_alphanumeric())
+        && compact[..2].chars().all(|c| c.is_ascii_uppercase())
+        && compact[2..4].chars().all(|c| c.is_ascii_digit())
+        && compact[4..].chars().any(|c| c.is_ascii_digit());
+    let bare = text.trim();
+    let cvc = pay && (3..=4).contains(&bare.len()) && bare.chars().all(|c| c.is_ascii_digit());
+    if cards || iban || cvc || (pay && longest > 4) {
+        String::new()
+    } else {
+        text.to_string()
+    }
+}
+
+/// The Luhn check of a card number (ISO/IEC 7812): a string of digits.
+fn luhn(digits: &str) -> bool {
+    let sum: u32 = digits
+        .bytes()
+        .rev()
+        .enumerate()
+        .map(|(i, b)| {
+            let d = u32::from(b - b'0');
+            if i % 2 == 1 {
+                let d = d * 2;
+                d - if d > 9 { 9 } else { 0 }
+            } else {
+                d
+            }
+        })
+        .sum();
+    sum % 10 == 0
 }
 
 /// Chrome's dropdown in a window: the field it hangs from and its rows.
@@ -64,8 +140,11 @@ pub struct Dropdown {
     /// The field, in the window (TOP's px).
     pub field: Rect,
     pub rows: Vec<Row>,
-    /// The lit row (keys, the pointer): Chrome previews it in the form. Always a choice.
+    /// The lit row (keys, the pointer): Chrome previews it in the form. Always a choice or a group.
     pub selected: Option<usize>,
+    /// The row whose sub-popup (`Autofill::sub`) is open or opening.
+    #[serde(default)]
+    pub open_sub: Option<usize>,
 }
 
 /// Chrome's offer to save (or update) a login: its save bubble, drawn as 0.6.6's prompt.
@@ -85,6 +164,13 @@ pub struct Prompt {
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct Autofill {
     pub dropdown: Option<Dropdown>,
+    /// The sub-popup of `dropdown`'s row `open_sub` (an address's fields), its own Chrome popup:
+    /// one level, as Chrome's address popups go. Its `field` is the dropdown's.
+    #[serde(default)]
+    pub sub: Option<Dropdown>,
+    /// The keys go to the sub-popup (entered with Right, or the pointer in it).
+    #[serde(default)]
+    pub in_sub: bool,
     pub prompt: Option<Prompt>,
 }
 
@@ -99,6 +185,11 @@ pub enum Key {
     Enter,
     Tab,
     Escape,
+    /// Into the sub-popup of the lit row (right), and out of it (left).
+    Right,
+    Left,
+    /// With Shift: forget the lit entry (Chrome's autocomplete history).
+    Delete,
 }
 
 /// What Chrome reports (the host's actions).
@@ -111,6 +202,9 @@ pub enum Input {
         field: Rect,
         rows: Vec<Row>,
         first: bool,
+        /// The popup this is the sub-popup of; none for the dropdown itself.
+        #[serde(default)]
+        parent: Option<u64>,
     },
     /// Chrome hid it (a choice made, the field left, the page scrolled or gone).
     Hidden { popup: u64 },
@@ -138,6 +232,10 @@ pub enum Gesture {
     Point(Option<usize>),
     /// Row `i` was clicked.
     Pick(usize),
+    /// The pointer is on row `i` of the sub-popup, or left it.
+    PointSub(Option<usize>),
+    /// Row `i` of the sub-popup was clicked.
+    PickSub(usize),
     /// A button of the prompt.
     Answer(Answer),
     /// The key chip was clicked: Chrome's dropdown for the page's login form.
@@ -153,13 +251,20 @@ pub enum Command {
     Accept(usize),
     /// Close the popup (`Hide`, the user aborted).
     Dismiss,
+    /// Open row `i`'s sub-popup (`OpenSubPopup`), unlit; `EnterSub`: with its first row lit.
+    OpenSub(usize),
+    EnterSub(usize),
+    /// Close the open sub-popup (`HideSubPopup`).
+    CloseSub,
+    /// Forget row `i` (`RemoveSuggestion`).
+    Remove(usize),
 }
 
 /// The choice `key` moves the light to from `from`, as Chrome's popup does: Up and Down step
 /// through the choices and wrap, from none to the first or the last; Page Up and Page Down go to
-/// the first and the last. Enter, Tab and Escape do not move it.
+/// the first and the last. The other keys do not move it.
 fn moved(rows: &[Row], from: Option<usize>, key: Key) -> Option<usize> {
-    let picks: Vec<usize> = (0..rows.len()).filter(|&i| rows[i].choice()).collect();
+    let picks: Vec<usize> = (0..rows.len()).filter(|&i| rows[i].lit()).collect();
     let (first, last) = (picks.first().copied(), picks.last().copied());
     let at = from.and_then(|s| picks.iter().position(|&i| i == s));
     match (key, at) {
@@ -167,37 +272,143 @@ fn moved(rows: &[Row], from: Option<usize>, key: Key) -> Option<usize> {
         (Key::Up, Some(p)) => Some(picks[(p + picks.len() - 1) % picks.len()]),
         (Key::Down | Key::PageUp, _) => first,
         (Key::Up | Key::PageDown, _) => last,
-        (Key::Enter | Key::Tab | Key::Escape, _) => from,
+        (Key::Enter | Key::Tab | Key::Escape | Key::Right | Key::Left | Key::Delete, _) => from,
     }
 }
 
-/// Lights `to` (a choice, or none): Chrome hears only a change.
-fn light(d: &mut Dropdown, to: Option<usize>) -> Vec<Command> {
-    let to = to.filter(|&i| d.rows.get(i).is_some_and(Row::choice));
-    if d.selected == to {
-        return vec![];
+/// What the store asks of Chrome's popups: a command for the popup (the dropdown, or its sub-popup) it names.
+type Calls = Vec<(u64, Command)>;
+
+/// Lights `to` (a choice or a group, or none): Chrome hears only a change.
+fn light(d: &mut Dropdown, to: Option<usize>, calls: &mut Calls) {
+    let to = to.filter(|&i| d.rows.get(i).is_some_and(Row::lit));
+    if d.selected != to {
+        d.selected = to;
+        calls.push((d.popup, Command::Select(to)));
     }
-    d.selected = to;
-    vec![Command::Select(to)]
 }
 
-/// What `key` does to the dropdown: Escape closes it, Enter and Tab fill the lit row (Chrome's
-/// row and popup views), the rest move the light.
-fn key(d: &mut Dropdown, key: Key) -> Vec<Command> {
+/// Fills row `row` of `d` if it is a choice.
+fn accept(d: &Dropdown, row: usize, calls: &mut Calls) {
+    if d.rows.get(row).is_some_and(|r| r.kind == RowKind::Choice) {
+        calls.push((d.popup, Command::Accept(row)));
+    }
+}
+
+/// The popup the keys go to: the sub-popup once they entered it, else the dropdown.
+fn target(a: &mut Autofill) -> Option<&mut Dropdown> {
+    if a.in_sub && a.sub.is_some() {
+        a.sub.as_mut()
+    } else {
+        a.dropdown.as_mut()
+    }
+}
+
+/// Closes the sub-popup, if one is open or opening: the store forgets it with the command.
+fn close_sub(a: &mut Autofill, calls: &mut Calls) {
+    let Some(d) = a.dropdown.as_mut() else { return };
+    if d.open_sub.take().is_some() || a.sub.is_some() {
+        calls.push((d.popup, Command::CloseSub));
+    }
+    a.sub = None;
+    a.in_sub = false;
+}
+
+/// Opens row `row`'s sub-popup (`enter`: with the keys in it, its first row lit), after closing another.
+fn open_sub(a: &mut Autofill, row: usize, enter: bool, calls: &mut Calls) {
+    close_sub(a, calls);
+    if let Some(d) = a.dropdown.as_mut() {
+        d.open_sub = Some(row);
+        calls.push((
+            d.popup,
+            if enter {
+                Command::EnterSub(row)
+            } else {
+                Command::OpenSub(row)
+            },
+        ));
+    }
+}
+
+/// The pointer on row `row` of the dropdown: it lights, and a row with a sub-popup opens it (the one
+/// before closes); the pointer leaving the list leaves the sub-popup open for the pointer to reach.
+fn point(a: &mut Autofill, row: Option<usize>, calls: &mut Calls) {
+    let Some(d) = a.dropdown.as_mut() else { return };
+    light(d, row, calls);
+    let Some(i) = row.filter(|&i| d.rows.get(i).is_some_and(Row::lit)) else {
+        return;
+    };
+    let want = d.rows[i].sub.then_some(i);
+    let open = d.open_sub;
+    a.in_sub = false;
+    if want != open {
+        close_sub(a, calls);
+        if let Some(i) = want {
+            open_sub(a, i, false, calls);
+        }
+    }
+}
+
+/// What `key` does: Escape closes the sub-popup, else the dropdown; Right enters the lit row's
+/// sub-popup, Left leaves it; Enter and Tab fill the lit row (Chrome's row and popup views); Shift+Delete
+/// forgets it; the rest move the light, and the light leaving a row closes that row's sub-popup.
+fn press(a: &mut Autofill, key: Key, calls: &mut Calls) {
     match key {
-        Key::Escape => vec![Command::Dismiss],
-        Key::Enter | Key::Tab => d.selected.map(Command::Accept).into_iter().collect(),
-        _ => light(d, moved(&d.rows, d.selected, key)),
+        Key::Escape if a.sub.is_some() => close_sub(a, calls),
+        Key::Escape => calls.extend(a.dropdown.as_ref().map(|d| (d.popup, Command::Dismiss))),
+        Key::Left => close_sub(a, calls),
+        Key::Right if !a.in_sub => {
+            let Some(d) = a.dropdown.as_ref() else { return };
+            let Some(i) = d.selected.filter(|&i| d.rows[i].sub) else {
+                return;
+            };
+            if d.open_sub == Some(i) && a.sub.is_some() {
+                a.in_sub = true;
+                if let Some(sub) = a.sub.as_mut() {
+                    let to = moved(&sub.rows, None, Key::Down);
+                    light(sub, to, calls);
+                }
+            } else {
+                open_sub(a, i, true, calls);
+            }
+        }
+        Key::Right => {}
+        Key::Enter | Key::Tab => {
+            if let Some(d) = target(a).as_ref() {
+                d.selected.inspect(|&i| accept(d, i, calls));
+            }
+        }
+        Key::Delete => {
+            if let Some(d) = target(a).as_ref() {
+                calls.extend(d.selected.map(|i| (d.popup, Command::Remove(i))));
+            }
+        }
+        Key::Up | Key::Down | Key::PageUp | Key::PageDown => {
+            let in_sub = a.in_sub && a.sub.is_some();
+            if let Some(d) = target(a) {
+                let to = moved(&d.rows, d.selected, key);
+                light(d, to, calls);
+            }
+            let (lit, open) = a
+                .dropdown
+                .as_ref()
+                .map_or((None, None), |d| (d.selected, d.open_sub));
+            if !in_sub && open.is_some() && lit != open {
+                close_sub(a, calls);
+            }
+        }
     }
 }
 
-/// `commands` for `window`'s popup `popup`, as effects.
-fn effects(window: WindowId, popup: u64, commands: Vec<Command>) -> impl Iterator<Item = Effect> {
-    commands.into_iter().map(move |command| Effect::Autofill {
-        window,
-        popup,
-        command,
-    })
+/// `calls` for `window`, as effects.
+fn effects(window: WindowId, calls: Calls) -> impl Iterator<Item = Effect> {
+    calls
+        .into_iter()
+        .map(move |(popup, command)| Effect::Autofill {
+            window,
+            popup,
+            command,
+        })
 }
 
 /// The tab whose page the key chip in `window` offers to fill: the window's selected row's, while
@@ -230,38 +441,79 @@ pub(crate) fn apply(
             field,
             rows,
             first,
+            parent,
         } => {
+            let rows: Vec<Row> = rows.into_iter().map(Row::scrubbed).collect();
+            let mut calls = Calls::new();
+            if let Some(parent) = parent {
+                // a sub-popup of the dropdown showing
+                let root = a.dropdown.as_ref().filter(|d| d.popup == parent)?;
+                let was = a.sub.take().filter(|d| d.popup == popup);
+                let lit = was.and_then(|d| d.selected);
+                let mut d = Dropdown {
+                    popup,
+                    field: root.field,
+                    rows,
+                    selected: None,
+                    open_sub: None,
+                };
+                let to = if first {
+                    moved(&d.rows, None, Key::Down)
+                } else {
+                    lit
+                };
+                light(&mut d, to, &mut calls);
+                a.in_sub = first;
+                a.sub = Some(d);
+                fx.extend(effects(window, calls));
+                return Some(());
+            }
             let was = a.dropdown.take();
             if was.is_none() {
                 surface = Some((Surface::Autofill, SurfaceEvent::Open));
             }
-            // the lit row stays lit while the new rows still have it as a choice
-            let lit = was.filter(|d| d.popup == popup).and_then(|d| d.selected);
+            // the lit row (and its sub-popup) stay while the new rows still have them
+            let same = was.filter(|d| d.popup == popup);
+            if same.is_none() {
+                a.sub = None;
+                a.in_sub = false;
+            }
+            let lit = same.as_ref().and_then(|d| d.selected);
             let mut d = Dropdown {
                 popup,
                 field,
                 rows,
                 selected: lit,
+                open_sub: same.and_then(|d| d.open_sub),
             };
             let to = if first {
                 moved(&d.rows, None, Key::Down)
             } else {
                 lit
             };
-            let commands = light(&mut d, to);
+            light(&mut d, to, &mut calls);
             a.dropdown = Some(d);
-            fx.extend(effects(window, popup, commands));
+            fx.extend(effects(window, calls));
         }
         Input::Hidden { popup } => {
-            if a.dropdown.as_ref().is_some_and(|d| d.popup == popup) {
+            if a.sub.as_ref().is_some_and(|d| d.popup == popup) {
+                a.sub = None;
+                a.in_sub = false;
+                if let Some(d) = a.dropdown.as_mut() {
+                    d.open_sub = None;
+                }
+            } else if a.dropdown.as_ref().is_some_and(|d| d.popup == popup) {
                 a.dropdown = None;
+                a.sub = None;
+                a.in_sub = false;
                 surface = Some((Surface::Autofill, SurfaceEvent::Close));
             }
         }
-        Input::Key { popup, key: k } => {
-            let d = a.dropdown.as_mut().filter(|d| d.popup == popup)?;
-            let commands = key(d, k);
-            fx.extend(effects(window, popup, commands));
+        Input::Key { popup, key } => {
+            a.dropdown.as_ref().filter(|d| d.popup == popup)?;
+            let mut calls = Calls::new();
+            press(a, key, &mut calls);
+            fx.extend(effects(window, calls));
         }
         Input::Prompt(prompt) => {
             a.prompt = Some(prompt);
@@ -309,16 +561,25 @@ pub(crate) fn gesture(
         );
         return Some(());
     }
-    let d = a.dropdown.as_mut()?;
-    let commands = match gesture {
-        Gesture::Point(row) => light(d, row),
-        Gesture::Pick(row) if d.rows.get(row).is_some_and(Row::choice) => {
-            vec![Command::Accept(row)]
+    a.dropdown.as_ref()?;
+    let mut calls = Calls::new();
+    match gesture {
+        Gesture::Point(row) => point(a, row, &mut calls),
+        Gesture::Pick(row) => accept(a.dropdown.as_ref()?, row, &mut calls),
+        Gesture::PointSub(row) => {
+            if let Some(d) = a.sub.as_mut() {
+                light(d, row, &mut calls);
+                a.in_sub = d.selected.is_some();
+            }
         }
-        _ => vec![],
-    };
-    let popup = d.popup;
-    fx.extend(effects(window, popup, commands));
+        Gesture::PickSub(row) => {
+            if let Some(d) = a.sub.as_ref() {
+                accept(d, row, &mut calls);
+            }
+        }
+        Gesture::Answer(_) | Gesture::Chip => {}
+    }
+    fx.extend(effects(window, calls));
     Some(())
 }
 
@@ -387,6 +648,8 @@ mod tests {
             detail: "••••••".into(),
             icon: "key".into(),
             kind,
+            sub: false,
+            pay: false,
         }
     }
 
@@ -433,6 +696,7 @@ mod tests {
             field: FIELD,
             rows,
             first,
+            parent: None,
         }
     }
 
@@ -785,7 +1049,7 @@ mod tests {
         walk(&saved, &mut keys, &mut texts);
         let want_keys = [
             "dropdown", "prompt", "popup", "field", "x", "y", "w", "h", "rows", "label", "detail",
-            "icon", "kind", "selected", "title", "username", "update",
+            "icon", "kind", "sub", "selected", "open_sub", "in_sub", "title", "username", "update",
         ];
         assert_eq!(
             keys,
@@ -799,6 +1063,233 @@ mod tests {
             "{saved}"
         );
         assert!(!saved.to_string().contains(secret));
+    }
+
+    /// Rows 0 and 2 are choices with a sub-popup, row 1 a choice without one: an address, a phone, an address.
+    fn address_rows() -> Vec<Row> {
+        let mut rows: Vec<Row> = [RowKind::Choice; 3].map(row).to_vec();
+        rows[0].sub = true;
+        rows[2].sub = true;
+        rows
+    }
+
+    fn sub_shown(popup: u64, parent: u64, first: bool) -> Input {
+        Input::Shown {
+            popup,
+            field: FIELD,
+            rows: [RowKind::Choice; 2].map(row).to_vec(),
+            first,
+            parent: Some(parent),
+        }
+    }
+
+    fn key(s: &mut State, key: Key) -> Vec<Effect> {
+        input(s, Input::Key { popup: 3, key })
+    }
+
+    fn sub_of(s: &State) -> Option<(u64, Option<usize>, bool)> {
+        let a = &s.session.autofill[&W];
+        a.sub.as_ref().map(|d| (d.popup, d.selected, a.in_sub))
+    }
+
+    #[test]
+    fn the_pointer_opens_a_rows_sub_popup_and_the_next_row_closes_it() {
+        let (mut s, ..) = world();
+        input(&mut s, shown(3, address_rows(), false));
+        assert_eq!(
+            gesture(&mut s, Gesture::Point(Some(0))),
+            [
+                command(3, Command::Select(Some(0))),
+                command(3, Command::OpenSub(0))
+            ]
+        );
+        assert_eq!(input(&mut s, sub_shown(4, 3, false)), []);
+        assert_eq!(sub_of(&s), Some((4, None, false)));
+        assert_eq!(gesture(&mut s, Gesture::Point(Some(0))), [], "the same row");
+        assert_eq!(
+            gesture(&mut s, Gesture::Point(None)),
+            [command(3, Command::Select(None))],
+            "leaving the list for the sub-popup leaves it open"
+        );
+        assert!(sub_of(&s).is_some());
+        // the pointer in the sub-popup lights and fills its rows there
+        assert_eq!(
+            gesture(&mut s, Gesture::PointSub(Some(1))),
+            [command(4, Command::Select(Some(1)))]
+        );
+        assert_eq!(sub_of(&s), Some((4, Some(1), true)));
+        assert_eq!(
+            gesture(&mut s, Gesture::PickSub(1)),
+            [command(4, Command::Accept(1))]
+        );
+        assert_eq!(gesture(&mut s, Gesture::PickSub(5)), []);
+        // a row with none closes it
+        assert_eq!(
+            gesture(&mut s, Gesture::Point(Some(1))),
+            [
+                command(3, Command::Select(Some(1))),
+                command(3, Command::CloseSub)
+            ]
+        );
+        assert_eq!(sub_of(&s), None);
+        // Chrome's later word on the closed sub-popup changes nothing
+        assert_eq!(input(&mut s, Input::Hidden { popup: 4 }), []);
+        // one sub-popup at a time: row 2 after row 0
+        gesture(&mut s, Gesture::Point(Some(0)));
+        assert_eq!(
+            gesture(&mut s, Gesture::Point(Some(2))),
+            [
+                command(3, Command::Select(Some(2))),
+                command(3, Command::CloseSub),
+                command(3, Command::OpenSub(2))
+            ]
+        );
+    }
+
+    #[test]
+    fn the_keys_enter_and_leave_a_sub_popup() {
+        let (mut s, ..) = world();
+        input(&mut s, shown(3, address_rows(), false));
+        assert_eq!(key(&mut s, Key::Right), [], "no row lit");
+        key(&mut s, Key::Down);
+        key(&mut s, Key::Down);
+        assert_eq!(key(&mut s, Key::Right), [], "a row with no sub-popup");
+        key(&mut s, Key::Up);
+        assert_eq!(key(&mut s, Key::Right), [command(3, Command::EnterSub(0))]);
+        // Chrome lights its first row as it shows
+        assert_eq!(
+            input(&mut s, sub_shown(4, 3, true)),
+            [command(4, Command::Select(Some(0)))]
+        );
+        assert_eq!(sub_of(&s), Some((4, Some(0), true)));
+        assert_eq!(
+            key(&mut s, Key::Down),
+            [command(4, Command::Select(Some(1)))]
+        );
+        assert_eq!(key(&mut s, Key::Enter), [command(4, Command::Accept(1))]);
+        assert_eq!(key(&mut s, Key::Left), [command(3, Command::CloseSub)]);
+        assert_eq!(sub_of(&s), None);
+        assert_eq!(key(&mut s, Key::Left), [], "nothing to leave");
+        // Escape closes the sub-popup first, then the dropdown
+        key(&mut s, Key::Right);
+        input(&mut s, sub_shown(5, 3, true));
+        assert_eq!(key(&mut s, Key::Escape), [command(3, Command::CloseSub)]);
+        assert_eq!(key(&mut s, Key::Escape), [command(3, Command::Dismiss)]);
+        // the dropdown's light moving off the row closes its sub-popup
+        key(&mut s, Key::Right);
+        input(&mut s, sub_shown(6, 3, false));
+        assert_eq!(
+            key(&mut s, Key::Down),
+            [
+                command(3, Command::Select(Some(1))),
+                command(3, Command::CloseSub)
+            ]
+        );
+        // Right again on an open one enters it
+        key(&mut s, Key::Up);
+        key(&mut s, Key::Right);
+        input(&mut s, sub_shown(7, 3, false));
+        assert_eq!(sub_of(&s), Some((7, None, false)));
+        assert_eq!(
+            key(&mut s, Key::Right),
+            [command(7, Command::Select(Some(0)))]
+        );
+        assert_eq!(sub_of(&s), Some((7, Some(0), true)));
+        // Chrome hiding the dropdown takes the sub-popup
+        input(&mut s, Input::Hidden { popup: 3 });
+        assert!(s.session.autofill.is_empty());
+        // a sub-popup of a popup that is not showing is nothing
+        assert_eq!(input(&mut s, sub_shown(8, 3, false)), []);
+        assert!(s.session.autofill.is_empty());
+    }
+
+    #[test]
+    fn shift_delete_forgets_the_lit_entry() {
+        let (mut s, ..) = world();
+        input(&mut s, shown(3, rows(), false));
+        assert_eq!(key(&mut s, Key::Delete), [], "nothing lit");
+        key(&mut s, Key::Down);
+        assert_eq!(key(&mut s, Key::Delete), [command(3, Command::Remove(0))]);
+    }
+
+    #[test]
+    fn a_group_row_lights_but_does_not_fill() {
+        let (mut s, ..) = world();
+        let mut group = address_rows();
+        group[0].kind = RowKind::Group;
+        input(&mut s, shown(3, group, false));
+        assert_eq!(
+            key(&mut s, Key::Down),
+            [command(3, Command::Select(Some(0)))]
+        );
+        assert_eq!(key(&mut s, Key::Enter), []);
+        assert_eq!(gesture(&mut s, Gesture::Pick(0)), []);
+        assert_eq!(key(&mut s, Key::Right), [command(3, Command::EnterSub(0))]);
+    }
+
+    #[test]
+    fn payment_secrets_never_reach_the_state() {
+        let cases = [
+            ("a card number", "4111 1111 1111 1111", false, ""),
+            ("with hyphens", "4111-1111-1111-1111", false, ""),
+            ("without gaps", "5500000000000004", false, ""),
+            ("a masked card", "Visa ••••1234", true, "Visa ••••1234"),
+            (
+                "a masked card, split",
+                "•••• •••• •••• 1234",
+                true,
+                "•••• •••• •••• 1234",
+            ),
+            ("its expiry", "Expires 12/2030", true, "Expires 12/2030"),
+            (
+                "a phone number is not a card",
+                "+1 650 555 1234",
+                false,
+                "+1 650 555 1234",
+            ),
+            (
+                "a number failing Luhn",
+                "1234 5678 9012 3456",
+                false,
+                "1234 5678 9012 3456",
+            ),
+            ("a whole IBAN", "CH93 0076 2011 6238 5295 7", false, ""),
+            (
+                "a masked IBAN",
+                "CH93 •••• •••• •••• 5295 7",
+                false,
+                "CH93 •••• •••• •••• 5295 7",
+            ),
+            ("a CVC in a payment row", "123", true, ""),
+            ("a number in plain text", "2024", false, "2024"),
+            ("long digits in a payment row", "123456", true, ""),
+            ("a street", "12 Main Street", false, "12 Main Street"),
+        ];
+        for (name, text, pay, want) in cases {
+            assert_eq!(scrub(text, pay), want, "{name}");
+        }
+        // through the host's input, rows and sub-popup rows alike
+        let (mut s, ..) = world();
+        let card = |label: &str, detail: &str| {
+            let mut r = row(RowKind::Choice);
+            (r.label, r.detail, r.pay) = (label.into(), detail.into(), true);
+            r
+        };
+        let rows = vec![
+            card("Visa 4111 1111 1111 1111", "123"),
+            card("CH9300762011623852957", "Visa ••••1111"),
+        ];
+        input(&mut s, shown(3, rows.clone(), false));
+        input(&mut s, sub_shown(4, 3, false));
+        let json = serde_json::to_string(&s.session.autofill).unwrap();
+        for secret in ["4111 1111", "CH93", "\"123\""] {
+            assert!(!json.contains(secret), "{secret} in {json}");
+        }
+        assert!(json.contains("Visa ••••1111"), "{json}");
+        assert!(
+            !json.contains("pay"),
+            "the host's mark is not state: {json}"
+        );
     }
 
     fn input_json(s: &mut State, json: serde_json::Value) {
