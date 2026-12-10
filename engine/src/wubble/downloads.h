@@ -82,10 +82,11 @@ class DownloadsStrip : public download::AllDownloadItemNotifier::Observer {
   void Send();
 
   // download::AllDownloadItemNotifier::Observer:
-  void OnManagerGoingDown(content::DownloadManager*) override { Changed(); }
-  void OnDownloadCreated(content::DownloadManager*, download::DownloadItem*) override { Changed(); }
-  void OnDownloadUpdated(content::DownloadManager*, download::DownloadItem*) override { Changed(); }
-  void OnDownloadRemoved(content::DownloadManager*, download::DownloadItem*) override { Changed(); }
+  // Each says the list changed (out of line, as chromium-style asks of virtual methods with bodies).
+  void OnManagerGoingDown(content::DownloadManager*) override;
+  void OnDownloadCreated(content::DownloadManager*, download::DownloadItem*) override;
+  void OnDownloadUpdated(content::DownloadManager*, download::DownloadItem*) override;
+  void OnDownloadRemoved(content::DownloadManager*, download::DownloadItem*) override;
 
   raw_ptr<Profile> profile_;
   base::RepeatingCallback<void(base::Value)> emit_;

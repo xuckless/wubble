@@ -241,6 +241,22 @@ bool DownloadsStrip::Clear(content::WebContents* page) {
   return ClearFinished(Of(page));
 }
 
+void DownloadsStrip::OnManagerGoingDown(content::DownloadManager*) {
+  Changed();
+}
+
+void DownloadsStrip::OnDownloadCreated(content::DownloadManager*, download::DownloadItem*) {
+  Changed();
+}
+
+void DownloadsStrip::OnDownloadUpdated(content::DownloadManager*, download::DownloadItem*) {
+  Changed();
+}
+
+void DownloadsStrip::OnDownloadRemoved(content::DownloadManager*, download::DownloadItem*) {
+  Changed();
+}
+
 void DownloadsStrip::Changed() {
   if (!send_.IsRunning()) {
     send_.Start(FROM_HERE, kTick, base::BindOnce(&DownloadsStrip::Send, base::Unretained(this)));
