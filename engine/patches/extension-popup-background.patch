@@ -1,0 +1,36 @@
+The extension popup's page gets the shell's background, not the WebContents default white.
+The bubble frame's colours are all in wubble's mixer (native-colors.patch), but nothing set
+the popup WebContents' background: wherever the extension's page paints nothing (transparent
+areas, pre-first-paint), the native view showed white against the dark shell — the white
+frame of inventory D13. The constructor now installs
+views::WebContentsSetBackgroundColor with skin::kShell (the same value the mixer gives
+kColorDialogBackground/kColorBubbleBackground), as WubbleHostView::AddSurface does for
+wubble's own surfaces. Stacks on extension-popup.patch.
+--- a/chrome/browser/ui/views/extensions/extension_popup.cc
++++ b/chrome/browser/ui/views/extensions/extension_popup.cc
+@@ -25,10 +25,12 @@
+ #include "ui/views/bubble/bubble_dialog_delegate_view.h"
+ #include "ui/views/bubble/bubble_frame_view.h"
+ #include "ui/views/controls/native/native_view_host.h"
++#include "ui/views/controls/webview/web_contents_set_background_color.h"
+ #include "ui/views/layout/fill_layout.h"
+ #include "ui/views/style/platform_style.h"
+ #include "ui/views/widget/widget.h"
+ #include "ui/views/window/dialog_client_view.h"
++#include "wubble/skin.h"  // nogncheck
+ 
+ #if defined(USE_AURA)
+ #include "ui/aura/window.h"
+@@ -290,6 +292,12 @@
+             host_->host_contents());
+   }
+ 
++  // wubble: the popup page's background is the shell's, as the frame's is (native-colors):
++  // unset, the native view paints the WebContents default white wherever the extension's page
++  // paints nothing — the white frame seen around popups on the dark shell.
++  views::WebContentsSetBackgroundColor::CreateForWebContentsWithColor(
++      host_->host_contents(), wubble::skin::kShell);
++
+   extension_view_ = AddChildView(std::make_unique<ExtensionViewViews>(
+       browser_->GetProfile(), host_.get()));
+   extension_view_->SetContainer(this);
