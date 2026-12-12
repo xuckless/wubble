@@ -23,7 +23,7 @@ import type { ComponentChildren, RefObject } from 'preact';
 import { signal } from '@preact/signals';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { on, request } from '../bridge';
-import { motion, size } from '../core/tokens';
+import { motion, size, space } from '../core/tokens';
 import { K, Loop, Stretch, spring, squashOf, step } from '../core/physics';
 import { act, address, addressOf, current, OPEN, PAGE_TITLES, PAGE_URLS, splitShown, type Command, type PageId, type SidebarMode, type State, type Store } from './model';
 import { Favicon, Icon, faviconOf } from './icons';
@@ -111,7 +111,7 @@ const ROWS = {
 /** `leaving`: the host is closing the overlay. `onDone`: an entrance or exit animation finished. `content`: the page's
  *  rect in the window, where TOP lays the bar. */
 export function CommandBar({ store, command, leaving, bar, content, onDone }: {
-  store: Store; command: Partial<Command>; leaving: boolean; bar: RefObject<HTMLDivElement>; content: { x: number; y: number }; onDone(): void;
+  store: Store; command: Partial<Command>; leaving: boolean; bar: RefObject<HTMLDivElement>; content: { x: number; y: number; height: number }; onDone(): void;
 }) {
   const s = store.state.value;
   const input = useRef<HTMLInputElement>(null);
@@ -185,8 +185,15 @@ export function CommandBar({ store, command, leaving, bar, content, onDone }: {
     // the conversion: under the first row (Chrome's search or address), as 0.6.6 ranked it
     const unit = answer && answer.text === text && answer.kind === 'Unit' ? answer : null;
     if (unit) out.splice(Math.min(1, out.length), 0, { key: 'answer', label: unit.title, hint: 'Copy the answer', icon: <Icon name="arrow" />, run: () => navigator.clipboard.writeText(unit.copy).catch(() => {}) });
-    return out.slice(0, CMD.rows);
-  }, [text, untouched, s, found, mode, beside, answer, keys]);
+    // in-page (over the start page's capsule) the drop hangs under it and .wb-page clips at its
+    // bottom: rows past the page would be invisible yet still selectable, so the budget is the
+    // space left under the capsule (drop chrome: margin + padding + list padding, in space steps)
+    const cap = s.inPage;
+    const budget = cap
+      ? Math.max(1, Math.min(CMD.rows, Math.floor((content.y + content.height - (cap.y + cap.h) - (3 * space[3] + space[2])) / size.row)))
+      : CMD.rows;
+    return out.slice(0, budget);
+  }, [text, untouched, s, found, mode, beside, answer, keys, content.y, content.height]);
   const later = useRef<Item>();
   const run = (it: Item) => { if (it.after) later.current = it; else it.run(); if (!it.stay) close(); };
 
