@@ -13,8 +13,9 @@ use crate::tools::TOOLS;
 pub const PROTOCOL_VERSION: &str = "2026-07-28";
 /// The earlier revisions served through `initialize`, newest first: their `initialize`,
 /// `tools/list` and `tools/call` shapes are the same for what wubble uses (2025-11-25
-/// `schema.ts`; 2025-06-18 has no `tasks`, which wubble does not offer).
-pub const LEGACY_VERSIONS: &[&str] = &["2025-11-25", "2025-06-18", "2025-03-26"];
+/// `schema.ts`; 2025-06-18 has no `tasks`, which wubble does not offer; 2024-11-05 is still
+/// what older SDKs send, and a server answering it with a newer revision must be disconnected).
+pub const LEGACY_VERSIONS: &[&str] = &["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 
 /// What the server tells a client how to use it (`InitializeResult.instructions`; the tool
 /// descriptions say the same).
@@ -485,6 +486,33 @@ mod tests {
             peer.handle(&line(json!({"jsonrpc": "2.0", "id": 3, "method": "ping"}))),
             Incoming::Reply(json!({"jsonrpc": "2.0", "id": 3, "result": {}}))
         );
+    }
+
+    #[test]
+    fn every_served_revision_is_echoed_to_the_client_that_asked_it() {
+        for asked in LEGACY_VERSIONS {
+            let mut peer = Peer::default();
+            let Incoming::Reply(init) = peer.handle(
+                &json!({"jsonrpc": "2.0", "id": 0, "method": "initialize",
+                    "params": {"protocolVersion": asked}})
+                .to_string(),
+            ) else {
+                panic!("{asked}: a reply");
+            };
+            assert_eq!(init["result"]["protocolVersion"], *asked, "{asked}");
+            assert_eq!(peer.era(), Era::Legacy((*asked).into()), "{asked}");
+            let Incoming::Reply(list) = peer
+                .handle(&json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"}).to_string())
+            else {
+                panic!("{asked}: a list");
+            };
+            assert!(list["result"].get("resultType").is_none(), "{asked}");
+            assert_eq!(
+                list["result"]["tools"].as_array().unwrap().len(),
+                TOOLS.len(),
+                "{asked}"
+            );
+        }
     }
 
     #[test]
