@@ -147,7 +147,8 @@ pub fn is_web(url: &str) -> bool {
 pub fn host_key(url_or_host: &str) -> Option<String> {
     let host = match url_or_host.contains("://") {
         true => without_port(split_url(url_or_host)?.1).to_ascii_lowercase(),
-        false => url_or_host.trim().to_ascii_lowercase(),
+        // a bare host goes through the same cut: a listed site with a port must key like its URL
+        false => without_port(url_or_host.trim()).to_ascii_lowercase(),
     };
     let host = host.strip_suffix('.').unwrap_or(&host);
     (!host.is_empty() && host != "[]").then(|| host.to_owned())
@@ -168,7 +169,10 @@ pub fn host_in<S: AsRef<str>>(hosts: &[S], url_or_host: &str) -> bool {
     };
     hosts.iter().any(|h| {
         host_key(h.as_ref()).is_some_and(|h| {
-            h == host || (!is_ip(&host) && host.strip_suffix(&h).is_some_and(|p| p.ends_with('.')))
+            h == host
+                || (!is_ip(&host)
+                    && !is_ip(&h)
+                    && host.strip_suffix(&h).is_some_and(|p| p.ends_with('.')))
         })
     })
 }
@@ -224,6 +228,8 @@ mod tests {
             ("http://[::1]:80/", Some("[::1]")),
             ("https://a.test./", Some("a.test")),
             ("Example.com", Some("example.com")),
+            ("example.com:8080", Some("example.com")),
+            ("[::1]:80", Some("[::1]")),
             ("chrome://settings", Some("settings")),
             ("https://a.test\\@evil.test/", Some("a.test")),
             ("", None),
@@ -241,6 +247,10 @@ mod tests {
         assert!(!host_in(&sites, "https://example.org/"));
         assert!(!host_in(&["3.4"], "http://1.2.3.4/"));
         assert!(host_in(&["1.2.3.4"], "http://1.2.3.4/"));
+        // an IP pattern covers no subdomain-shaped lookalike, and a listed port keys like its URL
+        assert!(!host_in(&["1.2.3.4"], "https://a.1.2.3.4/"));
+        assert!(host_in(&["example.com:8080"], "https://example.com:8080/"));
+        assert!(host_in(&["example.com"], "https://example.com:8080/"));
         assert!(!host_in::<&str>(&[], "https://example.com/"));
     }
 
