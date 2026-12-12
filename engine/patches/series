@@ -69,6 +69,7 @@ page-tooltips.patch
 mcp-relay-entry.patch
 tab-modal-page-box.patch
 extension-popup-background.patch
+passwords-page-action.patch
 
 # Windows only: the target column keeps them out of Linux trees. New patches for every target go above this block.
 win-layer.patch win
