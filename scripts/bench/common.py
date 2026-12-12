@@ -23,18 +23,34 @@ NEW_GROUP = {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP} if WINDOWS el
 
 def stop_tree(p, grace=10):
     """Ends the process `p` started (a Popen with NEW_GROUP) and everything under it: asked to close first, then
-    killed after `grace` seconds."""
+    killed after `grace` seconds. Liveness is the group's, not the leader's: a browser's main process can exit on
+    TERM while a renderer that ignored it still holds the group's profile lock, and keying the kill pass off
+    `p.poll()` alone left exactly those behind."""
+
+    def alive():
+        if WINDOWS:
+            return p.poll() is None
+        p.poll()  # reap the leader when it has exited; a zombie still answers killpg
+        try:
+            os.killpg(p.pid, 0)
+        except ProcessLookupError:
+            return False
+        return True
+
     for force in (False, True):
-        if p.poll() is not None:
-            return
+        if not alive():
+            break
         if WINDOWS:
             subprocess.run(["taskkill", "/PID", str(p.pid), "/T"] + (["/F"] if force else []), capture_output=True)
         else:
             os.killpg(p.pid, signal.SIGKILL if force else signal.SIGTERM)
-        try:
-            p.wait(5 if force else grace)
-        except subprocess.TimeoutExpired:
-            pass
+        until = time.monotonic() + (5 if force else grace)
+        while alive() and time.monotonic() < until:
+            time.sleep(0.05)
+    try:
+        p.wait(5)
+    except subprocess.TimeoutExpired:
+        pass
 
 
 def link_dir(link, target):
