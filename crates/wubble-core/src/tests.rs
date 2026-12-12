@@ -1077,6 +1077,22 @@ fn reopen_brings_the_last_closed_tab_back_where_it_was() {
 }
 
 #[test]
+fn deleting_a_space_rehomes_every_window_showing_it() {
+    // more windows than spaces is legal; two windows can show the one space being deleted
+    let (mut s, _) = world();
+    s.session.windows.insert(W, S2);
+    s.session.windows.insert(W2, S2);
+    reduce(&mut s, A::DeleteSpace { space: S2 });
+    let live: Vec<SpaceId> = s.saved.spaces.iter().map(|sp| sp.id).collect();
+    assert!(
+        s.session.windows.values().all(|sp| live.contains(sp)),
+        "no window keeps pointing at the deleted space: {:?}",
+        s.session.windows
+    );
+    assert_eq!(s.session.windows.len(), 2, "both windows survive");
+}
+
+#[test]
 fn history_reopens_or_forgets_any_closed_tab() {
     let (mut s, [a, b, c, _]) = world();
     for row in [a, b, c] {

@@ -597,8 +597,17 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
             if saved.last_space == space {
                 saved.last_space = saved.spaces[0].id;
             }
-            if let Some(window) = window_of(state, space) {
-                let near = state.saved.spaces[i.min(state.saved.spaces.len() - 1)].id;
+            // more windows than spaces is legal, and several windows can show the deleted space:
+            // every one of them is re-homed, or it would keep pointing at a space that is gone
+            let showing: Vec<WindowId> = state
+                .session
+                .windows
+                .iter()
+                .filter(|(_, s)| **s == space)
+                .map(|(w, _)| *w)
+                .collect();
+            let near = state.saved.spaces[i.min(state.saved.spaces.len() - 1)].id;
+            for window in showing {
                 enter_space(state, window, unshown(state, near), fx);
             }
             fx.extend(closing);
