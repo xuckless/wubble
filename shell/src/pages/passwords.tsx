@@ -7,7 +7,7 @@
 // for 30 s or until the tab is hidden; Copy is Chrome's (it never comes to the page); Edit changes the username or,
 // when given, the password; Delete is held. Passkeys and federated sign-ins have no password to show.
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { on } from '../bridge';
+import { on, request } from '../bridge';
 import { Toggle } from './touch-kit';
 import { Button, Card, ConfirmButton, Empty, HoldButton, Lead, Note, PageFrame, Row, matches, run, usePage } from './list-kit';
 
@@ -27,8 +27,11 @@ const answer = (topic: string) => (payload: { id: number; ok?: boolean }) => {
 on('copied', answer('copied'));
 on('edited', answer('edited'));
 const reply = (topic: string, id: number, op: string, args: object) => new Promise<boolean>(resolve => {
-  waiting.set(`${topic} ${id}`, p => resolve(!!p.ok));
-  run(op, args);
+  const key = `${topic} ${id}`;
+  waiting.set(key, p => resolve(!!p.ok));
+  // a host refusal rejects and emits no event (pages_passwords.cc): settle false instead of
+  // leaving the waiter (and the caller's busy state) hanging forever
+  request(op, args).then(undefined, () => { waiting.delete(key); resolve(false); });
 });
 
 export function PasswordsPage() {
@@ -37,7 +40,7 @@ export function PasswordsPage() {
   const [shown, setShown] = useState<{ id: number; password: string } | null>(null);
   const [sheet, setSheet] = useState<Sheet>(null);
   const [notice, setNotice] = useState('');
-  const hide = useRef(0);
+  const hide = useRef(0), saving = useRef(false);
   useEffect(() => {
     on<{ id: number; password: string | null }>('revealed', r => {
       clearTimeout(hide.current);
@@ -49,12 +52,18 @@ export function PasswordsPage() {
     return () => { clearTimeout(hide.current); document.removeEventListener('visibilitychange', away); };
   }, []);
   const save = async () => {
-    if (!sheet) return;
-    const ok = sheet.id === undefined
-      ? await run('passwords.add', sheet).then(() => true, () => false)
-      : await reply('edited', sheet.id, 'passwords.edit', { id: sheet.id, username: sheet.username, password: sheet.password });
-    setNotice(ok ? '' : sheet.id === undefined ? 'Not saved: check the site and the password, or it is saved already.' : 'Not changed.');
-    if (ok) setSheet(null);
+    if (!sheet || saving.current) return;  // a second Save would overwrite the edit's waiter and orphan the first
+    saving.current = true;
+    try {
+      // request, not run: run swallows refusals, which would read as saved
+      const ok = sheet.id === undefined
+        ? await request('passwords.add', sheet).then(() => true, () => false)
+        : await reply('edited', sheet.id, 'passwords.edit', { id: sheet.id, username: sheet.username, password: sheet.password });
+      setNotice(ok ? '' : sheet.id === undefined ? 'Not saved: check the site and the password, or it is saved already.' : 'Not changed.');
+      if (ok) setSheet(null);
+    } finally {
+      saving.current = false;
+    }
   };
   const field = (key: 'site' | 'username' | 'password', placeholder: string) => sheet && <input class="lp-field" value={sheet[key]} placeholder={placeholder}
     type={key === 'password' ? 'password' : 'text'} spellcheck={false} aria-label={placeholder} disabled={key === 'site' && sheet.id !== undefined}
