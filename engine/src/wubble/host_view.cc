@@ -375,7 +375,10 @@ base::DictValue PageOf(content::WebContents* contents) {
   content::NavigationController& history = contents->GetController();
   const std::array entries{history.GetLastCommittedEntry(), history.GetVisibleEntry()};
   const bool address = std::ranges::any_of(entries, [&title](const content::NavigationEntry* entry) {
-    return entry && entry->GetTitle().empty() && title == entry->GetTitleForDisplay();
+    // a restored entry's stand-in title is its URL, stored as its title: that is still no title
+    return entry && title == entry->GetTitleForDisplay() &&
+           (entry->GetTitle().empty() ||
+            entry->GetTitle() == base::UTF8ToUTF16(entry->GetURL().spec()));
   });
   return base::DictValue()
       .Set("url", contents->GetVisibleURL().spec())
