@@ -32,6 +32,9 @@
 #include "base/strings/string_util.h"
 #include "base/synchronization/lock.h"
 #include "base/time/time.h"
+#include "base/functional/bind.h"
+#include "base/memory/ref_counted.h"
+#include "base/task/sequenced_task_runner.h"
 #include "base/win/access_token.h"
 #include "base/win/object_watcher.h"
 #include "base/win/scoped_handle.h"
@@ -213,6 +216,7 @@ class SocketFactory : public content::DevToolsSocketFactory {
     if (!socket->BindAndListen(path_.AsUTF8Unsafe(), kBacklog)) {
       LOG(ERROR) << "wubble: agent sessions cannot listen at " << path_ << " (winsock error " << WSAGetLastError()
                  << ")";
+      origin_->PostTask(FROM_HERE, base::BindOnce(&NoteListeningFailed));
       return nullptr;
     }
     if (base::File::Info made; base::GetFileInfo(path_, &made)) {
@@ -225,6 +229,9 @@ class SocketFactory : public content::DevToolsSocketFactory {
 
   const base::FilePath path_;
   std::optional<base::Time> bound_;
+  // The thread that made the factory (the UI thread, in Apply): hosting state lives there.
+  const scoped_refptr<base::SequencedTaskRunner> origin_ =
+      base::SequencedTaskRunner::GetCurrentDefault();
 };
 
 }  // namespace

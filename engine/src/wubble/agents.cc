@@ -248,6 +248,10 @@ struct Hosting {
   bool opening = false;
   // Connections waiting for the user's answer (Action::AgentAsked), by ask.
   std::map<int64_t, content::DevToolsManagerDelegate::AcceptCallback> asks;
+  // Failed start attempts since the last toggle/stop: a refused or unbindable start retries a
+  // bounded number of times (a restart racing its own stop clears in well under the bound),
+  // then hosting stays down until the owner toggles it — never a silent permanent latch.
+  int retries = 0;
   // wubble's commands on their way, by id: their ids are asks' too.
   std::map<int64_t, std::unique_ptr<Request>> requests;
   int64_t next_ask = 0;
@@ -282,6 +286,16 @@ const char* Refusal(const base::FilePath& path) {
   return SocketPathRefusal(path);
 }
 
+constexpr int kStartRetries = 10;
+constexpr base::TimeDelta kRetryDelay = base::Milliseconds(500);
+
+void Apply();
+
+void RetryStart() {
+  base::SequencedTaskRunner::GetCurrentDefault()->PostDelayedTask(
+      FROM_HERE, base::BindOnce(&Apply), kRetryDelay);
+}
+
 void Apply() {
   Hosting& hosting = Current();
   const bool want = !hosting.profiles.empty() && !hosting.shut_down;
@@ -292,6 +306,7 @@ void Apply() {
     content::DevToolsAgentHost::StopRemoteDebuggingServer();
     hosting.running = false;
     hosting.asks.clear();
+    hosting.retries = 0;
     return;
   }
   base::FilePath dir;
@@ -300,7 +315,16 @@ void Apply() {
   }
   const base::FilePath path = dir.AppendASCII(kSocketName);
   if (const char* why = Refusal(path)) {
-    LOG(WARNING) << "wubble: not hosting agent sessions: " << why;
+    if (hosting.retries == 0) {
+      LOG(WARNING) << "wubble: not hosting agent sessions: " << why;
+    }
+    // a stop still taking effect refuses the restart for a moment: retry, bounded, instead of
+    // latching down until hosting is toggled (a permanent refusal just expires the bound)
+    if (++hosting.retries <= kStartRetries) {
+      RetryStart();
+    } else {
+      LOG(WARNING) << "wubble: still not hosting agent sessions: " << why;
+    }
     return;
   }
   content::DevToolsAgentHost::StartRemoteDebuggingServer(
@@ -691,6 +715,23 @@ class Attached : public content::DevToolsAgentHostObserver {
 
 }  // namespace
 
+void NoteListeningFailed() {
+  Hosting& hosting = Current();
+  if (!hosting.running) {
+    return;
+  }
+  // the bind failed on the handler thread after Apply latched running=true: unlatch and retry
+  // (bounded, as a refused start), or hosting would stay down until toggled with nothing said
+  hosting.running = false;
+  hosting.asks.clear();
+  content::DevToolsAgentHost::StopRemoteDebuggingServer();
+  if (++hosting.retries <= kStartRetries) {
+    RetryStart();
+  } else {
+    LOG(WARNING) << "wubble: agent sessions could not listen; toggle hosting to retry";
+  }
+}
+
 void Start() {
   static base::NoDestructor<Attached> attached;
   content::DevToolsAgentHost::AddObserver(attached.get());
@@ -762,6 +803,9 @@ base::Value Info(bool on, const base::DictValue* mcp_apps) {
   base::DictValue info;
   info.Set("status", !on       ? std::string("Off: nothing is hosted, no agent can reach Wubble.")
                      : refused ? base::StrCat({"Could not start: ", refused, "."})
+                     : !Current().running
+                               ? std::string("Could not start: the agent socket could not be listened on. "
+                                             "Toggle hosting to retry.")
                                : std::string("Hosting: agents on this computer can ask for a session; each needs "
                                              "your approval."));
   if (const std::string dropped = on && !refused ? SocketDropReason() : std::string(); !dropped.empty()) {
@@ -806,6 +850,7 @@ base::Value Info(bool on, const base::DictValue* mcp_apps) {
 void SetHosting(const Profile* profile, bool on) {
   if (on) {
     Current().profiles.insert(profile);
+    Current().retries = 0;
   } else {
     Current().profiles.erase(profile);
   }
@@ -821,6 +866,7 @@ void Shutdown() {
 
 void Stop() {
   Hosting& hosting = Current();
+  hosting.retries = 0;
   if (!hosting.running) {
     return;
   }

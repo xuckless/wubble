@@ -17,6 +17,7 @@
 
 #include "base/functional/bind.h"
 #include "base/logging.h"
+#include "base/task/sequenced_task_runner.h"
 #include "net/base/net_errors.h"
 #include "net/socket/unix_domain_server_socket_posix.h"
 
@@ -56,6 +57,7 @@ class SocketFactory : public content::DevToolsSocketFactory {
     if (socket->BindAndListen(path_.value(), kBacklog) != net::OK || chmod(path_.value().c_str(), 0600) != 0 ||
         lstat(path_.value().c_str(), &made) != 0) {
       PLOG(ERROR) << "wubble: agent sessions cannot listen at " << path_;
+      origin_->PostTask(FROM_HERE, base::BindOnce(&NoteListeningFailed));
       return nullptr;
     }
     bound_ = made;
@@ -66,6 +68,9 @@ class SocketFactory : public content::DevToolsSocketFactory {
 
   const base::FilePath path_;
   std::optional<struct stat> bound_;
+  // The thread that made the factory (the UI thread, in Apply): hosting state lives there.
+  const scoped_refptr<base::SequencedTaskRunner> origin_ =
+      base::SequencedTaskRunner::GetCurrentDefault();
 };
 
 }  // namespace
