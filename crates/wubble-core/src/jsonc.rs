@@ -124,10 +124,15 @@ impl Scanner<'_> {
                             self.i += 1;
                             return Ok(Node::Other);
                         }
-                        Some(b',') => self.i += 1,
                         None => return self.fail("an unclosed array"),
                         Some(_) => {
                             self.value()?;
+                            self.skip()?;
+                            match self.s.get(self.i) {
+                                Some(b',') => self.i += 1,
+                                Some(b']') => {}
+                                _ => return self.fail("values with no comma between them"),
+                            }
                         }
                     }
                 }
@@ -173,7 +178,6 @@ impl Scanner<'_> {
                         members,
                     });
                 }
-                Some(b',') if !members.is_empty() => self.i += 1,
                 Some(b'"') => {
                     let start = self.i;
                     let key = self.string()?;
@@ -194,7 +198,8 @@ impl Scanner<'_> {
                     });
                     self.skip()?;
                     match self.s.get(self.i) {
-                        Some(b',' | b'}') => {}
+                        Some(b',') => self.i += 1,
+                        Some(b'}') => {}
                         _ => return self.fail("members with no comma between them"),
                     }
                 }
@@ -788,6 +793,11 @@ mod tests {
             "{\"a\": 1} x",
             "{\"a\" 1}",
             "{/* open",
+            "{\"a\":1,,}",
+            "{\"a\":[1,,2]}",
+            "{\"a\":[1 2]}",
+            "{\"a\":1 \"b\":2}",
+            "{\"a\":[,1]}",
         ] {
             assert!(add(bad, PATH, "wubble", &entry()).is_err(), "{bad}");
             assert!(remove(bad, PATH, "wubble").is_err(), "{bad}");
@@ -795,6 +805,10 @@ mod tests {
         }
         // a key on the way that is not an object
         assert!(add("{\"mcpServers\": 3}", PATH, "wubble", &entry()).is_err());
+        // trailing commas stay legal JSONC
+        for good in ["{\"a\":1,}", "{\"a\":[1,]}", "{\"a\":[1,2]}"] {
+            assert!(check(good).is_ok(), "{good}");
+        }
     }
 
     #[test]
