@@ -128,6 +128,9 @@ export function TabList({ items, active, rail, touch, onPick, onClose, onDrop, o
   /** a press, a drag once it `moved`: the slot it makes room at (`to`), or the line it would drop onto (`onto`, a key).
    *  Its release over the list ends it (`up`); every other way out ends it with nothing changed (`cancel`). */
   const drag = useRef<null | { key: string; from: number; to: number; onto: string | null; y0: number; start: number; moved: boolean }>(null);
+  /** The row hover was last reported for: a move within the row after TOP held the pointer crosses no
+   *  boundary in BOTTOM, so no pointerover fires — move() re-reports it (once) instead. */
+  const hovered = useRef<string | null>(null);
   const [ontoKey, setOntoKey] = useState<string | null>(null);
   /** each open folder's strip, by the folder's key */
   const strips = useRef(new Map<string, HTMLDivElement | null>());
@@ -235,9 +238,16 @@ export function TabList({ items, active, rail, touch, onPick, onClose, onDrop, o
     return d;
   };
   const cancel = () => { if (take()?.moved) out?.cancel(); };
-  const move = (e: PointerEvent) => {
+  const move = (item: Item) => (e: PointerEvent) => {
     const d = drag.current;
-    if (!d) return;
+    if (!d) {
+      if (e.pointerType === 'touch' || (e.target as Element).closest('[data-tip]')) return;
+      const k = keyOf(item);
+      if (hovered.current === k) return;
+      hovered.current = k;
+      onHover?.(item.kind === 'row' ? { id: item.tab.id, el: e.currentTarget as HTMLElement } : null);
+      return;
+    }
     // the button is up and its release went elsewhere (the host, another window)
     if (!(e.buttons & 1)) return cancel();
     const dy = e.clientY - d.start;
@@ -276,7 +286,7 @@ export function TabList({ items, active, rail, touch, onPick, onClose, onDrop, o
   useEffect(() => loop.current!.kick(), [touch]);
   // the rule under the pinned rows
   const pinned = visible.filter(i => i.pinned).length;
-  return <div class={`wb-tabs${rail ? ' wb-tabs-rail' : ''}${touch ? ' wb-tabs-touch' : ''}`} onPointerLeave={() => onHover?.(null)} style={{ height: Math.max(0, items.length * pitchRef.current - chrome.rowGap), ['--wb-accent' as string]: accent }} role="tablist" aria-orientation="vertical" aria-label="Tabs">
+  return <div class={`wb-tabs${rail ? ' wb-tabs-rail' : ''}${touch ? ' wb-tabs-touch' : ''}`} onPointerLeave={() => { hovered.current = null; onHover?.(null); }} style={{ height: Math.max(0, items.length * pitchRef.current - chrome.rowGap), ['--wb-accent' as string]: accent }} role="tablist" aria-orientation="vertical" aria-label="Tabs">
     {open.map(f => <div key={f.key} class="wb-folder-strip" aria-hidden="true" ref={el => { strips.current.set(f.key, el); }}
       style={rail ? undefined : { left: `${f.depth * space[5]}px` }} />)}
     <div class="wb-tab-ind" ref={ind} aria-hidden="true" />
@@ -294,10 +304,11 @@ export function TabList({ items, active, rail, touch, onPick, onClose, onDrop, o
           // a right-click mid-drag ends the drag, and opens nothing
           if (drag.current?.moved) return cancel();
           take(); onHover?.('press'); onMenu(item.kind === 'row' ? { Row: item.tab.id } : { Folder: item.id }, { x: e.clientX, y: e.clientY }); }}
-        onPointerDown={e => down(e, visible.indexOf(item), item)} onPointerMove={move} onPointerUp={() => up(item)} onPointerCancel={cancel} onLostPointerCapture={cancel}
+        onPointerDown={e => down(e, visible.indexOf(item), item)} onPointerMove={move(item)} onPointerUp={() => up(item)} onPointerCancel={cancel} onLostPointerCapture={cancel}
         // over, not enter: back on the row from one of its hints (a badge's tooltip) the row's peek is due again
         onPointerOver={e => {
           if (e.pointerType === 'touch' || drag.current || (e.target as Element).closest('[data-tip]')) return;
+          hovered.current = keyOf(item);
           onHover?.(item.kind === 'row' ? { id: item.tab.id, el: e.currentTarget } : null);
         }}
         onKeyDown={e => {
