@@ -44,9 +44,13 @@ import common  # noqa: E402
 
 BOTTOM, TOP = "chrome://wubble/", "chrome://wubble/overlay"
 # A bridge request from an evaluated expression: its reply comes back through the page's __wubbleReply.
-REQ = ("const req = (op, args = {}) => new Promise(r => { const id = 1e6 + Math.floor(Math.random() * 1e6);"
-       " const o = window.__wubbleReply; window.__wubbleReply = (i, ok, v) => { if (i === id) { window.__wubbleReply = o;"
-       " r(v); } else o(i, ok, v); }; chrome.send('wubbleRequest', [id, op, args]); });")
+# One dispatcher per page, installed once: a wrapper per request clobbers itself when two requests are
+# in flight (the first reply restores the bridge over the second wrapper, whose promise never resolves).
+REQ = ("const req = (() => { if (!window.__wubbleReq) { const pending = new Map(); let next = 1e6;"
+       " const o = window.__wubbleReply;"
+       " window.__wubbleReply = (i, ok, v) => { if (pending.has(i)) { pending.get(i)(v); pending.delete(i); } else o(i, ok, v); };"
+       " window.__wubbleReq = (op, args = {}) => new Promise(r => { const id = next++; pending.set(id, r);"
+       " chrome.send('wubbleRequest', [id, op, args]); }); } return window.__wubbleReq; })();")
 
 
 class Run:
@@ -66,7 +70,16 @@ class Run:
         if self._port is None:
             if not self.port_file or "--remote-debugging-port=0" not in self.command:
                 sys.exit("shot: DevTools steps need --user-data-dir=P and --remote-debugging-port=0 in the command")
-            self._port = self.port_file.read_text().split()[0]
+            # the browser writes the port file seconds after launch (and __init__ deleted any stale one)
+            until = time.monotonic() + 30
+            while True:
+                try:
+                    self._port = self.port_file.read_text().split()[0]
+                    break
+                except (OSError, IndexError):
+                    if time.monotonic() >= until:
+                        raise
+                    time.sleep(0.1)
         return self._port
 
     def cdp(self, prefix, method, params):
