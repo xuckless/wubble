@@ -228,6 +228,25 @@ mod tests {
     }
 
     #[test]
+    fn duplicates_read_an_empty_path_as_slash_but_keep_path_case() {
+        assert_eq!(
+            close(&[tab(0, "https://d.test"), tab(1, "https://d.test/")]),
+            vec![1],
+            "no path and / are the same address"
+        );
+        assert_eq!(
+            close(&[tab(0, "https://d.test/a"), tab(1, "https://d.test/a/")]),
+            Vec::<u64>::new(),
+            "a trailing slash past the first segment is a different address"
+        );
+        assert_eq!(
+            close(&[tab(0, "https://d.test/Page"), tab(1, "https://d.test/page")]),
+            Vec::<u64>::new(),
+            "path case is significant"
+        );
+    }
+
+    #[test]
     fn duplicates_in_other_containers_or_windows_are_kept() {
         let mut tabs = vec![
             tab(0, "https://c.test/"),

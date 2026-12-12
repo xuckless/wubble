@@ -177,11 +177,24 @@ pub fn host_in<S: AsRef<str>>(hosts: &[S], url_or_host: &str) -> bool {
     })
 }
 
-/// Match key: lowercase, scheme and a leading `www.` removed.
+/// Match key: scheme and a leading `www.` removed, host lowercased, an empty path read as `/`
+/// (the same address), the path's own case kept (`/Page` is not `/page`). The one key `tidy`
+/// and `Page::titled` compare addresses by.
 pub fn url_key(url: &str) -> String {
-    let lower = url.trim().to_lowercase();
-    let rest = lower.split_once("://").map_or(lower.as_str(), |(_, r)| r);
-    rest.strip_prefix("www.").unwrap_or(rest).to_string()
+    let trimmed = url.trim();
+    match split_url(trimmed) {
+        Some((_, authority, rest)) => {
+            let host = authority.to_lowercase();
+            let host = host.strip_prefix("www.").unwrap_or(&host);
+            let rest = if rest.is_empty() { "/" } else { rest };
+            format!("{host}{rest}")
+        }
+        None => {
+            let lower = trimmed.to_lowercase();
+            let rest = lower.split_once("://").map_or(lower.as_str(), |(_, r)| r);
+            rest.strip_prefix("www.").unwrap_or(rest).to_string()
+        }
+    }
 }
 
 #[cfg(test)]
@@ -271,6 +284,17 @@ mod tests {
     fn url_keys_drop_scheme_and_www() {
         assert_eq!(url_key(" HTTPS://www.Example.com/a "), "example.com/a");
         assert_eq!(url_key("example.com"), "example.com");
+        // an empty path is the same address as `/`; host case is insignificant, path case is not
+        assert_eq!(url_key("https://d.test"), url_key("https://d.test/"));
+        assert_eq!(
+            url_key("https://EXAMPLE.com"),
+            url_key("https://example.com/")
+        );
+        assert_ne!(
+            url_key("https://d.test/Page"),
+            url_key("https://d.test/page")
+        );
+        assert_eq!(url_key("https://d.test/a#x"), url_key("https://d.test/a#y"));
     }
 
     #[test]

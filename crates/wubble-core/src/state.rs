@@ -116,7 +116,9 @@ impl Page {
     /// (a restored tab not loaded yet, a page loading; the host sends no address in its place): a
     /// row keeps its title across a relaunch and a reload.
     pub fn titled(mut self, known: Option<&Page>) -> Page {
-        if let Some(known) = known.filter(|k| self.title.is_empty() && k.url == self.url) {
+        if let Some(known) = known.filter(|k| {
+            self.title.is_empty() && crate::url::url_key(&k.url) == crate::url::url_key(&self.url)
+        }) {
             self.title.clone_from(&known.title);
         }
         self
@@ -1221,6 +1223,28 @@ mod tests {
                 appearance,
                 "{name}"
             );
+        }
+    }
+
+    #[test]
+    fn titled_keeps_the_known_title_at_the_same_address() {
+        let known = |url: &str| Page {
+            url: url.into(),
+            title: "Ex".into(),
+        };
+        let cases = [
+            ("https://EXAMPLE.com", "https://example.com/", true),
+            ("https://ex.test/a#x", "https://ex.test/a#y", true),
+            ("https://ex.test/Page", "https://ex.test/page", false),
+            ("https://ex.test/", "https://other.test/", false),
+        ];
+        for (have, got, kept) in cases {
+            let page = Page {
+                url: got.into(),
+                title: String::new(),
+            }
+            .titled(Some(&known(have)));
+            assert_eq!(page.title == "Ex", kept, "{have} -> {got}");
         }
     }
 }
