@@ -130,25 +130,24 @@ In flight:
   every TOP surface still sits in place and takes real clicks). Lane uinventory merged 3255df3 (docs).
 
 Open bugs from the round-3 checks (the tester's, most serious first; each needs a build with logging unless it says otherwise):
-- [ ] **Full-page screenshot does nothing**, from the command and the picker: `FullPage::Take` (`engine/src/wubble/page_tools.cc`) gets no reply to its DevTools call, or fails quietly. Medium.
-- [ ] **A stream a service worker fetches is not offered** by the media downloader: the worker factory hook, its initiator, or `TabFor`'s worker match. Medium.
-- [ ] **Restored rows show their URL as the title** after a relaunch, overwriting the stored title (likely Chrome's stand-in title for unloaded tabs); without `--no-first-run` the Setup page opens again on every launch until setup is finished. Small to medium.
-- [ ] **No "Save password?" offer** after a login form, in `--wubble-stock` too: password saving may still be off under Helium, or Chrome skips the fixture.
-- [ ] **The Space swipe** (two-finger sideways over the sidebar) does not switch Spaces; cause not looked for.
+- [x] **Full-page screenshot does nothing** (fixed 2026-12-12): `FullPage::Take` (`engine/src/wubble/page_tools.cc`) sent one bare capture on a client that never enabled Page, got no reply and never finished; it now walks enable → layout metrics → clipped capture (the relay's sequence), logs DevTools errors, and a 10 s guarded Finish bounds it.
+- [x] **A stream a service worker fetches is not offered** (fixed 2026-12-12): `media_worker_tab` in `bridge.rs` parsed the host's double timestamps as `i64`, the whole tab list failed to parse, and every worker stream attributed to no tab; it (and `media_probe`) now parse through `integral()` like every sibling.
+- [ ] **Restored rows show their URL as the title** after a relaunch, overwriting the stored title (partly fixed 2026-12-12: the host now also treats an entry title equal to its URL as no title, and core's `titled` compares by canonical `url_key`; the Setup page reopening until finished is still open).
+- [x] **No "Save password?" offer** after a login form (fixed 2026-12-12): hosted windows have no toolbar action items, so `TabFeatures` never created the passwords page-action controller and `UpdateBubbleAndIconVisibility` returned before queuing the bubble (`passwords-page-action.patch`, always create it). Verified end to end headless: prompt draws, Save stores, the form auto-fills on return with the key chip. (Chrome also drops the password when the landing page is an HTTP error, which the first fixture did.)
+- [ ] **The Space swipe** (two-finger sideways over the sidebar) does not switch Spaces (partly fixed 2026-12-12: line/page-mode wheel deltas are now scaled to px before the store's 60 px threshold; whether the compositor delivers the gesture as wheel at all still needs a run).
 - [ ] Archive cannot be checked end to end without a clock switch (a test gap).
-- [ ] From the round-5 checks, small: the command bar lists an empty suggestion row (a globe, no text) between the
-  search and a command ("Save page as"); the toast draws over the docked DevTools pane and Settings' rows.
+- [ ] From the round-5 checks, small: ~~the command bar lists an empty suggestion row~~ (fixed 2026-12-12, host filter + shell label skip); the toast draws over the docked DevTools pane and Settings' rows (still open).
 - [ ] From the round-5 follow-up, small: a toast keeps its place and width when the page's box changes under it (the
   sidebar to rail at 640 px; a window resize itself unchecked); a lower TOP surface's text shows through a native-glass
   panel over it (the toast's message through the page menu); the reader's dock covers a toast's buttons (the toast could
-  sit above the dock) and at 800 px runs past the page over the sidebar; the first hover on a row just after the command
-  bar opened a tab shows no peek; the command bar's dim leaves the toast bright (the download sheet's dims it).
-- [ ] From the round-4 checks, small: the start page's in-capsule rows run past the window's bottom; the first launch after a crash offers hundreds of crash reports (Crashpad counts the headless runs' killed helpers); Setup's tab is still restored when Setup was never finished (persist's "no setup row" unchecked).
+  sit above the dock) and at 800 px runs past the page over the sidebar; ~~the first hover on a row just after the command
+  bar opened a tab shows no peek~~ (fixed 2026-12-12: a move within the row re-reports hover once); the command bar's dim leaves the toast bright (the download sheet's dims it).
+- [ ] From the round-4 checks, small: ~~the start page's in-capsule rows run past the window's bottom~~ (fixed 2026-12-12: in-page rows budget by the space left under the capsule); the first launch after a crash offers hundreds of crash reports (Crashpad counts the headless runs' killed helpers); Setup's tab is still restored when Setup was never finished (persist's "no setup row" unchecked).
 - [ ] Smaller: the split seam takes a real pointer only in its 5 px gap; a site's first download waits on the prompt while later ones land; Chrome's crash, inspect, net-error and error pages stay light; the permission prompt's Allow is not the sky accent; uBlock Origin shows 512 MB in the task manager; Ctrl+H in a private window and the camera/microphone prompt are unchecked (the prompt cannot be tested headless).
 
 Later (owner, 2026-12-10: not now): port the Chrome and Helium UI still shown, starting with one Settings: [ui-port-inventory.md](ui-port-inventory.md).
 
 Left by lane polish (merged 1f21f94; its fixes are unchecked until phase B):
 - [ ] Collapsing a folder that holds the selected tab empties the address field (no static cause found; needs a run).
-- [ ] An extension popup has a white frame (probably a colour id missing from `native-colors.patch`'s mixer).
+- [x] An extension popup has a white frame (fixed 2026-12-12): not a missing mixer id — the popup WebContents' background was never set, so unpainted areas showed the default white; it now gets `skin::kShell` (`extension-popup-background.patch`).
 - [ ] Print preview hangs over the sidebar (needs the host to place Chrome's constrained dialog).
