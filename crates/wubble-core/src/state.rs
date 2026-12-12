@@ -795,7 +795,7 @@ impl State {
         let used = saved.spaces.iter().map(|s| s.id.0);
         let used = used.chain(saved.rows.keys().chain(saved.folders.keys()).map(|i| i.0));
         let used = used.chain(saved.boosts.iter().map(|b| b.id.max(0) as u64));
-        saved.next_id = saved.next_id.max(used.max().unwrap_or(0) + 1);
+        saved.next_id = saved.next_id.max(used.max().unwrap_or(0).saturating_add(1));
         saved.schema = SCHEMA;
         Ok(State {
             saved,
@@ -932,8 +932,9 @@ impl State {
 
 impl Saved {
     pub fn fresh_id(&mut self) -> u64 {
-        self.next_id += 1;
-        self.next_id - 1
+        let id = self.next_id;
+        self.next_id = self.next_id.saturating_add(1);
+        id
     }
 
     /// A new row showing `page`, in no list yet.
@@ -1169,6 +1170,20 @@ mod tests {
                 50,
             ),
             ("no spaces", r#"{"spaces":[]}"#, 3, SpaceId(1), 4),
+            (
+                "a space id at u64::MAX saturates instead of overflowing",
+                r#"{"spaces":[{"id":18446744073709551615}]}"#,
+                1,
+                SpaceId(u64::MAX),
+                u64::MAX,
+            ),
+            (
+                "a next_id at u64::MAX is kept, not wrapped",
+                r#"{"next_id":18446744073709551615,"spaces":[{"id":1}]}"#,
+                1,
+                SpaceId(1),
+                u64::MAX,
+            ),
         ];
         for (name, json, spaces, active, next) in cases {
             let s = State::load(json.as_bytes()).unwrap().saved;
