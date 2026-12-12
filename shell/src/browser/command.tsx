@@ -206,6 +206,9 @@ export function CommandBar({ store, command, leaving, bar, content, onDone }: {
     setQ(t => t.startsWith(was) ? next + t.slice(was.length) : t);
   }, [command.q]);
   useEffect(() => { setSel(0); }, [q]);
+  // the list can shrink without the text changing (a matched tab closed elsewhere): keep
+  // the selection on a row that exists, or Enter dies and the highlight springs off-list
+  useEffect(() => { setSel(i => Math.min(i, Math.max(0, items.length - 1))); }, [items.length]);
   // the field has the focus: the keys typed since the bar was asked for follow (the host held them)
   useEffect(() => { const i = input.current; if (i) { i.focus(); i.setSelectionRange(url ? 0 : i.value.length, i.value.length); request('overlay.focused'); } }, []);
 
