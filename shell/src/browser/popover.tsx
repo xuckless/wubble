@@ -21,7 +21,7 @@ import { request } from '../bridge';
 import { clamp } from '../core/physics';
 import { popover } from '../core/tokens';
 import { MENU } from '../pages/touch-kit';
-import { useEntered } from './notices';
+import { useEntered, useGone } from './notices';
 
 export interface Rect { x: number; y: number; width: number; height: number }
 
@@ -33,6 +33,9 @@ export function Popover({ surface, label, anchor, from, align = 'centre', still 
   children(delay: (i: number) => JSX.CSSProperties): ComponentChildren;
 }) {
   const shown = useEntered() && !leaving;
+  // closed before the entrance played, no transition ever runs and transitionend never fires:
+  // useGone resolves at once when nothing plays (and duplicates the transition's onDone harmlessly)
+  useGone(panel, leaving, onDone);
   useEffect(() => { if (!still) panel.current?.focus(); }, []);
   const close = () => request('overlay.close', { surface });
   const at = from ?? { x: anchor.x + anchor.width / 2, y: anchor.y + anchor.height / 2 };

@@ -80,7 +80,7 @@ import { FindBar } from './browser/find-bar';
 import { TabDragGhost } from './browser/tab-drag';
 import { PasswordChip, PasswordDropdown, PasswordPrompt } from './browser/autofill';
 import { PermissionPrompt } from './browser/prompt';
-import { useEntered } from './browser/notices';
+import { useEntered, useGone } from './browser/notices';
 import type { PageToolPrefs } from './browser/model';
 
 type Phase = 'closed' | 'opening' | 'open' | 'closing';
@@ -334,6 +334,7 @@ function ReaderDock({ prefs, page, leaving, panel, onClose, onDone }: {
   prefs: PageToolPrefs; page: Rect; leaving: boolean; panel: { current: HTMLDivElement | null }; onClose(): void; onDone(): void;
 }) {
   const entered = useEntered();
+  useGone(panel, leaving, onDone);
   const set = (key: string, value: string) => {
     const field = key.replace(/^reader\./, '');
     const reader = { ...prefs.reader, [field]: field === 'size' ? Number(value) : value };

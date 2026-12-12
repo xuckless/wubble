@@ -18,7 +18,7 @@ import { request } from '../bridge';
 import { size, space as gaps } from '../core/tokens';
 import { Icon } from './icons';
 import type { Rect } from './popover';
-import { tipOf } from './notices';
+import { tipOf, useGone } from './notices';
 
 /** video.rs VideoCmd as serde writes it. */
 type Cmd = 'PlayPause' | 'Speeds' | 'SaveMenu' | 'Loop' | 'Mute' | 'Pip' | 'Frame' | 'Collapse' | 'Expand' | 'Dismiss' | 'HideSite' | { Rate: number } | { Seek: number };
@@ -65,6 +65,7 @@ export function VideoStrip({ v, leaving, strip, tab, speeds, onDone }: {
     return () => { cancelAnimationFrame(r1); cancelAnimationFrame(r2); };
   }, []);
   const shown = entered && !leaving;
+  useGone(v.ui === 'Tab' ? tab : strip, leaving, onDone);
   const { box, video, rates } = v;
   const cmd = (c: Cmd) => dispatch({ type: 'VideoCommand', tab: v.tab, cmd: c, over: 'Strip' });
   const over = (on: boolean) => dispatch({ type: 'VideoPointer', tab: v.tab, over: on ? 'Strip' : 'Away' });

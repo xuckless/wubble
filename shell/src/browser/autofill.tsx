@@ -129,6 +129,7 @@ export function PasswordChip({ s, page }: { s: State; page: Rect }) {
   const entered = useEntered();
   const el = useRef<HTMLButtonElement>(null), canvas = useRef<HTMLCanvasElement>(null);
   const glow = useRef<{ surface: GlassSurface; wake(): void } | null>(null), stop = useRef<() => void>();
+  useGone(el, leaving, closed('PasswordChip'));
   // the beam's own scene: effects only (material 0), over the page, drawn while the beam runs
   useEffect(() => {
     let scene: Scene;

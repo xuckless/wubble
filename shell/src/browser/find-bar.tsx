@@ -16,7 +16,7 @@ import { Swap } from '../pages/touch-kit';
 import { chrome, size } from '../core/tokens';
 import { Icon } from './icons';
 import { dispatch, type State } from './model';
-import { tipOf, useEntered } from './notices';
+import { tipOf, useEntered, useGone } from './notices';
 import type { Rect } from './popover';
 import './find-bar.css';
 
@@ -35,6 +35,7 @@ export function FindBar({ s, find, content, leaving, panel, onDone }: {
   s: State; find: Finding; content: Rect; leaving: boolean; panel: RefObject<HTMLDivElement>; onDone(): void;
 }) {
   const shown = useEntered() && !leaving;
+  useGone(panel, leaving, onDone);
   const input = useRef<HTMLInputElement>(null);
   const [focused, setFocused] = useState(false);
   const to = (action: object) => dispatch({ ...action, window: s.window });

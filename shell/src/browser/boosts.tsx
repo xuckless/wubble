@@ -15,7 +15,7 @@
 // (pagetools.rs Tool::Theme, the row checked as the store has it; page_theme_entries).
 import type { RefObject } from 'preact';
 import { request } from '../bridge';
-import { tipOf, useEntered } from './notices';
+import { tipOf, useEntered, useGone } from './notices';
 import { chrome, size } from '../core/tokens';
 import { BoostPanel, type BoostDraft } from './boost-panel';
 import { Icon } from './icons';
@@ -111,6 +111,7 @@ export function BoostEditor({ store, draft, content, leaving, panel, onDone }: {
   store: Store; draft: BoostDraft; content: Rect; leaving: boolean; panel: RefObject<HTMLDivElement>; onDone(): void;
 }) {
   const shown = useEntered() && !leaving;
+  useGone(panel, leaving, onDone);
   const edit = (e: object | string) => act.boostEdit(store.get(), e);
   return <div ref={panel} class={`wb-boost-dock${shown ? ' shown' : ''}`}
     style={{ left: content.x + Math.max(0, content.width - DOCK), top: content.y, width: Math.min(DOCK, content.width), height: content.height }}
