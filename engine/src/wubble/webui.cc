@@ -112,7 +112,8 @@ bool TakeOver(GURL* url, content::BrowserContext* context) {
   const std::string page = base::StrCat({url->host(), url->path()});
   const auto* row = std::ranges::find_if(kHosts, [&page](const Host& host) {
     return std::ranges::any_of(host.takes, [&page, &host](std::string_view take) {
-      return take == page || (host.prefix_takes && page.starts_with(take));
+      // an empty slot is no entry: it must not prefix-match every page (starts_with("") is true)
+      return !take.empty() && (take == page || (host.prefix_takes && page.starts_with(take)));
     });
   });
   if (row == std::end(kHosts)) {
