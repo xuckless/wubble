@@ -2627,6 +2627,8 @@ void WubbleHostView::OnTabStripModelChanged(TabStripModel* tab_strip_model,
   const bool activated = selection.active_tab_changed() && selection.new_tab && !tab_strip_model->closing_all();
   if (activated) {
     Report(Action("TabActivated").Set("tab", selection.new_tab->GetHandle().raw_value()));
+    // a menu of the tab just left goes with it (the store would keep its panel over this tab)
+    CloseShownMenu(*this);
   }
   Place();
   // Chrome leaves the focus among the pages to the host (g_wubble_hosted): the page it activates takes it, as stock

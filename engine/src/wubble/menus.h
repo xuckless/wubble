@@ -74,6 +74,10 @@ bool ShowOwnMenu(WubbleHostView& host, std::string_view name, gfx::Point at);
 // Closes `host`'s menu if it still shows `model`, as a click away would (its owner ended: a page took its list back).
 void CloseMenu(WubbleHostView& host, const ui::MenuModel& model);
 
+// Closes `host`'s shown menu, if any, in the store and here (the window switched tabs under it: the menu
+// was of the tab left behind, and `Forget` alone would leave its panel drawn over the new tab).
+void CloseShownMenu(WubbleHostView& host);
+
 // Effect::ChromeMenuDone {window, menu, item}: runs `item` of the window's Chrome menu `menu` (none: nothing), and
 // closes it. A menu another one replaced is gone already, and its answer does nothing.
 void ChromeMenuDone(const base::DictValue& effect);

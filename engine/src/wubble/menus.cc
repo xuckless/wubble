@@ -280,6 +280,13 @@ class ChromeMenu : public content::WebContentsObserver, public views::ViewObserv
   void Forget() {
     const auto shown = Menus().find(window_);
     if (shown != Menus().end() && shown->second.menu.get() == this) {
+      // the store must hear it too (CloseMenu's action): erasing only here left the menu's
+      // panel drawn in the store over whatever tab came next. No host: the window itself is
+      // going, and WindowClosed cleans the store's side.
+      if (WubbleHostView* host = WubbleHostView::ForWindow(window_); host && host->browser()) {
+        Store::Of(host->browser()->GetProfile())
+            .Dispatch(Action("Surface").Set("window", window_).Set("surface", "Menu").Set("event", "Close"));
+      }
       Menus().erase(shown);
     }
   }
@@ -379,6 +386,15 @@ void ShowMenu(WubbleHostView& host, gfx::Point at, MenuSource source, content::W
                     .Set("at", base::DictValue().Set("x", at.x()).Set("y", at.y()))
                     .Set("entries", std::move(entries))
                     .Set("list", std::move(list)));
+}
+
+void CloseShownMenu(WubbleHostView& host) {
+  const auto shown = ChromeMenu::Menus().find(host.window());
+  if (shown != ChromeMenu::Menus().end() && host.browser()) {
+    Store::Of(host.browser()->GetProfile())
+        .Dispatch(Action("Surface").Set("window", host.window()).Set("surface", "Menu").Set("event", "Close"));
+    ChromeMenu::Menus().erase(shown);
+  }
 }
 
 void CloseMenu(WubbleHostView& host, const ui::MenuModel& model) {
