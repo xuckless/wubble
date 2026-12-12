@@ -435,6 +435,12 @@ const Store::EffectRow Store::kEffects[] = {
        const std::string* url = effect.FindString("url");
        if (TabOf(store.profile_, effect) && video && url) {
          sponsor::Lookup(store.profile_, *effect.FindInt("tab"), *video, GURL(*url));
+       } else if (video) {
+         // the tab is gone or in transit: answer empty (as Lookup does on refusal), or the
+         // store's entry sits in Asked forever — it only emits this effect on insert
+         if (const std::optional<int> tab = effect.FindInt("tab")) {
+           store.Dispatch(Action("SponsorFound").Set("tab", *tab).Set("video", *video).Set("body", base::Value()));
+         }
        }
      }},
     // {tab, jumps: [[id, from, to], ...]}: the ranges the page's videos skip; each jump taken is SponsorSkipped.
