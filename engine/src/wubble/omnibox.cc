@@ -73,6 +73,11 @@ void Omnibox::Learn(const AutocompleteMatch& match) {
 }
 
 void Omnibox::Send(std::vector<AutocompleteMatch> matches) {
+  // a match with neither contents nor description renders as a blank globe row nobody can read
+  // (and could be opened by index): drop it here, where sent_ and the payload stay aligned
+  std::erase_if(matches, [](const AutocompleteMatch& match) {
+    return match.contents.empty() && match.description.empty();
+  });
   const TemplateURLService* engines = TemplateURLServiceFactory::GetForProfile(profile_);
   base::ListValue payload;
   for (const AutocompleteMatch& match : matches) {
