@@ -3365,6 +3365,17 @@ fn peek_opens_closes_and_replaces() {
 }
 
 #[test]
+fn closing_a_window_drops_its_rename() {
+    let (mut s, [a, ..]) = world();
+    s.session.renaming.insert(W, a);
+    reduce(&mut s, A::WindowClosed { window: W });
+    assert!(
+        s.session.renaming.is_empty(),
+        "no phantom rename if the window id is ever reused"
+    );
+}
+
+#[test]
 fn a_peek_in_another_window_closes_the_first() {
     let (mut s, [_, _, _, d]) = world();
     s.session.windows.insert(W2, S2);

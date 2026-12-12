@@ -544,6 +544,7 @@ fn apply(state: &mut State, action: Action, fx: &mut Vec<Effect>) -> Option<()> 
             state.session.menus.remove(&window);
             state.session.drags.remove(&window);
             state.session.bars.remove(&window);
+            state.session.renaming.remove(&window);
             let tabs = &state.session.tabs;
             state.session.videos.retain(|t, _| tabs.contains_key(t));
             state.session.capsules.retain(|t, _| tabs.contains_key(t));
