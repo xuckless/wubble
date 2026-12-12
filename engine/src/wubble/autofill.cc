@@ -14,6 +14,7 @@
 
 #include "base/functional/bind.h"
 #include "base/location.h"
+#include "base/logging.h"
 #include "base/memory/raw_ptr.h"
 #include "base/memory/weak_ptr.h"
 #include "base/no_destructor.h"
@@ -414,6 +415,7 @@ void Withdraw(std::map<int, Offer>::iterator offer, bool gone) {
                       .Set("window", host->window())
                       .Set("input", base::DictValue().Set("PromptGone", base::DictValue().Set("prompt", id))));
   }
+  LOG(WARNING) << "wubble: password prompt " << id << " withdrawn (gone=" << gone << ")";
   controller->OnBubbleClosing();
 }
 
@@ -422,6 +424,9 @@ bool ShowPrompt(content::WebContents* contents, bool automatic) {
   WubbleHostView* host = DrawnHost(contents);
   base::WeakPtr<PasswordsModelDelegate> delegate = PasswordsModelDelegateFromWebContents(contents);
   if (!host || !delegate || !Offering(delegate->GetState())) {
+    LOG(WARNING) << "wubble: password prompt not drawn (host=" << (host ? 1 : 0)
+                 << " delegate=" << (delegate ? 1 : 0)
+                 << " state=" << (delegate ? delegate->GetState() : -1) << ")";
     return false;
   }
   // a page makes one offer at a time: a new one takes the old one's place
@@ -448,6 +453,7 @@ bool ShowPrompt(content::WebContents* contents, bool automatic) {
                                                                          controller->pending_password().username_value))
                                                     .Set("update", update))));
   Offers().emplace(id, Offer{host->window(), update, contents->GetWeakPtr(), std::move(controller)});
+  LOG(WARNING) << "wubble: password prompt " << id << " drawn (update=" << update << ")";
   return true;
 }
 
