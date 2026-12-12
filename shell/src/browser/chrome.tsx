@@ -494,7 +494,11 @@ export function Chrome({ store }: { store: Store }) {
     <div class="wb-frame-drag" data-drag="" aria-hidden="true" />
     <aside ref={side} class={`wb-side ${compact ? 'wb-side-rail' : ''}`} aria-label="Sidebar" inert={hidden}
       // a sideways two-finger scroll switches the Space (the store's touch::SpaceSwipe)
-      onWheel={e => { if (e.deltaX) swipe.add(e.deltaX, e.deltaY); }} onContextMenu={sideMenu}>
+      onWheel={e => { if (!e.deltaX) return;
+        // line/page modes count in lines/pages, not pixels (the scroller's scaling): unscaled, a
+        // line-mode swipe needs 60 ticks where the store's SpaceSwipe threshold is 60px, so it never fires
+        const k = e.deltaMode === 1 ? 32 : e.deltaMode === 2 ? (side.current?.clientHeight || window.innerHeight) : 1;
+        swipe.add(e.deltaX * k, e.deltaY * k); }} onContextMenu={sideMenu}>
       <SideBody store={store} compact={compact} out={out} />
     </aside>
 
