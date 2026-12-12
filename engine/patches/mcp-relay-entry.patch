@@ -1,0 +1,173 @@
+`wubble mcp` runs the relay, never a browser window. Agent apps configured by other wubble
+versions (0.6.6 spawned its browser binary with an `mcp` subcommand, and unmanaged apps keep
+that entry forever) spawn `wubble mcp` over stdio. Chromium has no such subcommand, so the
+browser opened `mcp` as a URL in a new tab and the MCP client got non-JSON stdout and EOF.
+Here, in ChromeMain before anything starts: when the first positional argument is `mcp`, run
+the sibling `wubble-mcp` relay (crates/wubble-mcp, installed beside the browser) with the
+arguments after `mcp`, stdio inherited, and exit with its status (exec on POSIX, so signals
+and the exit code are the relay's own). No window appears unless an agent then starts a
+session. A browser with no relay beside it says so on stderr and exits 127 instead.
+--- a/chrome/app/chrome_main.cc
++++ b/chrome/app/chrome_main.cc
+@@ -31,6 +31,24 @@
+ #include "content/public/common/content_switches.h"
+ #include "partition_alloc/buildflags.h"
+ 
++// wubble: the relay-entry helper below.
++#include <cstdio>
++#include <span>
++#include <string>
++#include <vector>
++
++#include "base/files/file_util.h"
++#include "base/strings/utf_string_conversions.h"
++#if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_MAC)
++#include <limits.h>
++#include <unistd.h>
++#endif
++#if BUILDFLAG(IS_MAC)
++#include <mach-o/dyld.h>
++#endif
++#if BUILDFLAG(IS_WIN)
++#include <windows.h>
++#endif
+ 
+ #if BUILDFLAG(IS_MAC)
+ #include "chrome/app/chrome_main_mac.h"
+@@ -70,6 +87,115 @@
+   return *initial_command_line;
+ }
+ 
++// The directory this executable lives in (argv[0] may be a bare name found on PATH).
++base::FilePath ExeDir() {
++#if BUILDFLAG(IS_LINUX)
++  std::vector<char> buf(PATH_MAX);
++  const ssize_t n = ::readlink("/proc/self/exe", buf.data(), buf.size());
++  if (n > 0) {
++    return base::FilePath(std::string(buf.data(), static_cast<size_t>(n))).DirName();
++  }
++#elif BUILDFLAG(IS_MAC)
++  std::vector<char> buf(PATH_MAX);
++  uint32_t size = static_cast<uint32_t>(buf.size());
++  if (_NSGetExecutablePath(buf.data(), &size) == 0) {
++    return base::FilePath(std::string(buf.data())).DirName();
++  }
++#elif BUILDFLAG(IS_WIN)
++  std::vector<wchar_t> buf(MAX_PATH);
++  const DWORD n = ::GetModuleFileNameW(nullptr, buf.data(), buf.size());
++  if (n > 0 && n < buf.size()) {
++    return base::FilePath(base::FilePath::StringViewType(buf.data(), n)).DirName();
++  }
++#endif
++  return base::FilePath();
++}
++
++#if BUILDFLAG(IS_WIN)
++std::wstring QuoteArg(const std::string& arg) {
++  const std::wstring wide = base::UTF8ToWide(arg);
++  if (wide.find_first_of(L" \t\"") == std::wstring::npos) {
++    return wide.empty() ? L"\"\"" : wide;
++  }
++  std::wstring out = L"\"";
++  size_t run = 0;
++  for (const wchar_t c : wide) {
++    if (c == L'\\') {
++      ++run;
++      continue;
++    }
++    if (c == L'"') {
++      out.append(run * 2 + 1, L'\\');
++      out += c;
++    } else {
++      out.append(run, L'\\');
++      out += c;
++    }
++    run = 0;
++  }
++  out.append(run * 2, L'\\');
++  out += L'"';
++  return out;
++}
++#endif
++
++// `wubble mcp [relay args]`: run the sibling relay and exit with its status. Nullopt when not
++// asked (the first positional argument is anything else, or there is none: every Chromium
++// child process lands here too, all switches and no positionals).
++std::optional<int> RunRelayIfAsked(const std::vector<std::string>& args) {
++  size_t at = 0;
++  while (at < args.size() && !args[at].empty() && args[at][0] == '-') {
++    ++at;
++  }
++  if (at >= args.size() || args[at] != "mcp") {
++    return std::nullopt;
++  }
++  const base::FilePath relay =
++#if BUILDFLAG(IS_WIN)
++      ExeDir().AppendASCII("wubble-mcp.exe");
++#else
++      ExeDir().AppendASCII("wubble-mcp");
++#endif
++  const std::string relay_utf8 = relay.AsUTF8Unsafe();
++  if (ExeDir().empty() || !base::PathExists(relay)) {
++    std::fprintf(stderr,
++                 "wubble-mcp: the relay is not beside the browser (%s); reinstall Wubble\n",
++                 relay_utf8.c_str());
++    return 127;
++  }
++#if BUILDFLAG(IS_WIN)
++  std::wstring cmdline = QuoteArg(relay_utf8);
++  for (size_t i = at + 1; i < args.size(); ++i) {
++    cmdline += L" " + QuoteArg(args[i]);
++  }
++  STARTUPINFOW si{};
++  si.cb = sizeof(si);
++  PROCESS_INFORMATION pi{};
++  if (!::CreateProcessW(nullptr, cmdline.data(), nullptr, nullptr, /*inherit handles=*/TRUE,
++                        0, nullptr, nullptr, &si, &pi)) {
++    std::fprintf(stderr, "wubble-mcp: cannot run %s\n", relay_utf8.c_str());
++    return 127;
++  }
++  ::WaitForSingleObject(pi.hProcess, INFINITE);
++  DWORD code = 127;
++  ::GetExitCodeProcess(pi.hProcess, &code);
++  ::CloseHandle(pi.hThread);
++  ::CloseHandle(pi.hProcess);
++  return static_cast<int>(code);
++#else
++  std::vector<std::string> owned{relay_utf8};
++  owned.insert(owned.end(), args.begin() + at + 1, args.end());
++  std::vector<char*> argv;
++  for (auto& a : owned) {
++    argv.push_back(a.data());
++  }
++  argv.push_back(nullptr);
++  ::execv(relay_utf8.c_str(), argv.data());
++  std::fprintf(stderr, "wubble-mcp: cannot run %s\n", relay_utf8.c_str());
++  return 127;
++#endif
++}
++
+ }  // namespace
+ 
+ const base::CommandLine& GetInitialBrowserCommandLine() {
+@@ -115,6 +241,20 @@
+   PossiblyDetermineFallbackChromeChannel(argv[0]);
+ #endif
+ 
++  // wubble: `wubble mcp` is the relay, spawned headlessly by agent apps (above).
++#if BUILDFLAG(IS_WIN)
++  if (auto relay = RunRelayIfAsked(base::CommandLine::ForCurrentProcess()->GetArgs())) {
++    return *relay;
++  }
++#else
++  std::vector<std::string> relay_args;
++  for (const char* arg : std::span<const char* const>(argv, static_cast<size_t>(argc)).subspan(1)) {
++    relay_args.emplace_back(arg);
++  }
++  if (auto relay = RunRelayIfAsked(relay_args)) {
++    return *relay;
++  }
++#endif
+ 
+ #if BUILDFLAG(IS_WIN)
+   install_static::InitializeFromPrimaryModule();
