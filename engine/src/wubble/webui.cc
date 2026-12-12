@@ -83,6 +83,8 @@ struct Host {
   bool in_private = false;
   // The fragment a taken page lands on (Settings opens the section it names): empty, none.
   std::string_view ref = {};
+  // A takes entry is a prefix (every sub-path forwards): history's synced-tabs page and kin.
+  bool prefix_takes = false;
 };
 constexpr Host kHosts[] = {
     {kHost, "index.html", true, {}, true},
@@ -91,7 +93,7 @@ constexpr Host kHosts[] = {
     // Chrome's About (inventory P14): wubble's Settings at its About section.
     {kSettingsHost, "settings.html", false, {"settings/help", "help/"}, false, "about"},
     // wubble 0.6.6's list pages, one entry for all (shell/src/list.tsx picks the page by host).
-    {kHistoryHost, "list.html", false, {"history/"}},
+    {kHistoryHost, "list.html", false, {"history/"}, false, {}, true},
     {kBookmarksHost, "list.html", false, {"bookmarks/"}},
     {kDownloadsHost, "list.html", false, {"downloads/"}},
     {kPasswordsHost, "list.html", false, {"password-manager/", "password-manager/passwords"}},
@@ -109,7 +111,9 @@ bool TakeOver(GURL* url, content::BrowserContext* context) {
   }
   const std::string page = base::StrCat({url->host(), url->path()});
   const auto* row = std::ranges::find_if(kHosts, [&page](const Host& host) {
-    return std::ranges::find(host.takes, page) != host.takes.end();
+    return std::ranges::any_of(host.takes, [&page, &host](std::string_view take) {
+      return take == page || (host.prefix_takes && page.starts_with(take));
+    });
   });
   if (row == std::end(kHosts)) {
     return false;
