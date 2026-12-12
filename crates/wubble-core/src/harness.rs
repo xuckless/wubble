@@ -1,7 +1,7 @@
 //! The agent apps ("harnesses") on this computer and wubble's entry in their MCP configuration.
 //! No MCP revision defines a way for an app to find a local server it was not configured with
 //! (docs/research/mcp-server.md, "Being findable"): each app reads its own file. So turning
-//! hosting on adds wubble's stdio entry (`wubble mcp`) to every app found here whose format was
+//! hosting on adds wubble's stdio entry (the `wubble-mcp` relay) to every app found here whose format was
 //! verified from its documentation or source, and turning it off removes exactly the entries
 //! wubble added; an app the owner took wubble out of stays out. An app whose format could not
 //! be verified is never written: Settings offers its entry to copy.
@@ -309,7 +309,7 @@ impl Harness {
         self.format.is_some()
     }
 
-    /// Its entry for `command` (`[wubble, mcp, ..]`), as it would be written ; for an app wubble does not write, the generic `mcpServers` entry to
+    /// Its entry for `command` (`[wubble-mcp, ..]`), as it would be written ; for an app wubble does not write, the generic `mcpServers` entry to
     /// copy.
     pub fn entry(&self, command: &[String]) -> Value {
         let (exe, args) = command.split_first().map_or(("", &[][..]), |(e, a)| (e, a));
@@ -403,9 +403,42 @@ impl Plan {
     }
 }
 
+/// Whether `entry` is the pre-reset (0.6.6) entry: the browser binary itself run with its `mcp`
+/// subcommand, in either entry shape (`{"command": .., "args": ..}` or opencode's
+/// `{"command": [..]}`). That subcommand no longer exists (the relay is its own binary), so such
+/// an entry can only be one the old wubble wrote; migrating it is the only way those apps heal.
+fn legacy(entry: &Value) -> bool {
+    let (exe, args): (Option<&str>, Vec<&str>) = match entry.get("command") {
+        Some(Value::String(exe)) => (
+            Some(exe),
+            entry
+                .get("args")
+                .and_then(Value::as_array)
+                .map_or(vec![], |a| a.iter().filter_map(Value::as_str).collect()),
+        ),
+        Some(Value::Array(cmd)) => (
+            cmd.first().and_then(Value::as_str),
+            cmd.iter().skip(1).filter_map(Value::as_str).collect(),
+        ),
+        _ => (None, vec![]),
+    };
+    let name = exe.map_or("", |e| e.rsplit(['/', '\\']).next().unwrap_or(e));
+    matches!(name, "wubble" | "Wubble" | "wubble.exe" | "chrome.exe")
+        && args == ["mcp"]
+        && entry.as_object().is_some_and(|o| {
+            o.keys().all(|k| {
+                matches!(
+                    k.as_str(),
+                    "command" | "args" | "type" | "timeout" | "enabled"
+                )
+            })
+        })
+}
+
 /// The ownership rule: wubble owns an entry only if it wrote it (`recorded`, what it wrote last)
-/// or found exactly what it would write; it rewrites only its own, removes only one that is still
-/// what it wrote, and never adds one back on a start after the owner deleted it.
+/// or found exactly what it would write — plus the pre-reset entry ([`legacy`]), which the old
+/// wubble wrote and this build never recorded; it rewrites only entries it owns, removes only one
+/// that is still what it wrote, and never adds one back on a start after the owner deleted it.
 pub fn plan(
     moment: Moment,
     existing: Option<&Value>,
@@ -419,6 +452,7 @@ pub fn plan(
         (Moment::TurnOn, None) => Plan::Write,
         (_, Some(e)) if e == wanted => Plan::Adopt,
         (_, Some(e)) if recorded == Some(e) => Plan::Refresh,
+        (Moment::TurnOn | Moment::Resume, Some(e)) if legacy(e) => Plan::Refresh,
         (_, Some(_)) => Plan::NotManaged,
     }
 }
@@ -584,7 +618,7 @@ mod tests {
     use super::*;
 
     fn cmd() -> Vec<String> {
-        vec!["/opt/wubble/wubble".into(), "mcp".into()]
+        vec!["/opt/wubble/wubble-mcp".into()]
     }
 
     /// Fixture files as each app writes them, with keys and comments wubble must keep.
@@ -635,11 +669,11 @@ mod tests {
     fn the_entries_are_each_app_s_shape() {
         assert_eq!(
             find("claude-code").unwrap().entry(&cmd()),
-            json!({"type": "stdio", "command": "/opt/wubble/wubble", "args": ["mcp"]})
+            json!({"type": "stdio", "command": "/opt/wubble/wubble-mcp", "args": []})
         );
         assert_eq!(
             find("opencode").unwrap().entry(&cmd()),
-            json!({"type": "local", "command": ["/opt/wubble/wubble", "mcp"]})
+            json!({"type": "local", "command": ["/opt/wubble/wubble-mcp"]})
         );
         assert_eq!(
             find("gemini-cli").unwrap().entry(&cmd())["timeout"],
@@ -647,7 +681,7 @@ mod tests {
         );
         assert_eq!(
             find("zed").unwrap().entry(&cmd()),
-            json!({"command": "/opt/wubble/wubble", "args": ["mcp"]})
+            json!({"command": "/opt/wubble/wubble-mcp", "args": []})
         );
         // the Claude Code project's own mcpServers is not touched
         let cc = find("claude-code")
@@ -699,18 +733,27 @@ mod tests {
             PathBuf::from("/a/mcp.json.wubble-backup")
         );
         assert_eq!(
-            shell_line(&["/opt/my apps/wubble".into(), "mcp".into()]),
-            "'/opt/my apps/wubble' mcp"
+            shell_line(&[
+                "/opt/my apps/wubble-mcp".into(),
+                "--profile".into(),
+                "/p".into()
+            ]),
+            "'/opt/my apps/wubble-mcp' --profile /p"
         );
-        assert!(generic_entry(&cmd()).contains("\"command\": \"/opt/wubble/wubble\""));
+        assert!(generic_entry(&cmd()).contains("\"command\": \"/opt/wubble/wubble-mcp\""));
     }
 
     #[test]
     fn wubble_owns_only_what_it_wrote() {
         use Moment::*;
-        let ours = json!({"command": "/opt/wubble", "args": ["mcp"]});
-        let old = json!({"command": "/old/wubble", "args": ["mcp"]});
-        let hand = json!({"command": "/home/u/bin/wubble", "args": ["mcp"]});
+        let ours = json!({"command": "/opt/wubble-mcp", "args": []});
+        let old = json!({"command": "/old/wubble-mcp", "args": []});
+        let hand = json!({"command": "/home/u/bin/wubble", "args": ["mcp", "extra"]});
+        // the pre-reset entry (`wubble mcp`), in both shapes: only the old wubble could write it
+        let legacy_plain =
+            json!({"type": "stdio", "command": "/home/u/.local/bin/wubble", "args": ["mcp"]});
+        let legacy_array =
+            json!({"type": "local", "command": ["/home/u/.local/bin/wubble", "mcp"]});
         // turned on: written, adopted when equal, refreshed only when it is still what wubble wrote
         assert_eq!(plan(TurnOn, None, None, &ours), Plan::Write);
         assert_eq!(plan(TurnOn, Some(&ours), None, &ours), Plan::Adopt);
@@ -720,6 +763,13 @@ mod tests {
             plan(TurnOn, Some(&hand), Some(&old), &ours),
             Plan::NotManaged
         );
+        // a pre-reset entry is migrated even though this build never recorded writing it
+        for e in [&legacy_plain, &legacy_array] {
+            assert_eq!(plan(TurnOn, Some(e), None, &ours), Plan::Refresh, "{e}");
+            assert_eq!(plan(Resume, Some(e), None, &ours), Plan::Refresh, "{e}");
+            // ...but turning off removes only what this build wrote
+            assert_eq!(plan(TurnOff, Some(e), None, &ours), Plan::NotManaged, "{e}");
+        }
         // a start: never added back after the owner deleted it
         assert_eq!(plan(Resume, None, Some(&ours), &ours), Plan::Absent);
         assert_eq!(plan(Resume, Some(&old), Some(&old), &ours), Plan::Refresh);
@@ -738,7 +788,7 @@ mod tests {
     #[test]
     fn every_app_reads_back_and_rewrites_its_entry() {
         for h in HARNESSES.iter().filter(|h| h.writable()) {
-            let old = vec!["/old/wubble".to_owned(), "mcp".to_owned()];
+            let old = vec!["/old/wubble-mcp".to_owned()];
             let added = h.add(fixture(h.id), &old).unwrap();
             assert_eq!(h.existing(&added).unwrap(), Some(h.entry(&old)), "{}", h.id);
             let put = h.put(&added, &cmd()).unwrap();
