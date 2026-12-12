@@ -2268,6 +2268,7 @@ void WubbleHostView::AddedToWidget() {
 void WubbleHostView::RemovedFromWidget() {
   interceptor_.reset();
   holding_ = false;
+  taken_buttons_ = 0;
   hold_limit_.Stop();
 }
 
@@ -2350,6 +2351,9 @@ Verdict WubbleHostView::Intercept(const ui::Event& event) {
       Emit("overlay.press", base::Value(base::DictValue().Set("x", at.x()).Set("y", at.y())));
       return Verdict::kDrop;
     }
+    // a press the page sees supersedes a stale taken bit (its release went off-window): without
+    // this, that press's own release would be dropped as if taken
+    taken_buttons_ &= ~event.AsMouseEvent()->changed_button_flags();
   }
   // a button's release goes where its press went, wherever it lands: one dropped over such a surface would leave the
   // press it ends (a sidebar row's drag, a page's selection) held
