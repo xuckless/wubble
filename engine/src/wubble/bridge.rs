@@ -266,7 +266,12 @@ struct LiveTab {
 }
 
 fn media_worker_tab(initiator: &[u8], container: &[u8], tabs: &[u8]) -> i64 {
-    let tabs: Vec<LiveTab> = serde_json::from_slice(tabs).unwrap_or_default();
+    // through integral(), as every other typed parse here: the host's last_active_ms is a double
+    let tabs: Vec<LiveTab> = serde_json::from_slice(tabs)
+        .map(integral)
+        .ok()
+        .and_then(|v| serde_json::from_value(v).ok())
+        .unwrap_or_default();
     let live: Vec<detect::LiveTab> = tabs
         .iter()
         .map(|t| detect::LiveTab {
@@ -324,7 +329,12 @@ fn media_parse(kind: &[u8], text_bytes: &[u8], base: &[u8], resolved: &[u8]) -> 
 }
 
 fn media_probe(resolution: &[u8], text_bytes: &[u8], url: &[u8], resolved: &[u8]) -> String {
-    let Ok(resolution) = serde_json::from_slice::<Resolution>(resolution) else {
+    // integral() too: a Resolution round-tripped through base::Value returns whole doubles
+    let Some(resolution) = serde_json::from_slice(resolution)
+        .map(integral)
+        .ok()
+        .and_then(|v| serde_json::from_value::<Resolution>(v).ok())
+    else {
         return String::new();
     };
     let (body, url) = (text(text_bytes), text(url));
