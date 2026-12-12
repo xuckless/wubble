@@ -163,6 +163,7 @@ export function CommandBar({ store, command, leaving, bar, content, onDone }: {
       found.matches.forEach((m, index) => {
         if (offered.has(m.url)) return;
         const row = ROWS[SEARCHES.has(m.type) ? 'search' : 'site'](m);
+        if (!row.label) return;  // a match the shell would show as a blank globe row; index stays the host's
         out.push({ key: `s:${m.url}`, ...row, run: () => request('omnibox.open', { id: found.id, index, mode: OPEN[mode] }) });
       });
     } else if (t) {
