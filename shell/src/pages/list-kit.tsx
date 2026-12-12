@@ -213,8 +213,8 @@ export function HoldButton({ label, doneLabel, onDone, disabled, compact }: { la
   return <button ref={btn} class={`st-hold ${compact ? 'lp-compact' : ''} ${done ? 'done' : ''}`} disabled={disabled}
     onPointerDown={e => { if (e.button !== 0) return; e.currentTarget.setPointerCapture(e.pointerId); start(); }}
     onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end}
-    onKeyDown={e => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) { e.preventDefault(); start(); } }}
-    onKeyUp={e => { if (e.key === ' ' || e.key === 'Enter') end(); }}>
+    onKeyDown={e => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) { e.preventDefault(); e.stopPropagation(); start(); } }}
+    onKeyUp={e => { if (e.key === ' ' || e.key === 'Enter') { e.stopPropagation(); end(); } }}>
     {pulse > 0 && <span key={pulse} class="tp-pulse" aria-hidden="true" />}
     <span class="st-hold-fill" ref={fill} aria-hidden="true" />
     <span class="st-hold-lab">{text}</span>

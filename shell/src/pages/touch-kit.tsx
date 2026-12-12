@@ -226,7 +226,7 @@ export function Segmented({ items, value, onChange, label, class: cls = '' }: { 
     onKeyDown={e => {
       const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
       if (!d) return;
-      e.preventDefault();
+      e.preventDefault(); e.stopPropagation();
       const n = clamp(idx + d, 0, items.length - 1);
       onChange(items[n].id);
       requestAnimationFrame(() => row.current?.querySelectorAll<HTMLElement>(':scope > button')[n]?.focus());

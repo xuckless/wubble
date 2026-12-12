@@ -109,6 +109,8 @@ export function Scroller({ children, active = true, resetKey, onScroll }: { chil
     };
     const key = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement).closest('input, textarea, [role=slider], [contenteditable]')) return;
+      // Space activates a focused button; controls that consume a key stop it themselves
+      if (e.key === ' ' && (e.target as HTMLElement).closest('button')) return;
       const page = s.h * 0.88;
       const m: Record<string, number> = { ArrowDown: 64, ArrowUp: -64, PageDown: page, PageUp: -page, ' ': e.shiftKey ? -page : page, Home: -1e9, End: 1e9 };
       if (!(e.key in m)) return;
