@@ -104,6 +104,11 @@ extern bool (*g_wubble_command)(BrowserWindowInterface* browser, int id);
 // its top (engine/patches/hosted-anchors.patch). Defined in
 // chrome/browser/ui/views/frame/find_bar_owner_views.cc.
 extern std::optional<gfx::Rect> (*g_wubble_page_box)(const BrowserView* browser_view);
+// As above, for one page (`contents`): a tab-modal dialog is centred over its own tab's pane
+// (a split's second pane, the peek), not over whichever page is active. Defined in
+// chrome/browser/ui/views/frame/tab_modal_dialog_host.cc.
+extern std::optional<gfx::Rect> (*g_wubble_page_box_for)(const BrowserView* browser_view,
+                                                          const content::WebContents* contents);
 // Whether //wubble draws `browser`. Its pages are in //wubble's views, never in Chrome's contents view: BrowserView
 // attaches none there (nor a split of Chrome's) and leaves the focus among them to //wubble; DevTools docks in
 // //wubble's pane (engine/patches/devtools-pane.patch); the page's menu has no "Open link in split view" (the split is

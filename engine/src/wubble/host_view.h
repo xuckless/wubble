@@ -163,6 +163,8 @@ class WubbleHostView : public views::View,
   // Where the active page is, in the widget, clear of its scrollbar: Chrome's UI over the page lies in it (the find
   // bar).
   gfx::Rect PageBox() const;
+  // `contents`'s page box in the widget (its pane, or the peek card), else the active page's.
+  gfx::Rect PageBoxFor(const content::WebContents* contents) const;
   // The shell's maximize light in the widget, as BOTTOM last reported it; empty while it is not on screen
   // (g_wubble_maximize_button: Windows' frame answers HTMAXBUTTON there, for Snap Layouts).
   gfx::Rect MaximizeButton() const;

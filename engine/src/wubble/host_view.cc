@@ -1655,7 +1655,14 @@ gfx::Rect WubbleHostView::MaximizeButton() const {
 }
 
 gfx::Rect WubbleHostView::PageBox() const {
-  ViewportView* page = browser_ ? ViewOf(browser_->GetTabStripModel()->GetActiveWebContents()) : nullptr;
+  return PageBoxFor(browser_ ? browser_->GetTabStripModel()->GetActiveWebContents() : nullptr);
+}
+
+gfx::Rect WubbleHostView::PageBoxFor(const content::WebContents* contents) const {
+  ViewportView* page = contents ? ViewOf(contents) : nullptr;
+  if (!page && contents && peek_ && peek_->web_contents() == contents) {
+    page = peek_.get();
+  }
   page = page ? page : viewports_.front().get();
   gfx::Rect box = page->ConvertRectToWidget(page->GetLocalBounds());
   box.Inset(gfx::Insets::TLBR(0, 0, 0, gfx::scrollbar_size()));

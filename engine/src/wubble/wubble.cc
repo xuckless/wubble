@@ -186,6 +186,10 @@ void Start() {
     WubbleHostView* host = view ? WubbleHostView::ForBrowser(view->browser()) : nullptr;
     return host ? std::optional(host->PageBox()) : std::nullopt;
   };
+  g_wubble_page_box_for = [](const BrowserView* view, const content::WebContents* contents) {
+    WubbleHostView* host = view ? WubbleHostView::ForBrowser(view->browser()) : nullptr;
+    return host ? std::optional(host->PageBoxFor(contents)) : std::nullopt;
+  };
   g_wubble_popup_anchor = [](BrowserWindowInterface* browser, views::BubbleBorder::Arrow* arrow) -> views::View* {
     WubbleHostView* host = WubbleHostView::ForBrowser(browser);
     return host ? host->Anchor(arrow) : nullptr;

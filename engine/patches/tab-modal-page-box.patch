@@ -1,0 +1,77 @@
+Tab-modal dialogs sit over their own tab's page, not the active one. hosted-anchors.patch put
+them over g_wubble_page_box, which is the active page's box: a dialog from a split's unfocused
+pane (or the peek) centred over the other pane. The new g_wubble_page_box_for hook
+(//wubble/hooks.h, set in //wubble/wubble.cc) takes the dialog's WebContents — from the
+ContentsContainerView this host was made with, one per tab — and //wubble answers with that
+page's own box (WubbleHostView::PageBoxFor: its pane, or the peek card). The defined-here
+pointer and the DialogPageBox helper stack on hosted-anchors.patch's placement; without the
+hook (or the contents) the old active-page box is the fallback, as before.
+--- a/chrome/browser/ui/views/frame/tab_modal_dialog_host.cc
++++ b/chrome/browser/ui/views/frame/tab_modal_dialog_host.cc
+@@ -10,6 +10,7 @@
+ #include "chrome/browser/ui/ui_features.h"
+ #include "chrome/browser/ui/views/frame/browser_view.h"
+ #include "chrome/browser/ui/views/frame/contents_container_view.h"
++#include "chrome/browser/ui/views/frame/contents_web_view.h"  // wubble: the dialog page's contents
+ #include "chrome/browser/ui/views/frame/multi_contents_resize_area.h"
+ #include "chrome/browser/ui/views/frame/multi_contents_view.h"
+ #include "chrome/browser/ui/views/frame/top_container_view.h"
+@@ -30,6 +31,28 @@
+ const int kConstrainedWindowOverlap = 3;
+ }  // namespace
+ 
++// wubble: the dialog's own page's box (below), set by //wubble (wubble.cc).
++std::optional<gfx::Rect> (*g_wubble_page_box_for)(const BrowserView* browser_view,
++                                                  const content::WebContents* contents) = nullptr;
++
++namespace {
++
++// The page this host's dialogs are for: the contents of the container view the host was made
++// with (one per tab, split panes included), or nullopt.
++std::optional<gfx::Rect> DialogPageBox(const BrowserView* browser_view,
++                                       ContentsContainerView* container) {
++  const content::WebContents* contents =
++      container && container->contents_view() ? container->contents_view()->web_contents() : nullptr;
++  if (g_wubble_page_box_for) {
++    if (auto page = g_wubble_page_box_for(browser_view, contents)) {
++      return page;
++    }
++  }
++  return g_wubble_page_box ? g_wubble_page_box(browser_view) : std::nullopt;
++}
++
++}  // namespace
++
+ TabModalDialogHost::TabModalDialogHost(
+     BrowserView* browser_view,
+     ContentsContainerView* contents_container_view)
+@@ -49,11 +72,11 @@
+ }
+ 
+ gfx::Point TabModalDialogHost::GetDialogPosition(const gfx::Size& dialog_size) {
+-  // wubble: centred at the top of the page, where wubble's host shows it.
++  // wubble: centred at the top of the page the dialog is for, where wubble's host shows it.
+   if (const std::optional<gfx::Rect> page =
+-          g_wubble_page_box ? g_wubble_page_box(browser_view_) : std::nullopt) {
+-    const int x = std::max(page->CenterPoint().x() - dialog_size.width() / 2, 0);
+-    return gfx::Point(std::min(x, browser_view_->width() - dialog_size.width()),
++          DialogPageBox(browser_view_, contents_container_view_)) {
++    const int x = std::max(page->CenterPoint().x() - dialog_size.width() / 2, page->x());
++    return gfx::Point(std::max(page->x(), std::min(x, page->right() - dialog_size.width())),
+                       page->y());
+   }
+   gfx::Rect contents_container_view_coordinates_in_browser =
+@@ -100,10 +123,10 @@
+   // crbug.com/364463378, crbug.com/369739216, crbug.com/363205507.
+   // TODO(crbug.com/334413759, crbug.com/346974105): use desktop widgets
+   // universally.
+-  // wubble: from the top of the page wubble's host shows down to its bottom.
++  // wubble: from the top of the page the dialog is for, down to its bottom.
+   if (const std::optional<gfx::Rect> page =
+-          g_wubble_page_box ? g_wubble_page_box(browser_view_) : std::nullopt) {
+-    return gfx::Size(browser_view_->width(), page->height());
++          DialogPageBox(browser_view_, contents_container_view_)) {
++    return gfx::Size(page->width(), page->height());
+   }
+   views::View* contents_container = browser_view_->contents_container();
+   gfx::Rect contents_container_area = contents_container->ConvertRectToWidget(
