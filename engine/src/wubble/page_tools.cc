@@ -19,6 +19,7 @@
 #include "base/functional/callback_helpers.h"
 #include "base/i18n/file_util_icu.h"
 #include "base/json/json_reader.h"
+#include "base/logging.h"
 #include "base/json/json_writer.h"
 #include "base/memory/weak_ptr.h"
 #include "base/no_destructor.h"
@@ -299,8 +300,12 @@ void Captured(base::WeakPtr<Profile> profile, int window, int tab, int id, SkBit
   Report(profile, ToolAction("Shot", tab, Variant("Captured", Pair(id, base::Value(ok)))).Set("window", window));
 }
 
-// The whole page, as DevTools paints it beyond the viewport (Page.captureScreenshot with captureBeyondViewport, as
-// 0.6.6's shot.rs asked CEF's DevTools): one call, then it detaches and goes.
+// The whole page, as DevTools paints it beyond the viewport, on the relay's sequence
+// (crates/wubble-mcp exec.rs): Page.enable, Page.getLayoutMetrics for the content size, then
+// Page.captureScreenshot with that clip and captureBeyondViewport. A bare capture on a tab
+// client that never enabled Page got no reply at all — and with none came no Finish, so the
+// store sat in Capturing forever ("already being taken"). Errors are logged, and a delayed
+// Finish bounds the whole walk at 10 s either way.
 class FullPage : public content::DevToolsAgentHostClient {
  public:
   static void Take(content::WebContents* contents, base::OnceCallback<void(SkBitmap)> done) {
@@ -310,15 +315,31 @@ class FullPage : public content::DevToolsAgentHostClient {
       page->Finish(std::string());
       return;
     }
-    static constexpr char kCall[] =
-        R"({"id":1,"method":"Page.captureScreenshot","params":{"format":"png","captureBeyondViewport":true}})";
-    host->DispatchProtocolMessage(page, base::as_byte_span(std::string_view(kCall)));
+    host->DispatchProtocolMessage(page, base::as_byte_span(std::string_view(kEnable)));
+    base::SequencedTaskRunner::GetCurrentDefault()->PostDelayedTask(
+        FROM_HERE,
+        base::BindOnce([](base::WeakPtr<FullPage> page) {
+          if (page) {
+            page->Finish(std::string());
+          }
+        },
+                       page->weak_factory_.GetWeakPtr()),
+        base::Seconds(10));
   }
 
  private:
+  static constexpr std::string_view kEnable = R"({"id":1,"method":"Page.enable"})";
+  static constexpr std::string_view kMetrics = R"({"id":2,"method":"Page.getLayoutMetrics"})";
+  // Chromium's texture ceiling for one capture (the relay's TALLEST).
+  static constexpr double kTallest = 16384;
+
   FullPage(scoped_refptr<content::DevToolsAgentHost> host, base::OnceCallback<void(SkBitmap)> done)
       : host_(std::move(host)), done_(std::move(done)) {}
   ~FullPage() override = default;
+
+  void Send(std::string message) {
+    host_->DispatchProtocolMessage(this, base::as_byte_span(std::string_view(message)));
+  }
 
   // The PNG (base64) is decoded off the UI thread; the client detaches and goes in a task of its own, never inside the
   // agent host's call.
@@ -347,17 +368,40 @@ class FullPage : public content::DevToolsAgentHostClient {
   void DispatchProtocolMessage(content::DevToolsAgentHost*, base::span<const uint8_t> message) override {
     const std::optional<base::Value> reply = base::JSONReader::Read(base::as_string_view(message), base::JSON_PARSE_RFC);
     const base::DictValue* dict = reply ? reply->GetIfDict() : nullptr;
-    if (!dict || dict->FindInt("id") != 1) {
+    const std::optional<int> id = dict ? dict->FindInt("id") : std::nullopt;
+    if (!id || finished_) {
       return;
     }
-    const std::string* data = dict->FindStringByDottedPath("result.data");
-    Finish(data ? *data : std::string());
+    if (const base::DictValue* error = dict->FindDict("error")) {
+      const std::string* what = error->FindStringByDottedPath("message");
+      LOG(WARNING) << "wubble: full-page screenshot failed: " << (what ? *what : "(no message)");
+      return Finish(std::string());
+    }
+    switch (*id) {
+      case 1:
+        return Send(std::string(kMetrics));
+      case 2: {
+        const base::DictValue* size = dict->FindDictByDottedPath("result.cssContentSize");
+        const double width = size ? size->FindDouble("width").value_or(0) : 0;
+        const double height = size ? size->FindDouble("height").value_or(0) : 0;
+        return Send(base::StringPrintf(
+            R"({"id":3,"method":"Page.captureScreenshot","params":{"format":"png","clip":{"x":0,"y":0,"width":%f,"height":%f,"scale":1},"captureBeyondViewport":true}})",
+            width, std::min(height, kTallest)));
+      }
+      case 3: {
+        const std::string* data = dict->FindStringByDottedPath("result.data");
+        return Finish(data ? *data : std::string());
+      }
+      default:
+        return;
+    }
   }
   void AgentHostClosed(content::DevToolsAgentHost*) override { Finish(std::string()); }
 
   scoped_refptr<content::DevToolsAgentHost> host_;
   base::OnceCallback<void(SkBitmap)> done_;
   bool finished_ = false;
+  base::WeakPtrFactory<FullPage> weak_factory_{this};
 };
 
 // The local time, for the file's name (shot.rs Stamp).
