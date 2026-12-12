@@ -81,11 +81,15 @@ struct Host {
   // Served in private windows (an incognito profile's): the shell and the start page. The others read the profile's
   // own data, so Chrome opens them in a normal window (g_wubble_normal_page), as its own Settings and History.
   bool in_private = false;
+  // The fragment a taken page lands on (Settings opens the section it names): empty, none.
+  std::string_view ref = {};
 };
 constexpr Host kHosts[] = {
     {kHost, "index.html", true, {}, true},
-    {kStartHost, "start.html", false, {}, true},
-    {kSettingsHost, "settings.html", false},
+    // Helium's new tab page, typed, is the start page (inventory P8; a guest window keeps Helium's).
+    {kStartHost, "start.html", false, {"new-tab-page/"}, true},
+    // Chrome's About (inventory P14): wubble's Settings at its About section.
+    {kSettingsHost, "settings.html", false, {"settings/help", "help/"}, false, "about"},
     // wubble 0.6.6's list pages, one entry for all (shell/src/list.tsx picks the page by host).
     {kHistoryHost, "list.html", false, {"history/"}},
     {kBookmarksHost, "list.html", false, {"bookmarks/"}},
@@ -113,7 +117,12 @@ bool TakeOver(GURL* url, content::BrowserContext* context) {
   GURL::Replacements ours;
   ours.SetHostStr(row->host);
   ours.SetPathStr("/");
-  ours.ClearRef();
+  const std::string ref(row->ref);
+  if (!ref.empty()) {
+    ours.SetRefStr(ref);
+  } else {
+    ours.ClearRef();
+  }
   *url = url->ReplaceComponents(ours);
   return true;
 }
