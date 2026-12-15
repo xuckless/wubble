@@ -45,6 +45,11 @@ SRC = BUILD / "src"
 OUT = SRC / "out" / "Default"
 # wubble's args beside Helium's, as the Linux build has them: an official build without Helium's PGO profile
 WUBBLE_ARGS = ["is_official_build=true", "chrome_pgo_phase=0"]
+# Blink's bindings generators (generate_bindings.py's TaskQueue: a cpu_count pool, no flag or gn arg caps it), built
+# before the rest at BINDINGS_JOBS, as build-macos.py does: beside 8 compile jobs on a 16 GB laptop, their pools ran
+# Windows out of commit (clang "out of memory", "Insufficient system resources")
+BINDINGS = "third_party/blink/renderer/bindings:generate_bindings_all"
+BINDINGS_JOBS = "2"
 
 # Helium for Windows' build steps; its paths are set to ours before its modules read them
 sys.path.insert(0, str(ENGINE / "helium-windows"))
@@ -112,6 +117,22 @@ HOSTS = {
 HOST = HOSTS[sys.platform]
 source._PATCH_BIN = HOST["patch"]
 
+def resources():
+    """Helium for Windows' copy_resources with its icons' sources in our shared helium-chromium: its list names them
+    ../helium-chromium/, beside helium-windows where its submodule sits, and ours sits in helium-linux. The list is
+    read with that prefix pointed at ours (an absolute path wins in generate_resources' join); the icons are written
+    to helium-windows/resources/generated (its .gitignore), as upstream."""
+    win = ENGINE / "helium-windows" / "resources"
+    listing = BUILD / "generate_resources.win.txt"
+    listing.write_text((win / "generate_resources.txt").read_text(encoding="utf-8")
+                       .replace("../helium-chromium/", f"{HELIUM.as_posix()}/"), encoding="utf-8")
+    source.generate_resources.generate_resources(listing, win)
+    source.replace_resources.copy_resources(win / "platform_resources.txt", win, SRC)
+    shared = HELIUM / "resources"
+    source.generate_resources.generate_resources(shared / "generate_resources.txt", shared)
+    source.replace_resources.copy_resources(shared / "helium_resources.txt", shared, SRC)
+
+
 # Helium for Windows' preparation (its build.py's prepare_source), one stamp per step: a step done is never redone,
 # as Helium's Linux steps (translations and resources rewritten for nothing recompile ~36,000 steps).
 STEPS = [
@@ -119,7 +140,7 @@ STEPS = [
     ("patch", lambda: (source.prune(), source.apply_patches())),
     ("substitute", source.substitute),
     ("version", source.set_version),
-    ("resources", source.copy_resources),
+    ("resources", resources),
 ]
 
 
@@ -153,8 +174,9 @@ def main():
     HOST["run"](HOST["gn"], "gen", Path("out/Default"), "--fail-on-unused-args", cwd=SRC)
     os.environ.setdefault("SISO_PATH", str(SRC / HOST["siso"]))
     jobs = ["-j", os.environ["JOBS"]] if os.environ.get("JOBS") else []
-    HOST["run"](sys.executable, Path("third_party/depot_tools/autoninja.py"), *jobs, "-C", Path("out/Default"),
-                *targets, cwd=SRC)
+    for step_jobs, step_targets in [(["-j", BINDINGS_JOBS], [BINDINGS]), (jobs, targets)]:
+        HOST["run"](sys.executable, Path("third_party/depot_tools/autoninja.py"), *step_jobs, "-C",
+                    Path("out/Default"), *step_targets, cwd=SRC)
 
     if HOST["native"]:
         run("cargo", "build", "--release", "--locked", "-p", "wubble-mcp", "--bin", "wubble-mcp", cwd=ROOT)

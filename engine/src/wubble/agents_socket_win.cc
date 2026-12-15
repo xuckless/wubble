@@ -17,11 +17,11 @@
 #include <afunix.h>
 #include <mstcpip.h>
 
-#include <cstring>
 #include <optional>
 #include <string>
 #include <utility>
 
+#include "base/containers/span.h"
 #include "base/files/file.h"
 #include "base/files/file_util.h"
 #include "base/functional/callback.h"
@@ -115,7 +115,7 @@ class UnixServerSocket : public net::ServerSocket, public base::win::ObjectWatch
     if (listener_ == INVALID_SOCKET || event_ == WSA_INVALID_EVENT || path.size() >= sizeof(address.sun_path)) {
       return false;
     }
-    std::memcpy(address.sun_path, path.c_str(), path.size() + 1);
+    base::span(address.sun_path).copy_prefix_from(path);  // the zeroed tail ends it
     u_long nonblocking = 1;
     return bind(listener_, reinterpret_cast<const sockaddr*>(&address), sizeof(address)) == 0 &&
            listen(listener_, backlog) == 0 && ioctlsocket(listener_, FIONBIO, &nonblocking) == 0;

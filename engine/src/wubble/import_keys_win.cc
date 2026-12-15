@@ -16,6 +16,8 @@
 #include <algorithm>
 
 #include "base/base64.h"
+#include "base/compiler_specific.h"
+#include "base/containers/span.h"
 #include "base/files/file_util.h"
 #include "base/json/json_reader.h"
 #include "base/strings/string_util.h"
@@ -50,7 +52,9 @@ std::optional<std::vector<uint8_t>> Unprotect(base::span<const uint8_t> sealed) 
     return std::nullopt;
   }
   auto owned = base::win::TakeLocalAlloc(output.pbData);
-  return std::vector<uint8_t>(owned.get(), owned.get() + output.cbData);
+  // SAFETY: CryptUnprotectData returned output.cbData bytes at output.pbData.
+  const base::span<const uint8_t> plain = UNSAFE_BUFFERS(base::span(owned.get(), output.cbData));
+  return std::vector<uint8_t>(plain.begin(), plain.end());
 }
 
 // The AES key of the user data folder's Local State, or nothing.
