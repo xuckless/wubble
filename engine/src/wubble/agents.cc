@@ -298,7 +298,7 @@ void Apply() {
   if (!base::PathService::Get(chrome::DIR_USER_DATA, &dir)) {
     return;
   }
-  const base::FilePath path = dir.AppendASCII(kSocketName);
+  const base::FilePath path = dir.Append(kSocketName);
   if (const char* why = Refusal(path)) {
     LOG(WARNING) << "wubble: not hosting agent sessions: " << why;
     return;
@@ -758,7 +758,7 @@ base::CallbackListSubscription Look(base::RepeatingClosure changed) {
 base::Value Info(bool on, const base::DictValue* mcp_apps) {
   base::FilePath dir;
   base::PathService::Get(chrome::DIR_USER_DATA, &dir);
-  const char* refused = on ? Refusal(dir.AppendASCII(kSocketName)) : nullptr;
+  const char* refused = on ? Refusal(dir.Append(kSocketName)) : nullptr;
   base::DictValue info;
   info.Set("status", !on       ? std::string("Off: nothing is hosted, no agent can reach Wubble.")
                      : refused ? base::StrCat({"Could not start: ", refused, "."})
