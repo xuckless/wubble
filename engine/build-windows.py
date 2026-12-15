@@ -112,6 +112,22 @@ HOSTS = {
 HOST = HOSTS[sys.platform]
 source._PATCH_BIN = HOST["patch"]
 
+def resources():
+    """Helium for Windows' copy_resources with its icons' sources in our shared helium-chromium: its list names them
+    ../helium-chromium/, beside helium-windows where its submodule sits, and ours sits in helium-linux. The list is
+    read with that prefix pointed at ours (an absolute path wins in generate_resources' join); the icons are written
+    to helium-windows/resources/generated (its .gitignore), as upstream."""
+    win = ENGINE / "helium-windows" / "resources"
+    listing = BUILD / "generate_resources.win.txt"
+    listing.write_text((win / "generate_resources.txt").read_text(encoding="utf-8")
+                       .replace("../helium-chromium/", f"{HELIUM.as_posix()}/"), encoding="utf-8")
+    source.generate_resources.generate_resources(listing, win)
+    source.replace_resources.copy_resources(win / "platform_resources.txt", win, SRC)
+    shared = HELIUM / "resources"
+    source.generate_resources.generate_resources(shared / "generate_resources.txt", shared)
+    source.replace_resources.copy_resources(shared / "helium_resources.txt", shared, SRC)
+
+
 # Helium for Windows' preparation (its build.py's prepare_source), one stamp per step: a step done is never redone,
 # as Helium's Linux steps (translations and resources rewritten for nothing recompile ~36,000 steps).
 STEPS = [
@@ -119,7 +135,7 @@ STEPS = [
     ("patch", lambda: (source.prune(), source.apply_patches())),
     ("substitute", source.substitute),
     ("version", source.set_version),
-    ("resources", source.copy_resources),
+    ("resources", resources),
 ]
 
 
