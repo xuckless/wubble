@@ -258,6 +258,19 @@ Shortest route: helium-windows' own setup does most of it in an elevated PowerSh
 `irm https://raw.githubusercontent.com/imputnet/helium-windows/main/devutils/setup.ps1 | iex` (Git, Dev Drive,
 `winget configure` with VS, Python, 7-Zip, Debugging Tools, q). Then add rustup and Node.
 
+Seen on the first native build (2026-12-14: an i7-14650HX laptop, 16 GB, NTFS without a Dev Drive, `setup.ps1
+-SkipDevDrive`, `JOBS=8`):
+- **No spaces in any path the build sees.** A checkout under `C:\Users\First Last\` fails at Rust's depfile check ("Rust
+  source file or input not in GN inputs: ../../../First"), and so does a TMP or TEMP under that profile. Put the checkout in a
+  path without spaces (`C:\src\…`) and point `TMP` and `TEMP` at a folder there for the build's shell.
+- **`python3` and `zstd` on PATH.** `gn gen` calls `python3`, which the python.org installer doesn't create: add a
+  `python3.exe` hardlink beside `python.exe`. Helium's PGO fetch runs `zstd` (`winget install Meta.Zstandard`).
+  Python 3.12 builds it as well as 3.14.
+- **The page file after a reboot.** A system-managed page file grows during a build (to about 20 GB here) and is
+  back to about 10 GB after a reboot, so a build resumed just after one can run out of commit ("LLVM ERROR: out of
+  memory", "Insufficient system resources"). `build-windows.py` builds Blink's bindings generators first at `-j 2` for
+  this; if it still happens, keep `JOBS` at 8 or below, or set a fixed page file of 32 GB or more `[u]`.
+
 ### 2. Build commands
 
 From a "x64 Native Tools Command Prompt for VS" or PowerShell, on the Dev Drive (`D:` below). `engine\build-windows.py`
